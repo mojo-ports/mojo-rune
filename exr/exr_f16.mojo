@@ -21,27 +21,19 @@ def f32_to_bits(x: Float32) -> UInt32:
     return bitcast[DType.uint32](x)
 
 
+@always_inline
 def f16_to_f32(bits: Int) -> Float32:
-    """Widens a binary16 pattern (low 16 bits of `bits`); any NaN maps to 0x7FC00000."""
+    """Widens a binary16 pattern (low 16 bits of `bits`); any NaN maps to 0x7FC00000.
+
+    Branch-free for finite values: the half magnitude is shifted into f32 position and rescaled by 2^112
+    (exact, also for subnormals); infinities and NaNs are selected afterwards.
+    """
     var b = UInt32(bits & 0xFFFF)
     var sign = (b & 0x8000) << 16
     var abs_v = b & 0x7FFF
-    var mant = abs_v & 0x03FF
-    var f32_bits: UInt32
-    if abs_v >= 0x7C00:
-        if abs_v == 0x7C00:
-            f32_bits = sign | 0x7F800000
-        else:
-            f32_bits = F32_CANONICAL_NAN
-    elif abs_v < 0x0400:
-        if abs_v == 0:
-            f32_bits = sign
-        else:
-            var shift = UInt32(Int(count_leading_zeros(mant)) - 21)
-            f32_bits = sign | (((UInt32(113) - shift) << 23) | (((mant << shift) & 0x03FF) << 13))
-    else:
-        f32_bits = sign | ((abs_v << 13) + 0x38000000)
-    return f32_from_bits(f32_bits)
+    var scaled = f32_to_bits(f32_from_bits(abs_v << 13) * f32_from_bits(0x77800000))
+    var out = sign | (UInt32(0x7F800000) if abs_v == 0x7C00 else scaled)
+    return f32_from_bits(F32_CANONICAL_NAN if abs_v > 0x7C00 else out)
 
 
 def f32_to_f16(value: Float32) -> Int:

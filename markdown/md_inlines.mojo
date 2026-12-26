@@ -96,6 +96,21 @@ struct Scratch(Movable):
         self.min_valid_link_id = 0
 
 
+    def reset(mut self):
+        """Clears every buffer for the next span while keeping allocated capacity."""
+        self.toks.clear()
+        self.start_tags.clear()
+        self.strings.clear()
+        self.delim_tags.clear()
+        self.delims.clear()
+        self.brackets.clear()
+        self.label_buf = String()
+        self.backticks.clear()
+        self.cache = FailCache()
+        self.next_bracket_id = 1
+        self.min_valid_link_id = 0
+
+
 def _flush_text(mut toks: List[Tok], start: Int, end: Int):
     if start < end:
         toks.append(Tok(TokKind.Text, start, end))
@@ -314,6 +329,7 @@ def parse_segmap(
     mut ctx: InlineCtx,
     refdefs: ReferenceDefinitions,
     footnotes: Dict[String, Int],
+    mut sc: Scratch,
     mut out: List[Event],
 ):
     ref bytes = segs.buf
@@ -327,7 +343,7 @@ def parse_segmap(
     var enable_math = ctx.options.contains(ENABLE_MATH)
     var enable_smart = ctx.options.contains(ENABLE_SMART_PUNCTUATION)
 
-    var sc = Scratch()
+    sc.reset()
     var text_start = 0
     var i = 0
     while i < end:
@@ -499,6 +515,22 @@ def parse_segmap(
     )
 
 
+def parse_lines_sc(
+    src: List[UInt8],
+    lines: List[SpanLine],
+    mut ctx: InlineCtx,
+    refdefs: ReferenceDefinitions,
+    footnotes: Dict[String, Int],
+    mut sc: Scratch,
+    mut out: List[Event],
+):
+    """`parse_lines` with a caller-owned, reusable `Scratch` (the upstream `InlineScratch`)."""
+    if len(lines) == 0:
+        return
+    var segs = SegMap.from_lines(src, lines)
+    parse_segmap(segs, src, ctx, refdefs, footnotes, sc, out)
+
+
 def parse_lines(
     src: List[UInt8],
     lines: List[SpanLine],
@@ -508,10 +540,23 @@ def parse_lines(
     mut out: List[Event],
 ):
     """Parses inline content across one or more stripped source lines."""
-    if len(lines) == 0:
+    var sc = Scratch()
+    parse_lines_sc(src, lines, ctx, refdefs, footnotes, sc, out)
+
+
+def parse_table_cell_sc(
+    src: List[UInt8],
+    cell: TableCellSlice,
+    mut ctx: InlineCtx,
+    refdefs: ReferenceDefinitions,
+    footnotes: Dict[String, Int],
+    mut sc: Scratch,
+    mut out: List[Event],
+):
+    if cell.start >= cell.end:
         return
-    var segs = SegMap.from_lines(src, lines)
-    parse_segmap(segs, src, ctx, refdefs, footnotes, out)
+    var segs = SegMap.from_table_cell(src, cell.start, cell.end, cell.has_escaped_pipe)
+    parse_segmap(segs, src, ctx, refdefs, footnotes, sc, out)
 
 
 def parse_table_cell(
@@ -522,10 +567,8 @@ def parse_table_cell(
     footnotes: Dict[String, Int],
     mut out: List[Event],
 ):
-    if cell.start >= cell.end:
-        return
-    var segs = SegMap.from_table_cell(src, cell.start, cell.end, cell.has_escaped_pipe)
-    parse_segmap(segs, src, ctx, refdefs, footnotes, out)
+    var sc = Scratch()
+    parse_table_cell_sc(src, cell, ctx, refdefs, footnotes, sc, out)
 
 
 def parse_inline(src: List[UInt8], options: Options, refdefs: ReferenceDefinitions) -> List[Event]:

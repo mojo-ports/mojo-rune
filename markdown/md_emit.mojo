@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Iterative emission of the finalized block arena into events with exact source byte ranges."""
 
-from md_inlines import InlineCtx, default_ref_budget, parse_lines, parse_table_cell
+from md_inlines import InlineCtx, Scratch, default_ref_budget, parse_lines_sc, parse_table_cell_sc
 from md_table import MAX_AUTOCOMPLETED_CELLS
 from md_tree import NONE, BlockParser, CodeLine, Node, NodeKind
 from md_types import (
@@ -264,6 +264,7 @@ def emit(mut bp: BlockParser) -> List[Event]:
     ref bytes = bp.bytes
     var options = bp.options
     var ctx = InlineCtx(options, default_ref_budget(len(bytes)))
+    var sc = Scratch()
     var autocompleted_cells = 0
     var stack = List[Frame]()
     stack.append(_enter(0, False, False))
@@ -342,7 +343,7 @@ def emit(mut bp: BlockParser) -> List[Event]:
             if options.contains(ENABLE_HEADING_ATTRIBUTES):
                 _strip_heading_attrs(bytes, lines, sev)
             out.append(sev^)
-            parse_lines(bytes, lines, ctx, bp.refdefs, bp.footnotes, out)
+            parse_lines_sc(bytes, lines, ctx, bp.refdefs, bp.footnotes, sc, out)
             var eev = ev_end(TagKind.Heading, rs, re)
             eev.level = level
             out.append(eev^)
@@ -370,7 +371,7 @@ def emit(mut bp: BlockParser) -> List[Event]:
                     any_nonempty = True
                     break
             if any_nonempty:
-                parse_lines(bytes, lines, ctx, bp.refdefs, bp.footnotes, out)
+                parse_lines_sc(bytes, lines, ctx, bp.refdefs, bp.footnotes, sc, out)
             if not frame.in_tight_item:
                 out.append(ev_end(TagKind.Paragraph, rs, re))
         elif kind == NodeKind.CodeBlock:
@@ -401,7 +402,7 @@ def emit(mut bp: BlockParser) -> List[Event]:
             for k in range(hc):
                 var cell = table.cells[k]
                 out.append(ev_start(TagKind.TableCell, cell.raw_start, cell.raw_end))
-                parse_table_cell(bytes, cell, ctx, bp.refdefs, bp.footnotes, out)
+                parse_table_cell_sc(bytes, cell, ctx, bp.refdefs, bp.footnotes, sc, out)
                 out.append(ev_end(TagKind.TableCell, cell.raw_start, cell.raw_end))
             out.append(ev_end(TagKind.TableHead, table.header_start, table.header_end_off))
             var cell_start = table.header_end
@@ -414,7 +415,7 @@ def emit(mut bp: BlockParser) -> List[Event]:
                     var cell = table.cells[k]
                     col += 1
                     out.append(ev_start(TagKind.TableCell, cell.raw_start, cell.raw_end))
-                    parse_table_cell(bytes, cell, ctx, bp.refdefs, bp.footnotes, out)
+                    parse_table_cell_sc(bytes, cell, ctx, bp.refdefs, bp.footnotes, sc, out)
                     out.append(ev_end(TagKind.TableCell, cell.raw_start, cell.raw_end))
                 cell_start = row.cell_end
                 if not options.contains(NO_TABLE_CELL_PADDING):

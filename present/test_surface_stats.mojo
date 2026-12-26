@@ -333,7 +333,7 @@ def walk(events: List[Int]) raises:
 
 def test_every_sequence_of_seconds_publishes_and_warns_as_the_old_meter_did() raises:
     var alpha = 7
-    for length in range(1, 4):
+    for length in range(1, 6):
         var total = 1
         for _ in range(length):
             total *= alpha

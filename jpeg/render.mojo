@@ -13,6 +13,7 @@ from color import (
     UpsampleFilter,
     clamp_u8,
     convert_row,
+    copy_bytes,
     upsample_row_integer,
     vertical_pair_integer,
 )
@@ -124,14 +125,14 @@ def idct_mcu_row_from_coeffs(
                 idct_block(coeffs[i], off, quants[i], strip.planes[i], (vy * 8) * stride + bx * 8, stride, ws)
 
 
-struct StripFiller(Copyable):
+struct StripFiller[mut: Bool, //, origin: Origin[mut=mut]](Copyable):
     """Strip producer: `mode 0` decodes a sequential scan from the bitstream, `mode 1` runs the
     IDCT over buffered coefficients."""
 
     var mode: Int
     var coeffs: List[List[Int16]]
     var quants: List[List[UInt16]]
-    var br: BitReader
+    var br: BitReader[Self.origin]
     var scan: ScanHeader
     var dc_huff: List[HuffmanTable]
     var ac_huff: List[HuffmanTable]
@@ -143,11 +144,11 @@ struct StripFiller(Copyable):
     var coeff: List[Int16]
     var ws: List[Int32]
 
-    def __init__(out self):
+    def __init__(out self, ref [Self.origin] data: List[UInt8]):
         self.mode = 1
         self.coeffs = List[List[Int16]]()
         self.quants = List[List[UInt16]]()
-        self.br = BitReader(List[UInt8](), 0)
+        self.br = BitReader[Self.origin](data, 0)
         self.scan = ScanHeader()
         self.dc_huff = List[HuffmanTable]()
         self.ac_huff = List[HuffmanTable]()
@@ -488,8 +489,7 @@ def emit_mcu_row(
             var stride = cur.strides[i]
             if rx == 1 and (ry == 1 or filter == UpsampleFilter.Nearest):
                 var co = local_cy * stride
-                for x in range(w):
-                    rows[i][x] = cur.planes[i][co + x]
+                copy_bytes(cur.planes[i], co, rows[i], 0, w)
                 continue
             if near_cy < base_cy and has_prev:
                 upsample_row_integer(cur.planes[i], local_cy * stride, prev_last[i], 0, cs[0], w, rx, ry, y, filter, rows[i])
@@ -510,7 +510,7 @@ def run_rolling_strips(
     filter: UpsampleFilter,
     limits: DecodeLimits,
     mut dst: RowSink,
-    mut filler: StripFiller,
+    mut filler: StripFiller[_],
 ) raises:
     var w = frame.width
     var need_neighbor = filter == UpsampleFilter.Triangle and frame.max_v > 1

@@ -173,7 +173,7 @@ def write_backref(
     var src = pos - dist
     for i in range(length):
         out[pos + i] = out[src + i]
-    if cache_bits > 0:
+    if cache_bits > 0 and length > 0:
         # copy_cached: which pixels get inserted depends on the overlap case
         if dist == 1:
             var px = out[pos]
@@ -286,6 +286,15 @@ def advance_xy(mut x: Int, mut y: Int, width: Int, delta: Int):
         y = y + nx // width
 
 
+def mask_and_sync(mut br: BitReader, byte_pos: Int, buf: UInt64, bits: Int):
+    var masked = buf
+    if bits < 64:
+        masked = buf & ((UInt64(1) << UInt64(bits)) - 1)
+    br.pos = byte_pos
+    br.buf = masked
+    br.bits = bits
+
+
 def decode_single_group(
     dmap: List[Int],
     mut br: BitReader,
@@ -303,15 +312,14 @@ def decode_single_group(
         var byte_pos = br.pos
         var buf = br.buf
         var bits = br.bits
-        decode_span_fast(
-            dmap, br.data, limit, byte_pos, buf, bits, width, num_pixels, num_pixels, pos, g, out, cache, cache_bits
-        )
-        var masked = buf
-        if bits < 64:
-            masked = buf & ((UInt64(1) << UInt64(bits)) - 1)
-        br.pos = byte_pos
-        br.buf = masked
-        br.bits = bits
+        try:
+            decode_span_fast(
+                dmap, br.data, limit, byte_pos, buf, bits, width, num_pixels, num_pixels, pos, g, out, cache, cache_bits
+            )
+        except e:
+            mask_and_sync(br, byte_pos, buf, bits)
+            raise e^
+        mask_and_sync(br, byte_pos, buf, bits)
     while pos < num_pixels:
         pos += decode_token_slow(dmap, br, g, width, num_pixels, pos, out, cache, cache_bits)
 
@@ -344,6 +352,7 @@ def decode_multi_group(
         while pos < num_pixels and byte_pos <= limit:
             var group_idx = meta_group(meta_img[(y >> huffman_bits) * meta_w + (x >> huffman_bits)])
             if group_idx >= len(groups):
+                mask_and_sync(br, byte_pos, buf, bits)
                 raise Error("InvalidBitstream")
             var tile_rem = tile_w - (x & tile_mask)
             if width - x < tile_rem:
@@ -351,16 +360,15 @@ def decode_multi_group(
             var span_start = pos
             var lim = num_pixels - span_start
             var span_end = span_start + (tile_rem if tile_rem < lim else lim)
-            decode_span_fast(
-                dmap, br.data, limit, byte_pos, buf, bits, width, num_pixels, span_end, pos, groups[group_idx], out, cache, cache_bits
-            )
+            try:
+                decode_span_fast(
+                    dmap, br.data, limit, byte_pos, buf, bits, width, num_pixels, span_end, pos, groups[group_idx], out, cache, cache_bits
+                )
+            except e:
+                mask_and_sync(br, byte_pos, buf, bits)
+                raise e^
             advance_xy(x, y, width, pos - span_start)
-        var masked = buf
-        if bits < 64:
-            masked = buf & ((UInt64(1) << UInt64(bits)) - 1)
-        br.pos = byte_pos
-        br.buf = masked
-        br.bits = bits
+        mask_and_sync(br, byte_pos, buf, bits)
 
     if pos < num_pixels:
         var group_idx = meta_group(meta_img[(y >> huffman_bits) * meta_w + (x >> huffman_bits)])

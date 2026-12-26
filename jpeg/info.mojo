@@ -2,6 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """JPEG metadata types, validated frame/scan geometry and the `APP2` ICC reassembly state."""
 
+from error import ISIZE_MAX
+
 comptime MAX_COMPONENTS: Int = 4
 
 
@@ -145,19 +147,27 @@ struct JpegInfo(Copyable):
         self.jfif = JfifInfo(0, 0, DensityUnit.Unitless, 0, 0)
         self.restart_interval = 0
 
+    def byte_len(self, channels: Int) -> Int:
+        """Checked `width * height * channels`; `-1` stands for Rust's `None` (> isize::MAX)."""
+        var px = UInt64(self.width) * UInt64(self.height)  # u32 * u32 never overflows u64
+        var ch = UInt64(channels)
+        if ch != 0 and px > UInt64(ISIZE_MAX) // ch:
+            return -1
+        return Int(px * ch)
+
     def rgba8_byte_len(self) -> Int:
-        return self.width * self.height * 4
+        return self.byte_len(4)
 
     def rgb8_byte_len(self) -> Int:
-        return self.width * self.height * 3
+        return self.byte_len(3)
 
     def raw_byte_len(self) -> Int:
-        return self.width * self.height * self.color_space.channels()
+        return self.byte_len(self.color_space.channels())
 
     def components_active(self) -> List[ComponentInfo]:
         var out = List[ComponentInfo]()
         for i in range(min(self.num_components, MAX_COMPONENTS)):
-            out.append(self.components[i])
+            out.append(self.components[i] if i < len(self.components) else ComponentInfo())
         return out^
 
 

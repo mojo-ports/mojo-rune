@@ -7,10 +7,11 @@ specializations and the dense `append_*` paths are replaced by one generic scatt
 buffers are always zero-filled up front. Errors are `Error("<ExrError variant>")`.
 """
 
+from std.os import abort
 from exr_error import ExrLimits, mem_limit_error, NEEDED_NONE
 from exr_types import Channel, Compression, ExrInfo, PixelType
 from exr_header import ParsedHeader, TileDesc, parse_header, le_u32_at, le_i32_at, slice_copy
-from exr_compress import DecodeScratch, decompress_chunk
+from exr_compress import DecodeScratch, decompress_chunk, decompress_chunk_range
 from exr_f16 import f16_to_f32, f32_to_f16, f32_from_bits, F16_ONE, F16_ZERO
 
 comptime I32_MAX: Int = 2147483647
@@ -130,6 +131,125 @@ def _load_f16(line: List[UInt8], p: Int, pt: PixelType) -> Int:
     return f32_to_f16(_load_f32(line, p, pt))
 
 
+def _all_type(m: ColorMapping, pt: PixelType) -> Bool:
+    return (
+        m.r.present and m.g.present and m.b.present and m.a.present
+        and m.r.pixel_type == pt and m.g.pixel_type == pt and m.b.pixel_type == pt and m.a.pixel_type == pt
+    )
+
+
+def _fused_f32_from_f32(
+    mut dst: List[Float32], d0: Int, count: Int, line: List[UInt8], m: ColorMapping, base: Int, sx: Int
+):
+    var dp = dst.unsafe_ptr().unsafe_offset(d0)
+    var lp = line.unsafe_ptr()
+    var r = lp.unsafe_offset(base + m.r.byte_offset + sx * 4).unsafe_bitcast[UInt32]()
+    var g = lp.unsafe_offset(base + m.g.byte_offset + sx * 4).unsafe_bitcast[UInt32]()
+    var b = lp.unsafe_offset(base + m.b.byte_offset + sx * 4).unsafe_bitcast[UInt32]()
+    var a = lp.unsafe_offset(base + m.a.byte_offset + sx * 4).unsafe_bitcast[UInt32]()
+    var o = dp.unsafe_bitcast[UInt32]()
+    for i in range(count):
+        o.unsafe_offset(4 * i)[] = r.unsafe_offset(i)[]
+        o.unsafe_offset(4 * i + 1)[] = g.unsafe_offset(i)[]
+        o.unsafe_offset(4 * i + 2)[] = b.unsafe_offset(i)[]
+        o.unsafe_offset(4 * i + 3)[] = a.unsafe_offset(i)[]
+
+
+def _fused_f32_from_f16(
+    mut dst: List[Float32], d0: Int, count: Int, line: List[UInt8], m: ColorMapping, base: Int, sx: Int
+):
+    var dp = dst.unsafe_ptr().unsafe_offset(d0)
+    var lp = line.unsafe_ptr()
+    var r = lp.unsafe_offset(base + m.r.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var g = lp.unsafe_offset(base + m.g.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var b = lp.unsafe_offset(base + m.b.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var a = lp.unsafe_offset(base + m.a.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    for i in range(count):
+        dp.unsafe_offset(4 * i)[] = f16_to_f32(Int(r.unsafe_offset(i)[]))
+        dp.unsafe_offset(4 * i + 1)[] = f16_to_f32(Int(g.unsafe_offset(i)[]))
+        dp.unsafe_offset(4 * i + 2)[] = f16_to_f32(Int(b.unsafe_offset(i)[]))
+        dp.unsafe_offset(4 * i + 3)[] = f16_to_f32(Int(a.unsafe_offset(i)[]))
+
+
+def _fused_f16_from_f16(
+    mut dst: List[UInt16], d0: Int, count: Int, line: List[UInt8], m: ColorMapping, base: Int, sx: Int
+):
+    var dp = dst.unsafe_ptr().unsafe_offset(d0)
+    var lp = line.unsafe_ptr()
+    var r = lp.unsafe_offset(base + m.r.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var g = lp.unsafe_offset(base + m.g.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var b = lp.unsafe_offset(base + m.b.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    var a = lp.unsafe_offset(base + m.a.byte_offset + sx * 2).unsafe_bitcast[UInt16]()
+    for i in range(count):
+        dp.unsafe_offset(4 * i)[] = r.unsafe_offset(i)[]
+        dp.unsafe_offset(4 * i + 1)[] = g.unsafe_offset(i)[]
+        dp.unsafe_offset(4 * i + 2)[] = b.unsafe_offset(i)[]
+        dp.unsafe_offset(4 * i + 3)[] = a.unsafe_offset(i)[]
+
+
+def _fused_luma_f32(
+    mut dst: List[Float32], d0: Int, count: Int, stride: Int, line: List[UInt8], m: ColorMapping, base: Int, sx: Int
+):
+    var dp = dst.unsafe_ptr().unsafe_offset(d0)
+    var lp = line.unsafe_ptr()
+    var is_half = m.r.pixel_type == PixelType.Half
+    var step = 2 if is_half else 4
+    var src = lp.unsafe_offset(base + m.r.byte_offset + sx * step)
+    if is_half:
+        var q = src.unsafe_bitcast[UInt16]()
+        for i in range(count):
+            var v = f16_to_f32(Int(q.unsafe_offset(i)[]))
+            dp.unsafe_offset(stride * i)[] = v
+            dp.unsafe_offset(stride * i + 1)[] = v
+            dp.unsafe_offset(stride * i + 2)[] = v
+            if stride == 4:
+                dp.unsafe_offset(4 * i + 3)[] = 1.0
+    else:
+        var q = src.unsafe_bitcast[UInt32]()
+        for i in range(count):
+            var v = f32_from_bits(q.unsafe_offset(i)[])
+            dp.unsafe_offset(stride * i)[] = v
+            dp.unsafe_offset(stride * i + 1)[] = v
+            dp.unsafe_offset(stride * i + 2)[] = v
+            if stride == 4:
+                dp.unsafe_offset(4 * i + 3)[] = 1.0
+
+
+def _lane_f32(
+    mut dst: List[Float32],
+    d0: Int,
+    count: Int,
+    stride: Int,
+    line: List[UInt8],
+    plan: ChannelPlan,
+    base: Int,
+    start_x: Int,
+    default: Float32,
+):
+    """One output lane of `count` pixels; the channel kind is resolved once outside the pixel loop."""
+    var dp = dst.unsafe_ptr()
+    var lp = line.unsafe_ptr()
+    if not plan.present:
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * stride)[] = default
+        return
+    var pt = plan.pixel_type
+    var step = pt.byte_size()
+    var p = lp.unsafe_offset(base + plan.byte_offset + start_x * step)
+    if pt == PixelType.Float:
+        var q = p.unsafe_bitcast[UInt32]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * stride)[] = f32_from_bits(q.unsafe_offset(i)[])
+    elif pt == PixelType.Half:
+        var q = p.unsafe_bitcast[UInt16]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * stride)[] = f16_to_f32(Int(q.unsafe_offset(i)[]))
+    else:
+        var q = p.unsafe_bitcast[UInt32]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * stride)[] = Float32(q.unsafe_offset(i)[])
+
+
 def write_f32(
     mut dst: List[Float32],
     dst_start: Int,
@@ -141,32 +261,79 @@ def write_f32(
     start_x: Int,
 ):
     """Writes `count` pixels of `stride` (3 or 4) lanes; alpha lane defaults to 1.0, color lanes to 0.0."""
-    for i in range(count):
-        var d = dst_start + i * stride
-        var x = start_x + i
-        if mapping.is_luma:
-            var v = _load_f32(line, line_off + mapping.r.byte_offset + x * mapping.r.pixel_type.byte_size(), mapping.r.pixel_type)
-            dst[d] = v
-            dst[d + 1] = v
-            dst[d + 2] = v
-        else:
-            if mapping.r.present:
-                dst[d] = _load_f32(line, line_off + mapping.r.byte_offset + x * mapping.r.pixel_type.byte_size(), mapping.r.pixel_type)
-            else:
-                dst[d] = 0.0
-            if mapping.g.present:
-                dst[d + 1] = _load_f32(line, line_off + mapping.g.byte_offset + x * mapping.g.pixel_type.byte_size(), mapping.g.pixel_type)
-            else:
-                dst[d + 1] = 0.0
-            if mapping.b.present:
-                dst[d + 2] = _load_f32(line, line_off + mapping.b.byte_offset + x * mapping.b.pixel_type.byte_size(), mapping.b.pixel_type)
-            else:
-                dst[d + 2] = 0.0
-        if stride == 4:
-            if mapping.a.present:
-                dst[d + 3] = _load_f32(line, line_off + mapping.a.byte_offset + x * mapping.a.pixel_type.byte_size(), mapping.a.pixel_type)
-            else:
-                dst[d + 3] = 1.0
+    if count <= 0:
+        return
+    if dst_start < 0 or dst_start + count * stride > len(dst):
+        abort("write_f32: destination out of range")
+    _check_plan(mapping.r, line_off, start_x, count, len(line))
+    if not mapping.is_luma:
+        _check_plan(mapping.g, line_off, start_x, count, len(line))
+        _check_plan(mapping.b, line_off, start_x, count, len(line))
+    if stride == 4:
+        _check_plan(mapping.a, line_off, start_x, count, len(line))
+    if not mapping.is_luma and stride == 4 and _all_type(mapping, PixelType.Float):
+        _fused_f32_from_f32(dst, dst_start, count, line, mapping, line_off, start_x)
+        return
+    if not mapping.is_luma and stride == 4 and _all_type(mapping, PixelType.Half):
+        _fused_f32_from_f16(dst, dst_start, count, line, mapping, line_off, start_x)
+        return
+    if mapping.is_luma and not mapping.a.present and mapping.r.present and mapping.r.pixel_type != PixelType.Uint:
+        _fused_luma_f32(dst, dst_start, count, stride, line, mapping, line_off, start_x)
+        return
+    _lane_f32(dst, dst_start, count, stride, line, mapping.r, line_off, start_x, 0.0)
+    if mapping.is_luma:
+        var dp = dst.unsafe_ptr()
+        for i in range(count):
+            var d = dst_start + i * stride
+            var v = dp.unsafe_offset(d)[]
+            dp.unsafe_offset(d + 1)[] = v
+            dp.unsafe_offset(d + 2)[] = v
+    else:
+        _lane_f32(dst, dst_start + 1, count, stride, line, mapping.g, line_off, start_x, 0.0)
+        _lane_f32(dst, dst_start + 2, count, stride, line, mapping.b, line_off, start_x, 0.0)
+    if stride == 4:
+        _lane_f32(dst, dst_start + 3, count, stride, line, mapping.a, line_off, start_x, 1.0)
+
+
+def _check_plan(plan: ChannelPlan, line_off: Int, start_x: Int, count: Int, line_len: Int):
+    if plan.present:
+        var step = plan.pixel_type.byte_size()
+        var lo = line_off + plan.byte_offset + start_x * step
+        if lo < 0 or lo + count * step > line_len:
+            abort("gather: source out of range")
+
+
+def _lane_f16(
+    mut dst: List[UInt16],
+    d0: Int,
+    count: Int,
+    line: List[UInt8],
+    plan: ChannelPlan,
+    base: Int,
+    start_x: Int,
+    default: Int,
+):
+    var dp = dst.unsafe_ptr()
+    var lp = line.unsafe_ptr()
+    if not plan.present:
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * 4)[] = UInt16(default)
+        return
+    var pt = plan.pixel_type
+    var step = pt.byte_size()
+    var p = lp.unsafe_offset(base + plan.byte_offset + start_x * step)
+    if pt == PixelType.Half:
+        var q = p.unsafe_bitcast[UInt16]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * 4)[] = q.unsafe_offset(i)[]
+    elif pt == PixelType.Float:
+        var q = p.unsafe_bitcast[UInt32]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * 4)[] = UInt16(f32_to_f16(f32_from_bits(q.unsafe_offset(i)[])))
+    else:
+        var q = p.unsafe_bitcast[UInt32]()
+        for i in range(count):
+            dp.unsafe_offset(d0 + i * 4)[] = UInt16(f32_to_f16(Float32(q.unsafe_offset(i)[])))
 
 
 def write_rgba_f16(
@@ -178,31 +345,30 @@ def write_rgba_f16(
     mapping: ColorMapping,
     start_x: Int,
 ):
-    for i in range(count):
-        var d = dst_start + i * 4
-        var x = start_x + i
-        if mapping.is_luma:
-            var v = _load_f16(line, line_off + mapping.r.byte_offset + x * mapping.r.pixel_type.byte_size(), mapping.r.pixel_type)
-            dst[d] = UInt16(v)
-            dst[d + 1] = UInt16(v)
-            dst[d + 2] = UInt16(v)
-        else:
-            if mapping.r.present:
-                dst[d] = UInt16(_load_f16(line, line_off + mapping.r.byte_offset + x * mapping.r.pixel_type.byte_size(), mapping.r.pixel_type))
-            else:
-                dst[d] = UInt16(F16_ZERO)
-            if mapping.g.present:
-                dst[d + 1] = UInt16(_load_f16(line, line_off + mapping.g.byte_offset + x * mapping.g.pixel_type.byte_size(), mapping.g.pixel_type))
-            else:
-                dst[d + 1] = UInt16(F16_ZERO)
-            if mapping.b.present:
-                dst[d + 2] = UInt16(_load_f16(line, line_off + mapping.b.byte_offset + x * mapping.b.pixel_type.byte_size(), mapping.b.pixel_type))
-            else:
-                dst[d + 2] = UInt16(F16_ZERO)
-        if mapping.a.present:
-            dst[d + 3] = UInt16(_load_f16(line, line_off + mapping.a.byte_offset + x * mapping.a.pixel_type.byte_size(), mapping.a.pixel_type))
-        else:
-            dst[d + 3] = UInt16(F16_ONE)
+    if count <= 0:
+        return
+    if dst_start < 0 or dst_start + count * 4 > len(dst):
+        abort("write_rgba_f16: destination out of range")
+    _check_plan(mapping.r, line_off, start_x, count, len(line))
+    if not mapping.is_luma:
+        _check_plan(mapping.g, line_off, start_x, count, len(line))
+        _check_plan(mapping.b, line_off, start_x, count, len(line))
+    _check_plan(mapping.a, line_off, start_x, count, len(line))
+    if not mapping.is_luma and _all_type(mapping, PixelType.Half):
+        _fused_f16_from_f16(dst, dst_start, count, line, mapping, line_off, start_x)
+        return
+    _lane_f16(dst, dst_start, count, line, mapping.r, line_off, start_x, F16_ZERO)
+    if mapping.is_luma:
+        var dp = dst.unsafe_ptr()
+        for i in range(count):
+            var d = dst_start + i * 4
+            var v = dp.unsafe_offset(d)[]
+            dp.unsafe_offset(d + 1)[] = v
+            dp.unsafe_offset(d + 2)[] = v
+    else:
+        _lane_f16(dst, dst_start + 1, count, line, mapping.g, line_off, start_x, F16_ZERO)
+        _lane_f16(dst, dst_start + 2, count, line, mapping.b, line_off, start_x, F16_ZERO)
+    _lane_f16(dst, dst_start + 3, count, line, mapping.a, line_off, start_x, F16_ONE)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -502,8 +668,7 @@ def decode_part(
     if not is_tiled:
         for chunk_idx in range(scan.num_chunks):
             var ck = read_scanline_chunk(bytes, info, data_h, scan, chunk_idx)
-            var packed = slice_copy(bytes, ck.packed_lo, ck.packed_hi)
-            decompress_chunk(info.compression, packed, ck.raw_bytes, data_w, ck.lines, info.channels, max_bytes, scratch)
+            decompress_chunk_range(info.compression, bytes, ck.packed_lo, ck.packed_hi, ck.raw_bytes, data_w, ck.lines, info.channels, max_bytes, scratch)
             for rel_y in range(ck.lines):
                 sink_span(sink, 0, ck.first_row + rel_y, data_w, scan_mapping, scratch.raw, rel_y * scan.row_raw_bytes)
     else:
@@ -518,8 +683,7 @@ def decode_part(
         var dummy = List[UInt8]()
         for chunk_idx in range(tiled.num_chunks):
             var ck = read_tile_chunk(bytes, info.compression, data_w, data_h, tiled, chunk_idx, dummy, False)
-            var packed = slice_copy(bytes, ck.packed_lo, ck.packed_hi)
-            decompress_chunk(info.compression, packed, ck.chunk_raw_bytes, ck.tw, ck.th, info.channels, max_bytes, scratch)
+            decompress_chunk_range(info.compression, bytes, ck.packed_lo, ck.packed_hi, ck.chunk_raw_bytes, ck.tw, ck.th, info.channels, max_bytes, scratch)
             var mapping = full_mapping
             if ck.tw != max_tw:
                 if not has_edge:

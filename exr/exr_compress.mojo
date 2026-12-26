@@ -8,6 +8,9 @@ reference (`reconstruct` + `interleave`, `reorder` + `predictor`), which Rust's 
 `decompress_chunk` leaves its result in `scratch.raw[0:expected_len]` instead of returning a slice.
 """
 
+from exr_mem import copy_bytes
+from exr_header import slice_copy
+from std.os import abort
 from container import compress_zlib
 from container import decompress_zlib_with_scratch
 from inflate import InflateScratch
@@ -38,14 +41,18 @@ def reorder_predict(raw: List[UInt8], mut dst: List[UInt8]):
     dst.clear()
     if n == 0:
         return
-    for i in range(0, n, 2):
-        dst.append(raw[i])
-    for i in range(1, n, 2):
-        dst.append(raw[i])
-    var prev = Int(dst[0])
+    dst.resize(n, 0)
+    var rp = raw.unsafe_ptr()
+    var dp = dst.unsafe_ptr()
+    var half = (n + 1) // 2
+    for i in range(half):
+        dp.unsafe_offset(i)[] = rp.unsafe_offset(2 * i)[]
+    for i in range(n // 2):
+        dp.unsafe_offset(half + i)[] = rp.unsafe_offset(2 * i + 1)[]
+    var prev = Int(dp.unsafe_offset(0)[])
     for i in range(1, n):
-        var cur = Int(dst[i])
-        dst[i] = UInt8((cur - prev + 128) & 0xFF)
+        var cur = Int(dp.unsafe_offset(i)[])
+        dp.unsafe_offset(i)[] = UInt8((cur - prev + 128) & 0xFF)
         prev = cur
 
 
@@ -53,16 +60,19 @@ def reconstruct_interleave(src: List[UInt8], mut raw: List[UInt8], n: Int):
     """Inverse of `reorder_predict`: undo the predictor then interleave halves into `raw[0:n]`."""
     if n == 0:
         return
+    if len(raw) < n or len(src) < n:
+        abort("reconstruct_interleave: buffer too small")
     var half = (n + 1) // 2
-    var prev = Int(src[0])
-    # s[i] is reconstructed lazily: raw even slots take s[0:half), odd slots s[half:n)
-    raw[0] = UInt8(prev)
-    for i in range(1, n):
-        prev = (prev + Int(src[i]) - 128) & 0xFF
-        if i < half:
-            raw[2 * i] = UInt8(prev)
-        else:
-            raw[2 * (i - half) + 1] = UInt8(prev)
+    var sp = src.unsafe_ptr()
+    var rp = raw.unsafe_ptr()
+    var prev = Int(sp.unsafe_offset(0)[])
+    rp.unsafe_offset(0)[] = UInt8(prev)
+    for i in range(1, half):
+        prev = (prev + Int(sp.unsafe_offset(i)[]) - 128) & 0xFF
+        rp.unsafe_offset(2 * i)[] = UInt8(prev)
+    for i in range(half, n):
+        prev = (prev + Int(sp.unsafe_offset(i)[]) - 128) & 0xFF
+        rp.unsafe_offset(2 * (i - half) + 1)[] = UInt8(prev)
 
 
 def rle_decompress(src: List[UInt8], mut out: List[UInt8], expected_len: Int) raises:
@@ -177,11 +187,11 @@ def decompress_chunk(
         raise Error("UnsupportedCompression(" + String(compression.to_byte()) + ")")
     if expected_len > max_bytes:
         raise mem_limit_error(expected_len, max_bytes)
-    while len(scratch.raw) < expected_len:
-        scratch.raw.append(0)
+    if len(scratch.raw) < expected_len:
+        scratch.raw.resize(expected_len, 0)
     if len(packed) == expected_len:
-        for i in range(expected_len):
-            scratch.raw[i] = packed[i]
+        if expected_len > 0:
+            copy_bytes(scratch.raw, 0, packed, 0, expected_len)
         return
     if compression == Compression.Rle:
         rle_decompress(packed, scratch.tmp, expected_len)
@@ -209,6 +219,29 @@ def decompress_chunk(
         raise Error("InvalidData")
     else:
         raise Error("UnsupportedCompression(" + String(compression.to_byte()) + ")")
+
+
+def decompress_chunk_range(
+    compression: Compression,
+    bytes: List[UInt8],
+    lo: Int,
+    hi: Int,
+    expected_len: Int,
+    width: Int,
+    lines: Int,
+    channels: List[Channel],
+    max_bytes: Int,
+    mut scratch: DecodeScratch,
+) raises:
+    """`decompress_chunk` over `bytes[lo:hi]`; chunks stored verbatim skip the intermediate copy."""
+    var n = hi - lo
+    if n == expected_len and compression.is_decodable() and expected_len <= max_bytes:
+        if len(scratch.raw) < expected_len:
+            scratch.raw.resize(expected_len, 0)
+        copy_bytes(scratch.raw, 0, bytes, lo, expected_len)
+        return
+    var packed = slice_copy(bytes, lo, hi)
+    decompress_chunk(compression, packed, expected_len, width, lines, channels, max_bytes, scratch)
 
 
 def compress_chunk(

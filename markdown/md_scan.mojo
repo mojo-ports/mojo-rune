@@ -83,11 +83,9 @@ struct BacktickIndex(Movable):
     var ov_cursor: List[Int]
 
     def __init__(out self):
+        # Allocated lazily by `find_close`: most inline spans contain no backtick at all.
         self.small_cursor = List[Int]()
         self.small_last = List[Int]()
-        for _ in range(SMALL_BACKTICK_MAX):
-            self.small_cursor.append(0)
-            self.small_last.append(0)
         self.scanned_to_eof = False
         self.overflow_built = False
         self.ov_lens = List[Int]()
@@ -95,7 +93,7 @@ struct BacktickIndex(Movable):
         self.ov_cursor = List[Int]()
 
     def clear(mut self):
-        for k in range(SMALL_BACKTICK_MAX):
+        for k in range(len(self.small_cursor)):
             self.small_cursor[k] = 0
             self.small_last[k] = 0
         self.scanned_to_eof = False
@@ -109,6 +107,9 @@ struct BacktickIndex(Movable):
         """Returns `(close_start, close_end)` within `bytes[..end]`, or `(-1, -1)`."""
         if length == 0 or open_end >= end:
             return (-1, -1)
+        if len(self.small_cursor) == 0:
+            self.small_cursor = List[Int](length=SMALL_BACKTICK_MAX, fill=0)
+            self.small_last = List[Int](length=SMALL_BACKTICK_MAX, fill=0)
         if length <= SMALL_BACKTICK_MAX:
             var idx = length - 1
             if self.scanned_to_eof and self.small_last[idx] < open_end:

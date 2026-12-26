@@ -16,7 +16,7 @@ from container import (
 )
 from deflate import Deflater, compress_raw
 from huffman import build_enc_codes
-from inflate import decompress_raw
+from inflate import decompress_raw, InflateScratch, InflateLimits, inflate_raw_stream_with_limits
 from inflate_stream import (
     S_BLOCK_HEADER,
     S_HUFF_SYM,
@@ -641,6 +641,82 @@ def test_zlib_inflater_latches_terminal_error() raises:
     except e:
         e2 = String(e)
     assert_equal(e2, e1)
+
+
+def run_stream_mode(z: List[UInt8], fast: Bool, in_chunk: Int, out_chunk: Int, mut out: List[UInt8]) -> String:
+    var inf = ZlibInflater()
+    inf.fast_enabled = fast
+    var buf = List[UInt8](length=out_chunk, fill=0)
+    var pos = 0
+    var steps = 0
+    try:
+        while not inf.is_done():
+            var end = min(pos + in_chunk, len(z)) if pos < len(z) else pos
+            var p = inf.decompress(z, pos, end, buf, 0, out_chunk)
+            pos += p.consumed
+            for i in range(p.written):
+                out.append(buf[i])
+            steps += 1
+            if not p.done and p.consumed == 0 and p.written == 0:
+                return "STALL"
+    except e:
+        return String(e) + ":" + String(inf.total_out)
+    return "OK"
+
+
+def test_fast_path_matches_general_loop() raises:
+    """Stream and one-shot fast paths give the same output/errors as the general loop, incl. corrupt input."""
+    var data = List[UInt8]()
+    var seed = UInt64(99)
+    for i in range(60000):
+        seed = seed * UInt64(6364136223846793005) + UInt64(1442695040888963407)
+        if i % 3000 < 1500:
+            data.append(UInt8((i // 7) & 0x1F))
+        else:
+            data.append(UInt8(seed >> 56))
+    var cases = 0
+    for level in [1, 6, 9]:
+        var z0 = compress_zlib(data, level)
+        for variant in range(60):
+            var z = z0.copy()
+            if variant > 0:
+                seed = seed * UInt64(6364136223846793005) + UInt64(1442695040888963407)
+                var at = Int(seed >> 33) % len(z)
+                z[at] ^= UInt8(1 << (variant % 8))
+                if variant % 5 == 0:
+                    z.shrink(at)
+            for ci in range(3):
+                var in_chunk = 4096 if ci == 0 else (65536 if ci == 1 else 300)
+                var out_chunk = 5000 if ci != 2 else 70000
+                var oa = List[UInt8]()
+                var ob = List[UInt8]()
+                var ra = run_stream_mode(z, True, in_chunk, out_chunk, oa)
+                var rb = run_stream_mode(z, False, in_chunk, out_chunk, ob)
+                assert_equal(ra, rb)
+                assert_true(same(oa, ob))
+                cases += 1
+            # one-shot (raw payload after the 2-byte zlib header)
+            var raw = slice_of(z, 2, len(z))
+            var sa = InflateScratch()
+            var sb = InflateScratch()
+            sb.fast_enabled = False
+            var xa = List[UInt8]()
+            var xb = List[UInt8]()
+            var ea = String("OK")
+            var eb = String("OK")
+            try:
+                _ = inflate_raw_stream_with_limits(raw, 0, xa, InflateLimits.new(INT_MAX), sa)
+            except e:
+                ea = String(e)
+            try:
+                _ = inflate_raw_stream_with_limits(raw, 0, xb, InflateLimits.new(INT_MAX), sb)
+            except e:
+                eb = String(e)
+            assert_equal(ea, eb)
+            if ea == "OK":
+                assert_true(same(xa, xb))
+            cases += 1
+    assert_true(cases > 500)
 
 
 # ----- ZlibDeflater -----

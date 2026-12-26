@@ -6,6 +6,8 @@ Deviation: only the general (non fast-path) Huffman decode loop and wavelet loop
 the semantics the Rust fast paths must reproduce, so results are identical. Errors are `Error("<ExrError variant>")`.
 """
 
+from std.os import abort
+from std.bit import byte_swap
 from exr_error import mem_limit_error, NEEDED_NONE, ISIZE_MAX
 from exr_types import Channel
 
@@ -137,12 +139,16 @@ def huf_unpack_enc_table(
 def huf_canonical_code_table(mut hcode: List[UInt64], im: Int, i_m: Int) raises:
     var counts = List[UInt64](length=HUF_MAX_BITS + 1, fill=0)
     var active = 0
+    if i_m >= len(hcode):
+        abort("huf_canonical_code_table: range outside table")
+    var hp = hcode.unsafe_ptr()
+    var cp = counts.unsafe_ptr()
     for i in range(im, i_m + 1):
-        var l = Int(hcode[i])
+        var l = Int(hp.unsafe_offset(i)[])
         if l > HUF_MAX_BITS:
             raise Error("InvalidData")
         if l > 0:
-            counts[l] += 1
+            cp.unsafe_offset(l)[] += 1
             active += 1
     if active == 0:
         raise Error("InvalidData")
@@ -158,13 +164,13 @@ def huf_canonical_code_table(mut hcode: List[UInt64], im: Int, i_m: Int) raises:
     if active >= 2 and code != 1:
         raise Error("InvalidData")
     for k in range(im, i_m + 1):
-        var l = Int(hcode[k])
+        var l = Int(hp.unsafe_offset(k)[])
         if l > 0:
-            var assigned = counts[l]
-            counts[l] += 1
+            var assigned = cp.unsafe_offset(l)[]
+            cp.unsafe_offset(l)[] = assigned + 1
             if assigned >= (UInt64(1) << UInt64(l)):
                 raise Error("InvalidData")
-            hcode[k] = UInt64(l) | (assigned << 6)
+            hp.unsafe_offset(k)[] = UInt64(l) | (assigned << 6)
 
 
 def huf_build_dec_table(
@@ -177,16 +183,21 @@ def huf_build_dec_table(
     base_bytes: Int,
     max_bytes: Int,
 ) raises:
+    if len(hdec) < HUF_DECSIZE or len(long_counts) < HUF_DECSIZE or i_m >= len(hcode):
+        abort("huf_build_dec_table: table too small")
+    var hdp = hdec.unsafe_ptr()
+    var lcp = long_counts.unsafe_ptr()
     for i in range(HUF_DECSIZE):
-        hdec[i] = 0
-        long_counts[i] = 0
+        hdp.unsafe_offset(i)[] = 0
+        lcp.unsafe_offset(i)[] = 0
     var total_long = 0
+    var hcp = hcode.unsafe_ptr()
     for s in range(im, i_m + 1):
-        var entry = hcode[s]
+        var entry = hcp.unsafe_offset(s)[]
         var l = Int(entry & 63)
         if l > HUF_DECBITS:
             var prefix = Int((entry >> 6) >> UInt64(l - HUF_DECBITS))
-            long_counts[prefix] += 1
+            lcp.unsafe_offset(prefix)[] += 1
             total_long += 1
     var offset = 0
     for i in range(HUF_DECSIZE):
@@ -201,7 +212,7 @@ def huf_build_dec_table(
     while len(long_syms) < total_long:
         long_syms.append(LongCode(0, 0, 0))
     for sym in range(im, i_m + 1):
-        var entry = hcode[sym]
+        var entry = hcp.unsafe_offset(sym)[]
         var l = Int(entry & 63)
         if l == 0:
             continue
@@ -217,11 +228,12 @@ def huf_build_dec_table(
             var span = 1 << shift
             var special = SPECIAL_BIT if (sym == i_m or sym > 65535) else UInt64(0)
             var packed = special | (UInt64(l) << 32) | UInt64(sym)
+            hdp = hdec.unsafe_ptr()
             for j in range(start, start + span):
-                if hdec[j] != 0:
+                if hdp.unsafe_offset(j)[] != 0:
                     raise Error("InvalidData")
             for j in range(start, start + span):
-                hdec[j] = packed
+                hdp.unsafe_offset(j)[] = packed
 
 
 struct HufBitReader:
@@ -300,7 +312,44 @@ def huf_decode(
         raise Error("TrailingData")
     var reader = HufBitReader(lo, hi, n_bits)
     var out_pos = 0
+    comptime FAST_SKIP_MASK: UInt64 = LONG_BIT | SPECIAL_BIT | 0xFFFF0000
     while out_pos < out_len:
+        if out_len - out_pos >= 4 and reader.full_bytes - reader.byte_pos >= 8:
+            var full_bytes = reader.full_bytes
+            var byte_pos = reader.byte_pos
+            var buf = reader.buf
+            var lc = reader.lc
+            var dptr = data.unsafe_ptr().unsafe_offset(lo)
+            var hp = hdec.unsafe_ptr()
+            var op = out.unsafe_ptr()
+            if out_len > len(out) or len(hdec) < HUF_DECSIZE or lo + full_bytes > len(data):
+                abort("huf_decode: buffer too small")
+            var go = True
+            while go and out_len - out_pos >= 4 and full_bytes - byte_pos >= 8:
+                if lc < 56:
+                    var word = byte_swap(dptr.unsafe_offset(byte_pos).unsafe_bitcast[UInt64]()[])
+                    buf |= word >> UInt64(lc)
+                    byte_pos += (63 - lc) >> 3
+                    lc |= 56
+                    buf &= ~UInt64(0) << UInt64(64 - lc)
+                var k = 0
+                while k < 4:
+                    var entry = hp.unsafe_offset(Int(buf >> UInt64(64 - HUF_DECBITS)))[]
+                    var lit = Int(entry & 0xFFFFFFFF)
+                    var l = Int((entry >> 32) & 0xFF)
+                    if (entry & FAST_SKIP_MASK) != 0 or lit == rlc or l == 0 or l > HUF_DECBITS:
+                        go = False
+                        break
+                    op.unsafe_offset(out_pos)[] = UInt16(lit)
+                    buf = buf << UInt64(l)
+                    lc -= l
+                    out_pos += 1
+                    k += 1
+            reader.byte_pos = byte_pos
+            reader.buf = buf
+            reader.lc = lc
+            if out_pos == out_len:
+                break
         if reader.lc < HUF_DECBITS + 8:
             reader.refill(data)
         if reader.lc == 0:
@@ -366,10 +415,36 @@ def _wdec(use14: Bool, l: Int, h: Int) -> Tuple[Int, Int]:
 def wav2_decode(
     mut buf: List[UInt16], base: Int, nx: Int, ox: Int, ny: Int, oy: Int, max_val: Int
 ):
-    var use14 = max_val < (1 << 14)
-    var n = min(nx, ny)
-    if n == 0:
+    if nx <= 0 or ny <= 0:
         return
+    var last = base + (ny - 1) * oy + (nx - 1) * ox
+    if base < 0 or last >= len(buf):
+        abort("wav2_decode: range outside buffer")
+    if max_val < (1 << 14):
+        _wav2_decode_impl[True](buf, base, nx, ox, ny, oy)
+    else:
+        _wav2_decode_impl[False](buf, base, nx, ox, ny, oy)
+
+
+@always_inline
+def _wd[use14: Bool](l: Int, h: Int, mut a: Int, mut b: Int):
+    comptime if use14:
+        var ls = l - 0x10000 if l >= 0x8000 else l
+        var hi = h - 0x10000 if h >= 0x8000 else h
+        var ai = ls + (hi & 1) + (hi >> 1)
+        a = ai & 0xFFFF
+        b = (ai - hi) & 0xFFFF
+    else:
+        var bb = (l - (h >> 1)) & 0xFFFF
+        b = bb
+        a = (h + bb - 0x8000) & 0xFFFF
+
+
+def _wav2_decode_impl[use14: Bool](
+    mut buf: List[UInt16], base: Int, nx: Int, ox: Int, ny: Int, oy: Int
+):
+    var bp = buf.unsafe_ptr()
+    var n = min(nx, ny)
     var p = 1
     while p <= n:
         p = p << 1
@@ -390,26 +465,36 @@ def wav2_decode(
                 var i10 = i00 + p_ox
                 var i01 = row1 + x_off
                 var i11 = i01 + p_ox
-                var v00 = Int(buf[i00])
-                var v10 = Int(buf[i10])
-                var v01 = Int(buf[i01])
-                var v11 = Int(buf[i11])
-                var t0 = _wdec(use14, v00, v01)
-                var t1 = _wdec(use14, v10, v11)
-                var r0 = _wdec(use14, t0[0], t1[0])
-                var r1 = _wdec(use14, t0[1], t1[1])
-                buf[i00] = UInt16(r0[0])
-                buf[i10] = UInt16(r0[1])
-                buf[i01] = UInt16(r1[0])
-                buf[i11] = UInt16(r1[1])
+                var v00 = Int(bp.unsafe_offset(i00)[])
+                var v10 = Int(bp.unsafe_offset(i10)[])
+                var v01 = Int(bp.unsafe_offset(i01)[])
+                var v11 = Int(bp.unsafe_offset(i11)[])
+                var a0 = 0
+                var b0 = 0
+                var a1 = 0
+                var b1 = 0
+                _wd[use14](v00, v01, a0, b0)
+                _wd[use14](v10, v11, a1, b1)
+                var r00 = 0
+                var r10 = 0
+                var r01 = 0
+                var r11 = 0
+                _wd[use14](a0, a1, r00, r10)
+                _wd[use14](b0, b1, r01, r11)
+                bp.unsafe_offset(i00)[] = UInt16(r00)
+                bp.unsafe_offset(i10)[] = UInt16(r10)
+                bp.unsafe_offset(i01)[] = UInt16(r01)
+                bp.unsafe_offset(i11)[] = UInt16(r11)
                 x_off += p2_ox
                 px += p2
             if (nx & p) != 0:
                 var a = row0 + x_off
                 var b = row1 + x_off
-                var r = _wdec(use14, Int(buf[a]), Int(buf[b]))
-                buf[a] = UInt16(r[0])
-                buf[b] = UInt16(r[1])
+                var ra = 0
+                var rb = 0
+                _wd[use14](Int(bp.unsafe_offset(a)[]), Int(bp.unsafe_offset(b)[]), ra, rb)
+                bp.unsafe_offset(a)[] = UInt16(ra)
+                bp.unsafe_offset(b)[] = UInt16(rb)
             py += p2
         if (ny & p) != 0:
             var row0 = base + py * oy
@@ -418,9 +503,11 @@ def wav2_decode(
             while px + p2 <= nx:
                 var i00 = row0 + x_off
                 var i10 = i00 + p_ox
-                var r = _wdec(use14, Int(buf[i00]), Int(buf[i10]))
-                buf[i00] = UInt16(r[0])
-                buf[i10] = UInt16(r[1])
+                var ra = 0
+                var rb = 0
+                _wd[use14](Int(bp.unsafe_offset(i00)[]), Int(bp.unsafe_offset(i10)[]), ra, rb)
+                bp.unsafe_offset(i00)[] = UInt16(ra)
+                bp.unsafe_offset(i10)[] = UInt16(rb)
                 x_off += p2_ox
                 px += p2
         p2 = p
@@ -525,12 +612,21 @@ def decompress_piz(
         for c in range(len(channels)):
             var row_u16 = width * channels[c].pixel_type.u16_count()
             var src_start = base + y * row_u16
+            if dst_pos + row_u16 * 2 > len(out) or src_start + row_u16 > len(scratch.samples):
+                abort("piz: row out of range")
+            var sp = scratch.samples.unsafe_ptr().unsafe_offset(src_start)
+            var lp = scratch.lut.unsafe_ptr()
+            var op = out.unsafe_ptr().unsafe_offset(dst_pos)
+            var bad = False
             for k in range(row_u16):
-                var sym = Int(scratch.samples[src_start + k])
+                var sym = Int(sp.unsafe_offset(k)[])
                 if sym > max_val:
-                    raise Error("InvalidData")
-                var mapped = Int(scratch.lut[sym])
-                out[dst_pos + 2 * k] = UInt8(mapped & 0xFF)
-                out[dst_pos + 2 * k + 1] = UInt8(mapped >> 8)
+                    bad = True
+                    break
+                var mapped = Int(lp.unsafe_offset(sym)[])
+                op.unsafe_offset(2 * k)[] = UInt8(mapped & 0xFF)
+                op.unsafe_offset(2 * k + 1)[] = UInt8(mapped >> 8)
+            if bad:
+                raise Error("InvalidData")
             dst_pos += row_u16 * 2
             base += row_u16 * lines_in_chunk

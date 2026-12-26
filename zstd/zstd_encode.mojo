@@ -97,6 +97,17 @@ struct EncodeScratch(Copyable):
         if len(self.prev) != ENC_WINDOW:
             self.prev = List[Int](length=ENC_WINDOW, fill=NONE)
 
+    def slide(mut self, drop_n: Int):
+        """Re-bases hash-chain positions after `drop_n` leading bytes were removed from the history."""
+        for i in range(len(self.head)):
+            var v = self.head[i]
+            if v != NONE:
+                self.head[i] = v - drop_n if v >= drop_n else NONE
+        for i in range(len(self.prev)):
+            var v = self.prev[i]
+            if v != NONE:
+                self.prev[i] = v - drop_n if v >= drop_n else NONE
+
     def insert(mut self, src: List[UInt8], base: Int, pos: Int):
         var h = hash4(src, base + pos)
         self.prev[pos & ENC_WINDOW_MASK] = self.head[h]

@@ -2068,7 +2068,7 @@ def generate_anonymous_flex_items(
         var css_order = cs.order()
         if css_order != 0:
             any_order = True
-        var sizing = resolve_flex_child_sizing(row, c.node_inner_size.width, pct_res, cs, c.whole_col)
+        var sizing = resolve_flex_child_sizing(row, store.styles[node.idx()], parent_input, cs, c.whole_col)
         var csize = sizing.size
         var ratio = sizing.aspect_ratio
         var size = osz_add(apply_aspect_ratio(resolve_size(csize, pct_res), ratio), adj)

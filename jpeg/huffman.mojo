@@ -4,9 +4,11 @@
 bitstream reader with `0xFF 0x00` byte-unstuffing and `0xFF` fill-byte handling.
 
 Deviation: the Rust SWAR refill fast path is not ported (the slow path yields identical state).
-`BitReader` owns a copy of the input bytes. `marker` is `-1` for `None`.
+`BitReader` borrows the input bytes (origin-parametrized pointer). `marker` is `-1` for `None`.
 """
 
+from std.bit import byte_swap
+from std.memory import bitcast
 from error import err_missing_huffman, err_restart
 
 comptime LUT_BITS: Int = 9
@@ -30,7 +32,7 @@ struct HuffmanTable(Copyable):
         self.values = List[UInt8](length=256, fill=0)
 
     @always_inline
-    def decode(self, mut br: BitReader) raises -> Int:
+    def decode(self, mut br: BitReader[_]) raises -> Int:
         if br.count < 16:
             br.refill()
         if br.count == 0:
@@ -46,7 +48,7 @@ struct HuffmanTable(Copyable):
             raise Error("UnexpectedEof")
         return self.decode_slow(br)
 
-    def decode_slow(self, mut br: BitReader) raises -> Int:
+    def decode_slow(self, mut br: BitReader[_]) raises -> Int:
         var avail = min(br.count, 16)
         for ln in range(LUT_BITS + 1, avail + 1):
             var bits = Int(br.buf >> UInt64(64 - ln))
@@ -106,28 +108,48 @@ def lookup_table(tables: List[HuffmanTable], idx: Int, is_ac: Bool) raises:
         raise err_missing_huffman(is_ac, idx)
 
 
-struct BitReader(Copyable):
-    var data: List[UInt8]
+struct BitReader[mut: Bool, //, origin: Origin[mut=mut]](Copyable):
+    """MSB-first scan bit reader. Borrows the input bytes through a raw pointer (the caller keeps the
+    `List` alive and unmodified for the reader's lifetime), like Rust's `&[u8]`."""
+
+    var ptr: Pointer[UInt8, Self.origin]
+    var n: Int
     var pos: Int
     var buf: UInt64
     var count: Int
     var marker: Int
 
-    def __init__(out self, data: List[UInt8], start: Int):
-        self.data = data.copy()
+    def __init__(out self, ref [Self.origin] data: List[UInt8], start: Int):
+        self.ptr = data.unsafe_ptr().unsafe_origin_cast[Self.origin]()
+        self.n = len(data)
         self.pos = min(start, len(data))
         self.buf = 0
         self.count = 0
         self.marker = -1
 
+    @always_inline
     def refill(mut self):
         if self.marker >= 0 or self.count > 56:
             return
-        var n = len(self.data)
+        # SWAR fast path: take up to 7 bytes at once when no 0xFF lies in the next 8 bytes.
+        if self.pos + 8 <= self.n:
+            var word = byte_swap(bitcast[DType.uint64, 1](self.ptr.unsafe_load[width=8, alignment=1](self.pos)))
+            var has_ff = (~word - UInt64(0x0101010101010101)) & word & UInt64(0x8080808080808080)
+            if has_ff == 0:
+                var take = (64 - self.count) >> 3
+                self.buf |= word >> UInt64(self.count)
+                self.count += take * 8
+                self.buf &= ~UInt64(0) << UInt64(64 - self.count)
+                self.pos += take
+                return
+        self.refill_slow()
+
+    def refill_slow(mut self):
+        var n = self.n
         while self.count <= 56:
             if self.marker >= 0 or self.pos >= n:
                 break
-            var b = Int(self.data[self.pos])
+            var b = Int(self.ptr.unsafe_load(self.pos))
             self.pos += 1
             if b != 0xFF:
                 self.buf |= UInt64(b) << UInt64(56 - self.count)
@@ -137,7 +159,7 @@ struct BitReader(Copyable):
             while True:
                 if self.pos >= n:
                     return
-                var nxt = Int(self.data[self.pos])
+                var nxt = Int(self.ptr.unsafe_load(self.pos))
                 self.pos += 1
                 if nxt == 0x00:
                     self.buf |= UInt64(0xFF) << UInt64(56 - self.count)
@@ -195,15 +217,15 @@ struct BitReader(Copyable):
             return (m, self.pos)
         self.buf = 0
         self.count = 0
-        var n = len(self.data)
+        var n = self.n
         while self.pos < n:
-            if self.data[self.pos] == 0xFF:
+            if self.ptr.unsafe_load(self.pos) == 0xFF:
                 self.pos += 1
-                while self.pos < n and self.data[self.pos] == 0xFF:
+                while self.pos < n and self.ptr.unsafe_load(self.pos) == 0xFF:
                     self.pos += 1
                 if self.pos >= n:
                     return (-1, n)
-                var nxt = Int(self.data[self.pos])
+                var nxt = Int(self.ptr.unsafe_load(self.pos))
                 self.pos += 1
                 if nxt != 0x00:
                     return (nxt, self.pos)
@@ -212,15 +234,15 @@ struct BitReader(Copyable):
         return (-1, n)
 
     def read_next_marker_at_pos(mut self) -> Int:
-        var n = len(self.data)
-        if self.pos >= n or self.data[self.pos] != 0xFF:
+        var n = self.n
+        if self.pos >= n or self.ptr.unsafe_load(self.pos) != 0xFF:
             return -1
         self.pos += 1
-        while self.pos < n and self.data[self.pos] == 0xFF:
+        while self.pos < n and self.ptr.unsafe_load(self.pos) == 0xFF:
             self.pos += 1
         if self.pos >= n:
             return -1
-        var nxt = Int(self.data[self.pos])
+        var nxt = Int(self.ptr.unsafe_load(self.pos))
         self.pos += 1
         if nxt != 0x00:
             return nxt

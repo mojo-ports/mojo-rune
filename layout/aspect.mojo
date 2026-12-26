@@ -4,6 +4,11 @@
 from std.math import floor
 from geom import (
     Opt,
+    apply_aspect_ratio,
+    osz_add,
+    osz_sub,
+    osz_clamp,
+    osz_max,
     Size,
     Rect,
     Sz,
@@ -19,7 +24,7 @@ from geom import (
     rc_sum_axes,
 )
 from length import Len, LenSize, resolve_rect_or_zero, resolve_size
-from types import Display, BoxSizing, Overflow, SizingMode, FlexDirection, Direction
+from types import LayoutInput, Display, BoxSizing, Overflow, SizingMode, FlexDirection, Direction
 from style import LayoutStyle
 
 
@@ -363,8 +368,73 @@ def flex_child_aspect_override(
     return FlexAspectOverride(True, size, raw_min, raw_fb, Opt.of(ratio))
 
 
+def _finite_sum_axes(r: Rc) -> Sz:
+    return Sz(fnn(r.left + r.right), fnn(r.top + r.bottom))
+
+
+def _sanitize_axis(lo: Opt, hi: Opt) -> Opt:
+    """sanitize_min_max, max side: hi.max(lo) when both present."""
+    var h = fopt(hi)
+    var l = fopt(lo)
+    if l.s and h.s:
+        return Opt.of(max(h.v, l.v))
+    return h
+
+
+def flex_parent_resolution(
+    row: Bool, st: LayoutStyle, parent_size0: OSz, known0: OSz, kd_def_w: Bool, kd_def_h: Bool, sizing_mode: SizingMode
+) -> Tuple[Opt, OSz]:
+    """Port of `flex_parent_resolution`: re-derives the parent's inner size with every non-finite value sanitised.
+    Returns (node_inner.width, pct_res)."""
+    var parent_size = osz_finite(parent_size0)
+    var known = osz_finite(known0)
+    var padding = _finite_rect_non_neg(resolve_rect_or_zero(st.padding(), parent_size.width))
+    var border = _finite_rect_non_neg(resolve_rect_or_zero(st.border(), parent_size.width))
+    var pb_rect = _finite_rect_non_neg(rc_add(padding, border))
+    var pb_sum = _finite_sum_axes(pb_rect)
+    var adj = pb_sum if st.box_sizing() == BoxSizing.ContentBox else Sz(0.0, 0.0)
+    var er = resolve_container_size_and_ratio(st, parent_size0, known0, sizing_mode)
+    var eff_size = er[0]
+    var eff_ratio = er[1]
+    var mn = osz_add(apply_aspect_ratio(osz_finite(resolve_size(st.min_size(), parent_size)), eff_ratio), adj)
+    var mx = osz_add(apply_aspect_ratio(osz_finite(resolve_size(st.max_size(), parent_size)), eff_ratio), adj)
+    var min_size = OSz(fopt(mn.width), fopt(mn.height))
+    var max_size = OSz(_sanitize_axis(mn.width, mx.width), _sanitize_axis(mn.height, mx.height))
+    var clamped_style = OSz(Opt.none(), Opt.none())
+    if sizing_mode == SizingMode.InherentSize:
+        var t = osz_add(apply_aspect_ratio(osz_finite(resolve_size(eff_size, parent_size)), eff_ratio), adj)
+        clamped_style = osz_clamp(osz_finite(t), min_size, max_size)
+    var mm_w = Opt.none()
+    if min_size.width.s and max_size.width.s and max_size.width.v <= min_size.width.v:
+        mm_w = min_size.width
+    var mm_h = Opt.none()
+    if min_size.height.s and max_size.height.s and max_size.height.v <= min_size.height.v:
+        mm_h = min_size.height
+    var dflt = osz_max(OSz(mm_w.or_(clamped_style.width), mm_h.or_(clamped_style.height)), pb_sum)
+    var node_outer = OSz(known.width.or_(dflt.width), known.height.or_(dflt.height))
+    var sw = fnn(st.scrollbar_width())
+    var gutter_x = sw if st.overflow_y == Overflow.Scroll else Float32(0.0)
+    var gutter_y = sw if st.overflow_x == Overflow.Scroll else Float32(0.0)
+    var inset = pb_rect
+    inset.bottom = fnn(inset.bottom + gutter_y)
+    if st.direction() == Direction.Ltr:
+        inset.right = fnn(inset.right + gutter_x)
+    else:
+        inset.left = fnn(inset.left + gutter_x)
+    var node_inner = osz_finite(osz_sub(node_outer, _finite_sum_axes(inset)))
+    var def_w = kd_def_w or (not known.width.s)
+    var def_h = kd_def_h or (not known.height.s)
+    var pct_res = node_inner
+    if not (def_w if row else def_h):
+        if row:
+            pct_res.width = Opt.none()
+        else:
+            pct_res.height = Opt.none()
+    return (node_inner.width, pct_res)
+
+
 def resolve_flex_child_sizing(
-    row: Bool, node_inner_width: Opt, pct_res: OSz, child: LayoutStyle, round_height: Bool
+    row: Bool, st: LayoutStyle, input: LayoutInput, child: LayoutStyle, round_height: Bool
 ) -> FlexChildSizing:
     var size = child.size()
     var min_size = child.min_size()
@@ -377,7 +447,11 @@ def resolve_flex_child_sizing(
         max_size.height = round_len(max_size.height)
         flex_basis = round_len(flex_basis)
     if ratio.s:
-        var ov = flex_child_aspect_override(row, node_inner_width, pct_res, child, round_height)
+        var pr = flex_parent_resolution(
+            row, st, input.parent_size, input.known_dimensions,
+            input.known_dimensions_are_definite.width, input.known_dimensions_are_definite.height, input.sizing_mode,
+        )
+        var ov = flex_child_aspect_override(row, pr[0], pr[1], child, round_height)
         if ov.has:
             return FlexChildSizing(ov.size, ov.min_size, max_size, ov.flex_basis, ov.aspect_ratio)
     return FlexChildSizing(size, min_size, max_size, flex_basis, ratio)

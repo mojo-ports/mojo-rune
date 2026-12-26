@@ -8,6 +8,7 @@ Usage: `uv run mojo run --Werror -I layout layout/golden.mojo <scenes.txt>`; the
 (`scratchpad/layout`, path dependency on the upstream crate) prints the same text format.
 """
 from std.sys import argv, stderr
+from std.memory import bitcast
 from std.time import perf_counter_ns
 from geom import Opt, Size, Rect, Line, AvailableSpace, ASz
 from length import Len, LenRect, GridTrack, GridPlacement
@@ -559,21 +560,13 @@ def run(name: String, aw: String, ah: String, lines0: List[String]) raises:
 
 
 def _f4(v: Float32) -> String:
-    """Fixed 4-decimal formatting (matches Rust `{:.4}`)."""
-    var neg = v < 0.0
-    var a = -v if neg else v
-    var scaled = Int(Float64(a) * 10000.0 + 0.5)
-    var ip = scaled // 10000
-    var fp = scaled % 10000
-    var fs = String(fp)
-    var zeros = 4 - fs.byte_length()
-    var pad = String("")
-    for _ in range(zeros):
-        pad += "0"
-    var out = String(ip) + "." + pad + fs
-    if neg and scaled != 0:
-        return String("-") + out
-    return out
+    """Raw f32 bits as 8 hex digits (exact comparison with Rust `to_bits()`; name kept for the call sites)."""
+    var u = bitcast[DType.uint32](v)
+    var h = String("0123456789abcdef")
+    var o = String("")
+    for k in range(8):
+        o += String(h[byte=Int((u >> UInt32(28 - 4 * k)) & 0xF)])
+    return o
 
 
 def main() raises:

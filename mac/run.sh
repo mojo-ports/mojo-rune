@@ -30,7 +30,7 @@ for file in unicode/*.mojo; do
 done
 
 xcrun clang -fobjc-arc -Wall -Wextra -Werror -O2 -c mac/window.m -o "$modules/window.o"
-pixi run mojo build --target-accelerator cpu --Werror --fp-mode contract=off \
+pixi run mojo build --target-accelerator=none --Werror --fp-mode contract=off \
     -I app -I el -I layout -I "$modules" -I core -I motion -I justify \
     -I textlay -I "$modules/font" -I "$modules/unicode" -I text_raster \
     -Xlinker "$modules/window.o" -Xlinker -framework -Xlinker Cocoa \

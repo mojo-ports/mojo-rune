@@ -24,7 +24,7 @@ struct RestartState(Copyable):
 
     def step_if_due(
         mut self,
-        mut br: BitReader,
+        mut br: BitReader[_],
         mut dc_preds: List[Int32],
         mut eob_run: Int,
         has_more: Bool,
@@ -42,7 +42,7 @@ struct RestartState(Copyable):
 
 
 def decode_block_sequential(
-    mut br: BitReader,
+    mut br: BitReader[_],
     dc_huff: HuffmanTable,
     ac_huff: HuffmanTable,
     mut dc_pred: Int32,
@@ -95,7 +95,7 @@ def decode_block_sequential(
 
 
 def decode_dc_first(
-    mut br: BitReader,
+    mut br: BitReader[_],
     dc_huff: HuffmanTable,
     mut dc_pred: Int32,
     al: Int,
@@ -110,13 +110,13 @@ def decode_dc_first(
     block[off] = Int16(dc_pred << Int32(al))
 
 
-def decode_dc_refine(mut br: BitReader, al: Int, mut block: List[Int16], off: Int) raises:
+def decode_dc_refine(mut br: BitReader[_], al: Int, mut block: List[Int16], off: Int) raises:
     var bit = Int16(br.read_bit())
     block[off] = block[off] | (bit << Int16(al))
 
 
 def decode_ac_first(
-    mut br: BitReader,
+    mut br: BitReader[_],
     ac_huff: HuffmanTable,
     ss: Int,
     se: Int,
@@ -153,7 +153,7 @@ def decode_ac_first(
             k += 1
 
 
-def refine_nonzero(mut br: BitReader, mut block: List[Int16], idx: Int, p1: Int16, m1: Int16) raises:
+def refine_nonzero(mut br: BitReader[_], mut block: List[Int16], idx: Int, p1: Int16, m1: Int16) raises:
     if br.read_bit() != 0 and (block[idx] & p1) == 0:
         if block[idx] >= 0:
             block[idx] = block[idx] + p1
@@ -162,7 +162,7 @@ def refine_nonzero(mut br: BitReader, mut block: List[Int16], idx: Int, p1: Int1
 
 
 def decode_ac_refine(
-    mut br: BitReader,
+    mut br: BitReader[_],
     ac_huff: HuffmanTable,
     ss: Int,
     se: Int,
@@ -217,7 +217,7 @@ def decode_ac_refine(
 
 
 def decode_scan_into_coeffs(
-    mut br: BitReader,
+    mut br: BitReader[_],
     frame: FrameHeader,
     scan: ScanHeader,
     dc_huff: List[HuffmanTable],

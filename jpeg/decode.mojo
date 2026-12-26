@@ -16,6 +16,7 @@ from color import (
     OutputFormat,
     UpsampleFilter,
     convert_row,
+    convert_row_at,
     general_vertical_tap,
     sample_general_row,
 )
@@ -230,22 +231,22 @@ def decode(
     return out^
 
 
-def decode_rgb8_rows(
+def decode_rows(
     bytes: List[UInt8],
-    limits: DecodeLimits,
+    options: DecodeOptions,
+    format: OutputFormat,
     fail_at_row: Int = -1,
     fail_text: String = "InvalidScanData",
 ) -> RowsResult:
-    """Row-callback decode (`decode_rgb8_rows`). Rows are delivered in order; see module doc."""
+    """Row-callback decode (Rust `decode_rows`): rows are delivered in order; see module doc."""
     var res = RowsResult()
-    var options = DecodeOptions.new(limits)
     var sink = RowSink(True, fail_at_row, fail_text)
     var row_stride = 0
     try:
-        var prep = prepare_decode(bytes, limits, OutputFormat.Rgb8, False)
-        row_stride = prep.state.frame.width * 3
+        var prep = prepare_decode(bytes, options.limits, format, False)
+        row_stride = prep.state.frame.width * format.channels(prep.color_space)
         try:
-            decode_body(bytes, prep, options, OutputFormat.Rgb8, sink, False)
+            decode_body(bytes, prep, options, format, sink, False)
             res.info = prep.state.build_info(bytes)
             res.info.color_space = prep.color_space
         except e:
@@ -258,6 +259,15 @@ def decode_rgb8_rows(
     for i in range(sink.delivered * row_stride):
         res.rows.append(sink.out[i])
     return res^
+
+
+def decode_rgb8_rows(
+    bytes: List[UInt8],
+    limits: DecodeLimits,
+    fail_at_row: Int = -1,
+    fail_text: String = "InvalidScanData",
+) -> RowsResult:
+    return decode_rows(bytes, DecodeOptions.new(limits), OutputFormat.Rgb8, fail_at_row, fail_text)
 
 
 def decode_sequential_1x1(
@@ -285,19 +295,16 @@ def decode_sequential_1x1(
     var restart = RestartState(state.restart_interval)
     var coeff = List[Int16](length=64, fill=0)
     var ws = List[Int32](length=64, fill=0)
-    var tiles = List[List[UInt8]]()
-    var rows = List[List[UInt8]]()
-    for _ in range(MAX_COMPONENTS):
-        tiles.append(List[UInt8](length=64, fill=0))
-        rows.append(List[UInt8](length=8, fill=0))
+    var sb = blocks_x * 8  # band stride
+    var band = List[List[UInt8]]()
+    for i in range(MAX_COMPONENTS):
+        band.append(List[UInt8](length=sb * 8 if i < frame.num_components else 8 * 8, fill=0))
     var seen = 0
 
     for my in range(blocks_y):
         var y0 = my * 8
         var nrows = min(h - y0, 8)
         for mx in range(blocks_x):
-            var x0 = mx * 8
-            var cols = min(w - x0, 8)
             for si in range(scan.num_components):
                 var sc = scan.components[si]
                 lookup_table(state.dc_huff, sc.dc_table, False)
@@ -306,18 +313,19 @@ def decode_sequential_1x1(
                     br, state.dc_huff[sc.dc_table], state.ac_huff[sc.ac_table], dc_preds[sc.comp_idx], coeff, 0
                 )
                 if dc_only:
-                    idct_dc_only(coeff[0], quants[sc.comp_idx][0], tiles[sc.comp_idx], 0, 8)
+                    idct_dc_only(coeff[0], quants[sc.comp_idx][0], band[sc.comp_idx], mx * 8, sb)
                 else:
-                    idct_8x8(coeff, 0, quants[sc.comp_idx], tiles[sc.comp_idx], 0, 8, ws)
+                    idct_8x8(coeff, 0, quants[sc.comp_idx], band[sc.comp_idx], mx * 8, sb, ws)
                     for k in range(64):
                         coeff[k] = 0
-            for r in range(nrows):
-                for i in range(MAX_COMPONENTS):
-                    for c in range(cols):
-                        rows[i][c] = tiles[i][r * 8 + c]
-                convert_row(color_space, format, rows, cols, dst.out, (y0 + r) * row_stride + x0 * bpp)
             seen += 1
             restart.step_if_due(br, dc_preds, eob_run, seen < total_mcus)
+        for r in range(nrows):
+            convert_row_at(
+                color_space, format,
+                band[0], r * sb, band[1], r * sb, band[2], r * sb, band[3], r * sb,
+                w, dst.out, (y0 + r) * row_stride,
+            )
         for _ in range(nrows):
             dst.row_done()
     return br.finish_scan()
@@ -363,7 +371,7 @@ def decode_body(
         check_strip_pool_bytes(frame, options.upsample, options.limits)
         check_min_scan_bytes(bytes, data_start, frame, first_scan)
         dst.out = List[UInt8](length=prep.out_len, fill=0)
-        var filler = StripFiller()
+        var filler = StripFiller(bytes)
         filler.mode = 0
         filler.br = BitReader(bytes, data_start)
         filler.scan = first_scan.copy()
@@ -382,7 +390,7 @@ def decode_body(
     decode_buffered(bytes, state, first_scan, data_start, frame, options.limits, coeffs, quants)
     dst.out = List[UInt8](length=prep.out_len, fill=0)
     if frame.has_uniform_divisors():
-        var filler = StripFiller()
+        var filler = StripFiller(bytes)
         filler.mode = 1
         filler.coeffs = coeffs^
         filler.quants = quants^

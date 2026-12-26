@@ -7,6 +7,8 @@ Deviations: the fused 4:2:x YCbCr conversion and the tiled `append_*` helpers ar
 passed as `(List[UInt8], offset)` pairs; planes handed to `convert_row` are four row buffers.
 """
 
+from std.memory import bitcast
+
 from info import ColorSpace
 
 
@@ -55,6 +57,55 @@ def ycbcr_to_rgb(y: Int, cb_in: Int, cr_in: Int) -> Tuple[Int, Int, Int]:
     return (clamp_u8(y + dr), clamp_u8(y + dg), clamp_u8(y + db))
 
 
+comptime CW = 16  # SIMD chunk width in pixels
+comptime VI = SIMD[DType.int32, CW]
+comptime VB = SIMD[DType.uint8, CW]
+
+
+@always_inline
+def store_rgba(mut dst: List[UInt8], off: Int, r: VB, g: VB, b: VB):
+    var a = VB(255)
+    var rg = bitcast[DType.uint16, CW](r.interleave(g))
+    var ba = bitcast[DType.uint16, CW](b.interleave(a))
+    var px = bitcast[DType.uint8, 4 * CW](rg.interleave(ba))
+    dst.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]().unsafe_store(off, px)
+
+
+@always_inline
+def store_rgb(mut dst: List[UInt8], off: Int, r: VB, g: VB, b: VB):
+    var rg = bitcast[DType.uint16, CW](r.interleave(g))
+    var ba = bitcast[DType.uint16, CW](b.interleave(VB(255)))
+    var px = bitcast[DType.uint8, 4 * CW](rg.interleave(ba))
+    var rgb = px.shuffle[0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25, 26, 28, 29, 30, 32, 33, 34, 36, 37, 38, 40, 41, 42, 44, 45, 46, 48, 49, 50, 52, 53, 54, 56, 57, 58, 60, 61, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]()
+    var p = dst.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    p.unsafe_store(off, rgb.slice[32, offset=0]())
+    p.unsafe_store(off + 32, rgb.slice[16, offset=32]())
+
+
+@always_inline
+def clamp_vb(v: VI) -> VB:
+    return min(max(v, VI(0)), VI(255)).cast[DType.uint8]()
+
+
+@always_inline
+def load_vi(p: List[UInt8], off: Int) -> VI:
+    return p.unsafe_ptr().unsafe_load[width=CW](off).cast[DType.int32]()
+
+
+def copy_bytes(src: List[UInt8], so: Int, mut dst: List[UInt8], d_off: Int, n: Int):
+    """`dst[d_off:d_off+n] = src[so:so+n]` in 32-byte SIMD chunks."""
+    debug_assert(so + n <= len(src) and d_off + n <= len(dst), "copy_bytes bounds")
+    var sp = src.unsafe_ptr()
+    var dp = dst.unsafe_ptr().unsafe_origin_cast[MutAnyOrigin]()
+    var i = 0
+    while i + 32 <= n:
+        dp.unsafe_store(d_off + i, sp.unsafe_load[width=32](so + i))
+        i += 32
+    while i < n:
+        dp.unsafe_store(d_off + i, sp.unsafe_load(so + i))
+        i += 1
+
+
 def convert_row(
     color_space: ColorSpace,
     format: OutputFormat,
@@ -64,52 +115,117 @@ def convert_row(
     doff: Int,
 ):
     """Converts upsampled planar component rows (`w` samples each) into `dst[doff:]`."""
-    ref p0 = planes[0]
-    ref p1 = planes[1]
-    ref p2 = planes[2]
-    ref p3 = planes[3]
+    convert_row_at(color_space, format, planes[0], 0, planes[1], 0, planes[2], 0, planes[3], 0, w, dst, doff)
+
+
+def convert_row_at(
+    color_space: ColorSpace,
+    format: OutputFormat,
+    p0: List[UInt8], o0: Int,
+    p1: List[UInt8], o1: Int,
+    p2: List[UInt8], o2: Int,
+    p3: List[UInt8], o3: Int,
+    w: Int,
+    mut dst: List[UInt8],
+    doff: Int,
+):
+    """Converts component rows `pK[oK:oK+w]` into `dst[doff:]` (SIMD for the common 3-channel
+    outputs, scalar tails and rare CMYK/YCCK paths)."""
+    var start = 0
+    if format != OutputFormat.Raw:
+        var rgba = format == OutputFormat.Rgba8
+        var bpp = 4 if rgba else 3
+        if color_space == ColorSpace.YCbCr:
+            while start + CW <= w:
+                var y = load_vi(p0, o0 + start)
+                var cb = load_vi(p1, o1 + start) - VI(128)
+                var cr = load_vi(p2, o2 + start) - VI(128)
+                var dr = (cr * VI(91881) + VI(32768)) >> VI(16)
+                var dg = (cb * VI(-22554) + cr * VI(-46802) + VI(32768)) >> VI(16)
+                var db = (cb * VI(116130) + VI(32768)) >> VI(16)
+                var off = doff + start * bpp
+                if rgba:
+                    store_rgba(dst, off, clamp_vb(y + dr), clamp_vb(y + dg), clamp_vb(y + db))
+                else:
+                    store_rgb(dst, off, clamp_vb(y + dr), clamp_vb(y + dg), clamp_vb(y + db))
+                start += CW
+        elif color_space == ColorSpace.Rgb:
+            while start + CW <= w:
+                var r = p0.unsafe_ptr().unsafe_load[width=CW](o0 + start)
+                var g = p1.unsafe_ptr().unsafe_load[width=CW](o1 + start)
+                var b = p2.unsafe_ptr().unsafe_load[width=CW](o2 + start)
+                var off = doff + start * bpp
+                if rgba:
+                    store_rgba(dst, off, r, g, b)
+                else:
+                    store_rgb(dst, off, r, g, b)
+                start += CW
+        elif color_space == ColorSpace.Gray:
+            while start + CW <= w:
+                var g = p0.unsafe_ptr().unsafe_load[width=CW](o0 + start)
+                var off = doff + start * bpp
+                if rgba:
+                    store_rgba(dst, off, g, g, g)
+                else:
+                    store_rgb(dst, off, g, g, g)
+                start += CW
+    convert_row_scalar(color_space, format, p0, o0, p1, o1, p2, o2, p3, o3, start, w, dst, doff)
+
+
+def convert_row_scalar(
+    color_space: ColorSpace,
+    format: OutputFormat,
+    p0: List[UInt8], o0: Int,
+    p1: List[UInt8], o1: Int,
+    p2: List[UInt8], o2: Int,
+    p3: List[UInt8], o3: Int,
+    start: Int,
+    w: Int,
+    mut dst: List[UInt8],
+    doff: Int,
+):
     if color_space == ColorSpace.Gray:
         if format == OutputFormat.Raw:
-            for i in range(w):
-                dst[doff + i] = p0[i]
+            for i in range(start, w):
+                dst[doff + i] = p0[o0 + i]
         elif format == OutputFormat.Rgb8:
-            for i in range(w):
+            for i in range(start, w):
                 var o = doff + i * 3
-                dst[o] = p0[i]
-                dst[o + 1] = p0[i]
-                dst[o + 2] = p0[i]
+                dst[o] = p0[o0 + i]
+                dst[o + 1] = p0[o0 + i]
+                dst[o + 2] = p0[o0 + i]
         else:
-            for i in range(w):
+            for i in range(start, w):
                 var o = doff + i * 4
-                dst[o] = p0[i]
-                dst[o + 1] = p0[i]
-                dst[o + 2] = p0[i]
+                dst[o] = p0[o0 + i]
+                dst[o + 1] = p0[o0 + i]
+                dst[o + 2] = p0[o0 + i]
                 dst[o + 3] = 255
     elif color_space == ColorSpace.Rgb or (color_space == ColorSpace.YCbCr and format == OutputFormat.Raw):
         if format == OutputFormat.Rgba8:
-            for i in range(w):
+            for i in range(start, w):
                 var o = doff + i * 4
-                dst[o] = p0[i]
-                dst[o + 1] = p1[i]
-                dst[o + 2] = p2[i]
+                dst[o] = p0[o0 + i]
+                dst[o + 1] = p1[o1 + i]
+                dst[o + 2] = p2[o2 + i]
                 dst[o + 3] = 255
         else:
-            for i in range(w):
+            for i in range(start, w):
                 var o = doff + i * 3
-                dst[o] = p0[i]
-                dst[o + 1] = p1[i]
-                dst[o + 2] = p2[i]
+                dst[o] = p0[o0 + i]
+                dst[o + 1] = p1[o1 + i]
+                dst[o + 2] = p2[o2 + i]
     elif color_space == ColorSpace.YCbCr:
         if format == OutputFormat.Rgb8:
-            for i in range(w):
-                var t = ycbcr_to_rgb(Int(p0[i]), Int(p1[i]), Int(p2[i]))
+            for i in range(start, w):
+                var t = ycbcr_to_rgb(Int(p0[o0 + i]), Int(p1[o1 + i]), Int(p2[o2 + i]))
                 var o = doff + i * 3
                 dst[o] = UInt8(t[0])
                 dst[o + 1] = UInt8(t[1])
                 dst[o + 2] = UInt8(t[2])
         else:
-            for i in range(w):
-                var t = ycbcr_to_rgb(Int(p0[i]), Int(p1[i]), Int(p2[i]))
+            for i in range(start, w):
+                var t = ycbcr_to_rgb(Int(p0[o0 + i]), Int(p1[o1 + i]), Int(p2[o2 + i]))
                 var o = doff + i * 4
                 dst[o] = UInt8(t[0])
                 dst[o + 1] = UInt8(t[1])
@@ -117,31 +233,31 @@ def convert_row(
                 dst[o + 3] = 255
     elif color_space == ColorSpace.Cmyk:
         if format == OutputFormat.Raw:
-            for i in range(w):
+            for i in range(start, w):
                 var o = doff + i * 4
-                dst[o] = p0[i]
-                dst[o + 1] = p1[i]
-                dst[o + 2] = p2[i]
-                dst[o + 3] = p3[i]
+                dst[o] = p0[o0 + i]
+                dst[o + 1] = p1[o1 + i]
+                dst[o + 2] = p2[o2 + i]
+                dst[o + 3] = p3[o3 + i]
         elif format == OutputFormat.Rgb8:
-            for i in range(w):
-                var k = Int(p3[i])
+            for i in range(start, w):
+                var k = Int(p3[o3 + i])
                 var o = doff + i * 3
-                dst[o] = mul_div_255(Int(p0[i]), k)
-                dst[o + 1] = mul_div_255(Int(p1[i]), k)
-                dst[o + 2] = mul_div_255(Int(p2[i]), k)
+                dst[o] = mul_div_255(Int(p0[o0 + i]), k)
+                dst[o + 1] = mul_div_255(Int(p1[o1 + i]), k)
+                dst[o + 2] = mul_div_255(Int(p2[o2 + i]), k)
         else:
-            for i in range(w):
-                var k = Int(p3[i])
+            for i in range(start, w):
+                var k = Int(p3[o3 + i])
                 var o = doff + i * 4
-                dst[o] = mul_div_255(Int(p0[i]), k)
-                dst[o + 1] = mul_div_255(Int(p1[i]), k)
-                dst[o + 2] = mul_div_255(Int(p2[i]), k)
+                dst[o] = mul_div_255(Int(p0[o0 + i]), k)
+                dst[o + 1] = mul_div_255(Int(p1[o1 + i]), k)
+                dst[o + 2] = mul_div_255(Int(p2[o2 + i]), k)
                 dst[o + 3] = 255
     else:  # Ycck
-        for i in range(w):
-            var t = ycbcr_to_rgb(Int(p0[i]), Int(p1[i]), Int(p2[i]))
-            var k = Int(p3[i])
+        for i in range(start, w):
+            var t = ycbcr_to_rgb(Int(p0[o0 + i]), Int(p1[o1 + i]), Int(p2[o2 + i]))
+            var k = Int(p3[o3 + i])
             if format == OutputFormat.Raw:
                 var o = doff + i * 4
                 dst[o] = UInt8(255 - t[0])

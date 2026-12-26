@@ -66,7 +66,11 @@ def decode_alpha_into_rgba8(
 def validate_alpha_grid(dst_len: Int, w: Int, h: Int, filter: Int) raises -> Int:
     if filter > 3:
         raise Error("InvalidAlpha")
+    if w != 0 and h > Int.max // w:
+        raise Error("InvalidAlpha")
     var count = w * h
+    if count > Int.max // 4:
+        raise Error("InvalidAlpha")
     var expected = count * 4
     if dst_len != expected:
         raise err_invalid_buffer_length(expected, dst_len)

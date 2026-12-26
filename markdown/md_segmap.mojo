@@ -34,6 +34,7 @@ struct SegMap(Copyable, Movable):
     @staticmethod
     def from_borrowed(src: List[UInt8], start: Int, end: Int) -> SegMap:
         var m = SegMap()
+        m.buf.reserve(end - start)
         for k in range(start, end):
             m.buf.append(src[k])
         m.fast_base = start
@@ -76,6 +77,7 @@ struct SegMap(Copyable, Movable):
         if (not has_escaped_pipe) or start >= end:
             return SegMap.from_borrowed(src, start, end)
         var m = SegMap()
+        m.buf.reserve(end - start)
         m.fast_base = -1
         var chunk_start = start
         var i = start

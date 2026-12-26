@@ -6,6 +6,7 @@ Errors are raised as `Error("<ExrError variant>")`. `TileDesc` and `parse_tilede
 the tiled module) because Mojo has no circular imports.
 """
 
+from exr_mem import copy_bytes
 from std.math import isfinite
 from exr_error import ExrLimits, mem_limit_error, NEEDED_NONE, ISIZE_MAX
 from exr_types import Box2i, Channel, Chromaticities, Compression, ExrInfo, LineOrder, PixelType
@@ -99,9 +100,10 @@ def read_le_u32(bytes: List[UInt8], mut pos: Int) raises -> Int:
 
 
 def slice_copy(b: List[UInt8], lo: Int, hi: Int) -> List[UInt8]:
-    var out = List[UInt8](capacity=hi - lo)
-    for i in range(lo, hi):
-        out.append(b[i])
+    var n = hi - lo
+    var out = List[UInt8](length=n, fill=0)
+    if n > 0:
+        copy_bytes(out, 0, b, lo, n)
     return out^
 
 

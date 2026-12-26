@@ -74,6 +74,7 @@ struct InflateScratch(Copyable):
     var dist_base: List[Int]
     var dist_extra: List[Int]
     var order: List[Int]
+    var fast_enabled: Bool
 
     def __init__(out self):
         self.litlen = HuffmanTable()
@@ -88,6 +89,7 @@ struct InflateScratch(Copyable):
         self.dist_base = dist_base()
         self.dist_extra = dist_extra()
         self.order = code_len_order()
+        self.fast_enabled = True
 
     def clear(mut self):
         self.litlen.clear()
@@ -262,6 +264,137 @@ def _inflate_stored(
     bits.pos += length
 
 
+comptime FAST_OUT_MARGIN: Int = 260
+comptime FAST_BUDGET: Int = 65536
+comptime LITERAL_LIMIT: UInt32 = UInt32(END_OF_BLOCK) << 8
+
+
+@always_inline
+def _load8(data: List[UInt8], pos: Int) -> UInt64:
+    var p = data.unsafe_ptr()
+    return (
+        UInt64(p[unsafe_offset=pos])
+        | (UInt64(p[unsafe_offset=pos + 1]) << 8)
+        | (UInt64(p[unsafe_offset=pos + 2]) << 16)
+        | (UInt64(p[unsafe_offset=pos + 3]) << 24)
+        | (UInt64(p[unsafe_offset=pos + 4]) << 32)
+        | (UInt64(p[unsafe_offset=pos + 5]) << 40)
+        | (UInt64(p[unsafe_offset=pos + 6]) << 48)
+        | (UInt64(p[unsafe_offset=pos + 7]) << 56)
+    )
+
+
+def _inflate_huffman_fast(
+    data: List[UInt8],
+    mut bits: BitReader,
+    lit_entries: List[UInt32],
+    lit_tb: Int,
+    dist_entries: List[UInt32],
+    dist_tb: Int,
+    mut out: List[UInt8],
+    n0: Int,
+    out_end: Int,
+    out_base: Int,
+    max_window: Int,
+    scratch: InflateScratch,
+    mut eob: Bool,
+) raises -> Int:
+    """Guarded 64-bit refill loop; `out` must already be sized past `out_end + 259`.
+
+    Returns the logical output length reached; sets `eob` when END_OF_BLOCK was consumed.
+    Subtables, empty tables and unterminated tokens are left for the general loop.
+    """
+    eob = False
+    var n = n0
+    if lit_tb == 0 or lit_tb > LITLEN_ROOT_BITS or dist_tb > DIST_ROOT_BITS or bits.len >= 64:
+        return n
+    var lit_mask = (UInt64(1) << UInt64(lit_tb)) - 1
+    var dist_mask = UInt64(0) if dist_tb == 0 else (UInt64(1) << UInt64(dist_tb)) - 1
+    var lit_p = lit_entries.unsafe_ptr()
+    var dist_p = dist_entries.unsafe_ptr()
+    var op = out.unsafe_ptr()
+    var fast_in_end = len(data) - 8
+    var pos = bits.pos
+    var buf = bits.buf
+    var blen = bits.len
+
+    while pos <= fast_in_end and n <= out_end:
+        buf |= _load8(data, pos) << UInt64(blen)
+        pos += (63 - blen) >> 3
+        blen |= 56
+
+        var entry = lit_p[unsafe_offset=Int(buf & lit_mask)]
+        var nb = Int(entry & 0xFF)
+        if entry < LITERAL_LIMIT and nb != 0:
+            var b0 = UInt8(entry >> 8)
+            buf >>= UInt64(nb)
+            blen -= nb
+            entry = lit_p[unsafe_offset=Int(buf & lit_mask)]
+            nb = Int(entry & 0xFF)
+            if entry < LITERAL_LIMIT and nb != 0:
+                op[unsafe_offset=n] = b0
+                op[unsafe_offset=n + 1] = UInt8(entry >> 8)
+                n += 2
+                buf >>= UInt64(nb)
+                blen -= nb
+                continue
+            op[unsafe_offset=n] = b0
+            n += 1
+
+        if entry & FLAG_SUBTABLE != 0 or nb == 0:
+            break
+        var sym = Int(entry >> 8)
+        if sym == END_OF_BLOCK:
+            buf >>= UInt64(nb)
+            blen -= nb
+            eob = True
+            break
+        if sym > 285:
+            raise Error("InvalidSymbol")
+
+        var tok_buf = buf
+        var tok_blen = blen
+        buf >>= UInt64(nb)
+        blen -= nb
+        var lidx = sym - 257
+        var lextra = scratch.len_extra[lidx]
+        var length = scratch.len_base[lidx] + Int(buf & ((UInt64(1) << UInt64(lextra)) - 1))
+        buf >>= UInt64(lextra)
+        blen -= lextra
+
+        if dist_tb == 0:
+            buf = tok_buf
+            blen = tok_blen
+            break
+        var dentry = dist_p[unsafe_offset=Int(buf & dist_mask)]
+        var dbits = Int(dentry & 0xFF)
+        if dentry & FLAG_SUBTABLE != 0 or dbits == 0:
+            buf = tok_buf
+            blen = tok_blen
+            break
+        var dsym = Int(dentry >> 8)
+        if dsym >= MAX_DIST_SYMS:
+            raise Error("InvalidSymbol")
+        buf >>= UInt64(dbits)
+        blen -= dbits
+        var dextra = scratch.dist_extra[dsym]
+        var dist = scratch.dist_base[dsym] + Int(buf & ((UInt64(1) << UInt64(dextra)) - 1))
+        buf >>= UInt64(dextra)
+        blen -= dextra
+
+        if dist == 0 or dist > min(n - out_base, max_window):
+            raise Error("InvalidDistance")
+        var src = n - dist
+        for i in range(length):
+            op[unsafe_offset=n + i] = op[unsafe_offset=src + i]
+        n += length
+
+    bits.pos = pos
+    bits.buf = buf & ((UInt64(1) << UInt64(blen)) - 1)
+    bits.len = blen
+    return n
+
+
 def _inflate_huffman(
     data: List[UInt8],
     mut bits: BitReader,
@@ -271,9 +404,30 @@ def _inflate_huffman(
     out_base: Int,
     limits: InflateLimits,
     scratch: InflateScratch,
+    fast_enabled: Bool,
 ) raises:
     var max_output_bytes = limits.max_output_bytes
+    var use_fast = len(data) >= 8 and fast_enabled
     while True:
+        if use_fast and bits.pos <= len(data) - 8:
+            var budget = min(max_output_bytes - len(out), FAST_BUDGET)
+            if budget >= FAST_OUT_MARGIN:
+                var n0 = len(out)
+                out.resize(n0 + budget, 0)
+                var eob = False
+                var n: Int
+                try:
+                    n = _inflate_huffman_fast(
+                        data, bits, lit.entries, lit.table_bits, dist_table.entries,
+                        dist_table.table_bits, out, n0, n0 + budget - FAST_OUT_MARGIN,
+                        out_base, limits.max_window_bytes, scratch, eob,
+                    )
+                except e:
+                    out.shrink(n0)
+                    raise e^
+                out.shrink(n)
+                if eob:
+                    return
         if bits.len < 48:
             bits.refill(data)
         var sym = bits.decode(data, lit.entries, lit.table_bits)
@@ -335,10 +489,10 @@ def inflate_raw_stream_with_limits(
             _inflate_stored(src, bits, out, limits.max_output_bytes)
         elif btype == 1:
             scratch.ensure_fixed()
-            _inflate_huffman(src, bits, scratch.fixed_litlen, scratch.fixed_dist, out, out_base, limits, scratch)
+            _inflate_huffman(src, bits, scratch.fixed_litlen, scratch.fixed_dist, out, out_base, limits, scratch, scratch.fast_enabled)
         elif btype == 2:
             _read_dynamic_tables(src, bits, scratch)
-            _inflate_huffman(src, bits, scratch.litlen, scratch.dist, out, out_base, limits, scratch)
+            _inflate_huffman(src, bits, scratch.litlen, scratch.dist, out, out_base, limits, scratch, scratch.fast_enabled)
         else:
             raise Error("InvalidBlockType")
 

@@ -54,6 +54,153 @@ struct InflateProgress(Copyable, ImplicitlyCopyable):
     var done: Bool
 
 
+comptime FAST_IN_MARGIN: Int = 16
+comptime FAST_OUT_MARGIN: Int = 258
+comptime LITERAL_LIMIT: UInt32 = UInt32(END_OF_BLOCK) << 8
+
+
+@always_inline
+def _load8(data: List[UInt8], pos: Int) -> UInt64:
+    var p = data.unsafe_ptr()
+    return (
+        UInt64(p[unsafe_offset=pos])
+        | (UInt64(p[unsafe_offset=pos + 1]) << 8)
+        | (UInt64(p[unsafe_offset=pos + 2]) << 16)
+        | (UInt64(p[unsafe_offset=pos + 3]) << 24)
+        | (UInt64(p[unsafe_offset=pos + 4]) << 32)
+        | (UInt64(p[unsafe_offset=pos + 5]) << 40)
+        | (UInt64(p[unsafe_offset=pos + 6]) << 48)
+        | (UInt64(p[unsafe_offset=pos + 7]) << 56)
+    )
+
+
+def inflate_huffman_fast(
+    mut bits: Bits,
+    lit_entries: List[UInt32],
+    lit_tb: Int,
+    dist_entries: List[UInt32],
+    dist_tb: Int,
+    window: List[UInt8],
+    win_pos: Int,
+    prev_hist: Int,
+    input: List[UInt8],
+    in_start: Int,
+    in_end: Int,
+    mut out: List[UInt8],
+    out_start: Int,
+    out_len: Int,
+    len_base: List[Int],
+    len_extra: List[Int],
+    dist_base: List[Int],
+    dist_extra: List[Int],
+    mut consumed: Int,
+    mut written: Int,
+    mut eob: Bool,
+):
+    """Guarded 64-bit fast Huffman and window-copy loop (port of `inflate_huffman_fast`)."""
+    consumed = 0
+    written = 0
+    eob = False
+    if lit_tb == 0 or lit_tb > LITLEN_ROOT_BITS or dist_tb > DIST_ROOT_BITS or bits.len >= 64:
+        return
+    var lit_mask = (UInt64(1) << UInt64(lit_tb)) - 1
+    var dist_mask = UInt64(0) if dist_tb == 0 else (UInt64(1) << UInt64(dist_tb)) - 1
+    var lit_p = lit_entries.unsafe_ptr()
+    var dist_p = dist_entries.unsafe_ptr()
+    var op = out.unsafe_ptr()
+    var win_p = window.unsafe_ptr()
+    var wmask = len(window) - 1
+    var fast_in_end = in_end - FAST_IN_MARGIN
+    var fast_out_end = out_start + out_len - FAST_OUT_MARGIN
+    var pos = in_start
+    var o = out_start
+    var buf = bits.buf
+    var blen = bits.len
+
+    while pos <= fast_in_end and o <= fast_out_end:
+        buf |= _load8(input, pos) << UInt64(blen)
+        pos += (63 - blen) >> 3
+        blen |= 56
+
+        var entry = lit_p[unsafe_offset=Int(buf & lit_mask)]
+        var nb = Int(entry & 0xFF)
+        if entry < LITERAL_LIMIT and nb != 0:
+            var b0 = UInt8(entry >> 8)
+            buf >>= UInt64(nb)
+            blen -= nb
+            entry = lit_p[unsafe_offset=Int(buf & lit_mask)]
+            nb = Int(entry & 0xFF)
+            if entry < LITERAL_LIMIT and nb != 0:
+                op[unsafe_offset=o] = b0
+                op[unsafe_offset=o + 1] = UInt8(entry >> 8)
+                o += 2
+                buf >>= UInt64(nb)
+                blen -= nb
+                continue
+            op[unsafe_offset=o] = b0
+            o += 1
+            if o > fast_out_end:
+                break
+
+        if entry & FLAG_SUBTABLE != 0 or nb == 0:
+            break
+        var sym = Int(entry >> 8)
+        if sym == END_OF_BLOCK:
+            buf >>= UInt64(nb)
+            blen -= nb
+            eob = True
+            break
+        if sym > 285 or dist_tb == 0:
+            break
+
+        var tok_buf = buf
+        var tok_blen = blen
+        buf >>= UInt64(nb)
+        blen -= nb
+        var lidx = sym - 257
+        var lextra = len_extra[lidx]
+        var length = len_base[lidx] + Int(buf & ((UInt64(1) << UInt64(lextra)) - 1))
+        buf >>= UInt64(lextra)
+        blen -= lextra
+
+        var dentry = dist_p[unsafe_offset=Int(buf & dist_mask)]
+        var dbits = Int(dentry & 0xFF)
+        var dsym = Int(dentry >> 8)
+        if dentry & FLAG_SUBTABLE != 0 or dbits == 0 or dsym >= MAX_DIST_SYMS:
+            buf = tok_buf
+            blen = tok_blen
+            break
+        buf >>= UInt64(dbits)
+        blen -= dbits
+        var dextra = dist_extra[dsym]
+        var dist = dist_base[dsym] + Int(buf & ((UInt64(1) << UInt64(dextra)) - 1))
+        buf >>= UInt64(dextra)
+        blen -= dextra
+
+        var rel = o - out_start
+        if dist == 0 or dist > min(prev_hist + rel, len(window)):
+            buf = tok_buf
+            blen = tok_blen
+            break
+        if dist <= rel:
+            for i in range(length):
+                op[unsafe_offset=o + i] = op[unsafe_offset=o + i - dist]
+        else:
+            var back = dist - rel
+            var from_win = min(back, length)
+            var src = (win_pos - back + len(window)) & wmask
+            for i in range(from_win):
+                op[unsafe_offset=o + i] = win_p[unsafe_offset=(src + i) & wmask]
+            for i in range(from_win, length):
+                op[unsafe_offset=o + i] = op[unsafe_offset=o + i - dist]
+        o += length
+
+    bits.buf = buf & ((UInt64(1) << UInt64(blen)) - 1)
+    bits.len = blen
+    consumed = pos - in_start
+    written = o - out_start
+
+
 struct Bits(Copyable):
     var buf: UInt64
     var len: Int
@@ -165,6 +312,7 @@ struct ZlibInflater(Copyable):
     var adler: Adler32
     var scratch: InflateScratch
     var cl_lens: List[UInt8]
+    var fast_enabled: Bool
 
     def __init__(out self, max_output_bytes: Int = INT_MAX):
         self.st = S_ZLIB_HEADER
@@ -193,6 +341,7 @@ struct ZlibInflater(Copyable):
         self.adler = Adler32()
         self.scratch = InflateScratch()
         self.cl_lens = List[UInt8](length=MAX_CL_SYMS, fill=0)
+        self.fast_enabled = True
 
     @staticmethod
     def new_raw_with_limit(max_output_bytes: Int) -> ZlibInflater:
@@ -444,6 +593,49 @@ struct ZlibInflater(Copyable):
             elif st == S_HUFF_SYM:
                 if self.fixed:
                     self.scratch.ensure_fixed()
+                var fast_start = out_pos
+                var avail_out = min(self.max_output_bytes - self.total_out, out_end - fast_start)
+                if (
+                    self.fast_enabled
+                    and in_end - in_pos >= FAST_IN_MARGIN
+                    and avail_out >= FAST_OUT_MARGIN
+                    and self.bits.len < 64
+                ):
+                    var prev_hist = min(self.total_out - self.member_start, self.window_size)
+                    var f_consumed = 0
+                    var f_written = 0
+                    var f_eob = False
+                    if self.fixed:
+                        inflate_huffman_fast(
+                            self.bits,
+                            self.scratch.fixed_litlen.entries, self.scratch.fixed_litlen.table_bits,
+                            self.scratch.fixed_dist.entries, self.scratch.fixed_dist.table_bits,
+                            self.window, self.win_pos, prev_hist, input, in_pos, in_end,
+                            out, fast_start, avail_out,
+                            self.scratch.len_base, self.scratch.len_extra,
+                            self.scratch.dist_base, self.scratch.dist_extra,
+                            f_consumed, f_written, f_eob,
+                        )
+                    else:
+                        inflate_huffman_fast(
+                            self.bits,
+                            self.scratch.litlen.entries, self.scratch.litlen.table_bits,
+                            self.scratch.dist.entries, self.scratch.dist.table_bits,
+                            self.window, self.win_pos, prev_hist, input, in_pos, in_end,
+                            out, fast_start, avail_out,
+                            self.scratch.len_base, self.scratch.len_extra,
+                            self.scratch.dist_base, self.scratch.dist_extra,
+                            f_consumed, f_written, f_eob,
+                        )
+                    in_pos += f_consumed
+                    if f_written > 0:
+                        self.write_window_slice(out, fast_start, fast_start + f_written)
+                        out_pos = fast_start + f_written
+                        self.total_out += f_written
+                        self.block_emitted = True
+                    if f_eob:
+                        self.finish_block()
+                        continue
                 var sym: Int
                 if self.fixed:
                     sym = self.bits.try_decode(self.scratch.fixed_litlen.entries, self.scratch.fixed_litlen.table_bits, input, in_end, in_pos)

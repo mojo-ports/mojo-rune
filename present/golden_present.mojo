@@ -9,6 +9,19 @@ from compositor_clock import *
 from display_link import *
 from drain import DrainPhase, DrainDiagnostics
 from pacing_time import saturating_add
+from surface_stats import SurfaceMeter, SurfaceFailure, Pacing
+from stall import (
+    StallTrialWindow, EncodedAttempt, PresentFeedback, FeedbackMap, WorkerSample, FeedbackAvailability,
+    analyze_stall_trial, summarize_arm, TrialStageSummary, FRange,
+)
+from encoded_types import FrameOutcome, FrameSkip
+from gpu import DamageFastPathSnapshot, FrameGpuStats, damage_area_pct
+from touch import TouchLatencyTracker
+from pose_telemetry import PoseTelemetry, PoseRejectReason, PoseNoArmedReason, PoseDirtySubreason
+from fast_paths import *
+from stage import GateRegistry
+from worker import PresentWorker
+from presented import FramePresentReports, ScriptedPresentSource
 
 
 struct Rng(Copyable):
@@ -716,6 +729,622 @@ def pure(mut out: String):
                         out += "cls " + bs(bools[a]) + " " + String(ix) + " " + String(iy) + " " + bs(bools[b]) + " " + bs(bools[g]) + " " + cs + "\n"
 
 
+def gbits(x: Float64) -> String:
+    return String(bitcast[DType.uint64](x))
+
+
+def ogb(x: Optional[Float64]) -> String:
+    if x:
+        return gbits(x.value())
+    return String("-")
+
+
+def ogr(x: Optional[FRange]) -> String:
+    if x:
+        return gbits(x.value().lo) + ":" + gbits(x.value().hi)
+    return String("-")
+
+
+def btxt(b: Bool) -> String:
+    return String("true") if b else String("false")
+
+
+def timing(mut out: String, n: Int):
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 1))
+        var start = 3_600_000_000_000
+        var m = SurfaceMeter("m", start)
+        var t = 0
+        out += "meter " + String(seed) + "\n"
+        for _ in range(60):
+            var op = r.n(10)
+            if op == 0:
+                m.redraw(r.n(2) == 1, start)
+            elif op == 1:
+                m.presented(start)
+            elif op == 2:
+                var k = r.n(3)
+                var f = SurfaceFailure.Occluded if k == 0 else (SurfaceFailure.Timeout if k == 1 else SurfaceFailure.Outdated)
+                m.failed(f, start)
+            elif op == 3:
+                m.skipped(start)
+            elif op == 4:
+                var a = r.n(2) == 1
+                var b = r.n(2) == 1
+                m.turn(a, b, start)
+            elif op == 5:
+                m.waited()
+            elif op == 6:
+                m.configured(start)
+            elif op == 7:
+                var k = r.n(5)
+                if k == 0:
+                    m.set_pacing(Pacing.Idle())
+                elif k == 1:
+                    m.set_pacing(Pacing.DisplayLink())
+                elif k == 2:
+                    m.set_pacing(Pacing.Unpaced())
+                elif k == 3:
+                    m.set_pacing(Pacing.Vsync())
+                else:
+                    m.set_pacing(Pacing.Failed(-r.n(9)))
+            elif op == 8:
+                var k = r.n(1200)
+                for _ in range(k):
+                    m.redraw(False, start)
+                    m.presented(start)
+            else:
+                t += r.n(4) * 450_000_000
+                var w = m.tick(start + t)
+                var line = "tick " + String(t) + " " + btxt(Bool(w)) + " | " + m.stats.summary() + " | "
+                if w:
+                    line += "Some(\"" + w.value() + "\")"
+                else:
+                    line += "None"
+                out += line + "\n"
+        var c = m.totals()
+        out += (
+            "totals " + String(c.redraws) + " " + String(c.unpaced) + " " + String(c.presents) + " "
+            + String(c.skipped) + " " + String(c.occluded) + " " + String(c.timeouts) + " " + String(c.outdated)
+            + " " + String(c.turns) + " " + String(c.wakes) + " " + String(c.configures) + "\n"
+        )
+    var bits: List[Int] = [0, 0x80000000, 0x41200000, 0x41a00000, 0x420c0000]
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 100))
+        var base = 1_000_000_000_000
+        var arm = List[TrialStageSummary]()
+        for trial in range(4):
+            var start_us = 50_000 + r.n(150_000)
+            var ss = Optional[Float64]()
+            if r.n(5) != 0:
+                ss = Optional[Float64](Float64(start_us) / 1e6)
+            var es = Optional[Float64]()
+            if r.n(5) != 0:
+                es = Optional[Float64](Float64(start_us) / 1e6 + 0.05)
+            var ea = Optional[Int]()
+            if r.n(5) != 0:
+                ea = Optional[Int](r.n(8))
+            var cb = (40 + r.n(80_000)) * 1000
+            var eb = r.n(4)
+            var w = StallTrialWindow(base + start_us * 1000, 50_000_000, cb, ss, es, eb, ea)
+            var samples = List[WorkerSample]()
+            for i in range(r.n(8)):
+                var tm = (Float64(start_us) + Float64(r.n(80_000)) - 10_000.0) / 1e6
+                samples.append(WorkerSample(i, tm, bits[r.n(5)]))
+            var attempts = List[EncodedAttempt]()
+            var feedback = FeedbackMap()
+            for i in range(r.n(14)):
+                var seq = i + r.n(2)
+                var ok = r.n(4)
+                var outcome = FrameOutcome.Drawn
+                if ok == 2:
+                    outcome = FrameOutcome.Unchanged
+                elif ok == 3:
+                    outcome = FrameOutcome.Skipped
+                var sk = r.n(4)
+                var skipped = Optional[FrameSkip]()
+                if sk == 0:
+                    skipped = Optional[FrameSkip](FrameSkip.Timeout)
+                elif sk == 1:
+                    skipped = Optional[FrameSkip](FrameSkip.Covered)
+                elif sk == 2:
+                    skipped = Optional[FrameSkip](FrameSkip.Surface)
+                var tb = Optional[Int]()
+                if r.n(3) != 0:
+                    tb = Optional[Int](bits[r.n(5)])
+                var atus = start_us - 30_000 + r.n(100_000)
+                attempts.append(EncodedAttempt(seq, base + atus * 1000, outcome, skipped, Optional[Int](), Optional[Int](), tb))
+                var fk = r.n(4)
+                if fk == 1:
+                    feedback.insert(seq, PresentFeedback.NoneReported())
+                elif fk == 2:
+                    feedback.insert(seq, PresentFeedback.Unreported())
+                elif fk == 3:
+                    feedback.insert(seq, PresentFeedback.Positive(base + (start_us - 20_000 + r.n(150_000)) * 1000))
+            var s = analyze_stall_trial(w, samples, attempts, feedback)
+            out += (
+                "trial " + String(seed) + " " + String(trial) + " " + gbits(s.nominal_window_ms) + " "
+                + gbits(s.actual_callback_ms) + " " + btxt(s.unresolved_stage1) + " " + String(s.worker_samples)
+                + " " + String(s.worker_distinct_x) + " " + String(s.worker_evictions) + " " + String(s.drawn)
+                + " " + String(s.unchanged) + " " + String(s.skipped_timeout) + " " + String(s.skipped_covered)
+                + " " + String(s.skipped_surface) + " " + String(s.skipped_other) + " "
+                + btxt(s.feedback_availability == FeedbackAvailability.Available) + " "
+                + String(s.pre_entry_positive_presents) + " " + String(s.post_entry_positive_presents) + " "
+                + String(s.post_entry_changed_positive_presents) + " " + String(s.drawn_none_reported) + " "
+                + String(s.drawn_unreported) + " " + ogb(s.largest_positive_gap_ms) + " "
+                + btxt(s.has_unknown_between_positives) + " " + ogb(s.first_fresh_present_ms) + "\n"
+            )
+            arm.append(s)
+        var a = summarize_arm(arm)
+        var dr = String("None")
+        if a.drawn_range:
+            dr = "Some((" + String(a.drawn_range.value().lo) + ", " + String(a.drawn_range.value().hi) + "))"
+        out += (
+            "arm " + String(seed) + " " + String(a.trials) + " " + String(a.unresolved_stage1) + " "
+            + String(a.total_worker_samples) + " " + String(a.total_worker_distinct_x) + " "
+            + String(a.total_worker_evictions) + " " + String(a.total_drawn) + " " + dr + " "
+            + String(a.total_unchanged) + " " + String(a.total_skipped_timeout) + " "
+            + String(a.total_skipped_covered) + " " + String(a.total_skipped_surface) + " "
+            + String(a.total_skipped_other) + " " + String(a.total_pre_entry_positive_presents) + " "
+            + String(a.total_post_entry_positive_presents) + " " + String(a.total_post_entry_changed_positive_presents)
+            + " " + String(a.total_drawn_none_reported) + " " + String(a.total_drawn_unreported) + " "
+            + String(a.unknown_gap_trials) + " " + ogb(a.actual_callback_ms_median) + " "
+            + ogr(a.actual_callback_ms_range) + " " + ogb(a.largest_gap_ms_median) + " "
+            + ogr(a.largest_gap_ms_range) + " " + ogb(a.clean_gap_ms_median) + " " + ogr(a.clean_gap_ms_range)
+            + " " + String(a.clean_gap_trials) + " " + ogb(a.first_fresh_present_ms_median) + " "
+            + ogr(a.first_fresh_present_ms_range) + " "
+            + btxt(a.feedback_availability == FeedbackAvailability.Available) + "\n"
+        )
+
+
+def od2(x: Optional[Int]) -> String:
+    if x:
+        return String(x.value())
+    return String("-")
+
+
+def gpu_touch(mut out: String, n: Int):
+    var reasons: List[String] = ["most of it changed", "many changed", "reordered", "layer", "surface forces whole", "kept behind", "glyph atlas", "image", "retained pose", "unfocused", "damage gate", "apple tbdr area", "apple tbdr size", "scroll", "drag resize sync", "low fill rate uma area", "first", "zzz", "alpha", "fade stops"]
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 7))
+        var snap = DamageFastPathSnapshot().with_producer(r.n(2))
+        var prev = snap
+        for i in range(40):
+            var pct = r.n(130)
+            var why = Optional[String]()
+            if r.n(2) != 0:
+                why = Optional[String](reasons[r.n(20)])
+            snap.record_frame(pct, why)
+            if i % 7 == 0:
+                var d = snap.checked_delta_since(prev)
+                if d:
+                    var x = d.value()
+                    out += "gdelta " + String(seed) + " Some((" + String(x.partial_frames) + ", " + String(x.whole_frames) + ", " + String(x.damage_pct_sum) + ", " + String(x.whole_reasons.total()) + ", " + String(x.whole_reasons.other) + ", " + String(x.whole_reasons.most_changed) + ", " + String(x.whole_reasons.layer_or_effect) + "))\n"
+                else:
+                    out += "gdelta " + String(seed) + " None\n"
+                prev = snap
+        out += "gsnap " + String(seed) + " " + String(snap.partial_frames) + " " + String(snap.whole_frames) + " " + String(snap.damage_pct_sum) + " " + String(snap.whole_reasons.total()) + " " + String(snap.total_frames()) + "\n"
+        var w = r.n(3) * 500
+        var h = r.n(3) * 500 + r.n(2)
+        var rects = List[Int]()
+        for _ in range(r.n(4)):
+            for _ in range(4):
+                rects.append(r.n(1200) - 100)
+        out += "gpct " + String(seed) + " " + String(damage_area_pct(rects, w, h)) + "\n"
+        var g = FrameGpuStats.new(Optional[Int](), 1, 1, r.n(200), Optional[String]())
+        out += "gfs " + String(g.damage_pct) + "\n"
+
+        var t0 = 7_000_000_000_000_000
+        var tr = TouchLatencyTracker()
+        var mono = 1_000_000_000_000
+        var seq = 0
+        for _ in range(40):
+            var ep = r.n(2)
+            var dm = mono + r.n(10_000_000)
+            var da = t0 + (dm - mono)
+            var op = r.n(8)
+            if op == 0 or op == 1:
+                var ev = dm - r.n(4_000_000)
+                if r.n(6) == 0:
+                    ev += -dm
+                if r.n(9) == 0:
+                    ev += 5_000_000
+                tr.on_touch(ep, ev, da, dm)
+            elif op == 2:
+                tr.on_runtime_latch(ep)
+            elif op == 3:
+                seq += 1
+                var enc = da + r.n(5_000_000)
+                var now = enc + r.n(2) * r.n(2_000_000)
+                var nm = dm + r.n(8_000_000)
+                var dr = tr.on_drawn(ep, seq, enc, now, nm)
+                if not dr:
+                    out += "drawn -\n"
+                else:
+                    var d = dr.value()
+                    var e = d.encoded
+                    var p = d.pending.into_presented(nm + r.n(30_000_000))
+                    out += "drawn " + String(e.seq) + " " + String(e.sample_count) + " " + od2(e.earliest.event_to_dispatch) + " " + od2(e.earliest.dispatch_to_encode) + " " + od2(e.latest.event_to_dispatch) + " " + od2(e.latest.dispatch_to_encode) + " | " + od2(p.encode_to_present) + " " + od2(p.earliest_event_to_present) + " " + od2(p.latest_event_to_present) + " " + od2(d.pending.encode_mono_ns) + " " + od2(d.pending.earliest_event_mono_ns) + "\n"
+            elif op == 4:
+                seq += 1
+                var u = tr.on_unchanged(ep, seq)
+                if not u:
+                    out += "unch -\n"
+                else:
+                    var e = u.value()
+                    out += "unch " + String(e.seq) + " " + String(e.sample_count) + " " + od2(e.earliest.event_to_dispatch) + " " + od2(e.latest.event_to_dispatch) + " " + od2(e.latest.dispatch_to_encode) + "\n"
+            elif op == 5:
+                seq += 1
+                var u = tr.on_skipped(ep, seq, FrameSkip.Surface)
+                if not u:
+                    out += "skip -\n"
+                else:
+                    var e = u.value()
+                    out += "skip " + String(e.seq) + " " + String(e.sample_count) + " " + od2(e.earliest.event_to_dispatch) + " " + od2(e.latest.event_to_dispatch) + "\n"
+            elif op == 6:
+                tr.clear_unlatched()
+            else:
+                if r.n(3) == 0:
+                    tr.clear()
+            out += "st " + btxt(tr.is_idle()) + " " + btxt(tr.would_emit_drawn(0)) + "\n"
+
+
+def lst(x: List[Int]) -> String:
+    var s = String("[")
+    for i in range(len(x)):
+        if i > 0:
+            s += ", "
+        s += String(x[i])
+    return s + "]"
+
+
+def osome(x: Optional[Int]) -> String:
+    if x:
+        return "Some(" + String(x.value()) + ")"
+    return String("None")
+
+
+def presented_golden(mut out: String, n: Int):
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 31))
+        var rep = FramePresentReports(True, Optional[String]("w"))
+        var honour = r.n(2) == 0
+        var src = ScriptedPresentSource(honour)
+        if r.n(4) != 0:
+            rep.set_source(src)
+        var dseq = 0
+        var fseq = 0
+        for _ in range(50):
+            var op = r.n(9)
+            if op == 0 or op == 1:
+                dseq += 1 + r.n(2)
+                fseq += 1
+                if r.n(2) == 0:
+                    rep.push_pending(dseq, fseq)
+                else:
+                    rep.push_and_drain(dseq, fseq)
+            elif op == 2:
+                var s = r.n(dseq + 2)
+                var at = Optional[Int]()
+                if r.n(3) != 0:
+                    at = Optional[Int](r.n(1000))
+                if rep.has_source:
+                    rep.source.land(s, at)
+                else:
+                    src.land(s, at)
+            elif op == 3:
+                rep.drain()
+            elif op == 4:
+                rep.drain_up_to(r.n(dseq + 2))
+            elif op == 5:
+                var s = r.n(dseq + 2)
+                var at = Optional[Int]()
+                if r.n(3) != 0:
+                    at = Optional[Int](r.n(1000))
+                var ss = List[Int]()
+                ss.append(s)
+                var aa = List[Optional[Int]]()
+                aa.append(at)
+                rep.apply_completions(ss, aa)
+            elif op == 6:
+                if r.n(4) == 0:
+                    rep.reset()
+                else:
+                    rep.drop_pending()
+            elif op == 7:
+                out += "wait " + String(seed) + " " + lst(rep.waiting_drawables()) + " " + osome(rep.max_pending_drawable_seq()) + "\n"
+            var wl = String("[")
+            var calls = rep.source.set_watch_calls.copy() if rep.has_source else src.set_watch_calls.copy()
+            for i in range(len(calls)):
+                if i > 0:
+                    wl += ", "
+                wl += btxt(calls[i])
+            wl += "]"
+            out += "p " + String(seed) + " " + String(rep.pending_len()) + " " + btxt(rep.is_watching()) + " " + btxt(rep.has_pending()) + " " + wl + "\n"
+        var gl = String("[")
+        for i in range(len(rep.delivered)):
+            if i > 0:
+                gl += ", "
+            gl += "(" + String(rep.delivered[i].seq()) + ", " + osome(rep.delivered[i].presented_at()) + ")"
+        out += "got " + String(seed) + " " + gl + "]\n"
+
+
+def pdump(mut out: String, t: PoseTelemetry):
+    out += (
+        "pt " + String(t.wheel_frames_total) + " " + String(t.pose_only_frames) + " " + String(t.pose_only_16b_writes)
+        + " " + String(t.pose_only_bytes_written) + " " + String(t.pose_chrome_frames) + " "
+        + String(t.pose_chrome_quad_writes) + " " + String(t.pose_chrome_bytes_written) + " " + String(t.rejected_total)
+        + " " + lst(t.rejections) + " " + lst(t.no_armed_subreasons) + " " + lst(t.dirty_subreasons) + " "
+        + String(t.blocking_anim_sources_mask) + " " + String(t.arms_committed) + " " + String(t.zero_yield_suppressions)
+        + " " + String(t.total_pose_payload_bytes()) + " " + gbits(t.admission_rate()) + " "
+        + String(t.rejection_count(PoseRejectReason.all()[3])) + "\n"
+    )
+
+
+def pose_golden(mut out: String, n: Int):
+    var rr = PoseRejectReason.all()
+    var na = PoseNoArmedReason.all()
+    var ds = PoseDirtySubreason.all()
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 55))
+        var t = PoseTelemetry()
+        var prev = t.copy()
+        var other = PoseTelemetry()
+        for i in range(60):
+            var op = r.n(12)
+            if op == 0:
+                t.record_wheel_frame()
+            elif op == 1:
+                t.record_rejected(rr[r.n(22)])
+            elif op == 2:
+                t.record_no_armed_subreason(na[r.n(8)])
+            elif op == 3:
+                t.record_dirty_subreason(ds[r.n(11)])
+            elif op == 4:
+                t.record_blocking_anim_sources(r.n(65536))
+            elif op == 5:
+                t.record_arm_committed()
+            elif op == 6:
+                t.record_zero_yield_suppression()
+            elif op == 7:
+                t.pose_only_frames += r.n(3)
+                t.pose_only_16b_writes += r.n(3)
+                t.pose_only_bytes_written += r.n(40)
+            elif op == 8:
+                t.pose_chrome_frames += r.n(3)
+                t.pose_chrome_quad_writes += r.n(3)
+                t.pose_chrome_bytes_written += r.n(40)
+            elif op == 9:
+                other.record_dirty_subreason(ds[r.n(11)])
+                other.record_rejected(rr[r.n(22)])
+                other.record_no_armed_subreason(na[r.n(8)])
+                t.merge_subcounters(other)
+            elif op == 10:
+                if r.n(3) == 0:
+                    t = PoseTelemetry()
+            if i % 5 == 0:
+                var d = t.checked_delta_since(prev)
+                if not d:
+                    out += "pd none " + btxt(t.is_monotonic_from(prev)) + "\n"
+                else:
+                    out += "pd " + btxt(t.is_monotonic_from(prev)) + " "
+                    pdump(out, d.value())
+                prev = t.copy()
+            pdump(out, t)
+        for i in range(len(rr)):
+            out += rr[i].as_str() + " "
+        for i in range(len(na)):
+            out += na[i].as_str() + " "
+        for i in range(len(ds)):
+            out += ds[i].as_str() + " "
+        out += "\n"
+
+
+def wdog(mut out: String, n: Int):
+    var periods: List[Int] = [16_666_666, 11_111_111, 8_333_333, 33_333_333, 20_000_000, 15_000_000, 14_999_999]
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 900))
+        var w = PromotionWatchdog.Idle()
+        var now_ns = 1_000_000_000
+        var bases: List[Int] = [16_666_666, 20_000_000, 33_333_333, 15_000_000]
+        var base_pp = bases[r.n(4)]
+        for _ in range(150):
+            var pp = base_pp
+            if r.n(40) == 0:
+                pp = periods[r.n(7)]
+            now_ns += pp * (1 + r.n(300))
+            var ev = PromotionWatchdogEvent.Reset()
+            if r.n(120) != 0:
+                var ls_ = LinkState.Active()
+                if r.n(40) == 0:
+                    ls_ = LinkState.Coasting(3)
+                var focused = r.n(40) != 0
+                var capped = r.n(40) == 0
+                var thermal = ThermalState.Nominal
+                if r.n(40) == 0:
+                    thermal = ThermalState.Fair
+                var has_cap = r.n(40) == 0
+                var hz = Optional[Float64](120.0)
+                if r.n(40) == 0:
+                    hz = Optional[Float64](60.0)
+                ev = PromotionWatchdogEvent.Tick(WatchdogTick(pp, now_ns, ls_^, focused, capped, thermal, has_cap, hz))
+            var we = step_promotion_watchdog(w, ev)
+            out += "wdog " + String(seed) + " " + wd(w) + " " + ("None" if we == PromotionWatchdogEffect.NoAction else "RebuildLink") + "\n"
+
+
+def bump(mut r: Rng, mut v: Int):
+    var d = r.n(5)
+    if r.n(12) == 0:
+        v = v - d if v > d else 0
+    else:
+        v += d
+
+
+def fp_golden(mut out: String, n: Int):
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 4000))
+        var b = PacingFastPathSnapshot().with_producer(r.n(2))
+        b.admitted_tick = r.n(9)
+        b.scanout_late = r.n(9)
+        b.watchdog_rebuilds = r.n(9)
+        b.drain_floor_latches = r.n(9)
+        b.hw_period_us = r.n(9)
+        b.last_raw_lead_us = r.n(9) - 4
+        var a = b
+        if r.n(8) == 0:
+            a = a.with_producer(5)
+        bump(r, a.admitted_tick)
+        bump(r, a.scanout_late)
+        bump(r, a.watchdog_rebuilds)
+        bump(r, a.drain_floor_latches)
+        a.hw_period_us = r.n(9)
+        a.last_raw_lead_us = -r.n(9)
+        var dp = a.checked_delta_since(b)
+        if not dp:
+            out += "pf " + String(seed) + " none " + btxt(a.is_monotonic_from(b)) + "\n"
+        else:
+            var d = dp.value()
+            out += "pf " + String(seed) + " " + btxt(a.is_monotonic_from(b)) + " " + String(d.admitted_tick) + " " + String(d.scanout_late) + " " + String(d.watchdog_rebuilds) + " " + String(d.drain_floor_latches) + " " + String(d.hw_period_us) + " " + String(d.last_raw_lead_us) + "\n"
+        var ub = UploadFastPathSnapshot().with_producer(r.n(2), 1)
+        ub.write_calls = r.n(20)
+        ub.patched_calls = r.n(6)
+        ub.prefix_hits = r.n(6)
+        ub.prefix_fallbacks = r.n(4)
+        ub.uploaded_bytes = r.n(50)
+        ub.reject_reasons.guard_mismatch = r.n(5)
+        var ua = ub
+        bump(r, ua.write_calls)
+        bump(r, ua.patched_calls)
+        bump(r, ua.prefix_hits)
+        bump(r, ua.prefix_fallbacks)
+        bump(r, ua.uploaded_bytes)
+        bump(r, ua.reject_reasons.guard_mismatch)
+        var du = ua.checked_delta_since(ub)
+        if not du:
+            out += "uf " + String(seed) + " none " + btxt(ua.is_monotonic_from(ub)) + " " + String(ua.no_candidate_calls()) + "\n"
+        else:
+            var d = du.value()
+            out += "uf " + String(seed) + " " + String(ua.no_candidate_calls()) + " " + String(d.write_calls) + " " + String(d.patched_calls) + " " + String(d.prefix_hits) + " " + String(d.prefix_fallbacks) + " " + String(d.uploaded_bytes) + " " + String(d.reject_reasons.guard_mismatch) + " " + String(d.reject_reasons.total()) + "\n"
+        var rb = RemountBlockerCounts()
+        rb.multi_or_items = r.n(5)
+        rb.cross_boundary = r.n(9)
+        rb.cross_boundary_reasons.layout_read = r.n(5)
+        rb.cross_boundary_reasons.shadow_check = r.n(5)
+        rb.post_check = r.n(4)
+        var ra = rb
+        bump(r, ra.multi_or_items)
+        bump(r, ra.cross_boundary)
+        bump(r, ra.cross_boundary_reasons.layout_read)
+        bump(r, ra.cross_boundary_reasons.shadow_check)
+        bump(r, ra.post_check)
+        var p1 = RemountFastPathSnapshot(r.n(2), r.n(7), rb)
+        var pid = p1.producer_id + (1 if r.n(6) == 0 else 0)
+        var p2 = RemountFastPathSnapshot(pid, p1.bounded + r.n(4), ra)
+        var dr = p2.checked_delta_since(p1)
+        if not dr:
+            out += "rm " + String(seed) + " none " + btxt(p2.is_monotonic_from(p1)) + " " + String(p2.classified_total()) + "\n"
+        else:
+            var d = dr.value()
+            out += "rm " + String(seed) + " " + String(p2.classified_total()) + " " + String(d.bounded) + " " + String(d.blockers.total()) + " " + String(d.blockers.cross_boundary_reasons.layout_read) + " " + String(d.blockers.cross_boundary_reasons.shadow_check) + " " + String(d.blockers.post_check) + "\n"
+        var kb = PaintKeepFastPathSnapshot().with_producer(r.n(2))
+        for _ in range(r.n(6)):
+            kb.record_miss(r.n(19))
+        kb.hits = r.n(7)
+        var ka = kb.copy()
+        for _ in range(r.n(4)):
+            ka.record_miss(r.n(19))
+        if r.n(8) == 0:
+            ka.miss_reasons[r.n(19)] = 0
+        bump(r, ka.hits)
+        var dk = ka.checked_delta_since(kb)
+        if not dk:
+            out += "pk " + String(seed) + " none " + btxt(ka.is_monotonic_from(kb)) + "\n"
+        else:
+            var d = dk.value().copy()
+            out += "pk " + String(seed) + " " + String(d.misses) + " " + String(d.hits) + " " + lst(d.miss_reasons) + "\n"
+        var sb = SpatialFastPathSnapshot().with_producer(r.n(2))
+        sb.chunk_hits = r.n(5)
+        sb.spatial_nodes_active = r.n(5)
+        var sa = sb
+        bump(r, sa.chunk_hits)
+        sa.spatial_nodes_active = r.n(5)
+        var ds = sa.checked_delta_since(sb)
+        if not ds:
+            out += "sp " + String(seed) + " none\n"
+        else:
+            out += "sp " + String(seed) + " " + String(ds.value().chunk_hits) + " " + String(ds.value().spatial_nodes_active) + "\n"
+
+
+def gate_golden(mut out: String, n: Int):
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 8000))
+        var reg = GateRegistry()
+        var gates = List[Int]()  # -1 = dropped
+        for _ in range(40):
+            var op = r.n(5)
+            if op == 0:
+                var e = r.n(2) == 0
+                gates.append(reg.new_gate(e))
+            elif op == 1 or op == 2:
+                if len(gates) > 0:
+                    var i = r.n(len(gates))
+                    var e = r.n(2) == 0
+                    if gates[i] >= 0:
+                        reg.set_enabled(gates[i], e)
+            elif op == 3:
+                if len(gates) > 0:
+                    var i = r.n(len(gates))
+                    if gates[i] >= 0:
+                        reg.release(gates[i])
+                    gates[i] = -1
+            var st = String("")
+            for i in range(len(gates)):
+                if i > 0:
+                    st += " "
+                if gates[i] < 0:
+                    st += "x"
+                else:
+                    var s = reg.state(gates[i])
+                    st += "(" + btxt(s[0]) + ", " + String(s[1]) + ")"
+            out += "gate " + String(seed) + " " + btxt(reg.any_gate_enabled()) + " " + st + "\n"
+        for i in range(len(gates)):
+            if gates[i] >= 0:
+                reg.release(gates[i])
+        out += "gate-end " + btxt(reg.any_gate_enabled()) + "\n"
+
+
+def opanic(x: Optional[Int]) -> String:
+    return osome(x)
+
+
+def wlog(w: PresentWorker) -> String:
+    var s = String("[")
+    for i in range(len(w.log_id)):
+        if i > 0:
+            s += ", "
+        s += "(" + String(w.log_id[i]) + ", " + btxt(w.log_on_caller[i]) + ")"
+    return s + "]"
+
+
+def worker_golden(mut out: String, n: Int):
+    for seed in range(n):
+        var r = Rng(UInt64(seed + 12000))
+        var w = PresentWorker.spawn()
+        var length = r.n(9)
+        for id in range(length):
+            var ev = r.n(3)
+            var res: Optional[Int]
+            if ev == 0 or ev == 1:
+                res = w.run(id, ev == 1)
+            else:
+                res = w.wait()
+            out += "w " + String(seed) + " " + String(id) + " " + opanic(res) + " busy=" + btxt(w.is_busy()) + " inline=" + btxt(w.is_inline()) + "\n"
+            if ev == 2:
+                out += "wlog " + String(seed) + " " + wlog(w) + "\n"
+        var d = w.drop_worker()
+        out += "wdrop " + String(seed) + " " + opanic(d) + " " + wlog(w) + "\n"
+
+
 def main() raises:
     var out = String("")
     framecap(out, 1000)
@@ -724,4 +1353,12 @@ def main() raises:
     link(out, 1000)
     dlink(out, 1500)
     pure(out)
+    timing(out, 400)
+    gpu_touch(out, 600)
+    worker_golden(out, 400)
+    gate_golden(out, 500)
+    fp_golden(out, 1500)
+    wdog(out, 300)
+    pose_golden(out, 300)
+    presented_golden(out, 400)
     print(out, end="")

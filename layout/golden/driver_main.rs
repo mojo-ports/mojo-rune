@@ -265,7 +265,7 @@ fn run(name: &str, aw: &str, ah: &str, lines: &[String]) {
         let b = store.box_layout(slots[i].unwrap());
         let cs = store.content_size(slots[i].unwrap());
         let fb = store.first_baseline(slots[i].unwrap()).unwrap_or(-9999.0);
-        println!("{} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4} {:.4}", i, b.x, b.y, b.w, b.h, cs.width, cs.height, fb);
+        println!("{} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}", i, b.x.to_bits(), b.y.to_bits(), b.w.to_bits(), b.h.to_bits(), cs.width.to_bits(), cs.height.to_bits(), fb.to_bits());
     }
 }
 
