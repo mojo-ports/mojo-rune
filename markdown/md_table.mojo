@@ -40,7 +40,7 @@ def _parse_delimiter_cell(bytes: List[UInt8], cell_start: Int, cell_end: Int) ->
         return Alignment.Left
     if right:
         return Alignment.Right
-    return Alignment.None
+    return Alignment.Unset
 
 
 struct OuterPipes(Copyable, Movable):

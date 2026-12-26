@@ -119,7 +119,7 @@ def extract_refdefs(
     while consumed_total < len(lines):
         var r = parse_one(bytes, lines, consumed_total, at_close)
         if r.ok:
-            _ = refdefs.insert_normalized(r.key^, r.def_^)
+            _ = refdefs.insert_normalized(r.key.copy(), r.def_.copy())
             consumed_total += r.consumed
         else:
             next_state = r.err
@@ -241,8 +241,6 @@ def parse_title(bytes: List[UInt8], lines: List[SpanLine], base: Int, start_li: 
     var first_inner = start_pos + 1
     var li = start_li
     var pos = first_inner
-    var end_li = 0
-    var close_pos = 0
     while True:
         if pos >= lines[base + li].end:
             li += 1
@@ -255,8 +253,8 @@ def parse_title(bytes: List[UInt8], lines: List[SpanLine], base: Int, start_li: 
         var b = bytes[pos]
         if b == close:
             if is_blank_slice(bytes, pos + 1, lines[base + li].end):
-                end_li = li
-                close_pos = pos
+                res.li = li
+                res.owned = pos
                 break
             return res^
         if open_b == 40 and b == 40:
@@ -265,6 +263,8 @@ def parse_title(bytes: List[UInt8], lines: List[SpanLine], base: Int, start_li: 
             pos += 2
             continue
         pos += 1
+    var end_li = res.li
+    var close_pos = res.owned
     if end_li == start_li:
         var t = unescape_and_decode(bytes, first_inner, close_pos)
         res.owned = _owned_len(bytes, first_inner, close_pos, t)
@@ -376,7 +376,7 @@ def parse_one(bytes: List[UInt8], lines: List[SpanLine], base: Int, at_close: Bo
             r.key = key^
             r.def_.dest_owned = _owned_len(bytes, dst.start, dst.end, d)
             r.def_.dest = d^
-            r.def_.title = ts.title^
+            r.def_.title = ts.title.copy()
             r.def_.title_owned = ts.owned
             r.def_.has_title = True
             r.def_.span_start = def_start

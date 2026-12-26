@@ -5,6 +5,7 @@ sequence tables, optional xxHash64 checksum). Byte-identical to the Rust encoder
 Deviations: inputs of 1 GiB or more raise Error("InvalidParameter") (the Rust sliding re-base at
 SLIDE_AT is not ported); `match_len` compares byte-wise instead of 8-byte words (same result)."""
 
+from std.bit import count_trailing_zeros
 from zstd_error import MAX_BLOCK_SIZE, MAX_WINDOW_LOG, MIN_WINDOW_LOG
 from zstd_fse import (
     CodeTables,
@@ -69,8 +70,10 @@ struct EncodeScratch(Copyable):
     var comp_buf: List[UInt8]
     var predef: PredefEncTables
     var codes: CodeTables
+    var fast: Bool
 
-    def __init__(out self) raises:
+    def __init__(out self, fast: Bool = True) raises:
+        self.fast = fast
         self.head = List[Int]()
         self.prev = List[Int]()
         self.literals = List[UInt8]()
@@ -94,8 +97,8 @@ struct EncodeScratch(Copyable):
         if len(self.prev) != ENC_WINDOW:
             self.prev = List[Int](length=ENC_WINDOW, fill=NONE)
 
-    def insert(mut self, src: List[UInt8], pos: Int):
-        var h = hash4(src, pos)
+    def insert(mut self, src: List[UInt8], base: Int, pos: Int):
+        var h = hash4(src, base + pos)
         self.prev[pos & ENC_WINDOW_MASK] = self.head[h]
         self.head[h] = pos
 
@@ -144,6 +147,26 @@ def match_len(src: List[UInt8], a: Int, b: Int, limit: Int) -> Int:
     return n
 
 
+def match_len_fast(src: List[UInt8], a: Int, b: Int, limit: Int) -> Int:
+    """Word-at-a-time match_len (8 bytes per step, trailing-zero count on the first difference)."""
+    var p = src.unsafe_ptr()
+    var pa = p.unsafe_offset(a)
+    var pb = p.unsafe_offset(b)
+    var n = 0
+    while n + 8 <= limit:
+        var wa = pa.unsafe_offset(n).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
+        var wb = pb.unsafe_offset(n).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
+        var diff = wa ^ wb
+        if diff != 0:
+            return n + Int(count_trailing_zeros(diff) >> 3)
+        n += 8
+    while n < limit:
+        if pa.unsafe_offset(n)[] != pb.unsafe_offset(n)[]:
+            return n
+        n += 1
+    return limit
+
+
 def is_all_same_byte(bytes: List[UInt8], start: Int, end: Int) -> Bool:
     if end <= start:
         return True
@@ -151,6 +174,26 @@ def is_all_same_byte(bytes: List[UInt8], start: Int, end: Int) -> Bool:
     for i in range(start + 1, end):
         if bytes[i] != first:
             return False
+    return True
+
+
+def is_all_same_byte_fast(bytes: List[UInt8], start: Int, end: Int) -> Bool:
+    """Word-at-a-time is_all_same_byte."""
+    if end <= start:
+        return True
+    var p = bytes.unsafe_ptr().unsafe_offset(start)
+    var n = end - start
+    var first = p[]
+    var pattern = UInt64(first) * 0x0101010101010101
+    var i = 0
+    while i + 8 <= n:
+        if p.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]() != pattern:
+            return False
+        i += 8
+    while i < n:
+        if p.unsafe_offset(i)[] != first:
+            return False
+        i += 1
     return True
 
 
@@ -401,8 +444,15 @@ def encode_sequences_section(seqs: List[EncodedSeq], predef: PredefEncTables, mu
     bw.finish(out)
 
 
+def _ml(fast: Bool, src: List[UInt8], a: Int, b: Int, limit: Int) -> Int:
+    if fast:
+        return match_len_fast(src, a, b, limit)
+    return match_len(src, a, b, limit)
+
+
 def encode_block(
     src: List[UInt8],
+    base: Int,
     block_start: Int,
     block_end: Int,
     last: Bool,
@@ -412,17 +462,27 @@ def encode_block(
     mut scratch: EncodeScratch,
     mut out: List[UInt8],
 ):
+    """Encodes src[base+block_start .. base+block_end]; positions are relative to `base` (the Rust
+    code passes `&src[base..]`), hash-chain entries are stored relative to `base`."""
+    var fast = scratch.fast
     var block_len = block_end - block_start
+    var abs_start = base + block_start
+    var abs_end = base + block_end
     if block_len == 0:
         write_block_header(out, last, 0, 0)
         return
-    if block_len >= 2 and is_all_same_byte(src, block_start, block_end):
+    var same: Bool
+    if fast:
+        same = is_all_same_byte_fast(src, abs_start, abs_end)
+    else:
+        same = is_all_same_byte(src, abs_start, abs_end)
+    if block_len >= 2 and same:
         write_block_header(out, last, 1, block_len)
-        out.append(src[block_start])
+        out.append(src[abs_start])
         return
     if level <= 0 or block_len < 16:
         write_block_header(out, last, 0, block_len)
-        for i in range(block_start, block_end):
+        for i in range(abs_start, abs_end):
             out.append(src[i])
         return
 
@@ -433,7 +493,9 @@ def encode_block(
 
     var cfg = level_config(level)
     var max_dist = min(effective_window, ENC_WINDOW)
-    var saved_rep = rep.copy()
+    var saved0 = rep[0]
+    var saved1 = rep[1]
+    var saved2 = rep[2]
     var pos = block_start
     var anchor = block_start
 
@@ -444,28 +506,25 @@ def encode_block(
         var best_off = 0
 
         if max_match >= 3 and pos > 0:
-            var rep_cands = List[Int]()
-            if lit_len > 0:
-                rep_cands.append(rep[0])
-                rep_cands.append(rep[1])
-                rep_cands.append(rep[2])
-            else:
-                rep_cands.append(rep[1])
-                rep_cands.append(rep[2])
-                rep_cands.append(rep[0] - 1 if rep[0] > 0 else 0)
             for k in range(3):
-                var cand_off = rep_cands[k]
+                var cand_off: Int
+                if lit_len > 0:
+                    cand_off = rep[k]
+                elif k == 2:
+                    cand_off = rep[0] - 1 if rep[0] > 0 else 0
+                else:
+                    cand_off = rep[k + 1]
                 if cand_off > 0 and cand_off <= pos and cand_off <= max_dist:
-                    var ml = match_len(src, pos - cand_off, pos, max_match)
+                    var ml = _ml(fast, src, base + pos - cand_off, base + pos, max_match)
                     if ml >= 3 and ml > best_len:
                         best_len = ml
                         best_off = cand_off
 
         var stop_len = min(cfg.nice_len, max_match)
         if max_match >= 4 and best_len < stop_len:
-            var h = hash4(src, pos)
-            var target4 = _read4(src, pos)
-            var end_byte = src[pos + best_len]
+            var h = hash4(src, base + pos)
+            var target4 = _read4(src, base + pos)
+            var end_byte = src[base + pos + best_len]
             var cand = scratch.head[h]
             var chain = cfg.max_chain
             var min_pos = pos - max_dist if pos > max_dist else 0
@@ -473,14 +532,14 @@ def encode_block(
                 var c = cand
                 if c < min_pos or c >= pos:
                     break
-                if src[c + best_len] == end_byte and _read4(src, c) == target4:
-                    var ml = 4 + match_len(src, c + 4, pos + 4, max_match - 4)
+                if src[base + c + best_len] == end_byte and _read4(src, base + c) == target4:
+                    var ml = 4 + _ml(fast, src, base + c + 4, base + pos + 4, max_match - 4)
                     if ml > best_len:
                         best_len = ml
                         best_off = pos - c
                         if best_len >= stop_len:
                             break
-                        end_byte = src[pos + best_len]
+                        end_byte = src[base + pos + best_len]
                 var nxt = scratch.prev[c & ENC_WINDOW_MASK]
                 if nxt >= cand:
                     break
@@ -488,10 +547,10 @@ def encode_block(
                 chain -= 1
 
         if max_match >= 4:
-            scratch.insert(src, pos)
+            scratch.insert(src, base, pos)
 
         if best_len >= 3:
-            for i in range(anchor, pos):
+            for i in range(base + anchor, base + pos):
                 scratch.literals.append(src[i])
             var of_val = encode_offset(rep, best_off, lit_len)
             var ll = ll_code_and_extra(scratch.codes, lit_len)
@@ -504,7 +563,7 @@ def encode_block(
             limit = min(limit, pos + 1 + cfg.max_insert)
             var p = pos + 1
             while p < limit:
-                scratch.insert(src, p)
+                scratch.insert(src, base, p)
                 p += 1
             pos += best_len
             anchor = pos
@@ -512,12 +571,14 @@ def encode_block(
             pos += 1
 
     if len(scratch.seqs) == 0:
-        rep = saved_rep^
+        rep[0] = saved0
+        rep[1] = saved1
+        rep[2] = saved2
         write_block_header(out, last, 0, block_len)
-        for i in range(block_start, block_end):
+        for i in range(abs_start, abs_end):
             out.append(src[i])
         return
-    for i in range(anchor, block_end):
+    for i in range(base + anchor, abs_end):
         scratch.literals.append(src[i])
     write_raw_or_rle_literals(scratch.comp_buf, scratch.literals)
     encode_sequences_section(scratch.seqs, scratch.predef, scratch.comp_buf)
@@ -527,9 +588,11 @@ def encode_block(
         for i in range(len(scratch.comp_buf)):
             out.append(scratch.comp_buf[i])
     else:
-        rep = saved_rep^
+        rep[0] = saved0
+        rep[1] = saved1
+        rep[2] = saved2
         write_block_header(out, last, 0, block_len)
-        for i in range(block_start, block_end):
+        for i in range(abs_start, abs_end):
             out.append(src[i])
 
 
@@ -552,19 +615,23 @@ def compress_into(src: List[UInt8], options: EncodeOptions, mut out: List[UInt8]
 def compress_with_scratch(
     src: List[UInt8], options: EncodeOptions, mut out: List[UInt8], mut scratch: EncodeScratch
 ) raises:
-    if len(src) >= SLIDE_AT:
-        raise Error("InvalidParameter")
     scratch.clear()
     var info = write_frame_header(out, True, len(src), options.window_log, options.checksum)
     if len(src) == 0:
         write_block_header(out, True, 0, 0)
     else:
         var rep: List[Int] = [1, 4, 8]
+        var base = 0
         var pos = 0
         while pos < len(src):
             var end = min(pos + info.max_block_size, len(src))
+            if end - base >= SLIDE_AT:
+                scratch.clear()
+                base = pos - ENC_WINDOW if pos > ENC_WINDOW else 0
             var last = end == len(src)
-            encode_block(src, pos, end, last, options.level, info.effective_window, rep, scratch, out)
+            encode_block(
+                src, base, pos - base, end - base, last, options.level, info.effective_window, rep, scratch, out
+            )
             pos = end
     if options.checksum:
         var cs = Int(xxhash64(src, 0) & 0xFFFFFFFF)

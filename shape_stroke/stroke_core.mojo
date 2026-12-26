@@ -7,6 +7,7 @@ ported; every call allocates fresh buffers, which does not change any output.
 """
 from std.math import isfinite, isnan, isinf, nan, inf
 from std.memory import bitcast
+from std.hash import Hasher
 
 comptime P2 = SIMD[DType.float64, 2]
 comptime F2 = SIMD[DType.float32, 2]
@@ -342,7 +343,7 @@ enum FillRule(Copyable, ImplicitlyCopyable, Equatable):
     case EvenOdd
 
 
-struct Key2(KeyElement):
+struct Key2(KeyElement, ImplicitlyCopyable):
     """Hashable pair of Ints used as a Dict key (stand-in for upstream FxHashMap tuple keys)."""
     var a: Int
     var b: Int

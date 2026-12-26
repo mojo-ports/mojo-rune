@@ -101,7 +101,7 @@ struct HuffTable(Copyable):
         var size = 1 << max_bits
         if idx != size:
             raise Error("InvalidHuffmanTable")
-        var entries = List[Int](length=size, fill=0)
+        self.entries.resize(size, 0)
         for sym in range(count):
             var w = all_weights[sym]
             if w == 0:
@@ -111,9 +111,8 @@ struct HuffTable(Copyable):
             var entry = (sym << 8) | nb
             var start = rank_idx[w]
             for k in range(start, start + span):
-                entries[k] = entry
+                self.entries[k] = entry
             rank_idx[w] = start + span
-        self.entries = entries^
         self.max_bits = max_bits
 
     def read_into(mut self, input: List[UInt8]) raises -> Int:
@@ -214,6 +213,23 @@ struct HuffTable(Copyable):
         if mb == 0:
             raise Error("MissingHuffmanTable")
         var decoded = 0
+        if br.fast:
+            # Fast paths (RevBitReader.refill_56 guarantees >= 57 buffered bits; 4 * 11 = 44 <= 57).
+            var ep = self.entries.unsafe_ptr()
+            var dp = dst.unsafe_ptr().unsafe_offset(dst_start)
+            while decoded + 4 <= dst_len and br.can_fast_refill():
+                br.refill_56()
+                for k in range(4):
+                    var entry = ep.unsafe_offset(br.peek_buffered(mb))[]
+                    br.consume_buffered(entry & 0xFF)
+                    dp.unsafe_offset(decoded + k)[] = UInt8(entry >> 8)
+                decoded += 4
+            while decoded < dst_len and br.can_fast_refill():
+                br.refill_fast()
+                var entry = ep.unsafe_offset(br.peek_buffered(mb))[]
+                br.consume_buffered(entry & 0xFF)
+                dp.unsafe_offset(decoded)[] = UInt8(entry >> 8)
+                decoded += 1
         while not br.is_empty():
             if decoded >= dst_len:
                 raise Error("InvalidHuffmanTable")
@@ -230,17 +246,19 @@ struct HuffTable(Copyable):
         if decoded != dst_len:
             raise Error("InvalidHuffmanTable")
 
-    def decode_stream(self, stream: List[UInt8], mut out: List[UInt8], expected: Int) raises:
+    def decode_stream(self, stream: List[UInt8], mut out: List[UInt8], expected: Int, fast: Bool = True) raises:
         """Decode one stream of exactly `expected` bytes, appending to `out`."""
         if self.max_bits == 0:
             raise Error("MissingHuffmanTable")
-        var br = RevBitReader(stream)
+        var br = RevBitReader(stream, fast)
         var base = len(out)
         for _ in range(expected):
             out.append(0)
         self._decode_into(br, out, base, expected)
 
-    def decode_four_streams(self, streams: List[UInt8], mut out: List[UInt8], regen: Int) raises:
+    def decode_four_streams(
+        self, streams: List[UInt8], mut out: List[UInt8], regen: Int, fast: Bool = True
+    ) raises:
         if self.max_bits == 0:
             raise Error("MissingHuffmanTable")
         if regen < 6 or len(streams) < 10:
@@ -273,15 +291,70 @@ struct HuffTable(Copyable):
         var b3 = List[UInt8]()
         for i in range(p3, len(streams)):
             b3.append(streams[i])
-        var r0 = RevBitReader(b0)
-        var r1 = RevBitReader(b1)
-        var r2 = RevBitReader(b2)
-        var r3 = RevBitReader(b3)
+        var r0 = RevBitReader(b0, fast)
+        var r1 = RevBitReader(b1, fast)
+        var r2 = RevBitReader(b2, fast)
+        var r3 = RevBitReader(b3, fast)
 
         var base = len(out)
         for _ in range(regen):
             out.append(0)
-        self._decode_into(r0, out, base, chunk)
-        self._decode_into(r1, out, base + chunk, chunk)
-        self._decode_into(r2, out, base + 2 * chunk, chunk)
-        self._decode_into(r3, out, base + 3 * chunk, last)
+        var done = 0
+        if fast:
+            # Interleaved fast loop over the four lanes.
+            var ep = self.entries.unsafe_ptr()
+            var dp = out.unsafe_ptr().unsafe_offset(base)
+            var mb = self.max_bits
+            while (
+                done + 4 <= last
+                and r0.can_fast_refill()
+                and r1.can_fast_refill()
+                and r2.can_fast_refill()
+                and r3.can_fast_refill()
+            ):
+                r0.refill_56()
+                r1.refill_56()
+                r2.refill_56()
+                r3.refill_56()
+                for k in range(4):
+                    var e0 = ep.unsafe_offset(r0.peek_buffered(mb))[]
+                    r0.consume_buffered(e0 & 0xFF)
+                    dp.unsafe_offset(done + k)[] = UInt8(e0 >> 8)
+                    var e1 = ep.unsafe_offset(r1.peek_buffered(mb))[]
+                    r1.consume_buffered(e1 & 0xFF)
+                    dp.unsafe_offset(chunk + done + k)[] = UInt8(e1 >> 8)
+                    var e2 = ep.unsafe_offset(r2.peek_buffered(mb))[]
+                    r2.consume_buffered(e2 & 0xFF)
+                    dp.unsafe_offset(2 * chunk + done + k)[] = UInt8(e2 >> 8)
+                    var e3 = ep.unsafe_offset(r3.peek_buffered(mb))[]
+                    r3.consume_buffered(e3 & 0xFF)
+                    dp.unsafe_offset(3 * chunk + done + k)[] = UInt8(e3 >> 8)
+                done += 4
+            while (
+                done < last
+                and r0.can_fast_refill()
+                and r1.can_fast_refill()
+                and r2.can_fast_refill()
+                and r3.can_fast_refill()
+            ):
+                r0.refill_fast()
+                r1.refill_fast()
+                r2.refill_fast()
+                r3.refill_fast()
+                var e0 = ep.unsafe_offset(r0.peek_buffered(mb))[]
+                r0.consume_buffered(e0 & 0xFF)
+                dp.unsafe_offset(done)[] = UInt8(e0 >> 8)
+                var e1 = ep.unsafe_offset(r1.peek_buffered(mb))[]
+                r1.consume_buffered(e1 & 0xFF)
+                dp.unsafe_offset(chunk + done)[] = UInt8(e1 >> 8)
+                var e2 = ep.unsafe_offset(r2.peek_buffered(mb))[]
+                r2.consume_buffered(e2 & 0xFF)
+                dp.unsafe_offset(2 * chunk + done)[] = UInt8(e2 >> 8)
+                var e3 = ep.unsafe_offset(r3.peek_buffered(mb))[]
+                r3.consume_buffered(e3 & 0xFF)
+                dp.unsafe_offset(3 * chunk + done)[] = UInt8(e3 >> 8)
+                done += 1
+        self._decode_into(r0, out, base + done, chunk - done)
+        self._decode_into(r1, out, base + chunk + done, chunk - done)
+        self._decode_into(r2, out, base + 2 * chunk + done, chunk - done)
+        self._decode_into(r3, out, base + 3 * chunk + done, last - done)

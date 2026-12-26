@@ -88,6 +88,12 @@ struct Deflater(Copyable):
     var out: List[UInt8]
     var bit_buf: UInt64
     var bit_len: Int
+    var cur_base: Int
+    var cur_block_start: Int
+    var cur_pos: Int
+    var has_pending: Bool
+    var pending_len: Int
+    var pending_dist: Int
 
     def __init__(out self):
         self.head = List[UInt32]()
@@ -108,6 +114,20 @@ struct Deflater(Copyable):
         self.out = List[UInt8]()
         self.bit_buf = 0
         self.bit_len = 0
+        self.cur_base = 0
+        self.cur_block_start = 0
+        self.cur_pos = 0
+        self.has_pending = False
+        self.pending_len = 0
+        self.pending_dist = 0
+
+    def reset_cursor(mut self):
+        self.cur_base = 0
+        self.cur_block_start = 0
+        self.cur_pos = 0
+        self.has_pending = False
+        self.pending_len = 0
+        self.pending_dist = 0
 
     def prepare_lz77(mut self):
         if len(self.head) != HASH_SIZE:
@@ -245,19 +265,17 @@ struct Deflater(Copyable):
             self.flush_block(src, block_start, pos, False)
             block_start = pos
 
-    def run_lz77(
-        mut self, src: List[UInt8], cfg: LevelConfig
-    ) -> Int:
-        """Runs the matcher over all of `src`; returns the final `block_start`."""
+    def run_lz77_to(mut self, src: List[UInt8], limit: Int, cfg: LevelConfig):
+        """Runs the matcher over `src` up to `limit`, resuming from and updating the cursor."""
         var n = len(src)
-        var base = 0
-        var block_start = 0
-        var pos = 0
-        var has_pending = False
-        var pending_len = 0
-        var pending_dist = 0
+        var base = self.cur_base
+        var block_start = self.cur_block_start
+        var pos = self.cur_pos
+        var has_pending = self.has_pending
+        var pending_len = self.pending_len
+        var pending_dist = self.pending_dist
 
-        while pos < n:
+        while pos < limit:
             if pos - base >= SLIDE_AT:
                 self.shift_hash_tables(SLIDE_BY)
                 base += SLIDE_BY
@@ -301,7 +319,13 @@ struct Deflater(Copyable):
                 self.maybe_flush(src, block_start, pos, 1)
                 self.push_literal(src[pos])
                 pos += 1
-        return block_start
+
+        self.cur_base = base
+        self.cur_block_start = block_start
+        self.cur_pos = pos
+        self.has_pending = has_pending
+        self.pending_len = pending_len
+        self.pending_dist = pending_dist
 
     # ----- block emission -----
 
@@ -445,33 +469,163 @@ def _write_stored_block(src: List[UInt8], start: Int, end: Int, is_final: Bool, 
         out.append(src[i])
 
 
-def compress_raw(src: List[UInt8], level_in: Int) -> List[UInt8]:
-    """Compresses `src` into a raw DEFLATE stream at `level` (`0..=9`; larger values clamp to 9)."""
-    var level = min(max(level_in, 0), 9)
-    var out = List[UInt8]()
-    if level == 0:
-        if len(src) == 0:
+def _write_stored_stream(src: List[UInt8], is_final: Bool, mut out: List[UInt8]):
+    if len(src) == 0:
+        if is_final:
             out.append(0x01)
             out.append(0x00)
             out.append(0x00)
             out.append(0xFF)
             out.append(0xFF)
-            return out^
-        var offset = 0
-        while offset < len(src):
-            var end = min(offset + MAX_STORED_BLOCK, len(src))
-            _write_stored_block(src, offset, end, end == len(src), out)
-            offset = end
-        return out^
-    if len(src) == 0:
-        out.append(0x03)
-        out.append(0x00)
-        return out^
+        return
+    var offset = 0
+    while offset < len(src):
+        var end = min(offset + MAX_STORED_BLOCK, len(src))
+        _write_stored_block(src, offset, end, is_final and end == len(src), out)
+        offset = end
 
-    var d = Deflater()
-    var cfg = level_config(level)
+
+def _sync_marker(mut out: List[UInt8]):
+    out.append(0x00)
+    out.append(0x00)
+    out.append(0x00)
+    out.append(0xFF)
+    out.append(0xFF)
+
+
+def compress_raw_blocks(mut d: Deflater, src: List[UInt8], level_in: Int, bfinal: Bool):
+    """Appends the stream for `src` to `d.out` (`bfinal=False` ends with a byte-aligned sync flush)."""
+    var level = min(max(level_in, 0), 9)
+    if level == 0:
+        _write_stored_stream(src, bfinal, d.out)
+        if not bfinal:
+            _sync_marker(d.out)
+        return
+    if len(src) == 0:
+        if bfinal:
+            d.out.append(0x03)
+            d.out.append(0x00)
+        else:
+            _sync_marker(d.out)
+        return
+    d.reset_cursor()
     d.prepare_lz77()
-    var block_start = d.run_lz77(src, cfg)
-    d.flush_block(src, block_start, len(src), True)
-    d.align_byte()
+    d.run_lz77_to(src, len(src), level_config(level))
+    d.flush_block(src, d.cur_block_start, len(src), bfinal)
+    if not bfinal:
+        d.write_bits(0, 3)
+        d.align_byte()
+        d.out.append(0x00)
+        d.out.append(0x00)
+        d.out.append(0xFF)
+        d.out.append(0xFF)
+    else:
+        d.align_byte()
+
+
+def compress_raw(src: List[UInt8], level: Int) -> List[UInt8]:
+    """Compresses `src` into a raw DEFLATE stream at `level` (`0..=9`; larger values clamp to 9)."""
+    var d = Deflater()
+    compress_raw_blocks(d, src, level, True)
     return d.out.copy()
+
+
+def compress_raw_sync_flush(src: List[UInt8], level: Int) -> List[UInt8]:
+    """Non-final block(s) for `src` followed by an empty stored sync-flush block."""
+    var d = Deflater()
+    compress_raw_blocks(d, src, level, False)
+    return d.out.copy()
+
+
+comptime STREAM_LOOKAHEAD: Int = MAX_MATCH + MIN_MATCH + 1
+comptime STREAM_WINDOW_CAP: Int = 256 * 1024
+
+
+struct RawDeflater(Copyable):
+    """Incremental raw DEFLATE compressor, byte-identical to `compress_raw` for any chunking.
+
+    Output accumulates in `d.out`; `take_output` moves it into a caller list.
+    """
+
+    var level: Int
+    var initialized: Bool
+    var has_input: Bool
+    var window: List[UInt8]
+    var d: Deflater
+
+    def __init__(out self, level: Int):
+        self.level = min(max(level, 0), 9)
+        self.initialized = False
+        self.has_input = False
+        self.window = List[UInt8]()
+        self.d = Deflater()
+
+    def take_output(mut self, mut out: List[UInt8]):
+        out.extend(self.d.out.copy())
+        self.d.out.clear()
+
+    def write(mut self, input: List[UInt8], start: Int, end: Int, mut out: List[UInt8]):
+        if end <= start:
+            return
+        self.has_input = True
+        var pos = start
+        if self.level == 0:
+            while pos < end:
+                if len(self.window) == 0 and end - pos > MAX_STORED_BLOCK:
+                    _write_stored_block(input, pos, pos + MAX_STORED_BLOCK, False, self.d.out)
+                    pos += MAX_STORED_BLOCK
+                    continue
+                if len(self.window) == MAX_STORED_BLOCK:
+                    _write_stored_block(self.window, 0, len(self.window), False, self.d.out)
+                    self.window.clear()
+                    continue
+                var take = min(end - pos, MAX_STORED_BLOCK - len(self.window))
+                for i in range(take):
+                    self.window.append(input[pos + i])
+                pos += take
+            self.take_output(out)
+            return
+
+        while pos < end:
+            var take = min(end - pos, STREAM_WINDOW_CAP - len(self.window))
+            for i in range(take):
+                self.window.append(input[pos + i])
+            pos += take
+            if len(self.window) == STREAM_WINDOW_CAP:
+                self.run_lz77_to(STREAM_WINDOW_CAP - STREAM_LOOKAHEAD)
+                self.compact_window()
+        self.take_output(out)
+
+    def run_lz77_to(mut self, limit: Int):
+        if not self.initialized:
+            self.d.reset_cursor()
+            self.d.prepare_lz77()
+            self.initialized = True
+        self.d.run_lz77_to(self.window, limit, level_config(self.level))
+
+    def compact_window(mut self):
+        var keep_from = min(self.d.cur_block_start, max(self.d.cur_pos - WINDOW_SIZE, 0))
+        var shift = keep_from & ~WINDOW_MASK
+        var n = len(self.window)
+        for i in range(shift, n):
+            self.window[i - shift] = self.window[i]
+        self.window.shrink(n - shift)
+        self.d.cur_block_start -= shift
+        self.d.cur_pos -= shift
+        self.d.shift_hash_tables(shift)
+
+    def finish(mut self, mut out: List[UInt8]):
+        if self.level == 0:
+            _write_stored_block(self.window, 0, len(self.window), True, self.d.out)
+            self.take_output(out)
+            return
+        if not self.has_input:
+            self.d.out.append(0x03)
+            self.d.out.append(0x00)
+            self.take_output(out)
+            return
+        var end = len(self.window)
+        self.run_lz77_to(end)
+        self.d.flush_block(self.window, self.d.cur_block_start, end, True)
+        self.d.align_byte()
+        self.take_output(out)

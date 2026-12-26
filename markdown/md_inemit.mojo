@@ -15,7 +15,13 @@ from md_types import (
     ev_start,
     ev_text,
 )
-from md_util import find_byte2, replace_nul
+from md_util import find_byte2, push_cp, replace_nul
+
+
+def _cp_str(cp: UInt32) -> String:
+    var s = String()
+    push_cp(s, cp)
+    return s^
 
 
 struct Emitter(Movable):
@@ -30,7 +36,7 @@ struct Emitter(Movable):
     var pending_end: Int
     var out: List[Event]
 
-    def __init__(out self, bare_autolinks: Bool, smart_punctuation: Bool, var out_events: List[Event]):
+    def __init__(out self, bare_autolinks: Bool, smart_punctuation: Bool):
         self.bare_autolinks = bare_autolinks
         self.smart_punctuation = smart_punctuation
         self.open_kept = List[Bool]()
@@ -40,7 +46,7 @@ struct Emitter(Movable):
         self.has_pending = False
         self.pending_start = 0
         self.pending_end = 0
-        self.out = out_events^
+        self.out = List[Event]()
 
     def autolink_active(self) -> Bool:
         return self.bare_autolinks and self.link_depth == 0 and self.depth < MAX_NESTING_DEPTH
@@ -90,8 +96,7 @@ def emit_tokens(
     mut out: List[Event],
 ):
     """Emits resolved inline tokens, enforcing MAX_NESTING_DEPTH by flattening deeper wrappers."""
-    var em = Emitter(bare_autolinks, smart_punctuation, out^)
-    out = List[Event]()
+    var em = Emitter(bare_autolinks, smart_punctuation)
     for ti in range(len(toks)):
         ref tok = toks[ti]
         var kind = tok.kind
@@ -188,7 +193,8 @@ def emit_tokens(
     toks.clear()
     start_tags.clear()
     strings.clear()
-    out = em.out^
+    for k in range(len(em.out)):
+        out.append(em.out[k].copy())
 
 
 def emit_plain(
@@ -214,7 +220,7 @@ def emit_plain(
         if u.ok:
             emit_text_segment(segs, cursor, i, smart_punctuation, out)
             var range = segs.span(i, u.url_end)
-            var dest = String()
+            var dest: String
             if u.prepend_http:
                 dest = String("http://")
                 dest += replace_nul(segs.buf, i, u.url_end)
@@ -237,7 +243,7 @@ def emit_text_segment(segs: SegMap, start: Int, end: Int, smart_punctuation: Boo
     if (not smart_punctuation) or start >= end:
         segs.emit_text(start, end, out)
         return
-    var bytes = segs.buf.copy()
+    ref bytes = segs.buf
     var cursor = start
     var i = start
     while True:
@@ -248,7 +254,7 @@ def emit_text_segment(segs: SegMap, start: Int, end: Int, smart_punctuation: Boo
         if bytes[i] == 46 and i + 2 < end and bytes[i + 1] == 46 and bytes[i + 2] == 46:
             segs.emit_text(cursor, i, out)
             var sp = segs.span(i, i + 3)
-            out.append(ev_text(EventKind.Text, String("\u{2026}"), sp[0], sp[1]))
+            out.append(ev_text(EventKind.Text, _cp_str(0x2026), sp[0], sp[1]))
             i += 3
             cursor = i
         elif bytes[i] == 45 and i + 1 < end and bytes[i + 1] == 45:
@@ -282,9 +288,9 @@ def emit_dash_run(segs: SegMap, start: Int, end: Int, mut out: List[Event]):
     var pos = start
     for _ in range(em_count):
         var sp = segs.span(pos, pos + 3)
-        out.append(ev_text(EventKind.Text, String("\u{2014}"), sp[0], sp[1]))
+        out.append(ev_text(EventKind.Text, _cp_str(0x2014), sp[0], sp[1]))
         pos += 3
     for _ in range(en_count):
         var sp = segs.span(pos, pos + 2)
-        out.append(ev_text(EventKind.Text, String("\u{2013}"), sp[0], sp[1]))
+        out.append(ev_text(EventKind.Text, _cp_str(0x2013), sp[0], sp[1]))
         pos += 2

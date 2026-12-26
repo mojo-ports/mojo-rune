@@ -166,7 +166,7 @@ def classify_segments(sc: RibbonScratch, spec: HybridSpec, mut hy: HybridScratch
     hy.cut_u.resize(m, 0.0)
     for s in range(m):
         var length = sc.lens[s]
-        var u0 = P2(0.0, 0.0)
+        var u0: P2
         if not closed and s == 0:
             var ext = -hw if spec.cap == LineCap.Square else 0.0
             u0 = P2(ext, ext)
@@ -174,7 +174,7 @@ def classify_segments(sc: RibbonScratch, spec: HybridSpec, mut hy: HybridScratch
             if not hy.corner_opt[s]:
                 continue
             u0 = corner_start_u(hy.corner_opt[s].value())
-        var u1 = P2(0.0, 0.0)
+        var u1: P2
         if not closed and s + 1 == m:
             var ext = length + hw if spec.cap == LineCap.Square else length
             u1 = P2(ext, ext)
@@ -923,15 +923,32 @@ def try_expand_hybrid_ribbon(
     sc.l_start.resize(m, 0)
     sc.l_end.resize(m, 0)
 
+    var cuts = hy.cuts.copy()
+    var corner_copy = HybridScratch()
+    corner_copy.corner_opt = hy.corner_opt.copy()
+    var r_start = sc.r_start.copy()
+    var r_end = sc.r_end.copy()
+    var l_start = sc.l_start.copy()
+    var l_end = sc.l_end.copy()
+    var arc_verts = sc.arc_verts.copy()
+    var verts = sc.verts.copy()
+    var tris = sc.tris.copy()
     for ri in range(len(hy.direct_runs)):
         var run = hy.direct_runs[ri]
         if not emit_direct_run(
-            run, hy, hy.cuts, spec, sc, sc.r_start, sc.r_end, sc.l_start, sc.l_end, sc.arc_verts,
-            sc.verts, sc.tris,
+            run, corner_copy, cuts, spec, sc, r_start, r_end, l_start, l_end, arc_verts, verts, tris,
         ):
             sc.verts.clear()
             sc.tris.clear()
             return None
+    hy.cuts = cuts^
+    sc.verts = verts^
+    sc.tris = tris^
+    sc.r_start = r_start^
+    sc.r_end = r_end^
+    sc.l_start = l_start^
+    sc.l_end = l_end^
+    sc.arc_verts = arc_verts^
 
     if merge_ends:
         var last = np - 1

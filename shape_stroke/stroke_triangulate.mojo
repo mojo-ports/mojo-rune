@@ -693,7 +693,6 @@ def stitch_holes(loops: FlatLoops, mut ring: List[Int], hole_indices: List[Int],
         var old_len = len(ring)
         var start = m_idx + (1 if touching else 0)
         var tail = h_len - start
-        var insert_len = h_len if touching else h_len + 2
         var new_ring = List[Int]()
         for i in range(pos):
             new_ring.append(ring[i])

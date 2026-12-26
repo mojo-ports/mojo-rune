@@ -287,7 +287,7 @@ def process_line(mut bp: BlockParser, raw: RawLine):
             if can_upgrade_table:
                 var dr = parse_delimiter_row(bp.bytes, trimmed_c.pos, raw.content_end)
                 if dr.ok:
-                    var res = try_upgrade_table(bp, tip, dr.aligns^, raw.end)
+                    var res = try_upgrade_table(bp, tip, dr.aligns.copy(), raw.end)
                     if res == 0:
                         return
                     elif res == 1:

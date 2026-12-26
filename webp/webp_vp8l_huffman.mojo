@@ -284,8 +284,8 @@ def read_normal(mut br: BitReader, mut out: List[UInt8], off: Int, alphabet_size
             if code_len != 0:
                 prev_len = code_len
         else:
-            var extra_bits = 0
-            var offset = 0
+            var extra_bits: Int
+            var offset: Int
             var fill_val = 0
             if code_len == 16:
                 extra_bits = 2

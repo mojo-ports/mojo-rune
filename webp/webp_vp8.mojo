@@ -289,8 +289,8 @@ def decode_coeffs(
                 return (1 if any_nz else 0) | (2 if has_ac else 0)
             p = base + (t.bands[i] * 3 + 0) * 11
 
-        var mag = 0
-        var next_ctx = 0
+        var mag: Int
+        var next_ctx: Int
         if not td.read_bit(probs[p + 2]):
             mag = 1
             next_ctx = 1
@@ -303,7 +303,7 @@ def decode_coeffs(
             else:
                 mag = 4
         else:
-            var cat = 0
+            var cat: Int
             if not td.read_bit(probs[p + 6]):
                 cat = 1 if td.read_bit(probs[p + 7]) else 0
             elif not td.read_bit(probs[p + 8]):
@@ -1220,7 +1220,7 @@ def decode_chroma_plane(
         for sx in range(2):
             var coeffs = List[Int](length=16, fill=0)
             var init_ctx = above_nz[above_off + sx] + left_nz[sy]
-            var res = decode_coeffs(td, t, probs, 0, 0, init_ctx, q.uv_dc, q.uv_ac, coeffs)
+            var res = decode_coeffs(td, t, probs, 2, 0, init_ctx, q.uv_dc, q.uv_ac, coeffs)
             var nz = (res & 1) != 0
             var has_ac = (res & 2) != 0
             above_nz[above_off + sx] = 1 if nz else 0

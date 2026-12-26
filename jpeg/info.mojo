@@ -145,6 +145,21 @@ struct JpegInfo(Copyable):
         self.jfif = JfifInfo(0, 0, DensityUnit.Unitless, 0, 0)
         self.restart_interval = 0
 
+    def rgba8_byte_len(self) -> Int:
+        return self.width * self.height * 4
+
+    def rgb8_byte_len(self) -> Int:
+        return self.width * self.height * 3
+
+    def raw_byte_len(self) -> Int:
+        return self.width * self.height * self.color_space.channels()
+
+    def components_active(self) -> List[ComponentInfo]:
+        var out = List[ComponentInfo]()
+        for i in range(min(self.num_components, MAX_COMPONENTS)):
+            out.append(self.components[i])
+        return out^
+
 
 struct FrameHeader(Copyable):
     var encoding: Encoding

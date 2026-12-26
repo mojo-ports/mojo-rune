@@ -43,10 +43,12 @@ struct FrameHeader(Copyable, ImplicitlyCopyable):
 struct DecodeScratch(Copyable):
     var literals: List[UInt8]
     var huff: HuffTable
+    var fast: Bool
 
-    def __init__(out self):
+    def __init__(out self, fast: Bool = True):
         self.literals = List[UInt8]()
         self.huff = HuffTable()
+        self.fast = fast
 
     def clear(mut self):
         self.literals.clear()
@@ -238,7 +240,8 @@ def _decode_frame_slice(
 
     var frame_start = len(out)
     var frame_emitted = 0
-    var state = FrameState()
+    var state = FrameState(scratch.fast)
+    swap(state.huff, scratch.huff)
     while True:
         if pos + 3 > len(src):
             raise Error("UnexpectedEof")
@@ -293,7 +296,8 @@ def _decode_frame_slice(
         var actual = Int(xxhash64(out, 0, frame_start, len(out)) & 0xFFFFFFFF)
         if actual != expected:
             raise Error("ChecksumMismatch expected=" + String(expected) + " actual=" + String(actual))
-    scratch.huff.clear()
+    state.huff.clear()
+    swap(state.huff, scratch.huff)
     return FrameResult(pos, frame_emitted)
 
 

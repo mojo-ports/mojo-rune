@@ -64,7 +64,7 @@ struct Options(Copyable, ImplicitlyCopyable, Equatable):
 
 
 enum Alignment(Copyable, ImplicitlyCopyable, Equatable):
-    case None
+    case Unset
     case Left
     case Center
     case Right

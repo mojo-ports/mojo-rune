@@ -372,7 +372,7 @@ def push_case_folded(mut out: String, ch: UInt32):
 
 def normalize_label_into(bytes: List[UInt8], start: Int, end: Int, mut out: String) -> Bool:
     """Normalizes a link label; returns False (leaving `out` empty) when empty, blank or too long."""
-    out.clear()
+    out = String()
     if end - start > MAX_LABEL_CHARS * 4:
         return False
     var char_count = 0
@@ -383,7 +383,7 @@ def normalize_label_into(bytes: List[UInt8], start: Int, end: Int, mut out: Stri
         var b = bytes[i]
         char_count += 1
         if char_count > MAX_LABEL_CHARS:
-            out.clear()
+            out = String()
             return False
         if b == 32 or b == 9 or b == 10 or b == 13 or b == 0x0B or b == 0x0C:
             if started:
@@ -391,7 +391,7 @@ def normalize_label_into(bytes: List[UInt8], start: Int, end: Int, mut out: Stri
             i += 1
             continue
         if pending_space:
-            out.append(" ")
+            push_cp(out, 32)
             pending_space = False
         started = True
         if b < 0x80:

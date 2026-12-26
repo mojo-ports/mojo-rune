@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Chunk (de)compression: NONE, RLE, ZIPS/ZIP (zlib), PIZ, plus the predictor/reorder transforms.
 
+Deviation: deflate/ does not report `needed` for OutputLimitExceeded, so it is recovered here by bisection.
 Deviation: the SWAR `reconstruct_interleave` / `reorder_predict` fast paths are replaced by the scalar
 reference (`reconstruct` + `interleave`, `reorder` + `predictor`), which Rust's tests define as equivalent.
 `decompress_chunk` leaves its result in `scratch.raw[0:expected_len]` instead of returning a slice.
@@ -130,6 +131,35 @@ def rle_compress(src: List[UInt8], mut out: List[UInt8]) -> Bool:
     return True
 
 
+def _progresses(packed: List[UInt8], limit: Int, base_len: Int, mut inflate: InflateScratch) -> Bool:
+    """True if inflating with output cap `limit` gets past the step that stopped at `base_len` bytes."""
+    var t = List[UInt8]()
+    try:
+        _ = decompress_zlib_with_scratch(packed, t, limit, inflate)
+        return True
+    except e:
+        return len(t) > base_len
+
+
+def _recover_needed(packed: List[UInt8], fail_len: Int, mut inflate: InflateScratch) -> Int:
+    """Rust reports `needed = out_len + step_len` for the failing step; deflate/ does not carry it.
+
+    The step length is recovered by bisecting the smallest output cap under which the stream gets
+    past the failing step (steps are at most 65535 bytes). Returns NEEDED_NONE if not found.
+    """
+    var lo = fail_len + 1
+    var hi = fail_len + 65535
+    if not _progresses(packed, hi, fail_len, inflate):
+        return NEEDED_NONE
+    while lo < hi:
+        var mid = (lo + hi) // 2
+        if _progresses(packed, mid, fail_len, inflate):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
 def decompress_chunk(
     compression: Compression,
     packed: List[UInt8],
@@ -162,7 +192,10 @@ def decompress_chunk(
         try:
             consumed = decompress_zlib_with_scratch(packed, scratch.tmp, expected_len, scratch.inflate)
         except e:
-            raise map_deflate_err(String(e), max_bytes)
+            var msg = String(e)
+            if msg == "OutputLimitExceeded":
+                raise mem_limit_error(_recover_needed(packed, len(scratch.tmp), scratch.inflate), max_bytes)
+            raise map_deflate_err(msg, max_bytes)
         if consumed != len(packed):
             raise Error("TrailingData")
         if len(scratch.tmp) != expected_len:

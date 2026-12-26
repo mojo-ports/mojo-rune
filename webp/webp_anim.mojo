@@ -244,9 +244,8 @@ def decode_first_frame(
 ) raises -> List[UInt8]:
     """`decode_first_frame_into` (use_into) / `decode_first_frame_alloc`: the canvas with frame 0 applied."""
     var budget = budget_in
-    var canvas_len = 0
     if not use_into:
-        canvas_len = limits.check_image_bytes(width, height, 4)
+        _ = limits.check_image_bytes(width, height, 4)
     var it = ChunkIter(body.copy())
     var info = FrameInfo(0, 0, 0, 0, 0, 0, 0)
     var payload = List[UInt8]()
@@ -305,10 +304,10 @@ struct AnimDecoder(Copyable):
             raise Error("InvalidAnimation")
         var d = AnimDecoder()
         d.background = parsed.info.background_color.copy()
-        d.info = parsed.info^
         d.limits = limits
         d.chunk_budget = parsed.after_vp8x_budget
-        d.iter = ChunkIter(parsed.body^)
+        d.info = parsed.info.copy()
+        d.iter = ChunkIter(parsed.body.copy())
         return d^
 
     def set_background_color(mut self, rgba: List[UInt8]):
@@ -331,7 +330,7 @@ struct AnimDecoder(Copyable):
             return None
         var frame_info = FrameInfo(0, 0, 0, 0, 0, 0, 0)
         var payload = List[UInt8]()
-        var got = False
+        var got: Bool
         try:
             got = self.pull_next_anmf(frame_info, payload)
         except e:
@@ -345,7 +344,7 @@ struct AnimDecoder(Copyable):
         except e:
             self.state = STATE_DONE
             raise e^
-        var pixels = List[UInt8]()
+        var pixels: List[UInt8]
         try:
             pixels = decode_anmf_payload_alloc(
                 payload, frame_info.width, frame_info.height, self.limits, self.chunk_budget
@@ -359,7 +358,7 @@ struct AnimDecoder(Copyable):
         """Returns the frame duration in ms, or -1 when there are no more frames."""
         if self.state == STATE_DONE:
             return -1
-        var canvas_len = 0
+        var canvas_len: Int
         try:
             canvas_len = self.limits.check_image_bytes(self.info.width, self.info.height, 4)
         except e:
@@ -367,7 +366,7 @@ struct AnimDecoder(Copyable):
             raise e^
         if len(dst) != canvas_len:
             raise err_invalid_buffer_length(canvas_len, len(dst))
-        var dur = -1
+        var dur: Int
         try:
             dur = self.composite_next_frame(canvas_len)
         except e:
@@ -439,13 +438,13 @@ struct AnimDecoder(Copyable):
     def next_composited(mut self, alpha_mode: Int) raises -> Optional[CompositedFrame]:
         if self.state == STATE_DONE:
             return None
-        var canvas_len = 0
+        var canvas_len: Int
         try:
             canvas_len = self.limits.check_image_bytes(self.info.width, self.info.height, 4)
         except e:
             self.state = STATE_DONE
             raise e^
-        var dur = -1
+        var dur: Int
         try:
             dur = self.composite_next_frame(canvas_len)
         except e:

@@ -1,14 +1,14 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-unicode/src/word_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Tests of the ASCII fast paths (`ucd_fast.mojo`): the private SWAR mask tests of
-`word_fast_tests.rs` plus checks that every fast function equals the general path on the cases of
+"""Tests of the ASCII fast paths in `word.mojo` and `normalize.mojo`: the private SWAR mask tests of
+`word_fast_tests.rs` plus checks that the public functions equal the `_general` ones on the cases of
 `word_fast_tests.rs` and `normalize_fast_tests.rs` and on a generated corpus."""
 from std.testing import assert_equal, assert_true, TestSuite
 from lookup import lookup
 from enums import WordBreak
 from word import split_word_bound_indices, word_break_boundaries
-from normalize import to_nfc, to_nfd
-from ucd_fast import (
+from normalize import to_nfc, to_nfd, normalize_nfc, decompose_nfd
+from word import (
     SWAR_HI,
     SWAR_LO7,
     in_range_lo7,
@@ -18,13 +18,15 @@ from ucd_fast import (
     is_ascii_ident,
     expected_ascii_wb,
     load_le64,
+    split_word_bound_indices_general,
+    word_break_boundaries_general,
+)
+from normalize import (
     ascii_prefix_len,
-    split_word_bound_indices_fast,
-    word_break_boundaries_fast,
-    to_nfc_fast,
-    to_nfd_fast,
-    normalize_nfc_fast,
-    decompose_nfd_fast,
+    to_nfc_general,
+    to_nfd_general,
+    normalize_nfc_general,
+    decompose_nfd_general,
 )
 from utf8 import encode_all
 
@@ -90,33 +92,33 @@ def rep(s: String, n: Int) -> String:
 
 
 def same_words(input: String) raises:
-    var a = split_word_bound_indices(input)
-    var b = split_word_bound_indices_fast(input)
+    var a = split_word_bound_indices_general(input)
+    var b = split_word_bound_indices(input)
     assert_equal(len(a), len(b), "segment count for " + input)
     for i in range(len(a)):
         assert_equal(a[i].start, b[i].start)
         assert_equal(a[i].text, b[i].text)
-    var x = word_break_boundaries(input)
-    var y = word_break_boundaries_fast(input)
+    var x = word_break_boundaries_general(input)
+    var y = word_break_boundaries(input)
     assert_equal(len(x), len(y))
     for i in range(len(x)):
         assert_equal(x[i], y[i])
 
 
 def same_norm(input: String) raises:
-    var c1 = to_nfc(input)
-    var c2 = to_nfc_fast(input)
+    var c1 = to_nfc_general(input)
+    var c2 = to_nfc(input)
     assert_equal(c1.borrowed, c2.borrowed, "nfc borrowed for " + input)
     assert_equal(c1.text, c2.text)
-    var d1 = to_nfd(input)
-    var d2 = to_nfd_fast(input)
+    var d1 = to_nfd_general(input)
+    var d2 = to_nfd(input)
     assert_equal(d1.borrowed, d2.borrowed)
     assert_equal(d1.text, d2.text)
     var o = String("stale")
-    normalize_nfc_fast(input, o)
+    normalize_nfc(input, o)
     assert_equal(o, c1.text)
     var o2 = String("stale")
-    decompose_nfd_fast(input, o2)
+    decompose_nfd(input, o2)
     assert_equal(o2, d1.text)
 
 
@@ -136,12 +138,12 @@ def test_fast_words_on_upstream_cases() raises:
         "1:2", "a;b", "1;2", "a,b", "a\"b", "1\"2", "\"hello\"", "\"\u05E9\u05DC\u05D5\u05DD\"",
         "\u05E9\"\u05DD", "a\u05E9\"\u05DD", "a\u05E9'", "a'", "a\"\u05E9", "foo_\u30AB\u30BF",
         "foo\u00E9", "foo\u65E5", " \u200D ", "  \u0301", "  \u0301 ", "  \u2000 ", ".\u0301",
-        ".\u200D\u1F600", "a:\u200D\u1F600", "12345678:\u200D\u1F600", "abcdefgh:\u200D\u1F600",
-        "\u200D\u1F600a", "a.\u0301b", "a:\u0301", "1,\u03012", "\r\n", "\r", "\n", "\r\r\n",
+        ".\u200D\U0001F600", "a:\u200D\U0001F600", "12345678:\u200D\U0001F600", "abcdefgh:\u200D\U0001F600",
+        "\u200D\U0001F600a", "a.\u0301b", "a:\u0301", "1,\u03012", "\r\n", "\r", "\n", "\r\r\n",
         "\n\r", "\x0B", "\x0C", "\r\u0301", "\n\u0301", "\x0B\u0301", "\x0C\u0301", "a\r\nb",
         "\t\t", "!!", "\t ", " \t", "\u65E5hello", "\u65E5   !", "\u65E5\r\n", "\u65E5!",
         "\u65E5a.b", "\u65E5a\u00E9", "\u65E5  \u0301 ", "a..", "a.\u0301", "a:\u65E5",
-        "\u1F1FA\u1F1F8hello", "\u200Dhello", "a.\u200D\u1F600",
+        "\U0001F1FA\U0001F1F8hello", "\u200Dhello", "a.\u200D\U0001F600",
     ]
     for i in range(len(cases)):
         same_words(cases[i])
@@ -169,14 +171,14 @@ def test_fast_normalize_on_upstream_cases() raises:
         "1234567e\u0301", "12345678e\u0301", "123456789e\u0301", "caf\u00E9",
         "na\u00EFve fa\u00E7ade r\u00E9sum\u00E9", "caf\u00E9 \u2014 great", "Wait\u2026 don\u2019t go!",
         "\u65E5\u672C\u8A9E\u30C6\u30B9\u30C8", "\uD55C\uAD6D\uC5B4 \uAC00\uB098\uB2E4 \uAC01",
-        "emoji \u1F389\u1F680 ok", "ab\u0301", "x\u00E9\u0301y", "boundary\u02FFok",
+        "emoji \U0001F389\U0001F680 ok", "ab\u0301", "x\u00E9\u0301y", "boundary\u02FFok",
         "\u00E9\u0323", "caf\u00E9\u0323!", "\u1E0A\u0323", "e\u0301\u0301", "\u00E9\u0301",
         "a\u0302\u0301", "a\u0301\u0302", "e\u0302\u0323", "\u1100\u1161", "\u1100\u1161\u11A8",
         "\uAC00\u11A8", "\uAC00", "\uAC01\u11A8", "\uAC00\u0301\u11A8", "\u1100\u0301\u1161",
-        "hi \u1100\u1161\u11A8 bye", "\u09C7\u09BE", "\u09CB", "\u0F43", "x\u0F43y", "\u1D15E",
-        "\u2126", "\u212B", "\u212A", "\uF900", "\u2F800", "\u0344", "a\u0344b", "\u0F73",
+        "hi \u1100\u1161\u11A8 bye", "\u09C7\u09BE", "\u09CB", "\u0F43", "x\u0F43y", "\U0001D15E",
+        "\u2126", "\u212B", "\u212A", "\uF900", "\U0002F800", "\u0344", "a\u0344b", "\u0F73",
         "a\u0301\u0F73b", "\u0301", "\u0301a", "\u0301\u0323", "\u0301\u0323 \u2014 ok",
-        "long ASCII prefix \u2014 caf\u00E9 \u2014 \uAC01 \u1F389 e\u0301",
+        "long ASCII prefix \u2014 caf\u00E9 \u2014 \uAC01 \U0001F389 e\u0301",
         "prefix0123456789 \u00E9 middle0123456789 \uAC01 end",
     ]
     for i in range(len(cases)):

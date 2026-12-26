@@ -175,15 +175,12 @@ def write_backref(
         out[pos + i] = out[src + i]
     if cache_bits > 0:
         # copy_cached: which pixels get inserted depends on the overlap case
-        var start = pos
         if dist == 1:
-            start = pos + length - 1
             var px = out[pos]
             cache[hash_rgba(px, cache_bits)] = px
             return
-        elif dist >= length:
-            start = pos
-        else:
+        var start = pos
+        if dist < length:
             start = pos + (length - dist)
         for i in range(start, pos + length):
             var px = out[i]

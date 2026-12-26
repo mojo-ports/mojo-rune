@@ -77,9 +77,10 @@ struct BacktickIndex(Movable):
     var small_last: List[Int]
     var scanned_to_eof: Bool
     var overflow_built: Bool
-    # run length (> 32) -> flat [start, end, start, end, ...]
-    var overflow: Dict[Int, List[Int]]
-    var overflow_cursor: Dict[Int, Int]
+    # run lengths (> 32) with their flat [start, end, start, end, ...] run lists and cursors
+    var ov_lens: List[Int]
+    var ov_runs: List[List[Int]]
+    var ov_cursor: List[Int]
 
     def __init__(out self):
         self.small_cursor = List[Int]()
@@ -89,8 +90,9 @@ struct BacktickIndex(Movable):
             self.small_last.append(0)
         self.scanned_to_eof = False
         self.overflow_built = False
-        self.overflow = Dict[Int, List[Int]]()
-        self.overflow_cursor = Dict[Int, Int]()
+        self.ov_lens = List[Int]()
+        self.ov_runs = List[List[Int]]()
+        self.ov_cursor = List[Int]()
 
     def clear(mut self):
         for k in range(SMALL_BACKTICK_MAX):
@@ -98,8 +100,9 @@ struct BacktickIndex(Movable):
             self.small_last[k] = 0
         self.scanned_to_eof = False
         if self.overflow_built:
-            self.overflow.clear()
-            self.overflow_cursor.clear()
+            self.ov_lens.clear()
+            self.ov_runs.clear()
+            self.ov_cursor.clear()
             self.overflow_built = False
 
     def find_close(mut self, bytes: List[UInt8], end: Int, open_end: Int, length: Int) -> Tuple[Int, Int]:
@@ -147,21 +150,33 @@ struct BacktickIndex(Movable):
                     if start > self.small_last[r_idx]:
                         self.small_last[r_idx] = start
                 else:
-                    if run_len not in self.overflow:
-                        self.overflow[run_len] = List[Int]()
-                        self.overflow_cursor[run_len] = 0
-                    self.overflow[run_len].append(start)
-                    self.overflow[run_len].append(i)
+                    var oi = -1
+                    for q in range(len(self.ov_lens)):
+                        if self.ov_lens[q] == run_len:
+                            oi = q
+                            break
+                    if oi < 0:
+                        oi = len(self.ov_lens)
+                        self.ov_lens.append(run_len)
+                        self.ov_runs.append(List[Int]())
+                        self.ov_cursor.append(0)
+                    self.ov_runs[oi].append(start)
+                    self.ov_runs[oi].append(i)
             self.scanned_to_eof = True
-        if length not in self.overflow:
+        var oi = -1
+        for q in range(len(self.ov_lens)):
+            if self.ov_lens[q] == length:
+                oi = q
+                break
+        if oi < 0:
             return (-1, -1)
-        var cursor = self.overflow_cursor[length]
-        var cnt = len(self.overflow[length]) // 2
-        while cursor < cnt and self.overflow[length][cursor * 2] < open_end:
+        var cursor = self.ov_cursor[oi]
+        var cnt = len(self.ov_runs[oi]) // 2
+        while cursor < cnt and self.ov_runs[oi][cursor * 2] < open_end:
             cursor += 1
-        self.overflow_cursor[length] = cursor
+        self.ov_cursor[oi] = cursor
         if cursor < cnt:
-            return (self.overflow[length][cursor * 2], self.overflow[length][cursor * 2 + 1])
+            return (self.ov_runs[oi][cursor * 2], self.ov_runs[oi][cursor * 2 + 1])
         return (-1, -1)
 
 
@@ -449,7 +464,6 @@ def _trim_url_tail(bytes: List[UInt8], start: Int, end0: Int) -> Int:
 def _scan_gfm_domain(bytes: List[UInt8], start: Int, limit: Int) -> Int:
     """Returns -1 when valid, otherwise the failing offset."""
     var seg_count = 0
-    var last0 = False
     var last1 = False
     var cur_len = 0
     var cur_underscore = False
@@ -461,7 +475,6 @@ def _scan_gfm_domain(bytes: List[UInt8], start: Int, limit: Int) -> Int:
         if b == 46:
             if cur_len == 0:
                 return i
-            last0 = last1
             last1 = cur_underscore
             seg_count += 1
             cur_len = 0
@@ -476,7 +489,7 @@ def _scan_gfm_domain(bytes: List[UInt8], start: Int, limit: Int) -> Int:
         i += 1
     if cur_len == 0:
         return i
-    last0 = last1
+    var last0 = last1
     last1 = cur_underscore
     seg_count += 1
     if seg_count >= 2 and not last0 and not last1:

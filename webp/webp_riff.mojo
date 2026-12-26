@@ -222,7 +222,7 @@ def parse_container(
         res.info.has_alpha = False
         res.payload_kind = PAYLOAD_STILL
         res.still.kind = BS_VP8
-        res.still.data = first.payload^
+        res.still.data = first.payload.copy()
         return res^
     elif first.fourcc == fcc("VP8L"):
         var hdr = vp8l_parse_header(first.payload, limits)
@@ -233,7 +233,7 @@ def parse_container(
         res.info.has_alpha = hdr.has_alpha
         res.payload_kind = PAYLOAD_STILL
         res.still.kind = BS_VP8L
-        res.still.data = first.payload^
+        res.still.data = first.payload.copy()
         return res^
     elif first.fourcc == fcc("VP8X"):
         return parse_extended(first.payload, body, it.pos, limits, budget, include_metadata)
@@ -378,7 +378,7 @@ def parse_extended(
         raise Error("InvalidChunk")
     if not have_still:
         raise Error("MissingData")
-    var stream_alpha = False
+    var stream_alpha: Bool
     if still.kind == BS_VP8:
         stream_alpha = still.has_alpha_chunk
     else:

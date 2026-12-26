@@ -372,12 +372,12 @@ def enc_main() raises:
         except e:
             print("ENCERR " + tag + " " + String(e))
     try:
-        var b = encode_rgba_f32(4, 4, gen_bits32(1, 63), Compression.Zip)
+        _ = encode_rgba_f32(4, 4, gen_bits32(1, 63), Compression.Zip)
         print("ENCERR len OK")
     except e:
         print("ENCERR len " + String(e))
     try:
-        var b = encode_rgba_f16(0, 4, List[UInt16](), Compression.Zip)
+        _ = encode_rgba_f16(0, 4, List[UInt16](), Compression.Zip)
         print("ENCERR zero OK")
     except e:
         print("ENCERR zero " + String(e))
@@ -400,8 +400,8 @@ def dump_main(dir: String) raises:
         print("HDR " + name + " " + describe(b, hdr, False))
         print("UNL " + name + " " + describe(b, ExrLimits.unlimited(), False))
         var sc = DecodeScratch()
-        var a = String()
-        var c = String()
+        var a: String
+        var c: String
         try:
             var d = decode_rgba_f32_with_scratch(b, lim, sc)
             a = hex_str(hash_f32(d.pixels), 16)

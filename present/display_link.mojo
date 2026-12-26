@@ -175,7 +175,7 @@ def permits_paced_with_reason(
         min_gap = saturating_sub(period, min(hw_period, period) // 4)
     if now >= target:
         return Optional[PacingSkip](PacingSkip.Stale)
-    var spacing = Optional[Int]()
+    var spacing: Optional[Int]
     if last_tick.has:
         spacing = Optional[Int](last_tick.b)
     else:
@@ -511,7 +511,7 @@ struct DisplayLinkCore(Copyable):
             self.vsync_anchor = OptPair.some(tick.value(), now)
         var period = self.frame_period_at(now)
         var urgent = self.take_urgent()
-        var candidate = Opportunity.Wait()
+        var candidate: Opportunity
         var rejected_reason = Optional[PacingSkip]()
         if tick:
             var target = tick.value()
@@ -539,7 +539,7 @@ struct DisplayLinkCore(Copyable):
             if stale_tick:
                 rejected_reason = Optional[PacingSkip](PacingSkip.Stale)
 
-        var next = Opportunity.Wait()
+        var next: Opportunity
         var skip = Optional[PacingSkip]()
         match candidate:
             case Opportunity.Tick(target):

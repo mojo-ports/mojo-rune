@@ -106,13 +106,22 @@ def _bake_predef(t: CodeTables, kind: Int, probs: List[Int], log: Int) raises ->
     return out^
 
 
+# SeqSlot.active values (Rust SeqActive).
+comptime ACTIVE_NONE: Int = 0
+comptime ACTIVE_PREDEF: Int = 1
+comptime ACTIVE_RLE: Int = 2
+comptime ACTIVE_CUSTOM: Int = 3
+
+
 struct SeqSlot(Copyable):
-    var has_table: Bool
+    """The active table always lives in `table` (one list reused for all modes)."""
+
+    var active: Int
     var log: Int
     var table: List[SeqDecEntry]
 
     def __init__(out self):
-        self.has_table = False
+        self.active = ACTIVE_NONE
         self.log = 0
         self.table = List[SeqDecEntry]()
 
@@ -128,11 +137,13 @@ struct FrameState(Copyable):
     var rep1: Int
     var rep2: Int
     var tables: CodeTables
+    var fast: Bool
     var predef_ll_t: List[SeqDecEntry]
     var predef_of_t: List[SeqDecEntry]
     var predef_ml_t: List[SeqDecEntry]
 
-    def __init__(out self) raises:
+    def __init__(out self, fast: Bool = True) raises:
+        self.fast = fast
         self.huff = HuffTable()
         self.ll = SeqSlot()
         self.of = SeqSlot()
@@ -194,7 +205,7 @@ def decode_block(
             var block = List[UInt8]()
             for i in range(header.size):
                 block.append(payload[i])
-            var lit_used = _decode_literals(block, max_block_size, state.huff, literals)
+            var lit_used = _decode_literals(block, max_block_size, state.huff, literals, state.fast)
             return _decode_sequences(
                 block,
                 lit_used,
@@ -217,7 +228,7 @@ def _sub(data: List[UInt8], a: Int, b: Int) -> List[UInt8]:
 
 
 def _decode_literals(
-    block: List[UInt8], max_block_size: Int, mut huff: HuffTable, mut literals: List[UInt8]
+    block: List[UInt8], max_block_size: Int, mut huff: HuffTable, mut literals: List[UInt8], fast: Bool
 ) raises -> Int:
     literals.clear()
     var n = len(block)
@@ -310,9 +321,9 @@ def _decode_literals(
         raise Error("InvalidHuffmanTable")
     var streams = _sub(payload, stream_start, len(payload))
     if single_stream:
-        huff.decode_stream(streams, literals, regen)
+        huff.decode_stream(streams, literals, regen, fast)
     else:
-        huff.decode_four_streams(streams, literals, regen)
+        huff.decode_four_streams(streams, literals, regen, fast)
     return end
 
 
@@ -327,8 +338,10 @@ def _load_seq_table(
     predef_log: Int,
 ) raises -> Int:
     if mode == 0:
-        slot.has_table = True
-        slot.table = predef_t.copy()
+        slot.table.clear()
+        for i in range(len(predef_t)):
+            slot.table.append(predef_t[i])
+        slot.active = ACTIVE_PREDEF
         slot.log = predef_log
         return 0
     if mode == 1:
@@ -336,9 +349,10 @@ def _load_seq_table(
             raise Error("InvalidSequences")
         var symbol = Int(section[pos])
         var e = _bake(tables, kind, FseEntry(symbol, 0, 0))
-        slot.table = [e]
+        slot.table.clear()
+        slot.table.append(e)
         slot.log = 0
-        slot.has_table = True
+        slot.active = ACTIVE_RLE
         return 1
     if mode == 2:
         var max_sym: Int
@@ -359,14 +373,13 @@ def _load_seq_table(
             var e = rd.entries[i]
             if e.symbol > max_sym or e.nb_bits > log or e.baseline + (1 << e.nb_bits) > size:
                 raise Error("InvalidFseTable")
-        var tbl = List[SeqDecEntry]()
+        slot.table.clear()
         for i in range(size):
-            tbl.append(_bake(tables, kind, rd.entries[i]))
-        slot.table = tbl^
+            slot.table.append(_bake(tables, kind, rd.entries[i]))
         slot.log = log
-        slot.has_table = True
+        slot.active = ACTIVE_CUSTOM
         return rd.consumed
-    if not slot.has_table:
+    if slot.active == ACTIVE_NONE:
         raise Error("MissingSequenceTable")
     return 0
 
@@ -463,7 +476,7 @@ def _decode_sequences(
     )
     pos += _load_seq_table((modes >> 2) & 3, section, pos, state.ml, KIND_ML, state.tables, state.predef_ml_t, PREDEF_ML_LOG
     )
-    if not state.ll.has_table or not state.of.has_table or not state.ml.has_table:
+    if state.ll.active == ACTIVE_NONE or state.of.active == ACTIVE_NONE or state.ml.active == ACTIVE_NONE:
         raise Error("MissingSequenceTable")
     var ll_log = state.ll.log
     var of_log = state.of.log
@@ -471,25 +484,52 @@ def _decode_sequences(
 
     if pos > slen:
         raise Error("InvalidSequences")
-    var br = RevBitReader(_sub(section, pos, slen))
+    var fast = state.fast
+    var br = RevBitReader(_sub(section, pos, slen), fast)
     var ll_s = br.read_bits(ll_log)
     var of_s = br.read_bits(of_log)
     var ml_s = br.read_bits(ml_log)
     var lit_pos = 0
     var block_emitted = 0
     var nlit = len(literals)
+    # ll_log + ml_log + of_log <= 26, so max_fast_ext is in 31..=57.
+    var max_fast_ext = 57 - (ll_log + ml_log + of_log)
+    var ll_tbl = state.ll.table.copy()
+    var of_tbl = state.of.table.copy()
+    var ml_tbl = state.ml.table.copy()
+    var ll_p = ll_tbl.unsafe_ptr()
+    var of_p = of_tbl.unsafe_ptr()
+    var ml_p = ml_tbl.unsafe_ptr()
 
     for i in range(num_seq):
-        var ll_e = state.ll.table[ll_s]
-        var of_e = state.of.table[of_s]
-        var ml_e = state.ml.table[ml_s]
-        var of_x = br.read_bits(of_e.ext_bits)
-        var ml_x = br.read_bits(ml_e.ext_bits)
-        var ll_x = br.read_bits(ll_e.ext_bits)
-        if i + 1 < num_seq:
-            ll_s = ll_e.next_base + br.read_bits(ll_e.nb_bits)
-            ml_s = ml_e.next_base + br.read_bits(ml_e.nb_bits)
-            of_s = of_e.next_base + br.read_bits(of_e.nb_bits)
+        var ll_e = ll_tbl[ll_s]
+        var of_e = of_tbl[of_s]
+        var ml_e = ml_tbl[ml_s]
+        if fast:
+            ll_e = ll_p.unsafe_offset(ll_s)[]
+            of_e = of_p.unsafe_offset(of_s)[]
+            ml_e = ml_p.unsafe_offset(ml_s)[]
+        var ext_bits = of_e.ext_bits + ml_e.ext_bits + ll_e.ext_bits
+        var of_x: Int
+        var ml_x: Int
+        var ll_x: Int
+        if fast and br.can_fast_refill() and ext_bits <= max_fast_ext:
+            br.refill_56()
+            of_x = br.read_buffered(of_e.ext_bits)
+            ml_x = br.read_buffered(ml_e.ext_bits)
+            ll_x = br.read_buffered(ll_e.ext_bits)
+            if i + 1 < num_seq:
+                ll_s = ll_e.next_base + br.read_buffered(ll_e.nb_bits)
+                ml_s = ml_e.next_base + br.read_buffered(ml_e.nb_bits)
+                of_s = of_e.next_base + br.read_buffered(of_e.nb_bits)
+        else:
+            of_x = br.read_bits(of_e.ext_bits)
+            ml_x = br.read_bits(ml_e.ext_bits)
+            ll_x = br.read_bits(ll_e.ext_bits)
+            if i + 1 < num_seq:
+                ll_s = ll_e.next_base + br.read_bits(ll_e.nb_bits)
+                ml_s = ml_e.next_base + br.read_bits(ml_e.nb_bits)
+                of_s = of_e.next_base + br.read_bits(of_e.nb_bits)
         var lit_len = ll_e.val_base + ll_x
         var match_len = ml_e.val_base + ml_x
         var of_val = of_e.val_base + of_x
@@ -500,14 +540,25 @@ def _decode_sequences(
             raise Error("InvalidSequences")
         var step_emit = lit_len + match_len
         block_emitted = reserve_emit(block_emitted, step_emit, max_block_size, prior_total, max_output_bytes)
-        for k in range(lit_pos, lit_end):
-            out.append(literals[k])
-        lit_pos = lit_end
-        if offset == 0 or offset > len(out) - frame_start or offset > window_size:
-            raise Error("InvalidOffset")
-        var match_start = len(out) - offset
-        for k in range(match_len):
-            out.append(out[match_start + k])
+        if fast:
+            var old = len(out)
+            out.resize(old + lit_len, 0)
+            _copy_bytes(out, old, literals, lit_pos, lit_len)
+            lit_pos = lit_end
+            if offset == 0 or offset > len(out) - frame_start or offset > window_size:
+                raise Error("InvalidOffset")
+            var cur = len(out)
+            out.resize(cur + match_len, 0)
+            _copy_match(out, cur, cur - offset, offset, match_len)
+        else:
+            for k in range(lit_pos, lit_end):
+                out.append(literals[k])
+            lit_pos = lit_end
+            if offset == 0 or offset > len(out) - frame_start or offset > window_size:
+                raise Error("InvalidOffset")
+            var match_start = len(out) - offset
+            for k in range(match_len):
+                out.append(out[match_start + k])
     if not br.is_empty():
         raise Error("TrailingBitstream")
     var rem = nlit - lit_pos
@@ -516,3 +567,41 @@ def _decode_sequences(
         for k in range(lit_pos, nlit):
             out.append(literals[k])
     return block_emitted
+
+
+@always_inline
+def _copy_bytes(mut dst: List[UInt8], d_off: Int, src: List[UInt8], s_off: Int, n: Int):
+    """Non-overlapping copy of n bytes, 8 at a time."""
+    var i = 0
+    var dw = dst.unsafe_ptr().unsafe_offset(d_off)
+    var sw = src.unsafe_ptr().unsafe_offset(s_off)
+    while i + 8 <= n:
+        var v = sw.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
+        dw.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](v)
+        i += 8
+    while i < n:
+        dw.unsafe_offset(i)[] = sw.unsafe_offset(i)[]
+        i += 1
+
+
+@always_inline
+def _copy_match(mut buf: List[UInt8], dst: Int, src: Int, offset: Int, n: Int):
+    """Forward LZ77 copy (dst > src) of n bytes; overlapping when offset < n."""
+    var p = buf.unsafe_ptr()
+    var d = p.unsafe_offset(dst)
+    var s = p.unsafe_offset(src)
+    var i = 0
+    if offset >= 8:
+        while i + 8 <= n:
+            var v = s.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_load[alignment=1]()
+            d.unsafe_offset(i).unsafe_bitcast[UInt64]().unsafe_store[alignment=1](v)
+            i += 8
+    elif offset == 1:
+        var b = s[]
+        while i < n:
+            d.unsafe_offset(i)[] = b
+            i += 1
+        return
+    while i < n:
+        d.unsafe_offset(i)[] = s.unsafe_offset(i)[]
+        i += 1

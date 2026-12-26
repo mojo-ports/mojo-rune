@@ -352,13 +352,13 @@ def try_expand_direct_ribbon(
     # Step 2: verify every segment quad has strictly positive clearance on both offset edges.
     for s in range(m):
         var length = sc.lens[s]
-        var u0 = P2(0.0, 0.0)
+        var u0: P2
         if not closed and s == 0:
             var ext = -hw if cap == LineCap.Square else 0.0
             u0 = P2(ext, ext)
         else:
             u0 = corner_start_u(sc.corners[s])
-        var u1 = P2(0.0, 0.0)
+        var u1: P2
         if not closed and s + 1 == m:
             var ext = length + hw if cap == LineCap.Square else length
             u1 = P2(ext, ext)

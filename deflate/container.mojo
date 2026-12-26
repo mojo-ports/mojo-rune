@@ -6,8 +6,8 @@ Deviation: streaming (`ZlibDeflater`, `ZlibInflater`, Read/Write adapters) is no
 Errors are raised as `Error("<DeflateError variant>")`.
 """
 
-from checksum import adler32, crc32
-from deflate import compress_raw
+from checksum import Adler32, adler32, crc32
+from deflate import compress_raw, RawDeflater
 from tables import INT_MAX
 from inflate import InflateLimits, InflateScratch, inflate_raw_stream_with_limits
 
@@ -279,3 +279,38 @@ def compress_gzip(src: List[UInt8], level: Int) -> List[UInt8]:
     for i in range(4):
         out.append(UInt8((n >> UInt32(8 * i)) & 0xFF))
     return out^
+
+
+struct ZlibDeflater(Copyable):
+    """Incremental zlib compressor; output equals `compress_zlib` for any chunking."""
+
+    var level: Int
+    var header_written: Bool
+    var adler: Adler32
+    var deflater: RawDeflater
+
+    def __init__(out self, level_in: Int):
+        self.level = min(max(level_in, 0), 9)
+        self.header_written = False
+        self.adler = Adler32()
+        self.deflater = RawDeflater(self.level)
+
+    def write(mut self, input: List[UInt8], start: Int, end: Int, mut out: List[UInt8]):
+        if not self.header_written:
+            write_zlib_header(self.level, out)
+            self.header_written = True
+        if end <= start:
+            return
+        self.adler.update(input, start, end)
+        self.deflater.write(input, start, end, out)
+
+    def finish(mut self, mut out: List[UInt8]):
+        if not self.header_written:
+            write_zlib_header(self.level, out)
+            self.header_written = True
+        self.deflater.finish(out)
+        var a = self.adler.finalize()
+        out.append(UInt8((a >> 24) & 0xFF))
+        out.append(UInt8((a >> 16) & 0xFF))
+        out.append(UInt8((a >> 8) & 0xFF))
+        out.append(UInt8(a & 0xFF))

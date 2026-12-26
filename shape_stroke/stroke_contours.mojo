@@ -45,14 +45,25 @@ def edge_separates_tri(u: P2, v: P2, o0: P2, o1: P2, o2: P2) -> Bool:
     return True
 
 
-def tris_provably_disjoint(t1: InlineArray[P2, 3], t2: InlineArray[P2, 3]) -> Bool:
+struct Tri3(Copyable, ImplicitlyCopyable):
+    var a: P2
+    var b: P2
+    var c: P2
+
+    def __init__(out self, a: P2, b: P2, c: P2):
+        self.a = a
+        self.b = b
+        self.c = c
+
+
+def tris_provably_disjoint(t1: Tri3, t2: Tri3) -> Bool:
     return (
-        edge_separates_tri(t1[0], t1[1], t2[0], t2[1], t2[2])
-        or edge_separates_tri(t1[1], t1[2], t2[0], t2[1], t2[2])
-        or edge_separates_tri(t1[2], t1[0], t2[0], t2[1], t2[2])
-        or edge_separates_tri(t2[0], t2[1], t1[0], t1[1], t1[2])
-        or edge_separates_tri(t2[1], t2[2], t1[0], t1[1], t1[2])
-        or edge_separates_tri(t2[2], t2[0], t1[0], t1[1], t1[2])
+        edge_separates_tri(t1.a, t1.b, t2.a, t2.b, t2.c)
+        or edge_separates_tri(t1.b, t1.c, t2.a, t2.b, t2.c)
+        or edge_separates_tri(t1.c, t1.a, t2.a, t2.b, t2.c)
+        or edge_separates_tri(t2.a, t2.b, t1.a, t1.b, t1.c)
+        or edge_separates_tri(t2.b, t2.c, t1.a, t1.b, t1.c)
+        or edge_separates_tri(t2.c, t2.a, t1.a, t1.b, t1.c)
     )
 
 
@@ -60,8 +71,8 @@ def _p64(v: F2) -> P2:
     return P2(Float64(v[0]), Float64(v[1]))
 
 
-def _tri3(verts: List[F2], t: Tri) -> InlineArray[P2, 3]:
-    return InlineArray[P2, 3](_p64(verts[t.a]), _p64(verts[t.b]), _p64(verts[t.c]))
+def _tri3(verts: List[F2], t: Tri) -> Tri3:
+    return Tri3(_p64(verts[t.a]), _p64(verts[t.b]), _p64(verts[t.c]))
 
 
 def positive_tris_are_disjoint(verts: List[F2], tris: List[Tri], start: Int) -> Bool:

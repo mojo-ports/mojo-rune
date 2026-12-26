@@ -6,6 +6,7 @@ The Rust version works on `&str` with ASCII/SWAR fast paths and returns `Cow`. T
 general algorithm on code point lists; `to_nfc`/`to_nfd` return a `Normalized` whose `borrowed`
 flag is `True` exactly when the input was already normalized (Rust: `Cow::Borrowed`).
 """
+from word import SWAR_HI, load_le64
 from tables import (
     CCC_RANGES,
     N_CCC_RANGES,
@@ -387,17 +388,17 @@ def nfc_scalars(input: List[UInt32]) -> List[UInt32]:
     return out^
 
 
-def decompose_nfd(input: String, mut out: String):
+def decompose_nfd_general(input: String, mut out: String):
     """Clears `out` and writes the NFD form of `input`."""
     out = encode_all(nfd_scalars(decode_all(input)))
 
 
-def normalize_nfc(input: String, mut out: String):
+def normalize_nfc_general(input: String, mut out: String):
     """Clears `out` and writes the NFC form of `input`."""
     out = encode_all(nfc_scalars(decode_all(input)))
 
 
-def to_nfd(input: String) -> Normalized:
+def to_nfd_general(input: String) -> Normalized:
     var cps = decode_all(input)
     var res = nfd_scalars(cps)
     if res == cps:
@@ -405,9 +406,62 @@ def to_nfd(input: String) -> Normalized:
     return Normalized(False, encode_all(res))
 
 
-def to_nfc(input: String) -> Normalized:
+def to_nfc_general(input: String) -> Normalized:
     var cps = decode_all(input)
     var res = nfc_scalars(cps)
     if res == cps:
         return Normalized(True, input)
     return Normalized(False, encode_all(res))
+
+
+def ascii_prefix_len[o: ImmOrigin](b: Span[UInt8, o], start: Int = 0) -> Int:
+    """Length of the longest ASCII (`< 0x80`) prefix of `b[start:]`."""
+    var n = len(b)
+    var i = start
+    while i + 8 <= n:
+        if (load_le64(b, i) & SWAR_HI) != 0:
+            break
+        i += 8
+    while i < n and b[i] < 0x80:
+        i += 1
+    return i - start
+
+
+def is_trivial_nfc[o: ImmOrigin](b: Span[UInt8, o], ascii_end: Int) -> Bool:
+    """All-ASCII, or every byte after the ASCII prefix is below 0xCC (no combining mark lead)."""
+    if ascii_end == len(b):
+        return True
+    for i in range(ascii_end, len(b)):
+        if b[i] >= 0xCC:
+            return False
+    return True
+
+
+def to_nfc(input: String) -> Normalized:
+    var b = input.as_bytes()
+    if is_trivial_nfc(b, ascii_prefix_len(b)):
+        return Normalized(True, input)
+    return to_nfc_general(input)
+
+
+def normalize_nfc(input: String, mut out: String):
+    var b = input.as_bytes()
+    if is_trivial_nfc(b, ascii_prefix_len(b)):
+        out = input
+        return
+    normalize_nfc_general(input, out)
+
+
+def decompose_nfd(input: String, mut out: String):
+    var b = input.as_bytes()
+    if ascii_prefix_len(b) == len(b):
+        out = input
+        return
+    decompose_nfd_general(input, out)
+
+
+def to_nfd(input: String) -> Normalized:
+    var b = input.as_bytes()
+    if ascii_prefix_len(b) == len(b):
+        return Normalized(True, input)
+    return to_nfd_general(input)

@@ -252,7 +252,7 @@ def has_intersections_or_touches(pts: List[P2], ranges: List[Range], eps: Float6
     return False
 
 
-struct VertexPool(Copyable):
+struct VertexPool:
     var verts: List[P2]
     var next: List[Int]
     var grid: Dict[Key2, Int]

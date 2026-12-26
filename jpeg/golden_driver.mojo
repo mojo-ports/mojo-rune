@@ -9,7 +9,7 @@ from std.sys import argv
 from std.pathlib import Path
 
 from color import OutputFormat, UpsampleFilter
-from decode import DecodeOptions, DecodedJpeg, decode, decode_info
+from decode import DecodeOptions, DecodedJpeg, decode, decode_info, decode_rgb8_rows
 from error import DecodeLimits
 from info import JpegInfo
 
@@ -139,6 +139,17 @@ def main() raises:
             )
         )
         print("rgb_scans0 " + pix(data, DecodeOptions.new(lim.with_max_scans(0)), OutputFormat.Rgb8))
+        var hh = 0
+        if info_ok:
+            hh = decode_info(data, lim).height
+        var fails: List[Int] = [-1, 0, 3, hh // 2, max(hh - 1, 0)]
+        for fail in fails:
+            var rr = decode_rgb8_rows(data, lim, fail)
+            var hsh = fnv(rr.rows)
+            var res = String("ok cs=") + rr.info.color_space.debug()
+            if rr.has_err:
+                res = "err " + rr.err
+            print("rows fail=" + String(fail) + " n=" + String(rr.nrows) + " hash=" + hex16(hsh) + " " + res)
         try:
             _ = decode(data, dflt, OutputFormat.Rgba8, True, 5)
             print("into_bad ok")

@@ -373,8 +373,9 @@ struct RevBitReader(Copyable):
     var byte_pos: Int
     var buf: UInt64
     var bits_in_buf: Int
+    var fast: Bool
 
-    def __init__(out self, data: List[UInt8]) raises:
+    def __init__(out self, data: List[UInt8], fast: Bool = True) raises:
         if len(data) == 0:
             raise Error("MalformedBitstream")
         var last = Int(data[len(data) - 1])
@@ -384,6 +385,7 @@ struct RevBitReader(Copyable):
         self.data = data.copy()
         self.byte_pos = len(data) - 1
         self.bits_in_buf = sentinel
+        self.fast = fast
         if sentinel == 0:
             self.buf = 0
         else:
@@ -396,7 +398,51 @@ struct RevBitReader(Copyable):
     def is_empty(self) -> Bool:
         return self.byte_pos == 0 and self.bits_in_buf == 0
 
+    def can_fast_refill(self) -> Bool:
+        return self.byte_pos >= 8
+
+    def refill_8(mut self):
+        """Loads up to 8 bytes below byte_pos in one word (requires byte_pos >= 8)."""
+        var take = (64 - self.bits_in_buf) >> 3
+        if take == 0:
+            return
+        var added = take << 3
+        var w = self.data.unsafe_ptr().unsafe_offset(self.byte_pos - 8).unsafe_bitcast[UInt64]()
+        var raw = w.unsafe_load[alignment=1]()
+        self.buf |= (raw >> UInt64(64 - added)) << UInt64(64 - self.bits_in_buf - added)
+        self.byte_pos -= take
+        self.bits_in_buf += added
+
+    def refill_fast(mut self):
+        if self.bits_in_buf <= 32:
+            self.refill_8()
+
+    def refill_56(mut self):
+        """Guarantees >= 57 buffered bits when can_fast_refill()."""
+        if self.bits_in_buf <= 56:
+            self.refill_8()
+
+    def peek_buffered(self, n: Int) -> Int:
+        if n == 0:
+            return 0
+        return Int(self.buf >> UInt64(64 - n))
+
+    def consume_buffered(mut self, n: Int):
+        self.buf <<= UInt64(n)
+        self.bits_in_buf -= n
+
+    def read_buffered(mut self, n: Int) -> Int:
+        if n == 0:
+            return 0
+        var v = Int(self.buf >> UInt64(64 - n))
+        self.buf <<= UInt64(n)
+        self.bits_in_buf -= n
+        return v
+
     def refill(mut self):
+        if self.fast and self.bits_in_buf <= 32 and self.byte_pos >= 8:
+            self.refill_8()
+            return
         while self.bits_in_buf <= 56 and self.byte_pos > 0:
             self.byte_pos -= 1
             self.bits_in_buf += 8
