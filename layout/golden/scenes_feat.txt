@@ -1,0 +1,249 @@
+# ---- absolute / fixed positioning
+scene oof_abs_basic 400 300
+node 0 -1 disp=block w=400 h=300 pos=rel
+node 1 0 pos=abs inset=10,auto,20,auto w=100 h=50
+node 2 0 pos=abs inset=auto,10,auto,20 msz=60,40
+node 3 0 h=30
+end
+scene oof_abs_stretch 400 300
+node 0 -1 disp=flex w=400 h=300 pad=10 border=2,2,2,2 pos=rel
+node 1 0 pos=abs inset=5,5,5,5
+node 2 0 pos=abs inset=0,0,auto,auto mar=4 msz=30,30
+node 3 0 flex=1
+end
+scene oof_abs_static_flex 400 200
+node 0 -1 disp=flex w=400 h=200 jc=center ai=center
+node 1 0 pos=abs msz=40,40
+node 2 0 w=50 h=50
+end
+scene oof_abs_static_flex_end 400 200
+node 0 -1 disp=flex w=400 h=200 jc=end ai=end dir=colrev
+node 1 0 pos=abs msz=40,40
+node 2 0 w=50 h=50
+end
+scene oof_abs_static_block 300 max
+node 0 -1 disp=block w=300
+node 1 0 h=30 mart=10
+node 2 0 pos=abs msz=20,20
+node 3 0 h=30
+end
+scene oof_abs_pct 400 300
+node 0 -1 disp=block w=400 h=300 pos=rel
+node 1 0 pos=abs inset=10%,auto,10%,auto w=50% h=25%
+node 2 0 pos=abs inset=0,0,0,0 mar=auto w=100 h=80
+end
+scene oof_abs_margins_auto 400 300
+node 0 -1 disp=block w=400 h=300 pos=rel
+node 1 0 pos=abs inset=0,0,0,0 w=100 h=100 marl=auto marr=auto mart=auto marb=auto
+node 2 0 pos=abs inset=0,0,auto,auto w=100 h=100 marl=10 mart=7
+end
+scene oof_fixed_nested 400 300
+node 0 -1 disp=block w=400 h=300
+node 1 0 disp=flex w=200 h=100 pos=rel mar=20
+node 2 1 pos=fixed inset=0,auto,0,auto w=50 h=50
+node 3 1 pos=abs inset=0,auto,0,auto w=30 h=30
+end
+scene oof_contain_cb 400 300
+node 0 -1 disp=block w=400 h=300
+node 1 0 disp=block w=200 h=100 contain=layout mar=20
+node 2 1 pos=fixed inset=0,auto,0,auto w=50 h=50
+node 3 1 pos=abs inset=5,auto,5,auto w=30 h=30
+end
+scene oof_abs_in_grid_auto 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr trows=1fr/1fr pos=rel pad=10
+node 1 0
+node 2 0 pos=abs inset=0,0,auto,auto w=40 h=40
+node 3 0
+end
+scene oof_abs_in_grid_lines 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=100/100/100 trows=50/50 pos=rel gap=10,10
+node 1 0
+node 2 0 pos=abs inset=0,0,0,0 gcolx=l2:l3 growx=l1:l2
+node 3 0 pos=abs inset=0,0,0,0 gcolx=l2:s2 growx=auto:auto
+end
+scene oof_abs_scroll 200 100
+node 0 -1 disp=flex w=200 h=100 ovx=scroll ovy=scroll sbw=10 pos=rel
+node 1 0 pos=abs inset=150,auto,80,auto w=100 h=60
+node 2 0 w=50 h=50
+end
+scene oof_abs_aspect 400 300
+node 0 -1 disp=block w=400 h=300
+node 1 0 pos=abs inset=0,auto,0,auto w=100 ar=2
+node 2 0 pos=abs inset=0,auto,0,auto h=60 ar=0.5
+end
+scene oof_abs_minmax 400 300
+node 0 -1 disp=block w=400 h=300
+node 1 0 pos=abs inset=0,0,0,0 maxw=100 minh=250 maxh=200
+node 2 0 pos=abs inset=auto,auto,auto,auto minw=70 msz=10,10
+end
+scene oof_abs_rtl 400 300
+node 0 -1 disp=flex w=400 h=300 rtl=1 pos=rel
+node 1 0 pos=abs msz=40,40
+node 2 0 pos=abs inset=auto,10,auto,auto msz=40,40
+node 3 0 w=60 h=60
+end
+scene oof_abs_with_children 400 300
+node 0 -1 disp=block w=400 h=300 pos=rel
+node 1 0 pos=abs inset=10,auto,10,auto disp=flex dir=col
+node 2 1 msz=30,20
+node 3 1 msz=50,20
+end
+# ---- scrollable overflow
+scene ov_block_child_overflow 200 100
+node 0 -1 disp=block w=200 h=100 ovx=scroll ovy=scroll sbw=8
+node 1 0 w=300 h=150
+node 2 0 h=40
+end
+scene ov_flex_overflow 200 100
+node 0 -1 disp=flex w=200 h=100 ovx=hidden pad=5 border=1,1,1,1
+node 1 0 w=150 h=40 shrink=0
+node 2 0 w=150 h=140 shrink=0
+end
+scene ov_nested_visible 200 100
+node 0 -1 disp=flex w=200 h=100
+node 1 0 disp=block w=80 h=50 shrink=0
+node 2 1 w=300 h=200
+end
+scene ov_nested_clipped 200 100
+node 0 -1 disp=flex w=200 h=100
+node 1 0 disp=block w=80 h=50 ovx=hidden shrink=0
+node 2 1 w=300 h=200
+end
+scene ov_contain_paint 200 100
+node 0 -1 disp=flex w=200 h=100
+node 1 0 disp=block w=80 h=50 contain=paint shrink=0
+node 2 1 w=300 h=200
+end
+scene ov_grid 200 100
+node 0 -1 disp=grid w=200 h=100 ovy=scroll tcols=150/150 trows=80/80 gap=5,5
+node 1 0
+node 2 0
+node 3 0
+end
+scene ov_rtl 200 100
+node 0 -1 disp=flex w=200 h=100 rtl=1 ovx=scroll sbw=10
+node 1 0 w=150 h=40 shrink=0
+node 2 0 w=150 h=40 shrink=0
+end
+scene ov_negative_margin 200 100
+node 0 -1 disp=block w=200 h=100
+node 1 0 w=100 h=100 marl=-20 mart=-10
+end
+# ---- aspect ratio
+scene ar_root 400 300
+node 0 -1 disp=flex w=200 ar=2
+node 1 0 flex=1
+end
+scene ar_root_h 400 300
+node 0 -1 disp=block h=120 ar=0.5
+node 1 0 h=10
+end
+scene ar_root_minw 400 300
+node 0 -1 disp=flex h=40 minw=60 ar=1
+node 1 0 msz=10,10
+end
+scene ar_flex_item_main 300 200
+node 0 -1 disp=flex w=300 h=200 ai=flexstart
+node 1 0 w=60 ar=2 shrink=0
+node 2 0 h=50 ar=2
+end
+scene ar_flex_item_cross 300 200
+node 0 -1 disp=flex w=300 h=200 dir=col ai=flexstart
+node 1 0 w=60 ar=2 shrink=0
+node 2 0 h=50 ar=2 flex=1
+node 3 0 w=40 ar=1 basis=100 maxh=80
+end
+scene ar_flex_item_stretch 300 200
+node 0 -1 disp=flex w=300 h=200
+node 1 0 ar=1 flex=1
+node 2 0 ar=0.5
+end
+scene ar_flex_item_clamped 300 200
+node 0 -1 disp=flex w=300 h=200 ai=flexstart
+node 1 0 w=200 maxw=100 ar=2 shrink=0
+node 2 0 h=20 minh=60 ar=2 shrink=0
+end
+scene ar_block_child 300 max
+node 0 -1 disp=block w=300
+node 1 0 w=100 ar=2
+node 2 0 h=50 ar=0.5
+node 3 0 ar=3
+end
+scene ar_leaf_minmax 300 max
+node 0 -1 disp=block w=300
+node 1 0 w=100 ar=2 maxh=30 msz=10,10
+node 2 0 w=100 ar=2 minh=80 msz=10,10
+end
+scene ar_container_pct 300 200
+node 0 -1 disp=flex w=300 h=200 ai=flexstart
+node 1 0 w=50% ar=2 disp=flex
+node 2 1 w=50% h=50%
+end
+# ---- whole rows
+scene wr_col_basic 200 200
+node 0 -1 disp=flex dir=col w=200 h=200 wholerows=1
+node 1 0 h=33.4
+node 2 0 h=20.5
+node 3 0 flex=1 msz=10,10
+end
+scene wr_col_pct 200 150
+node 0 -1 disp=flex dir=col w=200 h=150 wholerows=1
+node 1 0 h=10% 
+node 2 0 h=33.3% msz=10,10
+node 3 0 h=40.4
+end
+scene wr_col_ar 200 200
+node 0 -1 disp=flex dir=col w=200 h=200 wholerows=1
+node 1 0 w=33 ar=1.5 shrink=0
+node 2 0 w=50 ar=3 shrink=0
+end
+scene wr_col_nested 200 200
+node 0 -1 disp=flex dir=col w=200 h=200 wholerows=1
+node 1 0 disp=flex dir=col flex=1 
+node 2 1 h=17.6 
+node 3 1 h=22.2 
+end
+scene wr_row_noeffect 200 200
+node 0 -1 disp=flex w=200 h=200 wholerows=1
+node 1 0 h=33.4 w=20
+node 2 0 h=20.5 w=20
+end
+# ---- clamped column cross re-measure
+scene col_clamp_remeasure 200 300
+node 0 -1 disp=flex dir=col w=200 h=300 ai=flexstart
+node 1 0 msz=80,60 maxh=30
+node 2 0 msz=80,60 minh=100
+node 3 0 flex=1 maxh=50 msz=50,40
+end
+scene col_clamp_remeasure_auto 200 max
+node 0 -1 disp=flex dir=col w=200 ai=flexstart
+node 1 0 disp=flex maxh=30
+node 2 1 msz=80,60
+node 3 0 disp=flex minh=100 w=min
+node 4 3 msz=80,20
+end
+scene col_remeasure_wrap 300 max
+node 0 -1 disp=flex dir=col w=300 ai=flexstart
+node 1 0 disp=flex wrap=wrap maxw=60
+node 2 1 msz=30,20
+node 3 1 msz=30,20
+node 4 1 msz=30,20
+node 5 0 msz=10,10
+end
+scene col_remeasure_wrap2 300 200
+node 0 -1 disp=flex dir=col w=300 h=200 ai=flexstart
+node 1 0 disp=flex wrap=wrap maxw=60 flex=1
+node 2 1 msz=30,20
+node 3 1 msz=30,20
+node 4 1 msz=30,20
+node 5 0 disp=flex wrap=wrap maxw=40 minh=10 shrink=0
+node 6 5 msz=30,20
+node 7 5 msz=30,20
+end
+scene col_remeasure_wrap3 300 max
+node 0 -1 disp=flex dir=col ai=flexstart
+node 1 0 disp=flex wrap=wrap maxw=60 minw=20
+node 2 1 msz=30,20
+node 3 1 msz=30,20
+node 4 1 msz=30,20
+end

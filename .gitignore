@@ -1,0 +1,6 @@
+.pixi/
+.venv/
+upstream/
+**/target/
+**/__pycache__/
+*.pyc

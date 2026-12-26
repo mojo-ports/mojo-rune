@@ -1,0 +1,15 @@
+# Formerly known mismatches vs Rust. RESOLVED (step 32): both scenes now match Rust exactly (0 error). Kept as regression scenes.
+# The old causes (comments below) were generic-flex cross-size remeasure and the lazy-min subtree check, not fast_col/fast_row.
+# Rust gives node 1 height 60 (item with aspect ratio resolved against clamped width 30); generic path gives 0.
+scene km_fastcol_ar 250 250
+node 0 -1 dir=col
+node 1 0 maxw=30 dir=col
+node 2 1 ar=0.5
+node 3 1 w=40
+end
+# Rust: container height 0 and item at y=-40; generic path: height 40.
+scene km_colrev_wrap_basis_max 180 min
+node 0 -1 dir=col
+node 1 0 maxw=30 basis=max dir=colrev wrap=wrap
+node 2 1 flex=2 msz=90,40
+end

@@ -1,0 +1,372 @@
+# ---- grid scenes
+scene g_fixed 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=100/100/100 trows=50/50
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+end
+scene g_fr 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/2fr/100 trows=1fr/3fr
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+end
+scene g_minmax 400 100
+node 0 -1 disp=grid w=400 h=100 tcols=mm:50:1fr/mm:100:2fr/mm:30:60
+node 1 0
+node 2 0
+node 3 0
+end
+scene g_auto_content 600 max
+node 0 -1 disp=grid tcols=auto/auto/auto
+node 1 0 msz=30,20
+node 2 0 msz=60,40
+node 3 0 msz=10,70
+node 4 0 msz=45,15
+node 5 0 msz=5,5
+end
+scene g_auto_stretch 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=auto/auto trows=auto/auto
+node 1 0 msz=30,20
+node 2 0 msz=60,40
+node 3 0 msz=10,70
+node 4 0 msz=45,15
+end
+scene g_min_max_content 300 max
+node 0 -1 disp=grid w=300 tcols=min/max/auto
+node 1 0 msz=30,20
+node 2 0 msz=60,40
+node 3 0 msz=10,70
+end
+scene g_fit_content 400 max
+node 0 -1 disp=grid w=400 tcols=fit:60/auto/fit:200
+node 1 0 msz=100,20
+node 2 0 msz=30,20
+node 3 0 msz=300,20
+end
+scene g_fitp 400 max
+node 0 -1 disp=grid w=400 tcols=fitp:25/auto
+node 1 0 msz=300,20
+node 2 0 msz=30,20
+end
+scene g_percent 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=25%/75% trows=50%/50%
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+end
+scene g_gap 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr/1fr trows=1fr/1fr gap=10,5
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+end
+scene g_gap_auto 400 max
+node 0 -1 disp=grid w=400 tcols=auto/auto/auto gap=7,3
+node 1 0 msz=30,20
+node 2 0 msz=40,25
+node 3 0 msz=20,15
+node 4 0 msz=50,10
+node 5 0 msz=10,10
+node 6 0 msz=10,30
+end
+scene g_span_col 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr/1fr trows=1fr/1fr
+node 1 0 gcol=1,2
+node 2 0
+node 3 0 gcol=2,2
+node 4 0
+node 5 0
+end
+scene g_span_row 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr trows=1fr/1fr/1fr
+node 1 0 growx=l1:s2
+node 2 0
+node 3 0
+node 4 0
+end
+scene g_span_intrinsic 400 max
+node 0 -1 disp=grid tcols=auto/auto/auto gap=5,0
+node 1 0 msz=20,10
+node 2 0 msz=20,10
+node 3 0 msz=100,10 gcol=1,2
+node 4 0 msz=150,10 gcol=2,2
+node 5 0 msz=30,10
+end
+scene g_span_flex 400 max
+node 0 -1 disp=grid w=400 tcols=1fr/auto/2fr
+node 1 0 msz=200,10 gcol=1,3
+node 2 0 msz=10,10
+node 3 0 msz=60,10
+node 4 0 msz=10,10
+end
+scene g_flow_sparse 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr/1fr trows=1fr/1fr/1fr
+node 1 0 gcol=2,2
+node 2 0
+node 3 0
+node 4 0 gcol=1,1 growx=l1:s1
+node 5 0 gcol=1,2
+node 6 0
+end
+scene g_flow_dense 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr/1fr trows=1fr/1fr/1fr flow=rowdense
+node 1 0 gcol=2,2
+node 2 0
+node 3 0
+node 4 0 gcol=1,1 growx=l1:s1
+node 5 0 gcol=1,2
+node 6 0
+end
+scene g_flow_col 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr/1fr trows=1fr/1fr flow=col
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+node 7 0
+end
+scene g_flow_col_dense 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr/1fr trows=1fr/1fr/1fr flow=coldense
+node 1 0 growx=l1:s2
+node 2 0 growx=l2:s2
+node 3 0
+node 4 0 growx=l3:s1
+node 5 0 growx=l1:s1
+node 6 0
+end
+scene g_flow_col_sparse 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/1fr/1fr trows=1fr/1fr/1fr flow=col
+node 1 0 growx=l1:s2
+node 2 0 growx=l2:s2
+node 3 0
+node 4 0 growx=l3:s1
+node 5 0 gcolx=l2:auto
+node 6 0
+end
+scene g_implicit 300 max
+node 0 -1 disp=grid w=300 tcols=100/100 tautorows=40/60
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+end
+scene g_implicit_cols 300 100
+node 0 -1 disp=grid w=300 h=100 trows=50/50 tautocols=30/60 flow=col
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+end
+scene g_neg_lines 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr/1fr trows=1fr/1fr
+node 1 0 gcolx=l-1:auto growx=l-1:auto
+node 2 0 gcolx=l1:l-1
+node 3 0 gcolx=l-2:s1 growx=l1:s1
+node 4 0 gcolx=l5:s1 growx=l1:s1
+end
+scene g_align_items 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr/1fr trows=1fr/1fr ai=center ji=center
+node 1 0 w=40 h=20
+node 2 0 w=40 h=20 as=start js=end
+node 3 0 w=40 h=20 as=end js=start
+node 4 0 as=stretch js=stretch
+node 5 0 w=40 h=20 as=flexend js=flexstart
+node 6 0 msz=30,30
+end
+scene g_align_margins 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr trows=1fr/1fr
+node 1 0 w=40 h=20 marl=auto marr=auto
+node 2 0 w=40 h=20 mart=auto
+node 3 0 mar=10
+node 4 0 w=50% h=50% mar=5
+end
+scene g_justify_content 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=50/50/50 trows=40/40 jc=center ac=center gap=10,10
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+end
+scene g_jc_between 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=50/50/50 trows=40/40 jc=spacebetween ac=spaceevenly gap=10,10
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+node 5 0
+node 6 0
+end
+scene g_jc_around_end 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=50/50 trows=40/40 jc=spacearound ac=end
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+end
+scene g_autofit 400 100
+node 0 -1 disp=grid w=400 h=100 autofit=100 gap=10,0
+node 1 0
+node 2 0
+node 3 0
+end
+scene g_autofill 400 100
+node 0 -1 disp=grid w=400 h=100 autofill=100 gap=10,0
+node 1 0
+node 2 0
+node 3 0
+end
+scene g_autofit_many 450 max
+node 0 -1 disp=grid w=450 autofit=100
+node 1 0 msz=10,10
+node 2 0 msz=10,10
+node 3 0 msz=10,10
+node 4 0 msz=10,10
+node 5 0 msz=10,10
+end
+scene g_nested 400 300
+node 0 -1 disp=grid w=400 h=300 tcols=1fr/2fr trows=1fr/1fr
+node 1 0 disp=grid tcols=1fr/1fr trows=1fr/1fr
+node 2 1
+node 3 1
+node 4 1
+node 5 1
+node 6 0
+node 7 0 disp=flex pad=5
+node 8 7 flex=1
+end
+scene g_item_spacing 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr trows=1fr/1fr pad=10 border=1,2,3,4
+node 1 0 pad=5 mar=3
+node 2 0 border=2,2,2,2 box=content w=50 h=50
+node 3 0 marl=7 marr=9 mart=11 marb=13
+node 4 0 w=60% h=40%
+end
+scene g_baseline 400 100
+node 0 -1 disp=grid w=400 h=100 tcols=1fr/1fr/1fr trows=auto ai=baseline
+node 1 0 msz=20,20
+node 2 0 msz=20,40
+node 3 0 msz=20,10
+end
+scene g_min_container 400 max
+node 0 -1 disp=grid tcols=auto/auto/1fr
+node 1 0 msz=30,20
+node 2 0 msz=60,40
+node 3 0 msz=10,70
+end
+scene g_min_avail min min
+node 0 -1 disp=grid tcols=auto/1fr/auto
+node 1 0 msz=30,20
+node 2 0 msz=60,40
+node 3 0 msz=10,70
+end
+scene g_aspect 400 max
+node 0 -1 disp=grid w=400 tcols=1fr/1fr
+node 1 0 ar=2
+node 2 0 ar=0.5
+node 3 0 w=100 ar=2
+node 4 0 h=30 ar=2
+end
+scene g_aspect_auto_cols 400 max
+node 0 -1 disp=grid w=400 tcols=auto/auto
+node 1 0 ar=2 msz=40,10
+node 2 0 h=50 ar=1
+node 3 0 msz=10,10
+end
+scene g_order 400 100
+node 0 -1 disp=grid w=400 h=100 tcols=1fr/1fr/1fr trows=1fr
+node 1 0 ord=3
+node 2 0 ord=1
+node 3 0 ord=2
+end
+scene g_hidden 400 100
+node 0 -1 disp=grid w=400 h=100 tcols=1fr/1fr trows=1fr
+node 1 0
+node 2 0 disp=none
+node 3 0
+end
+scene g_item_minmax 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr trows=1fr/1fr
+node 1 0 minw=250 maxh=50
+node 2 0 maxw=100 minh=120
+node 3 0 w=500
+node 4 0 h=500
+end
+scene g_flex_items_grid 400 max
+node 0 -1 disp=grid w=400 tcols=1fr/1fr
+node 1 0 msz=200,30
+node 2 0 msz=50,100
+node 3 0 disp=flex dir=col
+node 4 3 msz=30,30
+node 5 3 msz=40,10
+end
+scene g_in_flex 400 200
+node 0 -1 w=400 h=200 gap=10,0
+node 1 0 disp=grid tcols=1fr/1fr trows=auto/auto flex=1
+node 2 1 msz=30,30
+node 3 1 msz=30,40
+node 4 1 msz=30,50
+node 5 0 w=100
+end
+scene g_in_flex_auto 600 max
+node 0 -1 w=500 gap=10,0
+node 1 0 disp=grid tcols=auto/auto
+node 2 1 msz=30,30
+node 3 1 msz=30,40
+node 4 1 msz=30,50
+node 5 0 w=100 h=20
+end
+scene g_in_block 400 max
+node 0 -1 disp=block w=400
+node 1 0 disp=grid tcols=1fr/1fr gap=5,5 mart=10
+node 2 1 msz=10,10
+node 3 1 msz=10,20
+node 4 1 msz=10,30
+end
+scene g_percent_gap 400 200
+node 0 -1 disp=grid w=400 h=200 tcols=1fr/1fr trows=1fr/1fr
+node 1 0
+end
+scene g_scroll_container 200 100
+node 0 -1 disp=grid w=200 h=100 ovx=scroll ovy=scroll sbw=10 tcols=150/150 trows=80/80
+node 1 0
+node 2 0
+node 3 0
+node 4 0
+end
+scene g_rtl 400 100
+node 0 -1 disp=grid w=400 h=100 rtl=1 tcols=100/100 trows=1fr
+node 1 0
+node 2 0 w=30
+end
+scene g_rel_inset 400 100
+node 0 -1 disp=grid w=400 h=100 tcols=1fr/1fr trows=1fr
+node 1 0 pos=rel inset=10,auto,5,auto
+node 2 0 pos=rel inset=auto,10,auto,5
+end
+scene g_single_item_default 300 max
+node 0 -1 disp=grid
+node 1 0 msz=100,50
+end
+scene g_empty_template 300 max
+node 0 -1 disp=grid w=300 gap=10,10
+node 1 0 msz=10,10
+node 2 0 msz=10,10
+node 3 0 msz=10,10
+end

@@ -1,0 +1,40 @@
+# Initial bytes	Budget	Input	Final bytes	Status	Output or error
+0	0		0	ok	
+0	0	literal café 漢 😀	0	ok	literal café 漢 😀
+0	0	&amp;&lt;&gt;&quot;&apos;	0	ok	&<>"'
+0	0	&#65;&#x41;&#X1f600;&#1114111;	0	ok	AA😀􏿿
+0	0	&amp;a; &#38;lt;	0	ok	&a; &lt;
+0	0	&#00000065;&#x+41;&#+65;	0	ok	AAA
+2	100	pré&b;&é;終	17	ok	pré😀&漢終
+0	0	&empty;&empty;	0	ok	
+0	100	&	0	err	SVG: unterminated XML entity reference
+0	100	a&missing	0	err	SVG: unterminated XML entity reference
+0	100	&;	0	err	SVG: empty XML entity reference
+0	100	&missing;	0	err	SVG: unknown XML entity reference
+0	100	&AMP;	0	err	SVG: unknown XML entity reference
+0	100	&#;	0	err	SVG: empty numeric character reference
+0	100	&#x;	0	err	SVG: invalid numeric character reference
+0	100	&#x+;	0	err	SVG: invalid numeric character reference
+0	100	&#-1;	0	err	SVG: invalid numeric character reference
+0	100	&#xG;	0	err	SVG: invalid numeric character reference
+0	100	&#１２;	0	err	SVG: invalid numeric character reference
+0	100	&#000000065;	0	err	SVG: invalid numeric character reference
+0	100	&#0;	0	err	SVG: invalid Unicode code point in character reference
+0	100	&#xD800;	0	err	SVG: invalid Unicode code point in character reference
+0	100	&#x110000;	0	err	SVG: invalid Unicode code point in character reference
+0	100	&#xFFFFFFFF;	0	err	SVG: invalid Unicode code point in character reference
+0	1000	&cycle;	70	err	SVG exceeds maximum entity expansion depth
+0	1000	&d1;	39	ok	ok
+0	1000	&d0;	41	err	SVG exceeds maximum entity expansion depth
+1	5	&a;	5	ok	😀
+1	4	&a;	5	err	SVG exceeds maximum expanded byte budget
+0	5	é&a;	4	err	SVG exceeds maximum expanded byte budget
+0	4	&a; trailing	4	ok	😀 trailing
+18446744073709551614	100	&unit;&unit;	18446744073709551615	err	SVG exceeds maximum expanded byte budget
+18446744073709551615	18446744073709551615	&unit;	18446744073709551615	ok	x
+0	100	&invalid;	9	err	SVG: unknown XML entity reference
+0	1000	&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;	254	ok	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+0	1000	&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;	255	ok	xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+0	1000	&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;&unit;	255	err	SVG exceeds maximum entity expansion depth
+0	100	&xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx;	4	ok	long
+0	100	&xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx;	0	err	SVG: XML entity name exceeds maximum length

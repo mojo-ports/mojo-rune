@@ -1,0 +1,252 @@
+# ---- stage 2: block
+scene block_basic 300 200
+node 0 -1 disp=block w=300 h=200
+node 1 0 w=100 h=30
+node 2 0 w=50% h=40 mart=10
+node 3 0 h=20 marl=5 marr=7
+end
+scene block_margin_collapse 300 max
+node 0 -1 disp=block w=300
+node 1 0 disp=block mart=10 marb=20 h=30
+node 2 0 disp=block mart=15 marb=5 h=30
+node 3 0 disp=block mart=-8 h=10
+end
+scene block_auto_margin 300 200
+node 0 -1 disp=block w=300 h=200 pad=10
+node 1 0 w=100 h=30 marl=auto marr=auto
+node 2 0 w=100 h=30 marl=auto
+node 3 0 w=100 h=30
+end
+scene block_nested_pad 400 300
+node 0 -1 disp=block w=400 pad=8 border=1,2,3,4
+node 1 0 disp=block pad=5
+node 2 1 h=25 msz=10,10
+node 3 1 h=15
+node 4 0 w=60 h=60 mart=4
+end
+scene block_leaf_measure 300 max
+node 0 -1 disp=block w=300
+node 1 0 msz=80,24
+node 2 0 w=50% msz=10,31
+node 3 0 disp=block
+end
+scene flowroot 300 max
+node 0 -1 disp=block w=300
+node 1 0 disp=flowroot mart=10
+node 2 1 h=20 mart=10
+node 3 0 disp=block h=10 mart=5
+end
+# ---- stage 3: flex
+scene row_basic 400 100
+node 0 -1 w=400 h=100
+node 1 0 w=100 h=50
+node 2 0 w=120 h=60
+node 3 0 w=30 h=20
+end
+scene row_gap_grow 400 100
+node 0 -1 w=400 h=100 gap=10,0
+node 1 0 flex=1 h=20
+node 2 0 flex=2 h=20
+node 3 0 w=50 h=20
+end
+scene row_grow_basis 500 100
+node 0 -1 w=500 h=100
+node 1 0 basis=100 grow=1 shrink=1 h=10
+node 2 0 basis=50 grow=3 shrink=1 h=10
+node 3 0 basis=20% grow=0 h=10
+end
+scene row_shrink 200 100
+node 0 -1 w=200 h=100
+node 1 0 w=150 shrink=1 h=10
+node 2 0 w=100 shrink=2 h=10
+node 3 0 w=100 shrink=0 h=10
+end
+scene row_shrink_minw 200 100
+node 0 -1 w=200 h=100
+node 1 0 w=150 shrink=1 minw=140 h=10
+node 2 0 w=150 shrink=1 maxw=50 h=10
+end
+scene col_basic 100 400
+node 0 -1 dir=col w=100 h=400 gap=0,7
+node 1 0 h=50
+node 2 0 flex=1
+node 3 0 flex=2
+end
+scene col_auto_height 120 max
+node 0 -1 dir=col w=120 pad=5
+node 1 0 msz=30,20
+node 2 0 msz=60,10
+node 3 0 h=15
+end
+scene row_auto_size max max
+node 0 -1 pad=4 gap=3,0
+node 1 0 msz=30,20
+node 2 0 msz=40,10
+node 3 0 w=15 h=15
+end
+scene wrap_basic 250 300
+node 0 -1 w=250 h=300 wrap=wrap gap=10,5
+node 1 0 w=100 h=40
+node 2 0 w=100 h=30
+node 3 0 w=100 h=50
+node 4 0 w=50 h=20
+end
+scene wrap_reverse 250 300
+node 0 -1 w=250 h=300 wrap=rev ac=flexstart
+node 1 0 w=100 h=40
+node 2 0 w=100 h=30
+node 3 0 w=100 h=50
+end
+scene wrap_align_content 250 300
+node 0 -1 w=250 h=300 wrap=wrap ac=spacebetween
+node 1 0 w=120 h=40
+node 2 0 w=120 h=30
+node 3 0 w=120 h=50
+end
+scene wrap_grow 250 100
+node 0 -1 w=250 h=100 wrap=wrap
+node 1 0 w=100 grow=1 h=20
+node 2 0 w=100 grow=1 h=20
+node 3 0 w=100 grow=2 h=20
+end
+scene justify_center 300 100
+node 0 -1 w=300 h=100 jc=center
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20
+end
+scene justify_between 300 100
+node 0 -1 w=300 h=100 jc=spacebetween
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20
+node 3 0 w=50 h=20
+end
+scene justify_around_evenly 300 100
+node 0 -1 w=300 h=100 jc=spacearound
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20
+node 3 0 w=50 h=20
+end
+scene justify_evenly 300 100
+node 0 -1 w=300 h=100 jc=spaceevenly
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20
+end
+scene justify_end 300 100
+node 0 -1 w=300 h=100 jc=flexend
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20
+end
+scene row_reverse 300 100
+node 0 -1 dir=rowrev w=300 h=100 gap=4,0
+node 1 0 w=50 h=20
+node 2 0 w=60 h=20
+end
+scene col_reverse_center 100 300
+node 0 -1 dir=colrev w=100 h=300 ai=center
+node 1 0 w=50 h=20
+node 2 0 w=60 h=40
+end
+scene align_items 300 100
+node 0 -1 w=300 h=100 ai=center
+node 1 0 w=50 h=20
+node 2 0 w=50 h=40 as=flexend
+node 3 0 w=50 as=stretch
+node 4 0 w=50 h=10 as=flexstart
+end
+scene margins_auto 300 100
+node 0 -1 w=300 h=100
+node 1 0 w=50 h=20 marl=auto
+node 2 0 w=50 h=20 marl=10 marr=10
+node 3 0 w=50 h=20 mart=auto marb=auto
+end
+scene padding_border_box 300 200
+node 0 -1 w=300 h=200 pad=10 border=1,2,3,4 box=content
+node 1 0 flex=1
+node 2 0 w=40 h=40 mar=5
+end
+scene child_content_box 300 200
+node 0 -1 w=300 h=200
+node 1 0 w=100 h=50 pad=10 box=content
+node 2 0 w=100 h=50 pad=10
+end
+scene nested_flex 400 300
+node 0 -1 dir=col w=400 h=300 gap=0,10
+node 1 0 h=50 gap=5,0
+node 2 1 flex=1
+node 3 1 flex=2
+node 4 0 flex=1 gap=5,0 ai=center
+node 5 4 w=40 h=40
+node 6 4 flex=1 h=60
+node 7 4 msz=30,70
+end
+scene order 300 100
+node 0 -1 w=300 h=100
+node 1 0 w=50 h=20 ord=2
+node 2 0 w=60 h=20 ord=-1
+node 3 0 w=70 h=20
+end
+scene hidden_child 300 100
+node 0 -1 w=300 h=100 gap=10,0
+node 1 0 w=50 h=20
+node 2 0 w=50 h=20 disp=none
+node 3 0 w=50 h=20
+end
+scene minmax 300 100
+node 0 -1 w=300 h=100
+node 1 0 flex=1 maxw=50 h=10
+node 2 0 flex=1 minw=200 h=10
+node 3 0 flex=1 h=10
+end
+scene pct 400 200
+node 0 -1 w=400 h=200 pad=10
+node 1 0 w=50% h=50%
+node 2 0 w=25% h=25% mar=5
+end
+scene baseline 300 100
+node 0 -1 w=300 h=100 ai=baseline
+node 1 0 msz=30,20
+node 2 0 msz=30,40
+end
+scene rtl_row 300 100
+node 0 -1 w=300 h=100 rtl=1 gap=5,0
+node 1 0 w=50 h=20
+node 2 0 w=60 h=30
+end
+scene row_in_block 300 max
+node 0 -1 disp=block w=300
+node 1 0 h=40 gap=3,0 pad=2
+node 2 1 flex=1
+node 3 1 w=30
+node 4 0 disp=block h=20
+end
+scene content_size_col 200 max
+node 0 -1 dir=col w=200 ai=center
+node 1 0 msz=50,10
+node 2 0 msz=70,10 mar=3
+node 3 0 flex=1 msz=20,20
+end
+scene shrink_content 100 100
+node 0 -1 w=100 h=100
+node 1 0 shrink=1 msz=80,10
+node 2 0 shrink=1 msz=80,10
+end
+scene col_shrink_msz 100 100
+node 0 -1 dir=col w=100 h=100
+node 1 0 shrink=1 msz=10,80
+node 2 0 shrink=1 msz=10,80
+end
+scene row_percent_basis 300 100
+node 0 -1 w=300 h=100 pad=10
+node 1 0 basis=50% grow=0 shrink=1 h=10
+node 2 0 basis=25% shrink=1 h=10
+end
+scene scroll_child 200 100
+node 0 -1 w=200 h=100
+node 1 0 ovx=hidden shrink=1 msz=300,20
+node 2 0 w=50 h=10
+end
+scene aspect 300 200
+node 0 -1 w=300 h=200
+node 1 0 w=100 ar=2
+node 2 0 h=50 ar=2
+end
