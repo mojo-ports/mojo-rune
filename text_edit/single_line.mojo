@@ -1,0 +1,201 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/input.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Plain, non-secure single-line editing without a layout or active composition.
+
+Selection and replacement also follow rune-edit/src/lib.rs and replace.rs.
+Text and selection indices use UTF-8 bytes, with indices clamped to scalar boundaries.
+"""
+from grapheme import next_grapheme_boundary, prev_grapheme_boundary
+from lookup import lookup
+from utf8 import cp_at, floor_boundary, prev_cp_start, utf8_len
+
+
+enum Key(Copyable, ImplicitlyCopyable):
+    case Left
+    case Right
+    case Home
+    case End
+    case Backspace
+    case Delete
+    case Enter
+    case Escape
+    case Tab
+
+
+@fieldwise_init
+struct EditOutcome(Copyable, ImplicitlyCopyable):
+    var submit: Bool
+    var blur: Bool
+
+
+def sanitize_single_line(text: String) -> String:
+    """Drop LF, CR, line separator and paragraph separator."""
+    var bytes = text.as_bytes()
+    var start = 0
+    var i = 0
+    var clean = String()
+    while i < len(bytes):
+        var cp = cp_at(bytes, i)
+        var step = utf8_len(bytes[i])
+        if cp == 10 or cp == 13 or cp == 0x2028 or cp == 0x2029:
+            clean += text[byte=start:i]
+            start = i + step
+        i += step
+    if start == 0:
+        return text.copy()
+    clean += text[byte=start:]
+    return clean^
+
+
+def prev_backspace(text: String, at: Int) -> Int:
+    """Delete one scalar except for CRLF and emoji sequences."""
+    var bytes = text.as_bytes()
+    var end = floor_boundary(bytes, max(0, at))
+    if end == 0:
+        return 0
+    if bytes[end - 1] < 0x80:
+        if end >= 2 and bytes[end - 2] == 13 and bytes[end - 1] == 10:
+            return end - 2
+        return end - 1
+    var start = prev_grapheme_boundary(text, end)
+    var i = start
+    var pictographic = False
+    var zwj = False
+    while i < end:
+        var cp = cp_at(bytes, i)
+        if (
+            cp == 0xFE0F
+            or cp == 0x20E3
+            or 0x1F3FB <= cp <= 0x1F3FF
+            or 0x1F1E6 <= cp <= 0x1F1FF
+            or 0xE0020 <= cp <= 0xE007F
+        ):
+            return start
+        zwj = zwj or cp == 0x200D
+        pictographic = pictographic or lookup(cp).is_extended_pictographic()
+        i += utf8_len(bytes[i])
+    return start if zwj and pictographic else prev_cp_start(bytes, end)
+
+
+struct TextEdit:
+    var text: String
+    var anchor: Int
+    var focus: Int
+
+    def __init__(out self, var text: String):
+        self.anchor = text.byte_length()
+        self.focus = self.anchor
+        self.text = text^
+
+    def range(self) -> Tuple[Int, Int]:
+        var bytes = self.text.as_bytes()
+        return (
+            floor_boundary(bytes, max(0, min(self.anchor, self.focus))),
+            floor_boundary(bytes, max(0, max(self.anchor, self.focus))),
+        )
+
+    def set_caret(mut self, byte: Int):
+        self.set_selection(byte, byte)
+
+    def set_selection(mut self, anchor: Int, focus: Int):
+        var bytes = self.text.as_bytes()
+        self.anchor = floor_boundary(bytes, max(0, anchor))
+        self.focus = floor_boundary(bytes, max(0, focus))
+
+    def selected(self) -> String:
+        var bounds = self.range()
+        return String(self.text[byte=bounds[0]:bounds[1]])
+
+    def _replace(mut self, start: Int, end: Int, text: String):
+        if self.text[byte=start:end] != text:
+            var replaced = String(self.text[byte=:start]) + text + self.text[byte=end:]
+            self.text = replaced^
+        self.anchor = start + text.byte_length()
+        self.focus = self.anchor
+
+    def insert(mut self, text: String):
+        """Replace the selection with programmatic text."""
+        var bounds = self.range()
+        self._replace(bounds[0], bounds[1], text)
+
+    def paste(mut self, text: String):
+        self.insert(sanitize_single_line(text))
+
+    def commit_composed(mut self, text: String):
+        var clean = sanitize_single_line(text)
+        if clean.byte_length() != 0:
+            self.insert(clean)
+
+    def key_text(mut self, text: String):
+        var bytes = text.as_bytes()
+        var i = 0
+        while i < len(bytes):
+            var cp = cp_at(bytes, i)
+            if cp == 9 or (cp >= 32 and not (0x7F <= cp <= 0x9F)):
+                self.commit_composed(text)
+                return
+            i += utf8_len(bytes[i])
+
+    def _move_h(mut self, right: Bool, extend: Bool):
+        var bounds = self.range()
+        if not extend and bounds[0] != bounds[1]:
+            self.set_caret(bounds[1] if right else bounds[0])
+        else:
+            var focus = max(0, self.focus)
+            var target = (
+                next_grapheme_boundary(self.text, focus)
+                if right
+                else prev_grapheme_boundary(self.text, focus)
+            )
+            self.set_selection(self.anchor if extend else target, target)
+
+    def _line_edge(self, end: Bool) -> Int:
+        # Programmatically supplied text may contain line breaks.
+        var bytes = self.text.as_bytes()
+        var i = floor_boundary(bytes, max(0, self.focus))
+        if 0 < i < len(bytes) and bytes[i - 1] == 13 and bytes[i] == 10:
+            i -= 1
+        if end:
+            while i < len(bytes) and bytes[i] != 10:
+                i += 1
+            if 0 < i < len(bytes) and bytes[i - 1] == 13:
+                i -= 1
+        else:
+            while i > 0 and bytes[i - 1] != 10:
+                i -= 1
+        return i
+
+    def key(mut self, key: Key, shift: Bool = False) -> EditOutcome:
+        """Apply a key in the layout-free, non-Mac path, with optional Shift."""
+        match key:
+            case Key.Left:
+                self._move_h(False, shift)
+            case Key.Right:
+                self._move_h(True, shift)
+            case Key.Home:
+                var target = self._line_edge(False)
+                self.set_selection(self.anchor if shift else target, target)
+            case Key.End:
+                var target = self._line_edge(True)
+                self.set_selection(self.anchor if shift else target, target)
+            case Key.Backspace:
+                var bounds = self.range()
+                var start = bounds[0]
+                if start != bounds[1] or start > 0:
+                    if start == bounds[1]:
+                        start = prev_backspace(self.text, start)
+                    self._replace(start, bounds[1], "")
+            case Key.Delete:
+                var bounds = self.range()
+                var end = bounds[1]
+                if bounds[0] != end or end < self.text.byte_length():
+                    if bounds[0] == end:
+                        end = next_grapheme_boundary(self.text, end)
+                    self._replace(bounds[0], end, "")
+            case Key.Enter:
+                return EditOutcome(True, False)
+            case Key.Escape:
+                return EditOutcome(False, True)
+            case Key.Tab:
+                pass
+        return EditOutcome(False, False)

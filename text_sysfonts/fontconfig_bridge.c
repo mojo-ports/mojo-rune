@@ -20,7 +20,7 @@ typedef struct {
     FcConfig *config;
     FcFontSet *fonts;
     void (*destroy_config)(FcConfig *);
-    int (*get_string)(const FcPattern *, const char *, int, const unsigned char **);
+    int (*get_string)(const FcPattern *, const char *, int, unsigned char **);
     int (*get_integer)(const FcPattern *, const char *, int, int *);
     int (*get_range)(const FcPattern *, const char *, int, FcRange **);
     int (*range_get_double)(const FcRange *, double *, double *);
@@ -77,7 +77,7 @@ const FcPattern *rune_fc_pattern(const RuneFcCatalog *catalog, int index) {
 
 const unsigned char *rune_fc_string(const RuneFcCatalog *catalog,
                                     const FcPattern *pattern, const char *key, int index) {
-    const unsigned char *out = NULL;
+    unsigned char *out = NULL;
     if (catalog->get_string(pattern, key, index, &out) != 0) return NULL;
     return out;
 }

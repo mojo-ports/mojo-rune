@@ -4,7 +4,7 @@
 from std.ffi import external_call
 from std.math import abs
 from std.memory import Pointer
-from be import Tag
+from be import OS2, POST
 from collection import round_away, to_lowercase_owned
 from sfnt import FontRef
 from sysfont_installed import FamilyFace, RawFamily, push_weight_range
@@ -47,8 +47,11 @@ def _string[key: StaticString](catalog: UInt, pattern: UInt, index: Int32 = 0) -
         return None
     var ptr = Pointer[UInt8, ImmAnyOrigin](unsafe_from_address=Int(address))
     var length = external_call["strlen", Int](ptr)
+    var bytes = Span(unsafe_ptr=ptr, length=length)
+    comptime if key == "family":
+        return String(from_utf8_lossy=bytes)
     try:
-        return String(from_utf8=Span(unsafe_ptr=ptr, length=length))
+        return String(from_utf8=bytes)
     except:
         return None
 
@@ -74,12 +77,12 @@ def _is_monospace(face: _FcFace) -> Bool:
         return face.spacing.value() >= 100
     try:
         var font = FontRef(open(face.face.path, "r").read_bytes(), face.face.index)
-        var post = font.table_data(Tag(0x706F7374))
+        var post = font.table_data(POST)
         if post and len(post.value()) >= 16:
             for i in range(12, 16):
                 if post.value()[i] != 0:
                     return True
-        var os2 = font.table_data(Tag(0x4F532F32))
+        var os2 = font.table_data(OS2)
         return os2 and len(os2.value()) >= 42 and os2.value()[32] == 2 and os2.value()[35] == 9
     except:
         return False
