@@ -1,10 +1,45 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-base64/src/lib.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Scalar RFC 4648 codec with strict alphabet, padding, and tail validation."""
+"""Scalar RFC 4648 codec with strict alphabet, padding, and tail validation.
+
+Errors are raised as `Error` whose text is the Rust `DecodeError` variant:
+`InvalidByte(offset,byte)`, `InvalidLength(len)`, `InvalidLastSymbol(offset,byte)`,
+`InvalidPadding`, `OutputSliceTooSmall`, `OutOfMemory`. Lengths are `Int` (signed 64-bit), not `usize`.
+"""
 
 enum Alphabet(Copyable, ImplicitlyCopyable):
     case Standard
     case UrlSafe
+
+    def __eq__(self, other: Alphabet) -> Bool:
+        return self.is_url_safe() == other.is_url_safe()
+
+    def is_url_safe(self) -> Bool:
+        match self:
+            case Alphabet.Standard:
+                return False
+            case Alphabet.UrlSafe:
+                return True
+
+
+def _err_invalid_byte(offset: Int, byte: UInt8) -> Error:
+    return Error(String("InvalidByte(", offset, ",", Int(byte), ")"))
+
+
+def _err_invalid_length(length: Int) -> Error:
+    return Error(String("InvalidLength(", length, ")"))
+
+
+def _err_invalid_last_symbol(offset: Int, byte: UInt8) -> Error:
+    return Error(String("InvalidLastSymbol(", offset, ",", Int(byte), ")"))
+
+
+def _err_invalid_padding() -> Error:
+    return Error("InvalidPadding")
+
+
+def _err_output_too_small() -> Error:
+    return Error("OutputSliceTooSmall")
 
 
 def encoded_len(bytes_len: Int, padding: Bool) -> Optional[Int]:
@@ -30,6 +65,9 @@ def decoded_len_estimate(encoded_len: Int) -> Int:
 struct Engine(Copyable, ImplicitlyCopyable):
     var alphabet: Alphabet
     var pad: Bool
+
+    def __eq__(self, other: Engine) -> Bool:
+        return self.alphabet == other.alphabet and self.pad == other.pad
 
     def encoded_len(self, size: Int) -> Optional[Int]:
         return encoded_len(size, self.pad)
@@ -72,7 +110,7 @@ struct Engine(Copyable, ImplicitlyCopyable):
     ) raises -> Int:
         var size = self.encoded_len(len(input))
         if not size or size.value() > len(output):
-            raise Error("base64 output slice too small")
+            raise _err_output_too_small()
         var encoded = self.encode(input)
         var bytes = encoded.as_bytes()
         for i in range(len(bytes)):
@@ -100,28 +138,15 @@ struct Engine(Copyable, ImplicitlyCopyable):
         return -1
 
     def decode[o: ImmOrigin](self, input: Span[UInt8, o]) raises -> List[UInt8]:
-        var end = len(input)
-        if self.pad and end != 0:
-            if end % 4 != 0:
-                if end % 4 == 1 and input[end - 1] != 61:
-                    raise Error("invalid base64 length")
-                raise Error("invalid base64 padding")
-            if input[end - 1] == 61:
-                end -= 1
-                if input[end - 1] == 61:
-                    end -= 1
-        elif end != 0:
-            if input[end - 1] == 61:
-                raise Error("invalid base64 padding")
-            if end % 4 == 1:
-                raise Error("invalid base64 length")
-        var result = List[UInt8]()
+        var layout = _inspect_layout(input, self.pad)
+        var data_len = layout[0]
+        var result = List[UInt8](capacity=layout[1])
         var bits = UInt32(0)
         var pending = 0
-        for i in range(end):
+        for i in range(data_len):
             var digit = self._digit(input[i])
             if digit < 0:
-                raise Error(String("invalid base64 byte at ", i))
+                raise _err_invalid_byte(i, input[i])
             bits = (bits << 6) | UInt32(digit)
             pending += 6
             if pending >= 8:
@@ -129,7 +154,7 @@ struct Engine(Copyable, ImplicitlyCopyable):
                 result.append(UInt8((bits >> UInt32(pending)) & 255))
             bits &= (UInt32(1) << UInt32(pending)) - 1
         if bits != 0:
-            raise Error("nonzero base64 trailing bits")
+            raise _err_invalid_last_symbol(data_len - 1, input[data_len - 1])
         return result^
 
     def decode_vec[o: ImmOrigin](self, input: Span[UInt8, o], mut output: List[UInt8]) raises:
@@ -140,12 +165,42 @@ struct Engine(Copyable, ImplicitlyCopyable):
     def decode_slice[o: ImmOrigin](
         self, input: Span[UInt8, o], mut output: List[UInt8]
     ) raises -> Int:
+        # Rust checks the output size before validating the data bytes.
+        var layout = _inspect_layout(input, self.pad)
+        if layout[1] > len(output):
+            raise _err_output_too_small()
         var bytes = self.decode(input)
-        if len(bytes) > len(output):
-            raise Error("base64 output slice too small")
         for i in range(len(bytes)):
             output[i] = bytes[i]
         return len(bytes)
+
+
+def _inspect_layout[o: ImmOrigin](input: Span[UInt8, o], pad: Bool) raises -> Tuple[Int, Int]:
+    """Validates length and trailing padding in O(1): (data_len_without_pad, decoded_len)."""
+    var len_ = len(input)
+    if len_ == 0:
+        return (0, 0)
+    if pad:
+        var rem = len_ % 4
+        if rem != 0:
+            if rem == 1 and input[len_ - 1] != 61:
+                raise _err_invalid_length(len_)
+            raise _err_invalid_padding()
+        var pad_count = 0
+        if input[len_ - 1] == 61:
+            pad_count = 2 if input[len_ - 2] == 61 else 1
+        return (len_ - pad_count, (len_ // 4) * 3 - pad_count)
+    if input[len_ - 1] == 61:
+        raise _err_invalid_padding()
+    var extra = 0
+    var rem = len_ % 4
+    if rem == 1:
+        raise _err_invalid_length(len_)
+    elif rem == 2:
+        extra = 1
+    elif rem == 3:
+        extra = 2
+    return (len_, (len_ // 4) * 3 + extra)
 
 
 comptime STANDARD = Engine(Alphabet.Standard, True)

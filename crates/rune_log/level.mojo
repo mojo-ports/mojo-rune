@@ -1,5 +1,9 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-log/src/level.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Log levels and level filters. `rank()` gives the Rust derive order (Off < Error < ... < Trace)."""
+
+comptime PARSE_LEVEL_ERROR = "attempted to convert a string that doesn't match an existing log level"
+
 
 def _ascii_equal(s: String, upper: String) -> Bool:
     var a = s.as_bytes()
@@ -21,6 +25,37 @@ enum Level(Copyable, ImplicitlyCopyable):
     case Info
     case Debug
     case Trace
+
+    def rank(self) -> Int:
+        match self:
+            case Level.Error:
+                return 1
+            case Level.Warn:
+                return 2
+            case Level.Info:
+                return 3
+            case Level.Debug:
+                return 4
+            case Level.Trace:
+                return 5
+
+    def __eq__(self, other: Level) -> Bool:
+        return self.rank() == other.rank()
+
+    def __ne__(self, other: Level) -> Bool:
+        return self.rank() != other.rank()
+
+    def __lt__(self, other: Level) -> Bool:
+        return self.rank() < other.rank()
+
+    def __le__(self, other: Level) -> Bool:
+        return self.rank() <= other.rank()
+
+    def __gt__(self, other: Level) -> Bool:
+        return self.rank() > other.rank()
+
+    def __ge__(self, other: Level) -> Bool:
+        return self.rank() >= other.rank()
 
     def as_str(self) -> String:
         match self:
@@ -51,7 +86,7 @@ enum Level(Copyable, ImplicitlyCopyable):
             return Level.Debug
         if _ascii_equal(s, "TRACE"):
             return Level.Trace
-        raise Error("invalid log level")
+        raise Error(PARSE_LEVEL_ERROR)
 
     def to_level_filter(self) -> LevelFilter:
         match self:
@@ -74,6 +109,39 @@ enum LevelFilter(Copyable, ImplicitlyCopyable):
     case Info
     case Debug
     case Trace
+
+    def rank(self) -> Int:
+        match self:
+            case LevelFilter.Off:
+                return 0
+            case LevelFilter.Error:
+                return 1
+            case LevelFilter.Warn:
+                return 2
+            case LevelFilter.Info:
+                return 3
+            case LevelFilter.Debug:
+                return 4
+            case LevelFilter.Trace:
+                return 5
+
+    def __eq__(self, other: LevelFilter) -> Bool:
+        return self.rank() == other.rank()
+
+    def __ne__(self, other: LevelFilter) -> Bool:
+        return self.rank() != other.rank()
+
+    def __lt__(self, other: LevelFilter) -> Bool:
+        return self.rank() < other.rank()
+
+    def __le__(self, other: LevelFilter) -> Bool:
+        return self.rank() <= other.rank()
+
+    def __gt__(self, other: LevelFilter) -> Bool:
+        return self.rank() > other.rank()
+
+    def __ge__(self, other: LevelFilter) -> Bool:
+        return self.rank() >= other.rank()
 
     def as_str(self) -> String:
         match self:
@@ -108,7 +176,7 @@ enum LevelFilter(Copyable, ImplicitlyCopyable):
             return LevelFilter.Debug
         if _ascii_equal(s, "TRACE"):
             return LevelFilter.Trace
-        raise Error("invalid log level")
+        raise Error(PARSE_LEVEL_ERROR)
 
     def to_level(self) -> Optional[Level]:
         match self:
@@ -124,3 +192,7 @@ enum LevelFilter(Copyable, ImplicitlyCopyable):
                 return Level.Debug
             case LevelFilter.Trace:
                 return Level.Trace
+
+
+# Compile-time cap. The port has no cargo features, so it is the upstream default (Trace).
+comptime STATIC_MAX_LEVEL = LevelFilter.Trace
