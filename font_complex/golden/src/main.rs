@@ -1,4 +1,8 @@
-use rune_font::{IndicScript, compute_joining_masks, indic_category, joining_type};
+use rune_font::{
+    IndicScript, compose_syllable, compute_joining_masks, decompose_syllable,
+    hebrew_combining_class, indic_category, is_hangul_syllable, joining_type, thai_combining_class,
+    tibetan_combining_class,
+};
 use std::io::{self, BufWriter, Write};
 
 fn main() -> io::Result<()> {
@@ -63,6 +67,52 @@ fn main() -> io::Result<()> {
         for cp in (0x08FF..0x0E01).chain([0x200C, 0x200D, 0x25CC]) {
             let ch = char::from_u32(cp).unwrap();
             writeln!(stdout, "{}", indic_category(ch, script) as u8)?;
+        }
+    }
+    for cp in 0xABFF..0xD800 {
+        let ch = char::from_u32(cp).unwrap();
+        let classified = u8::from(is_hangul_syllable(ch));
+        if let Some((l, v, t)) = decompose_syllable(ch) {
+            let composed = compose_syllable(l, v, t).map_or(0, u32::from);
+            writeln!(
+                stdout,
+                "{classified} {} {} {} {composed}",
+                u32::from(l),
+                u32::from(v),
+                t.map_or(0, u32::from)
+            )?;
+        } else {
+            writeln!(stdout, "{classified}")?;
+        }
+    }
+    for leading in 0x10FF..0x1114 {
+        let l = char::from_u32(leading).unwrap();
+        for vowel in 0x1160..0x1177 {
+            let v = char::from_u32(vowel).unwrap();
+            writeln!(
+                stdout,
+                "{}",
+                compose_syllable(l, v, None).map_or(0, u32::from)
+            )?;
+            for trailing in 0x11A6..0x11C4 {
+                let t = char::from_u32(trailing).unwrap();
+                writeln!(
+                    stdout,
+                    "{}",
+                    compose_syllable(l, v, Some(t)).map_or(0, u32::from)
+                )?;
+            }
+        }
+    }
+    for cp in 0..0x110000 {
+        if let Some(ch) = char::from_u32(cp) {
+            writeln!(
+                stdout,
+                "{} {} {}",
+                hebrew_combining_class(ch),
+                thai_combining_class(ch),
+                tibetan_combining_class(ch)
+            )?;
         }
     }
     Ok(())

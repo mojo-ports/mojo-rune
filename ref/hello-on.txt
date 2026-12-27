@@ -1,0 +1,182 @@
+{
+  "t": 0.0,
+  "anim_t": 0.0,
+  "viewport": [
+    320.0,
+    200.0
+  ],
+  "scale": 2.0,
+  "dark_system": true,
+  "reduced_motion": false,
+  "time_scale": 1.0,
+  "animating": false,
+  "elements": [
+    {
+      "path": "#0",
+      "role": "group",
+      "rect": [
+        0.0,
+        0.0,
+        320.0,
+        200.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#121314ff",
+      "baseline": 85.38
+    },
+    {
+      "path": "#0/#0",
+      "role": "text",
+      "rect": [
+        131.2,
+        72.88,
+        57.62,
+        16.25
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 0.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#00000000",
+      "text": "Lights on",
+      "color": "#eff0f2ff",
+      "textStyle": {
+        "size": 13.0,
+        "weight": 600.0,
+        "lineHeight": 16.25,
+        "tracking": 0.0,
+        "italic": false,
+        "family": "Inter"
+      },
+      "textSize": [
+        57.62,
+        16.25
+      ],
+      "baseline": 85.38,
+      "inkBounds": [
+        131.2,
+        72.88,
+        57.61,
+        16.25
+      ]
+    },
+    {
+      "path": "#0/switch",
+      "role": "switch",
+      "rect": [
+        141.0,
+        105.13,
+        38.0,
+        22.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 11.0,
+      "focusable": true,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#4392f7ff",
+      "key": "switch",
+      "label": "Lights"
+    },
+    {
+      "path": "#0/switch/knob",
+      "role": "group",
+      "rect": [
+        159.0,
+        107.13,
+        18.0,
+        18.0
+      ],
+      "opacity": 1.0,
+      "layerOpacity": 1.0,
+      "scale": 1.0,
+      "blur": 0.0,
+      "backdropBlur": 0.0,
+      "radius": 9.0,
+      "focusable": false,
+      "focused": false,
+      "focusVisible": false,
+      "inert": false,
+      "loopPhase": null,
+      "fill": "#fafafaff",
+      "key": "knob"
+    }
+  ],
+  "warnings": [],
+  "title": "Hello",
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      320.0,
+      200.0
+    ],
+    "children": [
+      {
+        "bounds": [
+          131.2,
+          72.9,
+          57.6,
+          16.3
+        ],
+        "name": "Lights on",
+        "role": "label"
+      },
+      {
+        "actions": [
+          "click",
+          "focus"
+        ],
+        "bounds": [
+          141.0,
+          105.1,
+          38.0,
+          22.0
+        ],
+        "key": "switch",
+        "name": "Lights",
+        "role": "switch",
+        "states": [
+          "checked"
+        ]
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Hello",
+    "role": "window"
+  }
+}

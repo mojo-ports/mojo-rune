@@ -242,10 +242,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 2.
     - Difficulty: 2 (about 5k lines of growth and locale code with no unsafe, threads or callbacks; routine port with Rust tests). Model: sonnet.
 
-35. [open] **Upstream reference for hello: literal --snap/--tree and a real click**
+35. [claimed: Codex 2026-12-27] **Upstream reference for hello: literal --snap/--tree and a real click**
     - Directory: ref/ (new: scripts, captured PNGs and trees; only reads app/ and mac/ output). Upstream: examples/hello and rune-host `--snap`/`--tree` (no code to port; 0 lines).
-    - Claimed by: unclaimed.
-    - State: open. Leftover of step 30 ("The literal upstream host --snap/--tree reference remains unverified because offline dependencies were unavailable and DNS blocked downloads") and step 31 ("Sandbox blocked testing a physical click through NSApp's event queue"). Needs network for `cargo fetch` once, or a `cargo vendor` tree from the user [U: user action].
+    - Claimed by: Codex, Rune-port session (2026-12-27).
+    - State: Rust offline deps are now cached. Literal `cargo run --offline -p hello -- --snap ... --tree ...` produced `ref/hello-off.{png,txt}` and `ref/hello-on.{png,txt}`. Fresh `app/run.sh hello off|on` snapshots have matching normalized rectangle geometry (including converting the knob's local rect to global coordinates). After nearest-neighbor downsampling the 2x reference PNG, 533/64,000 off pixels and 516/64,000 on pixels differ. The physical-click check remains blocked because the app event queue is not exposed to this environment.
     - Done when: the command in the header (line 6) writes ref.png ("off" and "on") and t.txt; app/ output equals them pixel for pixel and rect for rect; a person clicks the switch in the step-31 window and it toggles (date written here).
     - After: 30, 31.
     - Difficulty: 2 (no porting, only a Rust build and comparisons; blocked on network). Model: sonnet.
@@ -282,10 +282,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 26, 24.
     - Difficulty: 3 (routing tables and caches with exact face choice, few callbacks). Model: sonnet.
 
-40. [open] **Text fonts: system font discovery**
+40. [claimed: Codex 2026-12-27] **Text fonts: system font discovery**
     - Directory: text_sysfonts/. Upstream: rune-text-fonts `fonts/system_fonts/` (17704 lines).
-    - Claimed by: unclaimed.
-    - State: open. Port core_text (macOS, via FFI), fontconfig (Linux, via dlopen FFI), installed, coverage, dispatch, loaded_files, mmap, script_fallbacks. Left out: android, direct_write, windows_fast_path, because Mojo 1.3 has no Android or Windows target, alternative revisit with step 131. Worker threads become synchronous calls (threads: step 158).
+    - Claimed by: Codex, Rune-port session (2026-12-27).
+    - State: Existing CoreText and Fontconfig discovery ports remain in place. Added a standalone SFNT/TTC reader for `COLR`, `CBDT`, and `sbix`; two focused tests passed and 6,952 checks matched Rust. Added CJK detection and cmap format 4/6/10/12/13 coverage; three tests passed and 4,500 generated cases matched Rust. Collection-level integration and Linux verification remain open. Left out: android, direct_write, windows_fast_path, because Mojo 1.3 has no Android or Windows target, alternative revisit with step 131. Worker threads become synchronous calls (threads: step 158).
     - Done when: the list of discovered families and the face picked for 50 family names equal Rust on this Mac; fontconfig path checked on Linux [U: needs a Linux machine].
     - After: 39.
     - Difficulty: 4 (OS FFI without a Rust-to-Rust oracle on two platforms, threads removed). Model: opus.
@@ -298,26 +298,26 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 24.
     - Difficulty: 3 (exact tag mapping and range semantics on top of the ported shaper). Model: sonnet.
 
-42. [open] **Complex scripts (Arabic, Indic, USE, Thai, Hangul, AAT)**
+42. [claimed: Codex 2026-12-27] **Complex scripts (Arabic, Indic, USE, Thai, Hangul, AAT)**
     - Directory: font/. Upstream: rune-font `ot/complex/*`, `ot/aat`; rune-text `engine/shaper/{segmented,window,span_cache,emit_punct}` (12404 lines).
-    - Claimed by: unclaimed.
-    - State: open. Continues steps 24 and 41 in font/ (same directory; one writer: start after step 41). Covers step 6's leftovers "complex scripts, AAT". Not left out.
+    - Claimed by: Codex, Rune-port session (2026-12-27).
+    - State: Existing `font_complex/` Arabic joining and Indic category ports remain. Added modern Hangul classification/composition/decomposition, combining classes for Hebrew, Thai/Lao, and Tibetan, and the USE category lookup. Rust goldens matched 1,196,976 Arabic/Indic/Hangul/combining lines plus all 1,112,064 Unicode scalars for USE classification. USE syllable detection/reordering, full shaping parity, and AAT remain open.
     - Done when: `shape()` over Noto Sans Arabic, Devanagari, Bengali, Thai, Khmer, Myanmar, Tibetan, Hangul, Hebrew x 2k strings each: 0 diffs vs Rust on glyph id, cluster, advances, offsets.
     - After: 24, 38, 41.
     - Difficulty: 4 (Indic/USE reordering state machines and AAT morx, many exact outputs). Model: opus.
 
-43. [open] **Text: ASCII fast path**
+43. [done; claimed: Codex agent 2026-12-27] **Text: ASCII fast path**
     - Directory: text_ascii/. Upstream: rune-text `engine/ascii_table`, `engine/shaper/fast_ltr`, `layout/ltr_units` (20237 lines).
     - Claimed by: unclaimed.
-    - State: open. The rune-unicode ASCII fast paths that step 5 left out are in step 37 (unicode/ keeps one writer).
+    - State: text_ascii/ implements an opt-in single-face ASCII layout path and ltr_units detection. Exact parity: 8,000 full-path/Rust layouts at 0 ULP, plus 36 targeted layouts and 22,002 LTR-unit inputs. Five-repetition median latency improved 1.50% for Inter ASCII and 20.4% on a direct-glyph fixture; mixed Inter text improved 0.12%. Active GSUB/GPOS use the existing exact shaper. Full audited multi-face/styled fast-run fusion remains outside this slice.
     - Done when: fast path output equals the full path (and Rust) for all 2k step-29 strings; speed gain measured and written here.
     - After: 29.
     - Difficulty: 3 (large table-driven code whose output must equal the slow path bit for bit). Model: sonnet.
 
-44. [open] **Text types: rest**
+44. [claimed: Codex 2026-12-27] **Text types: rest**
     - Directory: text_types/. Upstream: rune-text-types modules step 28 skipped: css, features_css, block, font_types, hash and shape keys, icon, positioned, raster, segmenter, case, edit traits, proof, boxes, HighlightKey, PillChip, SpanMap, Run, set_pretty_wrap, and the TextInput blocks/pills/boxes that step 28 trimmed (10406 lines).
-    - Claimed by: unclaimed.
-    - State: open. Codex-owned directory per PORTING.md: ask before writing there.
+    - Claimed by: Codex, Rune-port session (2026-12-27).
+    - State: CSS, segmenter, HighlightKey, SpanMap, Block, and raster slices have focused test/golden files. Raster matched 16,703 lines and its 3 focused tests passed. Edit-isolate helpers matched 174,913 paired offsets over 2,048 cases and their focused test passed. Remaining types and text-input widgets are not ported.
     - Done when: fields and hashes equal Rust in the step-8/28 golden harness, zero differences; upstream inline tests for highlight_key, css and hash ported.
     - After: 28.
     - Difficulty: 2 (plain data types and hashing with an existing harness). Model: sonnet.

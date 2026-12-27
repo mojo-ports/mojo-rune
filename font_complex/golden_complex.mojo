@@ -1,4 +1,10 @@
 from arabic_joining import compute_joining_masks, joining_type, JoiningType
+from combining_class import (
+    hebrew_combining_class,
+    thai_combining_class,
+    tibetan_combining_class,
+)
+from hangul import compose_syllable, decompose_syllable, is_hangul_syllable
 from indic_category import IndicScript, indic_category
 
 
@@ -75,3 +81,42 @@ def main():
             print(indic_category(UInt32(cp), script))
         for cp in common:
             print(indic_category(cp, script))
+
+
+    # Include the entire syllable range and its boundaries.
+    for value in range(0xABFF, 0xD800):
+        var cp = UInt32(value)
+        var parts = decompose_syllable(cp)
+        var classified = Int(is_hangul_syllable(cp))
+        if parts:
+            var jamo = parts.value().copy()
+            var trailing = jamo.trailing.value() if jamo.trailing else UInt32(0)
+            var composed = compose_syllable(jamo.leading, jamo.vowel, jamo.trailing)
+            print(
+                classified, jamo.leading, jamo.vowel, trailing,
+                composed.value() if composed else UInt32(0),
+            )
+        else:
+            print(classified)
+
+    # Exercise invalid Jamo on every axis along with the valid range.
+    for leading in range(0x10FF, 0x1114):
+        for vowel in range(0x1160, 0x1177):
+            var lv = compose_syllable(
+                UInt32(leading), UInt32(vowel), Optional[UInt32]()
+            )
+            print(lv.value() if lv else UInt32(0))
+            for trailing in range(0x11A6, 0x11C4):
+                var lvt = compose_syllable(
+                    UInt32(leading), UInt32(vowel), Optional[UInt32](UInt32(trailing))
+                )
+                print(lvt.value() if lvt else UInt32(0))
+
+    for value in range(0x110000):
+        if value < 0xD800 or value >= 0xE000:
+            var cp = UInt32(value)
+            print(
+                hebrew_combining_class(cp),
+                thai_combining_class(cp),
+                tibetan_combining_class(cp),
+            )
