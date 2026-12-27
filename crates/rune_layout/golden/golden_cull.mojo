@@ -152,6 +152,8 @@ def simple_track(s: String) raises -> GridTrack:
 def track_tok(s: String) raises -> GridTrack:
     if s.startswith("mm:"):
         var parts = String(s[byte = 3 : s.byte_length()]).split(":")
+        if len(parts) < 2:
+            raise Error("mm track needs two parts: " + s)
         return GridTrack.minmax(simple_track(String(parts[0])), simple_track(String(parts[1])))
     if s.startswith("fit:"):
         return GridTrack.fit_content_px(f32_(String(s[byte = 4 : s.byte_length()])))
@@ -179,11 +181,15 @@ def placement(s: String) raises -> GridPlacement:
 
 def place_line(s: String) raises -> Line[GridPlacement]:
     var parts = s.split(":")
+    if len(parts) < 2:
+        raise Error("placement needs two parts: " + s)
     return Line[GridPlacement](placement(String(parts[0])), placement(String(parts[1])))
 
 
 def gp(s: String) raises -> Line[GridPlacement]:
     var v = s.split(",")
+    if len(v) < 2:
+        raise Error("gp needs two parts: " + s)
     return Line[GridPlacement](
         GridPlacement.line(Int32(Int(f32_(String(v[0]))))), GridPlacement.span(Int32(Int(f32_(String(v[1])))))
     )
@@ -476,6 +482,8 @@ def _cull_target(l: String, slots: List[SlotId]) raises -> ScrollCullTarget:
     for x in l.split(" "):
         if x.byte_length() > 0:
             t.append(String(x))
+    if len(t) < 7:
+        raise Error("cull line needs 6 fields: " + l)
     var pins = List[UInt32]()
     if t[6] != "-":
         for p in t[6].split(","):
@@ -519,7 +527,11 @@ def run(name: String, aw: String, ah: String, lines0: List[String]) raises:
         for t in l.split(" "):
             if t.byte_length() > 0:
                 toks.append(String(t))
+        if len(toks) < 3 or toks[0] != "node":
+            raise Error("node line needs 'node ID PARENT': " + l)
         var parent = Int(f32_(toks[2]))
+        if parent < -1 or parent >= len(nodes):
+            raise Error("parent " + String(parent) + " out of range at node " + String(len(nodes)))
         var props = List[String]()
         for j in range(3, len(toks)):
             props.append(toks[j])
@@ -580,19 +592,28 @@ def main() raises:
     var ah = String("")
     var cur = List[String]()
     var active = False
+    var failed = False
     for raw in text.split("\n"):
         var l = String(String(raw).strip())
         if l.byte_length() == 0 or l.startswith("#"):
             continue
         if l.startswith("scene "):
             var t = l.split(" ")
+            if len(t) < 4:
+                raise Error("scene line needs name, width and height: " + l)
             name = String(t[1])
             aw = String(t[2])
             ah = String(t[3])
             cur = List[String]()
             active = True
         elif l == "end":
-            run(name, aw, ah, cur)
+            try:
+                run(name, aw, ah, cur)
+            except e:
+                print("golden error: scene " + name + ": " + String(e), file=stderr)
+                failed = True
             active = False
         elif active:
             cur.append(l)
+    if failed:
+        raise Error("malformed scene input in " + path + " (see golden error lines above)")

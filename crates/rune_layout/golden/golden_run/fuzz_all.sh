@@ -26,6 +26,11 @@ for f in "$SET"/*.txt "$W"/sets/ex_*.txt; do
   echo "$n $(python3 -I "$HERE/cmp.py" "$W/g_$n.out" "$W/m_$n.out" | head -1)" > "$W/r_$n.txt"
 done
 cat "$W"/r_*.txt
+# Totals.  nan-sign-only is an expected class, not a mismatch: both sides are NaN with the same payload and only
+# the sign bit differs (IEEE 754 leaves it unspecified; upstream canonicalises NaN in cache keys and checks
+# is_finite before any is_sign_* read, so a NaN sign never changes a layout result).
+awk '{s+=$3; e+=$5; n+=$7; t+=substr($9,1,length($9)-1); b+=$11}
+     END {print "total scenes", s, "exact", e, "nan-sign-only (expected)", n, "(tokens " t ")", "bad", b}' "$W"/r_*.txt
 bad=$(cat "$W"/r_*.txt | grep -vc ' bad 0$')
 echo "files with mismatches: $bad"
 [ "$bad" = 0 ] || rc=1

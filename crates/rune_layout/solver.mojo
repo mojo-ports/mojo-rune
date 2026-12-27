@@ -1924,7 +1924,10 @@ def resolve_flex_box_metrics(st: LayoutStyle, input: LayoutInput) -> FlexMetrics
         case SizingMode.ContentSize:
             pass
     var border = resolve_rect_or_zero(st.border(), parent_size.width)
-    var pb_sum = rc_sum_axes(rc_add(padding, border))
+    # Upstream flex/mod.rs: padding.sum_axes() + border.sum_axes() (the rounding order differs from (padding + border).sum_axes()).
+    var pb_pad = rc_sum_axes(padding)
+    var pb_bor = rc_sum_axes(border)
+    var pb_sum = Sz(pb_pad.width + pb_bor.width, pb_pad.height + pb_bor.height)
     var adj = pb_sum if st.box_sizing() == BoxSizing.ContentBox else Sz(0.0, 0.0)
     return FlexMetrics(
         padding,
