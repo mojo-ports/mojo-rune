@@ -1,16 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-shape/src/stroke_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Ports of stroke_fast_tests.rs. Differences: ExpandMode::Hybrid's direct_segs/patch_segs counts
-are not exposed by this port (only the mode kind is asserted); the scratch-pool trim test
-(stroke_scratch_trims_on_active_trim_and_clears_to_zero) is not ported (no thread-local pools).
+"""Ports of stroke_fast_tests.rs. Hybrid segment counts are exposed via expand_stroke_with_stats
+(test_hybrid_segment_counts_are_exposed). Not ported: the scratch-pool trim test
+(stroke_scratch_trims_on_active_trim_and_clears_to_zero), since the port has no thread-local pools.
 
-Run: pixi run mojo run --Werror --fp-mode contract=off -I shape_stroke -I alloc -I core \
-        shape_stroke/test_stroke_fast.mojo
+Run: pixi run mojo run --Werror --fp-mode contract=off -I crates -I port crates/rune_shape/tests/test_stroke_fast.mojo
 """
 from std.math import cos, sin, isfinite, hypot
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_shape.stroke_core import F2, StrokeStyle, LineCap, LineJoin, Tri, tri_area2_f64, f32_next_up
-from rune_shape.stroke_expand import expand_stroke, expand_stroke_into_impl, MODE_DIRECT, MODE_HYBRID, MODE_PLANAR
+from rune_shape.stroke_expand import (
+    expand_stroke, expand_stroke_into_impl, expand_stroke_with_stats, ExpandStats, MODE_DIRECT, MODE_HYBRID, MODE_PLANAR,
+)
 from rune_shape.stroke_simple import segments_touch_or_cross
 
 comptime P2 = SIMD[DType.float64, 2]
@@ -465,6 +466,36 @@ def test_tight_overlapping_spiral_fails_closed_without_double_cover() raises:
     assert_equal(m.mode, MODE_PLANAR)
     assert_true(all_finite(m.v) and len(m.t) > 0 and positive_area(m))
     assert_true(no_double_cover_grid(m, 100.0, 100.0, 22, 1.0) > 0)
+
+
+def test_hybrid_segment_counts_are_exposed() raises:
+    """Upstream stroke_fast_tests: ExpandMode::Hybrid carries direct_segs and patch_segs."""
+    var miter = StrokeStyle().with_cap(LineCap.Butt).with_join(LineJoin.Miter)
+    var drags = pts(20.0, 0.0, 40.0, 20.0, 0.0, 25.0, -24.0, 8.0)
+    for k in range(4):
+        var pp = ring1024(326.0, 344.0, 200.0, 1024)
+        pp[0] = F2(pp[0][0] + drags[k][0], pp[0][1] + drags[k][1])
+        var r = expand_stroke_with_stats(pp, True, 2.66, miter)
+        var st = r[2]
+        assert_equal(st.mode, MODE_HYBRID)
+        assert_true(st.direct_segs >= 950 and st.patch_segs <= 74)
+        assert_equal(st.direct_segs + st.patch_segs, 1024)
+    var open_loop = List[F2]()
+    for i in range(1025):
+        var ang = TAU32 * Float32(i % 1024) / 1024.0
+        open_loop.append(F2(326.0 + 200.0 * cos(ang), 344.0 + 200.0 * sin(ang)))
+    var o = expand_stroke_with_stats(open_loop, False, 2.0, miter)
+    assert_equal(o[2].mode, MODE_HYBRID)
+    assert_true(o[2].direct_segs >= 990 and o[2].patch_segs <= 34)
+    # Non-hybrid results carry zero counts.
+    var plain = List[F2]()
+    plain.append(F2(0.0, 0.0))
+    plain.append(F2(40.0, 0.0))
+    plain.append(F2(40.0, 30.0))
+    var d = expand_stroke_with_stats(plain, False, 4.0, miter)
+    assert_equal(d[2].mode, MODE_DIRECT)
+    assert_equal(d[2].direct_segs, 0)
+    assert_equal(d[2].patch_segs, 0)
 
 
 def main() raises:

@@ -22,6 +22,18 @@ comptime MODE_HYBRID: Int = 1
 comptime MODE_PLANAR: Int = 2
 
 
+struct ExpandStats(Copyable, ImplicitlyCopyable):
+    """Mode plus hybrid segment counts (upstream `ExpandMode`; counts are 0 unless mode is HYBRID)."""
+    var mode: Int
+    var direct_segs: Int
+    var patch_segs: Int
+
+    def __init__(out self):
+        self.mode = MODE_PLANAR
+        self.direct_segs = 0
+        self.patch_segs = 0
+
+
 def clip_pad_scale(cap: LineCap, join: LineJoin, miter_limit: Float64) -> Float64:
     if join == LineJoin.Miter:
         return fmax(miter_limit, SQRT_2)
@@ -74,25 +86,27 @@ def append_direct_world_mesh(
 def expand_single_piece_into(
     pts: List[P2], closed: Bool, dot_dir: P2, anchor: P2, hw: Float64, cap: LineCap, join: LineJoin,
     miter_limit: Float64, mut ribbon: RibbonScratch, mut hy: HybridScratch, mut out_verts: List[F2],
-    mut out_tris: List[Tri], mut mode_out: Int,
+    mut out_tris: List[Tri], mut stats: ExpandStats,
 ) -> Bool:
     """False when fallback triangulation failed closed."""
     var r = try_expand_direct_ribbon(pts, closed, anchor, hw, cap, join, miter_limit, ribbon)
     if r.kind == DIRECT_DONE:
         append_direct_world_mesh(ribbon.verts, ribbon.tris, out_verts, out_tris)
-        mode_out = MODE_DIRECT
+        stats.mode = MODE_DIRECT
         return True
     if r.kind == DIRECT_NEED_HYBRID:
         var res = try_expand_hybrid_ribbon(closed, anchor, hw, cap, join, miter_limit, r.failed_seg, ribbon, hy)
         if res:
             append_direct_world_mesh(ribbon.verts, ribbon.tris, out_verts, out_tris)
-            mode_out = MODE_HYBRID
+            stats.mode = MODE_HYBRID
+            stats.direct_segs = res.value()[0]
+            stats.patch_segs = res.value()[1]
             return True
     var raw = List[List[P2]]()
     expand_piece_contours(pts, closed, dot_dir, hw, cap, join, miter_limit, raw)
     if len(raw) > 0 and not triangulate_snapped_contours(raw, anchor, out_verts, out_tris):
         return False
-    mode_out = MODE_PLANAR
+    stats.mode = MODE_PLANAR
     return True
 
 
@@ -107,10 +121,21 @@ def expand_stroke_into_impl(
     points: List[F2], closed: Bool, width: Float32, style: StrokeStyle, mut out_verts: List[F2],
     mut out_tris: List[Tri], has_clip: Bool, local_clip: SIMD[DType.float32, 4], mut mode_out: Int,
 ) -> Bool:
-    """Returns clip_culled."""
+    """Returns clip_culled. `mode_out` receives MODE_DIRECT / MODE_HYBRID / MODE_PLANAR."""
+    var stats = ExpandStats()
+    var clipped = expand_stroke_stats_into(points, closed, width, style, out_verts, out_tris, has_clip, local_clip, stats)
+    mode_out = stats.mode
+    return clipped
+
+
+def expand_stroke_stats_into(
+    points: List[F2], closed: Bool, width: Float32, style: StrokeStyle, mut out_verts: List[F2],
+    mut out_tris: List[Tri], has_clip: Bool, local_clip: SIMD[DType.float32, 4], mut stats: ExpandStats,
+) -> Bool:
+    """Returns clip_culled; `stats` receives the mode and, for HYBRID, the summed segment counts."""
     out_verts.clear()
     out_tris.clear()
-    mode_out = MODE_PLANAR
+    stats = ExpandStats()
     if len(points) < 2 or not isfinite(width) or width <= 0.0 or width > MAX_STROKE_WIDTH:
         return False
     var inf64 = Float64.max_finite * 10.0
@@ -152,28 +177,22 @@ def expand_stroke_into_impl(
             local, closed, style.dash_array, style.dash_offset, style.cap, hc, pc, clipped_any, dash,
         )
     if outcome == DASH_EMPTY:
-        mode_out = MODE_PLANAR
+        stats.mode = MODE_PLANAR
     elif outcome == DASH_SOLID:
-        var md = MODE_PLANAR
-        if expand_single_piece_into(
+        if not expand_single_piece_into(
             local, closed, P2(1.0, 0.0), anchor, hw, style.cap, style.join, miter_limit, ribbon, hy,
-            out_verts, out_tris, md,
+            out_verts, out_tris, stats,
         ):
-            mode_out = md
-        else:
-            mode_out = MODE_PLANAR
+            stats = ExpandStats()
     else:
         if len(dash.pieces) == 1:
             var p = dash.pieces[0]
             var pts = _slice(dash.pts, p.start, p.len)
-            var md = MODE_PLANAR
-            if expand_single_piece_into(
+            if not expand_single_piece_into(
                 pts, p.closed, p.dot_dir, anchor, hw, style.cap, style.join, miter_limit, ribbon, hy,
-                out_verts, out_tris, md,
+                out_verts, out_tris, stats,
             ):
-                mode_out = md
-            else:
-                mode_out = MODE_PLANAR
+                stats = ExpandStats()
             return clipped_any
         var pad = hw * pad_scale + 1e-3
         dash.boxes.clear()
@@ -191,6 +210,7 @@ def expand_stroke_into_impl(
         var all_direct = len(dash.group_ranges) > 0
         var any_planar = False
         var hybrid_direct = 0
+        var hybrid_patch = 0
         for gi in range(len(dash.group_ranges)):
             var g_start = dash.group_ranges[gi][0]
             var g_len = dash.group_ranges[gi][1]
@@ -209,6 +229,7 @@ def expand_stroke_into_impl(
                     if res:
                         all_direct = False
                         hybrid_direct += res.value()[0]
+                        hybrid_patch += res.value()[1]
                         append_direct_world_mesh(ribbon.verts, ribbon.tris, out_verts, out_tris)
                         continue
             all_direct = False
@@ -222,23 +243,37 @@ def expand_stroke_into_impl(
             if len(raw) == 0:
                 continue
             if not triangulate_snapped_contours(raw, anchor, out_verts, out_tris):
-                mode_out = MODE_PLANAR
+                stats = ExpandStats()
                 return clipped_any
         if all_direct:
-            mode_out = MODE_DIRECT
+            stats.mode = MODE_DIRECT
         elif not any_planar and hybrid_direct > 0:
-            mode_out = MODE_HYBRID
+            stats.mode = MODE_HYBRID
+            stats.direct_segs = hybrid_direct
+            stats.patch_segs = hybrid_patch
         else:
-            mode_out = MODE_PLANAR
+            stats.mode = MODE_PLANAR
     return clipped_any
 
 
 def expand_stroke(points: List[F2], closed: Bool, width: Float32, style: StrokeStyle) -> Tuple[List[F2], List[Tri]]:
     var v = List[F2]()
     var t = List[Tri]()
-    var md = 0
-    _ = expand_stroke_into_impl(points, closed, width, style, v, t, False, SIMD[DType.float32, 4](0.0), md)
+    var st = ExpandStats()
+    _ = expand_stroke_stats_into(points, closed, width, style, v, t, False, SIMD[DType.float32, 4](0.0), st)
     return (v^, t^)
+
+
+def expand_stroke_with_stats(
+    points: List[F2], closed: Bool, width: Float32, style: StrokeStyle
+) -> Tuple[List[F2], List[Tri], ExpandStats]:
+    """Like `expand_stroke`, also returning the mode with hybrid segment counts (upstream
+    `expand_stroke_with_stats`)."""
+    var v = List[F2]()
+    var t = List[Tri]()
+    var st = ExpandStats()
+    _ = expand_stroke_stats_into(points, closed, width, style, v, t, False, SIMD[DType.float32, 4](0.0), st)
+    return (v^, t^, st)
 
 
 def _w32(p: P2, anchor: P2) -> F2:
@@ -384,7 +419,7 @@ def expand_opaque_dashed_stroke_into_impl(
                 segs.append(_w32(ce.value()[1], anchor))
                 clipped_out = clipped_any
                 return True
-        var md = 0
+        var md = ExpandStats()
         _ = expand_single_piece_into(
             local, closed, P2(1.0, 0.0), anchor, hw, cap, join, ml, ribbon, hy, out_verts, out_tris, md,
         )
@@ -408,7 +443,7 @@ def expand_opaque_dashed_stroke_into_impl(
                     segs.append(_w32(ce.value()[0], anchor))
                     segs.append(_w32(ce.value()[1], anchor))
                     continue
-            var md = 0
+            var md = ExpandStats()
             if not expand_single_piece_into(
                 pts, p.closed, p.dot_dir, anchor, hw, cap, join, ml, ribbon, hy, out_verts, out_tris, md,
             ):

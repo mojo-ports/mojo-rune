@@ -182,6 +182,28 @@ struct FlatBvh(Copyable):
     def remove(mut self, item: Int):
         self.set_box(item, _empty_aabb())
 
+    def find_first_any(self, query: B4) -> Int:
+        """Returns the lowest-numbered-leaf live item whose box overlaps `query`, or EMPTY_ITEM.
+        Upstream `find_first` with an always-true predicate (the port has no closure argument)."""
+        if self.cap == 0 or not overlaps(self.boxes[1], query):
+            return EMPTY_ITEM
+        var stack = List[Int]()
+        stack.append(1)
+        while len(stack) > 0:
+            var node = stack.pop()
+            if node >= self.cap:
+                var item = self.leaf_to_item[node - self.cap]
+                if item != EMPTY_ITEM:
+                    return item
+            else:
+                var left = node * 2
+                var right = left + 1
+                if overlaps(self.boxes[right], query):
+                    stack.append(right)
+                if overlaps(self.boxes[left], query):
+                    stack.append(left)
+        return EMPTY_ITEM
+
 
 def _sort_by_u64(mut order: List[Int], keys: List[UInt64]):
     var n = len(order)

@@ -1,18 +1,21 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-shape/src/stroke_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Ports of stroke_tests.rs. shape_styled_builders_overlaps_rotate_and_trim needs Shape/Op and
-is not ported; its StrokeStyle dash_offset advance is checked directly instead.
+"""Ports of stroke_tests.rs. shape_styled_builders_overlaps_rotate_and_trim exercises the Shape
+styled-stroke builders (test_shape_styled_builders_overlaps_rotate_and_trim, last in this file).
 
 Run: pixi run mojo run --Werror --fp-mode contract=off -I shape_stroke -I alloc -I core \
         shape_stroke/test_stroke_upstream.mojo
 """
-from std.math import hypot, isfinite, nan, inf, sin, cos
+from std.math import abs, hypot, isfinite, nan, inf, sin, cos
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_shape.stroke_core import (
     F2, StrokeStyle, LineCap, LineJoin, Tri, MAX_STROKE_COORD, MAX_STROKE_SPAN, MAX_STROKE_WIDTH,
     MAX_MITER_LIMIT, DEFAULT_MITER_LIMIT, MAX_STROKE_DASH_ARRAY,
 )
 from rune_shape.stroke_expand import expand_stroke, expand_stroke_into_impl, expand_opaque_dashed_stroke_into_impl
+from rune_core.color import Color
+from rune_shape.shape import Shape, OP_STROKE_STYLED
+from rune_shape.svg_path import path_from_svg
 from rune_shape.stroke_dash import DashScratch, dash_polyline_into, dash_straight_segment, prefix_period_jump, DASH_SOLID, STRAIGHT_SOLID
 
 comptime P2 = SIMD[DType.float64, 2]
@@ -517,6 +520,40 @@ def test_clipped_dashed_strokes_preserve_phase_and_cull_offscreen() raises:
     assert_true(not se.ok and not se.culled)
     assert_false(stroke_clipped(l100, False, 2.0, sub_eps, cv, ct, True, C4(0.0, -5.0, 50.0, 5.0)))
     assert_true(abs(mesh_area(cv, ct) - 200.0) < 1.0)
+
+
+def test_shape_styled_builders_overlaps_rotate_and_trim() raises:
+    var style = StrokeStyle().with_cap(LineCap.Square).with_join(LineJoin.Miter).with_dash_array([6.0, 4.0]).with_dash_offset(1.0)
+    var d = "M 0 0 L 20 0 L 20 20"
+    var svg = Shape().stroke_svg_styled(d, 2.0, style.copy(), Color.WHITE())
+    var path = Shape().stroke_path_styled(path_from_svg(d), 2.0, style.copy(), Color.WHITE())
+    assert_true(svg == path)
+    assert_false(svg.overlaps(), "single styled stroke expands cleanly without layer isolation")
+
+    # Non-positive or NaN width is dropped.
+    var line = List[F2]()
+    line.append(F2(0.0, 0.0))
+    line.append(F2(10.0, 0.0))
+    var line2 = List[F2]()
+    line2.append(F2(0.0, 0.0))
+    line2.append(F2(10.0, 0.0))
+    assert_true(Shape().stroke_styled(line^, False, 0.0, style.copy(), Color.WHITE()).is_empty())
+    assert_true(Shape().stroke_styled(line2^, False, Float32(nan[DType.float32]()), style.copy(), Color.WHITE()).is_empty())
+
+    # Rotation preserves style and transforms points.
+    var rot = svg.rotated(Float32(1.5707964), F2(0.0, 0.0))
+    assert_equal(len(rot.ops), 1)
+    assert_equal(rot.ops[0].kind, OP_STROKE_STYLED)
+    assert_true(rot.ops[0].style == style)
+
+    # Trimming from 10% (= 4 units of 40) advances dash_offset from 1.0 -> 5.0.
+    var trimmed = svg.trimmed(0.1, 0.9)
+    assert_equal(len(trimmed.ops), 1)
+    assert_equal(trimmed.ops[0].kind, OP_STROKE_STYLED)
+    assert_false(trimmed.ops[0].closed)
+    assert_true(abs(trimmed.ops[0].style.dash_offset - 5.0) < 1e-3, "got offset " + String(trimmed.ops[0].style.dash_offset))
+    assert_true(svg.drawn(0.0).is_empty())
+    assert_true(svg.drawn(1.0) == svg)
 
 
 def main() raises:

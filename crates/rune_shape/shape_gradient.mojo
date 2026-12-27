@@ -145,6 +145,10 @@ struct Gradient(Copyable):
                 return self.colors[i].mix_premul(self.colors[i + 1], u)
         return last_c
 
+    def heap_bytes(self) -> Int:
+        """Owned bytes of the stop buffers (capacity times element size; upstream inline stops are not modelled)."""
+        return self.positions.capacity() * 4 + self.colors.capacity() * 16
+
     def with_alpha(self, alpha: Float32) -> Gradient:
         var a = _clamp32(alpha, 0.0, 1.0) if isfinite(alpha) else Float32(1.0)
         var g = self.copy()

@@ -445,6 +445,10 @@ struct DiagramPathSpec(Copyable):
             cmds.append(self.commands[i].rotate(pivot, s, c))
         return self._with_commands(cmds^)
 
+    def retained_bytes(self) -> Int:
+        """Owned bytes of the command buffer (capacity times the command size)."""
+        return self.commands.capacity() * 40
+
     def key(self) -> DiagramPathKey:
         return DiagramPathKey(self.fill_rule, self.contour_hash, canonical_f32_bits(self.tolerance))
 

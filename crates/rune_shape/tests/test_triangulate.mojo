@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Ports of triangulate_tests.rs against the verbatim legacy ear-clipping reference.
 
-Not ported: flat_bvh_handles_empty_singleton_zero_span_and_updates (FlatBvh::find_first is an
-inline DFS in this port, not a callable), the ring-stats counters of
+Ported: flat_bvh_handles_empty_singleton_zero_span_and_updates (via FlatBvh.find_first_any, the
+predicate-free form). Not ported: the ring-stats counters of
 ear_clip_ring_scales_subquadratically (only area and AA-edge assertions are kept), and the
 usize fallback itself (fallback.rs; its fixtures are compared through `triangulate`).
 
@@ -16,7 +16,7 @@ from rune_shape.shape_gradient import F2, F4, rounded_rect_points
 from rune_shape.stroke_planar import signed_area2, loop_area2, cross2
 from rune_shape.stroke_triangulate import (
     triangulate, triangulate_compound, ear_clip_simple, ear_clip_ring, insert_loop_edges,
-    try_triangulate_strictly_convex, MAX_FAST_COORD, X_INDEX_MIN_N,
+    try_triangulate_strictly_convex, MAX_FAST_COORD, X_INDEX_MIN_N, FlatBvh, EMPTY_ITEM,
 )
 
 comptime P2 = SIMD[DType.float64, 2]
@@ -723,6 +723,36 @@ def test_ear_clip_ring_large_bridged_rings_keep_area_and_boundary() raises:
             var st = mesh_stats(verts, t)
             assert_true(abs(st[0] - exp) < 1e-1)
             assert_equal(st[1], half * 2)
+
+
+def test_flat_bvh_handles_empty_singleton_zero_span_and_updates() raises:
+    comptime B4 = SIMD[DType.float64, 4]
+    var full = B4(-inf[DType.float64](), inf[DType.float64](), -inf[DType.float64](), inf[DType.float64]())
+    var empty = FlatBvh()
+    empty.rebuild_into(List[B4]())
+    assert_equal(empty.find_first_any(full), EMPTY_ITEM)
+
+    var one = List[B4]()
+    one.append(B4(1.0, 3.0, 2.0, 4.0))
+    var single = FlatBvh()
+    single.rebuild_into(one)
+    assert_equal(single.find_first_any(B4(1.5, 3.5, 1.5, 3.5)), 0)
+    single.remove(0)
+    assert_equal(single.find_first_any(full), EMPTY_ITEM)
+
+    # Zero-span identical boxes across a non-power-of-two count (padding leaves stay empty).
+    var many = List[B4]()
+    for _ in range(17):
+        many.append(B4(5.0, 5.0, 5.0, 5.0))
+    var zero = FlatBvh()
+    zero.rebuild_into(many)
+    assert_true(zero.find_first_any(full) != EMPTY_ITEM)
+    zero.set_box(9, B4(20.0, 22.0, -4.0, -2.0))
+    assert_equal(zero.find_first_any(B4(21.0, 21.0, -3.0, -3.0)), 9)
+    assert_equal(zero.find_first_any(B4(10.0, 15.0, 0.0, 10.0)), EMPTY_ITEM)
+    for i in range(17):
+        zero.remove(i)
+    assert_equal(zero.find_first_any(full), EMPTY_ITEM)
 
 
 def main() raises:

@@ -249,6 +249,21 @@ struct StrokeStyle(Copyable):
     def is_dashed(self) -> Bool:
         return len(self.dash_array) > 0
 
+    def __eq__(self, o: StrokeStyle) -> Bool:
+        """Derived PartialEq of the upstream struct: every field, dash entries by value."""
+        if self.cap != o.cap or self.join != o.join or self.miter_limit != o.miter_limit:
+            return False
+        if self.dash_offset != o.dash_offset or len(self.dash_array) != len(o.dash_array):
+            return False
+        for i in range(len(self.dash_array)):
+            if self.dash_array[i] != o.dash_array[i]:
+                return False
+        return True
+
+    def heap_bytes(self) -> Int:
+        """Bytes of the dash-array backing storage (capacity times the element size)."""
+        return self.dash_array.capacity() * 4
+
     def advance_dash_offset(mut self, delta: Float32):
         if len(self.dash_array) == 0 or not isfinite(delta):
             return

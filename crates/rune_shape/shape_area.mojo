@@ -142,6 +142,13 @@ struct Area(Copyable):
     def is_empty(self) -> Bool:
         return len(self.tris) == 0
 
+    def retained_bytes(self) -> Int:
+        """Owned bytes of the point, range, vertex and triangle buffers (capacity times element size)."""
+        return (
+            self.pts.capacity() * 8 + self.ends.capacity() * 8 + self.verts.capacity() * 8
+            + self.tris.capacity() * 12
+        )
+
     def contour_count(self) -> Int:
         return len(self.ends)
 

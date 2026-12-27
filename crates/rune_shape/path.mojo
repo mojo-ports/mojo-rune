@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Flattened 2D path builder, circular-arc approximation, and arc-length sampling."""
 from std.math import acos, atan2, ceil, cos, inf, isfinite, isnan, sin, sqrt
+from std.memory import bitcast
 
 comptime V2 = SIMD[DType.float32, 2]
 comptime V4 = SIMD[DType.float32, 4]
@@ -10,6 +11,15 @@ comptime MAX_ARC_SEGMENTS: Int = 4096
 comptime ARC_CHORD_TOLERANCE: Float64 = 0.25
 comptime CURVE_TOLERANCE: Float32 = 0.1
 comptime MAX_CURVE_SEGMENTS: Int = 256
+
+
+def _f32_bits(x: Float32) -> UInt32:
+    return bitcast[DType.uint32](x)
+
+
+def _mix_hash(h: UInt64, v: UInt64, k: UInt64) -> UInt64:
+    var rot = (h << 5) | (h >> 59)
+    return (rot ^ v) * k
 
 
 @fieldwise_init
@@ -115,6 +125,51 @@ struct Path(Copyable):
     def is_empty(self) -> Bool:
         return len(self.subpaths) == 0
 
+    def __eq__(self, o: Path) -> Bool:
+        """Value equality (upstream PartialEq): float `==`, so NaN never equals itself."""
+        if len(self.subpaths) != len(o.subpaths):
+            return False
+        for i in range(len(self.subpaths)):
+            if self.subpaths[i].closed != o.subpaths[i].closed:
+                return False
+            var a = self.subpaths[i].points.copy()
+            var b = o.subpaths[i].points.copy()
+            if len(a) != len(b):
+                return False
+            for j in range(len(a)):
+                if a[j][0] != b[j][0] or a[j][1] != b[j][1]:
+                    return False
+        return True
+
+    def eq_bits(self, o: Path) -> Bool:
+        """Exact bitwise equality across subpaths, closed flags, and vertex coordinates."""
+        if len(self.subpaths) != len(o.subpaths):
+            return False
+        for i in range(len(self.subpaths)):
+            if self.subpaths[i].closed != o.subpaths[i].closed:
+                return False
+            var a = self.subpaths[i].points.copy()
+            var b = o.subpaths[i].points.copy()
+            if len(a) != len(b):
+                return False
+            for j in range(len(a)):
+                if _f32_bits(a[j][0]) != _f32_bits(b[j][0]) or _f32_bits(a[j][1]) != _f32_bits(b[j][1]):
+                    return False
+        return True
+
+    def hash_bits(self) -> UInt64:
+        """Hash over the same fields as `eq_bits` (upstream hash_bits: rotate, xor, multiply)."""
+        comptime K: UInt64 = 0x517cc1b727220a95
+        var h = _mix_hash(UInt64(0), UInt64(len(self.subpaths)), K)
+        for i in range(len(self.subpaths)):
+            h = _mix_hash(h, UInt64(1) if self.subpaths[i].closed else UInt64(0), K)
+            h = _mix_hash(h, UInt64(len(self.subpaths[i].points)), K)
+            for j in range(len(self.subpaths[i].points)):
+                var p = self.subpaths[i].points[j]
+                var bits = UInt64(_f32_bits(p[0])) | (UInt64(_f32_bits(p[1])) << 32)
+                h = _mix_hash(h, bits, K)
+        return h
+
     def _last(self) -> V2:
         if len(self.subpaths) > 0:
             ref sub = self.subpaths[len(self.subpaths) - 1]
@@ -157,7 +212,7 @@ struct Path(Copyable):
         self._push_line_to(p)
         return self^
 
-    def quad_to(var self, c: V2, p: V2) -> Path:
+    def _push_quad_to(mut self, c: V2, p: V2):
         var a = self._last()
         var n = _curve_segments(dist(a, c) + dist(c, p))
         self._ensure_current()
@@ -169,9 +224,8 @@ struct Path(Copyable):
                 u * u * a[0] + 2.0 * u * t * c[0] + t * t * p[0],
                 u * u * a[1] + 2.0 * u * t * c[1] + t * t * p[1],
             ))
-        return self^
 
-    def cubic_to(var self, c1: V2, c2: V2, p: V2) -> Path:
+    def _push_cubic_to(mut self, c1: V2, c2: V2, p: V2):
         var a = self._last()
         var n = _curve_segments(dist(a, c1) + dist(c1, c2) + dist(c2, p))
         self._ensure_current()
@@ -187,6 +241,18 @@ struct Path(Copyable):
                 b0 * a[0] + b1 * c1[0] + b2 * c2[0] + b3 * p[0],
                 b0 * a[1] + b1 * c1[1] + b2 * c2[1] + b3 * p[1],
             ))
+
+    def _push_close(mut self):
+        if len(self.subpaths) > 0:
+            ref sub = self.subpaths[len(self.subpaths) - 1]
+            sub.closed = True
+
+    def quad_to(var self, c: V2, p: V2) -> Path:
+        self._push_quad_to(c, p)
+        return self^
+
+    def cubic_to(var self, c1: V2, c2: V2, p: V2) -> Path:
+        self._push_cubic_to(c1, c2, p)
         return self^
 
     def polygon(var self, var points: List[V2]) -> Path:
