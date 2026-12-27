@@ -3,9 +3,9 @@
 """Chunk (de)compression: NONE, RLE, ZIPS/ZIP (zlib), PIZ, plus the predictor/reorder transforms.
 
 Deviation: deflate/ does not report `needed` for OutputLimitExceeded, so it is recovered here by bisection.
-Deviation: the SWAR `reconstruct_interleave` / `reorder_predict` fast paths are replaced by the scalar
-reference (`reconstruct` + `interleave`, `reorder` + `predictor`), which Rust's tests define as equivalent.
-`decompress_chunk` leaves its result in `scratch.raw[0:expected_len]` instead of returning a slice.
+The SWAR `reorder_predict` / `reconstruct_interleave` fast paths are ported (little-endian loads assumed).
+Deviation: `decompress_chunk` leaves its result in `scratch.raw[0:expected_len]` instead of returning a slice,
+and `compress_chunk` allocates its zlib output (no DeflateScratch argument).
 """
 
 from rune_exr.exr_mem import copy_bytes
@@ -35,8 +35,57 @@ struct DecodeScratch(Copyable):
         self.piz = List[PizScratch]()
 
 
+# Byte-lane SWAR helpers (8 unsigned bytes per UInt64, little-endian lane order). The bulk loads and
+# stores below assume a little-endian target (arm64 and x86-64 both are).
+comptime SWAR_LO_7: UInt64 = 0x7F7F_7F7F_7F7F_7F7F
+comptime SWAR_HI_1: UInt64 = 0x8080_8080_8080_8080
+comptime SWAR_SPLAT: UInt64 = 0x0101_0101_0101_0101
+
+
+@always_inline
+def swar_add_u8(a: UInt64, b: UInt64) -> UInt64:
+    """Eight independent unsigned bytes modulo 256 with zero cross-lane carry."""
+    return ((a & SWAR_LO_7) + (b & SWAR_LO_7)) ^ ((a ^ b) & SWAR_HI_1)
+
+
+@always_inline
+def swar_prefix_sum_u8(x0: UInt64) -> UInt64:
+    """Inclusive bytewise prefix sum modulo 256 over the eight lanes (three carry-free steps)."""
+    var x = swar_add_u8(x0, x0 << 8)
+    x = swar_add_u8(x, x << 16)
+    return swar_add_u8(x, x << 32)
+
+
+def sum_even_end(lo: List[UInt8], n: Int) -> UInt8:
+    """Reconstructed final byte of the even half `lo[0:n]` (n > 0), without writing the half out.
+
+    Each predictor step subtracts 128 modulo 256 (the same as `^ 0x80`), so pairs cancel and only an
+    even `n` flips bit 7 of the modulo-256 byte sum.
+    """
+    var p = lo.unsafe_ptr()
+    var chunks = n // 8
+    var pairs = chunks // 2
+    var acc0 = UInt64(0)
+    var acc1 = UInt64(0)
+    for k in range(pairs):
+        acc0 = swar_add_u8(acc0, p.unsafe_offset(16 * k).unsafe_bitcast[UInt64]()[])
+        acc1 = swar_add_u8(acc1, p.unsafe_offset(16 * k + 8).unsafe_bitcast[UInt64]()[])
+    if chunks % 2 == 1:
+        acc0 = swar_add_u8(acc0, p.unsafe_offset(8 * (chunks - 1)).unsafe_bitcast[UInt64]()[])
+    var merged = swar_add_u8(acc0, acc1)
+    var sum = 0
+    for k in range(8):
+        sum += Int((merged >> UInt64(8 * k)) & 0xFF)
+    for i in range(chunks * 8, n):
+        sum += Int(p.unsafe_offset(i)[])
+    sum &= 0xFF
+    if n % 2 == 0:
+        sum ^= 0x80
+    return UInt8(sum)
+
+
 def reorder_predict(raw: List[UInt8], mut dst: List[UInt8]):
-    """Reorders even bytes then odd bytes and applies the byte-delta predictor over the whole buffer."""
+    """Fused even/odd reorder and forward byte predictor (`d = cur - prev + 128`) in one pass over `raw`."""
     var n = len(raw)
     dst.clear()
     if n == 0:
@@ -45,34 +94,118 @@ def reorder_predict(raw: List[UInt8], mut dst: List[UInt8]):
     var rp = raw.unsafe_ptr()
     var dp = dst.unsafe_ptr()
     var half = (n + 1) // 2
-    for i in range(half):
-        dp.unsafe_offset(i)[] = rp.unsafe_offset(2 * i)[]
-    for i in range(n // 2):
-        dp.unsafe_offset(half + i)[] = rp.unsafe_offset(2 * i + 1)[]
-    var prev = Int(dp.unsafe_offset(0)[])
-    for i in range(1, n):
-        var cur = Int(dp.unsafe_offset(i)[])
-        dp.unsafe_offset(i)[] = UInt8((cur - prev + 128) & 0xFF)
-        prev = cur
+    var first_even = rp.unsafe_offset(0)[]
+    dp.unsafe_offset(0)[] = first_even
+    if n == 1:
+        return
+    var first_odd = rp.unsafe_offset(1)[]
+    var prev_even = Int(first_even)
+    var prev_odd = Int(first_odd)
+    # Pair 0 is skipped: even[0] is raw[0] verbatim; odd[0] is differenced against the final even byte.
+    var pairs = (n - 2) // 2
+    for j in range(pairs):
+        var e = Int(rp.unsafe_offset(2 + 2 * j)[])
+        var o = Int(rp.unsafe_offset(3 + 2 * j)[])
+        dp.unsafe_offset(1 + j)[] = UInt8((e - prev_even + 128) & 0xFF)
+        dp.unsafe_offset(half + 1 + j)[] = UInt8((o - prev_odd + 128) & 0xFF)
+        prev_even = e
+        prev_odd = o
+    if (n - 2) % 2 == 1:
+        var last_even = Int(rp.unsafe_offset(n - 1)[])
+        dp.unsafe_offset(half - 1)[] = UInt8((last_even - prev_even + 128) & 0xFF)
+        prev_even = last_even
+    dp.unsafe_offset(half)[] = UInt8((Int(first_odd) - prev_even + 128) & 0xFF)
 
 
 def reconstruct_interleave(src: List[UInt8], mut raw: List[UInt8], n: Int):
-    """Inverse of `reorder_predict`: undo the predictor then interleave halves into `raw[0:n]`."""
+    """Fused inverse predictor and reinterleave: decodes `src[0:n]` (`[even..., odd...]`) into `raw[0:n]`.
+
+    Two independent 8-byte prefix-sum chains (even, odd) write 16 interleaved bytes per block; a scalar
+    loop handles the remaining 0..15 bytes. `src` is not modified.
+    """
     if n == 0:
         return
     if len(raw) < n or len(src) < n:
         abort("reconstruct_interleave: buffer too small")
+    if n == 1:
+        raw[0] = src[0]
+        return
     var half = (n + 1) // 2
     var sp = src.unsafe_ptr()
     var rp = raw.unsafe_ptr()
-    var prev = Int(sp.unsafe_offset(0)[])
-    rp.unsafe_offset(0)[] = UInt8(prev)
-    for i in range(1, half):
-        prev = (prev + Int(sp.unsafe_offset(i)[]) - 128) & 0xFF
-        rp.unsafe_offset(2 * i)[] = UInt8(prev)
-    for i in range(half, n):
-        prev = (prev + Int(sp.unsafe_offset(i)[]) - 128) & 0xFF
-        rp.unsafe_offset(2 * (i - half) + 1)[] = UInt8(prev)
+    # Seeding the even accumulator at 0x80 cancels the `^ 0x80` offset on lo[0].
+    var acc_e = 0x80
+    var acc_o = Int(sum_even_end(src, half))
+    var blocks = n // 16
+    for b in range(blocks):
+        var e8 = sp.unsafe_offset(8 * b).unsafe_bitcast[UInt64]()[]
+        var o8 = sp.unsafe_offset(half + 8 * b).unsafe_bitcast[UInt64]()[]
+        var e_pref = swar_prefix_sum_u8(e8 ^ SWAR_HI_1)
+        var o_pref = swar_prefix_sum_u8(o8 ^ SWAR_HI_1)
+        var e_vals = swar_add_u8(UInt64(acc_e) * SWAR_SPLAT, e_pref)
+        var o_vals = swar_add_u8(UInt64(acc_o) * SWAR_SPLAT, o_pref)
+        acc_e = (acc_e + Int(e_pref >> 56)) & 0xFF
+        acc_o = (acc_o + Int(o_pref >> 56)) & 0xFF
+        var dst = rp.unsafe_offset(16 * b)
+        for k in range(8):
+            dst.unsafe_offset(2 * k)[] = UInt8((e_vals >> UInt64(8 * k)) & 0xFF)
+            dst.unsafe_offset(2 * k + 1)[] = UInt8((o_vals >> UInt64(8 * k)) & 0xFF)
+    var done = blocks * 8
+    var base = 16 * blocks
+    for k in range(((n - base) // 2)):
+        acc_e = (acc_e + (Int(sp.unsafe_offset(done + k)[]) ^ 0x80)) & 0xFF
+        acc_o = (acc_o + (Int(sp.unsafe_offset(half + done + k)[]) ^ 0x80)) & 0xFF
+        rp.unsafe_offset(base + 2 * k)[] = UInt8(acc_e)
+        rp.unsafe_offset(base + 2 * k + 1)[] = UInt8(acc_o)
+    if (n - base) % 2 == 1:
+        rp.unsafe_offset(n - 1)[] = UInt8((acc_e + (Int(sp.unsafe_offset(half - 1)[]) ^ 0x80)) & 0xFF)
+
+
+# Scalar reference helpers. Rust compiles these only for tests; the Mojo port keeps them as the
+# reference the SWAR paths are checked against.
+def reorder_into(raw: List[UInt8], mut dst: List[UInt8]):
+    """Writes the even-indexed bytes of `raw` then the odd-indexed bytes into `dst`."""
+    dst.clear()
+    var pairs = len(raw) // 2
+    for i in range(pairs):
+        dst.append(raw[2 * i])
+    if len(raw) % 2 == 1:
+        dst.append(raw[len(raw) - 1])
+    for i in range(pairs):
+        dst.append(raw[2 * i + 1])
+
+
+def interleave(src: List[UInt8], mut raw: List[UInt8]):
+    """Reinterleaves the even (lower) and odd (upper) halves of `src` back into `raw` (no predictor)."""
+    var n = len(raw)
+    var half = (n + 1) // 2
+    for i in range(n // 2):
+        raw[2 * i] = src[i]
+        raw[2 * i + 1] = src[half + i]
+    if n % 2 == 1:
+        raw[n - 1] = src[half - 1]
+
+
+def predictor(mut buf: List[UInt8]):
+    """OpenEXR forward horizontal byte predictor in place (`d[i] = cur - prev + 128`)."""
+    if len(buf) == 0:
+        return
+    var prev = buf[0]
+    for i in range(1, len(buf)):
+        var cur = buf[i]
+        buf[i] = UInt8((Int(cur) - Int(prev) + 128) & 0xFF)
+        prev = cur
+
+
+def reconstruct(mut buf: List[UInt8]):
+    """OpenEXR inverse horizontal byte predictor in place (`cur = prev + d[i] - 128`)."""
+    if len(buf) == 0:
+        return
+    var prev = buf[0]
+    for i in range(1, len(buf)):
+        var cur = UInt8((Int(prev) + Int(buf[i]) - 128) & 0xFF)
+        buf[i] = cur
+        prev = cur
 
 
 def rle_decompress(src: List[UInt8], mut out: List[UInt8], expected_len: Int) raises:

@@ -4,8 +4,9 @@
 
 Deviations: `RowSink` is a struct (no closures): pixels are always written into `out` at
 `y * row_stride`; a `Callback` sink additionally counts delivered rows and can fail at a chosen row
-index (emulating a callback returning `Err`). The Rust `RowScratch`/tiled `append_*` helpers are not
-needed because rows are written straight into `out`.
+index (emulating a callback returning `Err`). The Rust tiled `append_*` helpers are not needed
+because rows are written straight into `out`; the Rust `RowScratch` allocation is replaced by the
+byte-limit check in `check_row_scratch`.
 """
 
 from rune_jpeg.color import (
@@ -63,6 +64,13 @@ struct StripBuffers(Copyable):
             self.planes.append(List[UInt8](length=stride * height, fill=0))
             self.strides.append(stride)
             self.heights.append(height)
+
+
+def check_row_scratch(dst: RowSink, row_stride: Int, limits: DecodeLimits) raises:
+    """Rust allocates a `row_stride`-byte row buffer for callback sinks whose rows do not fit
+    the 256-byte stack tile; the byte limit is checked here instead of allocating."""
+    if dst.is_callback and row_stride > 64 * 4:
+        _ = limits.check_bytes(row_stride)
 
 
 def check_strip_pool_bytes(frame: FrameHeader, filter: UpsampleFilter, limits: DecodeLimits) raises:
@@ -272,119 +280,122 @@ def chroma_deltas(cb_in: Int, cr_in: Int) -> Tuple[Int, Int, Int]:
 
 
 @always_inline
-def store_delta(mut dst: List[UInt8], o: Int, y: Int, d: Tuple[Int, Int, Int], alpha: Bool):
+def store_delta[alpha: Bool](mut dst: List[UInt8], o: Int, y: Int, d: Tuple[Int, Int, Int]):
     dst[o] = UInt8(clamp_u8(y + d[0]))
     dst[o + 1] = UInt8(clamp_u8(y + d[1]))
     dst[o + 2] = UInt8(clamp_u8(y + d[2]))
-    if alpha:
+    comptime if alpha:
         dst[o + 3] = 255
 
 
 @always_inline
-def store_ycbcr(mut dst: List[UInt8], o: Int, y: Int, cb: Int, cr: Int, alpha: Bool):
-    store_delta(dst, o, y, chroma_deltas(cb, cr), alpha)
+def store_ycbcr[alpha: Bool](mut dst: List[UInt8], o: Int, y: Int, cb: Int, cr: Int):
+    store_delta[alpha](dst, o, y, chroma_deltas(cb, cr))
 
 
-def convert_h2_nearest(
+def convert_h2_nearest[alpha: Bool](
     y: List[UInt8], yo: Int, cb_cur: List[UInt8], cco: Int, cr_cur: List[UInt8], rco: Int,
-    xs: Int, cw: Int, mut dst: List[UInt8], doff: Int, alpha: Bool,
+    xs: Int, cw: Int, mut dst: List[UInt8], doff: Int,
 ):
-    var bpp = 4 if alpha else 3
+    comptime bpp = 4 if alpha else 3
     var cs = xs // 2
     var pairs = cw // 2
     var ce = cs + pairs
     for k in range(pairs):
         var d = chroma_deltas(Int(cb_cur[cco + cs + k]), Int(cr_cur[rco + cs + k]))
-        store_delta(dst, doff + k * 2 * bpp, Int(y[yo + xs + k * 2]), d, alpha)
-        store_delta(dst, doff + k * 2 * bpp + bpp, Int(y[yo + xs + k * 2 + 1]), d, alpha)
+        store_delta[alpha](dst, doff + k * 2 * bpp, Int(y[yo + xs + k * 2]), d)
+        store_delta[alpha](dst, doff + k * 2 * bpp + bpp, Int(y[yo + xs + k * 2 + 1]), d)
     if cw & 1 == 1:
         var d = chroma_deltas(Int(cb_cur[cco + ce]), Int(cr_cur[rco + ce]))
-        store_delta(dst, doff + pairs * 2 * bpp, Int(y[yo + xs + cw - 1]), d, alpha)
+        store_delta[alpha](dst, doff + pairs * 2 * bpp, Int(y[yo + xs + cw - 1]), d)
 
 
 @always_inline
-def h2_tap(c: List[UInt8], co: Int, n: List[UInt8], no: Int, i: Int, vert: Bool) -> Int:
-    if vert:
+def h2_tap[vert: Bool](c: List[UInt8], co: Int, n: List[UInt8], no: Int, i: Int) -> Int:
+    comptime if vert:
         return Int(c[co + i]) * 3 + Int(n[no + i])
-    return Int(c[co + i])
+    else:
+        return Int(c[co + i])
 
 
-def h2_emit(
+@always_inline
+def h2_emit[alpha: Bool](
     mut dst: List[UInt8], o: Int, y0: Int, y1: Int,
     cbp: Int, cbm: Int, cbn: Int, crp: Int, crm: Int, crn: Int,
-    b0: Int, b1: Int, shift: Int, bpp: Int, alpha: Bool,
+    b0: Int, b1: Int, shift: Int,
 ):
+    comptime bpp = 4 if alpha else 3
     var cb0 = (cbm * 3 + cbp + b0) >> shift
     var cr0 = (crm * 3 + crp + b0) >> shift
     var cb1 = (cbm * 3 + cbn + b1) >> shift
     var cr1 = (crm * 3 + crn + b1) >> shift
-    store_ycbcr(dst, o, y0, cb0, cr0, alpha)
-    store_ycbcr(dst, o + bpp, y1, cb1, cr1, alpha)
+    store_ycbcr[alpha](dst, o, y0, cb0, cr0)
+    store_ycbcr[alpha](dst, o + bpp, y1, cb1, cr1)
 
 
-def convert_h2_tri(
+def convert_h2_tri[alpha: Bool, vert: Bool](
     y: List[UInt8], yo: Int,
     cb_c: List[UInt8], cco: Int, cb_n: List[UInt8], cbn_o: Int,
     cr_c: List[UInt8], rco: Int, cr_n: List[UInt8], crn_o: Int,
-    comp_w: Int, xs: Int, cw: Int, mut dst: List[UInt8], doff: Int, alpha: Bool, vert: Bool,
+    comp_w: Int, xs: Int, cw: Int, mut dst: List[UInt8], doff: Int,
 ):
     """`cb_n`/`cr_n` are only read when `vert` (otherwise the current rows are used)."""
-    var bpp = 4 if alpha else 3
+    comptime bpp = 4 if alpha else 3
     var shift = 4 if vert else 2
     var b0 = 8 if vert else 1
     var b1 = 7 if vert else 2
     if comp_w == 1:
-        var cb = (h2_tap(cb_c, cco, cb_n, cbn_o, 0, vert) * 4 + b0) >> shift
-        var cr = (h2_tap(cr_c, rco, cr_n, crn_o, 0, vert) * 4 + b0) >> shift
+        var cb = (h2_tap[vert](cb_c, cco, cb_n, cbn_o, 0) * 4 + b0) >> shift
+        var cr = (h2_tap[vert](cr_c, rco, cr_n, crn_o, 0) * 4 + b0) >> shift
         var d = chroma_deltas(cb, cr)
         for k in range(cw):
-            store_delta(dst, doff + k * bpp, Int(y[yo + xs + k]), d, alpha)
+            store_delta[alpha](dst, doff + k * bpp, Int(y[yo + xs + k]), d)
         return
     var last = comp_w - 1
     var cs = xs // 2
     var pairs = cw // 2
     var ce = cs + pairs
     if cs == 0 and pairs > 0:
-        var cb0 = h2_tap(cb_c, cco, cb_n, cbn_o, 0, vert)
-        var cr0 = h2_tap(cr_c, rco, cr_n, crn_o, 0, vert)
-        h2_emit(
+        var cb0 = h2_tap[vert](cb_c, cco, cb_n, cbn_o, 0)
+        var cr0 = h2_tap[vert](cr_c, rco, cr_n, crn_o, 0)
+        h2_emit[alpha](
             dst, doff, Int(y[yo]), Int(y[yo + 1]),
-            cb0, cb0, h2_tap(cb_c, cco, cb_n, cbn_o, 1, vert),
-            cr0, cr0, h2_tap(cr_c, rco, cr_n, crn_o, 1, vert),
-            b0, b1, shift, bpp, alpha,
+            cb0, cb0, h2_tap[vert](cb_c, cco, cb_n, cbn_o, 1),
+            cr0, cr0, h2_tap[vert](cr_c, rco, cr_n, crn_o, 1),
+            b0, b1, shift,
         )
     var is_ = max(cs, 1)
     var ie = min(ce, last)
     if is_ < ie:
-        var cbp = h2_tap(cb_c, cco, cb_n, cbn_o, is_ - 1, vert)
-        var cbm = h2_tap(cb_c, cco, cb_n, cbn_o, is_, vert)
-        var crp = h2_tap(cr_c, rco, cr_n, crn_o, is_ - 1, vert)
-        var crm = h2_tap(cr_c, rco, cr_n, crn_o, is_, vert)
+        var cbp = h2_tap[vert](cb_c, cco, cb_n, cbn_o, is_ - 1)
+        var cbm = h2_tap[vert](cb_c, cco, cb_n, cbn_o, is_)
+        var crp = h2_tap[vert](cr_c, rco, cr_n, crn_o, is_ - 1)
+        var crm = h2_tap[vert](cr_c, rco, cr_n, crn_o, is_)
         for i in range(is_, ie):
-            var cbv = h2_tap(cb_c, cco, cb_n, cbn_o, i + 1, vert)
-            var crv = h2_tap(cr_c, rco, cr_n, crn_o, i + 1, vert)
-            h2_emit(
+            var cbv = h2_tap[vert](cb_c, cco, cb_n, cbn_o, i + 1)
+            var crv = h2_tap[vert](cr_c, rco, cr_n, crn_o, i + 1)
+            h2_emit[alpha](
                 dst, doff + (i - cs) * 2 * bpp, Int(y[yo + i * 2]), Int(y[yo + i * 2 + 1]),
-                cbp, cbm, cbv, crp, crm, crv, b0, b1, shift, bpp, alpha,
+                cbp, cbm, cbv, crp, crm, crv, b0, b1, shift,
             )
             cbp = cbm
             cbm = cbv
             crp = crm
             crm = crv
     if ce == comp_w and pairs > 0:
-        var cbp = h2_tap(cb_c, cco, cb_n, cbn_o, last - 1, vert)
-        var cbl = h2_tap(cb_c, cco, cb_n, cbn_o, last, vert)
-        var crp = h2_tap(cr_c, rco, cr_n, crn_o, last - 1, vert)
-        var crl = h2_tap(cr_c, rco, cr_n, crn_o, last, vert)
-        h2_emit(
+        var cbp = h2_tap[vert](cb_c, cco, cb_n, cbn_o, last - 1)
+        var cbl = h2_tap[vert](cb_c, cco, cb_n, cbn_o, last)
+        var crp = h2_tap[vert](cr_c, rco, cr_n, crn_o, last - 1)
+        var crl = h2_tap[vert](cr_c, rco, cr_n, crn_o, last)
+        h2_emit[alpha](
             dst, doff + (last - cs) * 2 * bpp, Int(y[yo + last * 2]), Int(y[yo + last * 2 + 1]),
-            cbp, cbl, cbl, crp, crl, crl, b0, b1, shift, bpp, alpha,
+            cbp, cbl, cbl, crp, crl, crl, b0, b1, shift,
         )
     if cw & 1 == 1:
         var l = max(ce - 1, 0)
-        var cb = (h2_tap(cb_c, cco, cb_n, cbn_o, ce, vert) * 3 + h2_tap(cb_c, cco, cb_n, cbn_o, l, vert) + b0) >> shift
-        var cr = (h2_tap(cr_c, rco, cr_n, crn_o, ce, vert) * 3 + h2_tap(cr_c, rco, cr_n, crn_o, l, vert) + b0) >> shift
-        store_ycbcr(dst, doff + pairs * 2 * bpp, Int(y[yo + xs + cw - 1]), cb, cr, alpha)
+        var cb = (h2_tap[vert](cb_c, cco, cb_n, cbn_o, ce) * 3 + h2_tap[vert](cb_c, cco, cb_n, cbn_o, l) + b0) >> shift
+        var cr = (h2_tap[vert](cr_c, rco, cr_n, crn_o, ce) * 3 + h2_tap[vert](cr_c, rco, cr_n, crn_o, l) + b0) >> shift
+        store_ycbcr[alpha](dst, doff + pairs * 2 * bpp, Int(y[yo + xs + cw - 1]), cb, cr)
 
 
 def convert_ycbcr_h2_row(
@@ -398,9 +409,20 @@ def convert_ycbcr_h2_row(
     if w == 0:
         return
     if mode == FUSED_NEAREST:
-        convert_h2_nearest(y, yo, cb_c, cco, cr_c, rco, 0, w, dst, doff, rgba)
+        if rgba:
+            convert_h2_nearest[True](y, yo, cb_c, cco, cr_c, rco, 0, w, dst, doff)
+        else:
+            convert_h2_nearest[False](y, yo, cb_c, cco, cr_c, rco, 0, w, dst, doff)
+    elif mode == FUSED_H2V2:
+        if rgba:
+            convert_h2_tri[True, True](y, yo, cb_c, cco, cb_n, cbn_o, cr_c, rco, cr_n, crn_o, comp_w, 0, w, dst, doff)
+        else:
+            convert_h2_tri[False, True](y, yo, cb_c, cco, cb_n, cbn_o, cr_c, rco, cr_n, crn_o, comp_w, 0, w, dst, doff)
     else:
-        convert_h2_tri(y, yo, cb_c, cco, cb_n, cbn_o, cr_c, rco, cr_n, crn_o, comp_w, 0, w, dst, doff, rgba, mode == FUSED_H2V2)
+        if rgba:
+            convert_h2_tri[True, False](y, yo, cb_c, cco, cb_n, cbn_o, cr_c, rco, cr_n, crn_o, comp_w, 0, w, dst, doff)
+        else:
+            convert_h2_tri[False, False](y, yo, cb_c, cco, cb_n, cbn_o, cr_c, rco, cr_n, crn_o, comp_w, 0, w, dst, doff)
 
 
 def emit_mcu_row_fused(
@@ -536,6 +558,7 @@ def run_rolling_strips(
     for _ in range(MAX_COMPONENTS):
         rows.append(List[UInt8](length=w, fill=0))
 
+    check_row_scratch(dst, w * format.channels(color_space), limits)
     filler.fill(frame, 0, strips[cur_i])
     for my in range(frame.mcus_y):
         var has_next = my + 1 < frame.mcus_y

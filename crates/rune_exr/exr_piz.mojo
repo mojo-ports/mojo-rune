@@ -255,8 +255,22 @@ struct HufBitReader:
         self.hi = hi
 
     def refill(mut self, data: List[UInt8]):
+        """Refills to 56..63 valid bits. Invariant: lc <= 63 and the low 64 - lc bits of buf are zero."""
         if self.lc >= 56:
             return
+        if self.full_bytes - self.byte_pos >= 8:
+            # One 8-byte big-endian load; keeps the 56..63 valid bits and zeroes the rest.
+            var word = byte_swap(
+                data.unsafe_ptr().unsafe_offset(self.lo + self.byte_pos).unsafe_bitcast[UInt64]()[]
+            )
+            self.buf |= word >> UInt64(self.lc)
+            self.byte_pos += (63 - self.lc) >> 3
+            self.lc |= 56
+            self.buf &= ~UInt64(0) << UInt64(64 - self.lc)
+        else:
+            self._refill_tail(data)
+
+    def _refill_tail(mut self, data: List[UInt8]):
         while self.lc <= 55 and self.byte_pos < self.full_bytes:
             var b = UInt64(data[self.lo + self.byte_pos])
             self.byte_pos += 1
@@ -271,6 +285,15 @@ struct HufBitReader:
     def consume(mut self, n: Int):
         self.buf = self.buf << UInt64(n)
         self.lc -= n
+
+    def bits_buf(self) -> UInt64:
+        return self.buf
+
+    def bit_count(self) -> Int:
+        return self.lc
+
+    def byte_offset(self) -> Int:
+        return self.byte_pos
 
 
 def decode_long_symbol(

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Golden driver: prints `read_avif_with_limits` results in the same text format as the Rust scratch crate.
 
-Usage: mojo run -I exr exr/avif_golden.mojo <files_dir>
+Usage: mojo run -I crates -I port crates/rune_avif_parse/golden/avif_golden.mojo <files_dir>
 """
 
 from std.sys import argv

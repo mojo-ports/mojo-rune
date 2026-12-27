@@ -9,11 +9,11 @@ Deviations (single-threaded redesign, no atomics/Arc/closures):
   Rust frees a gate with `Drop` (decrementing the active count when it dies enabled); here call `release`.
   `WeakGate` (upgrade/is_alive) becomes `is_alive(handle)`.
 - When the active count falls to zero Rust calls `clear_background_pipeline_builds()` and
-  `clear_background_present_workers()` (timing/build.rs); here that is counted in `background_clears` (SEAM until
-  build.rs is ported).
+  `clear_background_present_workers()` (timing/build.rs); here that is counted in `background_clears`, and
+  build.mojo's `ObserverRegistry` clears both queues when it moves.
 - Hook aliases (OnFrameStage, OnFrameObservation, OnWindowKey/Focus/Pointer, SharedWindowPointer), the
   Stage/ObservationRegistration and WindowObservability holders are not ported: they only carry closures.
-  `FrameObservation` is not ported yet (it references FrameEncoded and build.rs events).
+  `FrameObservation` lives in scope_state.mojo (it references FrameEncoded and build.rs events).
 - `Option<Rc<str>>` windows are `String` + `has_window`; `&'static str` fields are `String`;
   PointerHandled::None is `NotHandled`.
 """

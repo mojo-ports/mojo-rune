@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Golden driver: prints decode/encode results in the same text format as the Rust scratch crate.
 
-Usage: mojo run -I exr -I deflate exr/exr_golden.mojo <files_dir> [enc|dump]
+Usage: mojo run -I crates -I port crates/rune_exr/golden/exr_golden.mojo <files_dir> [enc|dump]
 """
 
 from std.sys import argv

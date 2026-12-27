@@ -8,8 +8,8 @@ Deviations from the Rust API (output and errors match; see jpeg/ golden):
   when asked for that row.
 - `dst_len >= 0` on `decode` mimics the `*_into` entry points: the length is validated and metadata
   is not collected (there is no borrowed destination).
-- Non-uniform sampling factors (`render_coeffs_general`) are rendered from full component planes
-  instead of the rolling 8-row band cache; the output is identical.
+- Non-uniform sampling factors (`render_coeffs_general`) use the rolling 8-row band cache as in
+  Rust; the output is identical.
 """
 
 from rune_jpeg.color import (
@@ -17,6 +17,7 @@ from rune_jpeg.color import (
     UpsampleFilter,
     convert_row,
     convert_row_at,
+    copy_bytes,
     general_vertical_tap,
     sample_general_row,
 )
@@ -38,6 +39,7 @@ from rune_jpeg.render import (
     RowSink,
     StripBuffers,
     StripFiller,
+    check_row_scratch,
     check_strip_pool_bytes,
     idct_block,
     run_rolling_strips,
@@ -469,6 +471,36 @@ def decode_buffered(
         quants.append(snapped_quants[i].copy())
 
 
+def ensure_band_row(
+    mut bands: List[List[UInt8]],
+    mut prev_lasts: List[List[UInt8]],
+    mut cur_by: List[Int],
+    i: Int,
+    target_by: Int,
+    coeffs: List[Int16],
+    quant: List[UInt16],
+    blocks_x: Int,
+    padded_bx: Int,
+    stride: Int,
+    comp_w: Int,
+    need_v: Bool,
+    mut ws: List[Int32],
+):
+    """Rolling 8-scanline band cache: IDCTs block row `target_by` of component `i` into
+    `bands[i]`, first keeping the band's trailing row in `prev_lasts[i]` when vertical
+    triangle blending needs it."""
+    if cur_by[i] == target_by:
+        return
+    if need_v and cur_by[i] >= 0:
+        var last_off = 7 * stride
+        for x in range(comp_w):
+            prev_lasts[i][x] = bands[i][last_off + x]
+    for bx in range(blocks_x):
+        var off = (target_by * padded_bx + bx) * 64
+        idct_block(coeffs, off, quant, bands[i], bx * 8, stride, ws)
+    cur_by[i] = target_by
+
+
 def render_coeffs_general(
     frame: FrameHeader,
     coeffs: List[List[Int16]],
@@ -479,7 +511,8 @@ def render_coeffs_general(
     limits: DecodeLimits,
     mut dst: RowSink,
 ) raises:
-    """Arbitrary non-dividing sampling factors, rendered from full component planes."""
+    """Streaming 8-row rolling-band renderer for arbitrary non-dividing sampling factors
+    (for example 3:2): only one block row per component is IDCT'd at a time."""
     var w = frame.width
     var h = frame.height
     var bpp = format.channels(color_space)
@@ -495,46 +528,72 @@ def render_coeffs_general(
         var row_bytes = 0 if direct else w
         total_bytes += bc[0] * 64 + prev_bytes + row_bytes
     _ = limits.check_bytes(total_bytes)
+    check_row_scratch(dst, row_stride, limits)
 
-    var planes = List[List[UInt8]]()
-    var strides = List[Int]()
-    var ws = List[Int32](length=64, fill=0)
-    for i in range(frame.num_components):
-        var pb = frame.padded_blocks(i)
-        var stride = pb[0] * 8
-        strides.append(stride)
-        var plane = List[UInt8](length=stride * pb[1] * 8, fill=0)
-        for by in range(pb[1]):
-            for bx in range(pb[0]):
-                idct_block(coeffs[i], (by * pb[0] + bx) * 64, quants[i], plane, by * 8 * stride + bx * 8, stride, ws)
-        planes.append(plane^)
-
+    var n = frame.num_components
+    var bands = List[List[UInt8]]()
+    var prev_lasts = List[List[UInt8]]()
     var rows = List[List[UInt8]]()
+    var cur_by = List[Int](length=MAX_COMPONENTS, fill=-1)
+    var strides = List[Int](length=MAX_COMPONENTS, fill=0)
+    var blocks_xs = List[Int](length=MAX_COMPONENTS, fill=0)
+    var padded_bxs = List[Int](length=MAX_COMPONENTS, fill=0)
+    var comp_ws = List[Int](length=MAX_COMPONENTS, fill=0)
+    var comp_hs = List[Int](length=MAX_COMPONENTS, fill=0)
+    var need_vs = List[Bool](length=MAX_COMPONENTS, fill=False)
+    var directs = List[Bool](length=MAX_COMPONENTS, fill=False)
     for _ in range(MAX_COMPONENTS):
+        bands.append(List[UInt8]())
+        prev_lasts.append(List[UInt8]())
         rows.append(List[UInt8](length=w, fill=0))
+    for i in range(n):
+        var c = frame.components[i]
+        var cs = frame.comp_size(i)
+        var bc = frame.comp_blocks(i)
+        var pb = frame.padded_blocks(i)
+        var need_v_blend = filter == UpsampleFilter.Triangle and c.v_samp < frame.max_v
+        var stride = bc[0] * 8
+        strides[i] = stride
+        blocks_xs[i] = bc[0]
+        padded_bxs[i] = pb[0]
+        comp_ws[i] = cs[0]
+        comp_hs[i] = cs[1]
+        need_vs[i] = need_v_blend
+        directs[i] = c.h_samp == frame.max_h and not need_v_blend
+        bands[i] = List[UInt8](length=stride * 8, fill=0)
+        if need_v_blend and bc[1] > 1:
+            prev_lasts[i] = List[UInt8](length=cs[0], fill=0)
+
+    var ws = List[Int32](length=64, fill=0)
     for y in range(h):
-        for i in range(frame.num_components):
+        for i in range(n):
             var c = frame.components[i]
-            var cs = frame.comp_size(i)
-            var comp_w = cs[0]
-            var comp_h = cs[1]
-            ref plane = planes[i]
+            var h_samp = c.h_samp
+            var v_samp = c.v_samp
             var stride = strides[i]
-            var need_v_blend = filter == UpsampleFilter.Triangle and c.v_samp < frame.max_v
-            var direct = c.h_samp == frame.max_h and not need_v_blend
-            if direct:
+            if directs[i]:
                 var sy = y
-                if c.v_samp != frame.max_v:
-                    sy = min(y * c.v_samp // frame.max_v, comp_h - 1)
-                var co = sy * stride
-                for x in range(w):
-                    rows[i][x] = plane[co + x]
-            else:
-                var v_filter = filter if need_v_blend else UpsampleFilter.Nearest
-                var tap = general_vertical_tap(y, c.v_samp, frame.max_v, comp_h, v_filter)
+                if v_samp != frame.max_v:
+                    sy = min(y * v_samp // frame.max_v, comp_hs[i] - 1)
+                ensure_band_row(bands, prev_lasts, cur_by, i, sy >> 3, coeffs[i], quants[i], blocks_xs[i], padded_bxs[i], stride, comp_ws[i], False, ws)
+                copy_bytes(bands[i], (sy & 7) * stride, rows[i], 0, w)
+                continue
+            var v_filter = filter if need_vs[i] else UpsampleFilter.Nearest
+            var tap = general_vertical_tap(y, v_samp, frame.max_v, comp_hs[i], v_filter)
+            var y0 = tap[0]
+            var y1 = tap[1]
+            var fy = tap[2]
+            ensure_band_row(bands, prev_lasts, cur_by, i, y1 >> 3, coeffs[i], quants[i], blocks_xs[i], padded_bxs[i], stride, comp_ws[i], need_vs[i], ws)
+            var r1_off = (y1 & 7) * stride
+            if (y0 >> 3) == (y1 >> 3):
                 sample_general_row(
-                    plane, tap[0] * stride, plane, tap[1] * stride, tap[2], comp_w,
-                    c.h_samp, frame.max_h, frame.max_v, w, filter, rows[i],
+                    bands[i], (y0 & 7) * stride, bands[i], r1_off, fy, comp_ws[i],
+                    h_samp, frame.max_h, frame.max_v, w, filter, rows[i],
+                )
+            else:
+                sample_general_row(
+                    prev_lasts[i], 0, bands[i], r1_off, fy, comp_ws[i],
+                    h_samp, frame.max_h, frame.max_v, w, filter, rows[i],
                 )
         convert_row(color_space, format, rows, w, dst.out, y * row_stride)
         dst.row_done()

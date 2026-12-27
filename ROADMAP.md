@@ -266,18 +266,18 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 5.
     - Difficulty: 2 (test harness and small fast paths over tables that already match Rust). Model: sonnet.
 
-38. [claimed: Sonnet agent 2026-12-26] **Text: bidi and segmentation**
+38. [claimed: Opus agent 2026-12-27] **Text: bidi and segmentation**
     - Directory: crates/rune_text/. Upstream: rune-text `engine/bidi`, `segmenter/`, `whitespace`, `engine/analyze_punct` (6925 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
+    - Claimed by: Opus agent, Rune-port session (2026-12-27).
     - State: in progress, agent finished 2026-12-27; two items left. text_bidi/: bidi, whitespace, segmenter, bidi_unicode, bidi_ascii, analyze_core, analyze_punct, analyze, segmenter_os, segmenter_win32_state; tests test_bidi 7, test_whitespace 4, test_segmenter 9, test_analyze_punct 11, test_analyze 5, test_segmenter_os 12, test_graphemes 6 = 54 tests, all pass (re-run by me with `-I . -I text_bidi -I unicode -I text_types -I core -I motion -I text_ascii -I textlay`). Rust cargo test -p rune-text counts: engine::bidi 6, segmenter:: 31, engine::analyze 14, whitespace 16. The Analyzer, analyze_punct, ASCII punct tables and unicode.rs bits were not in textlay/, so they are ported in text_bidi/ (a second copy of what step 43 may hold in text_ascii/: reconcile when textlay grows). Golden vs Rust 0 diffs (agent-reported): bidi 65,200 cases and whitespace 20k (earlier); analyzer 20,000 random cases (per-char info, levels, paragraph bases, line bounds, Thai and CJK dictionary runs); segmenter 20,000 strings = 80,000 lines (words, word_ends, graphemes, line breaks under 4 strictness x 3 word options x ja_zh; Latin, CJK, Thai, Lao, Khmer, Burmese, emoji, marks, RTL mixes). Sentence boundaries have no upstream function, so not compared. Speed vs Rust release (agent-reported): segmenter about 1.3x slower (0.95 s vs 0.72 s over 20k strings); analyzer 3-4x slower (unfixed); analyze_punct and bidi not measured separately. The earlier "test_bidi takes 29 s" was a units misread: the test runner prints milliseconds (28 ms; 0.9 s wall including compile). Deviations: scan_printable_ascii_prefix is a plain loop (no SWAR); TextScanFlags replaced by scan_hint; RunSegmenter trait structs replace closures; macOS segmenter uses std.ffi external_call to CoreFoundation; OwnedDLHandle.call gives wrong output on Darwin, so the ICU route is Linux-only and compile-checked only. Not ported: Windows (icu.dll) and web (Intl.Segmenter) segmenters (no Mojo target); thread/atomics test win32_lang_load_table_concurrent_encounter_claims_single_warm; manifest_omits_* (read Cargo.toml); engine_wraps_spaceless_sea_paragraphs_at_narrow_width (needs TextSystem); capacity and pointer-reuse assertions; face-dependent shaping in ascii_table (step 43). No Rust bug found. Remaining: (1) the RTL layout comparison, unmet: textlay/ is LTR-only, against Rust TextSystem on 10 Hebrew and mixed strings (Arial) 62 of 122 output lines differ (Rust reorders runs and positions glyphs RTL; Mojo does neither); driver text_bidi/golden_rtl_layout.mojo; needs RTL support in textlay/ (another writer: steps 47-49); (2) analyzer speed 3-4x, target 1.3x. Left for step 101: runtime test of the Linux ICU path, Objective-C bindings.
     - Done when: levels and visual order equal Rust on BidiTest.txt and BidiCharacterTest.txt [U: check that upstream tests use them] plus 5k mixed LTR/RTL strings; textlay/ layouts with RTL runs equal `TextSystem`.
     - After: 29, 5.
     - Difficulty: 3 (UAX #9 is subtle but has a Rust twin and official conformance files). Model: sonnet.
 
-39. [claimed: Sonnet agent 2026-12-26] **Text fonts: fallback, collection, collate**
+39. [done; claimed: Sonnet agent 2026-12-26] **Text fonts: fallback, collection, collate**
     - Directory: crates/rune_text_fonts/. Upstream: rune-text-fonts `fonts/` except system_fonts and woff2 (step 26 already ported default_fonts and weight matching): fallback routing, full_faces, on_demand, lazy_pua, width_cache, collate, state, tracking (16400 lines).
     - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, agent finished 2026-12-27; correctness criterion met, speed over target. text_fonts/ now has 51 files (fallback, trak, collection, collate, optical_scale, width_cache, shared, inter_demand, layout_hooks, state, full_faces, lazy_pua, scripts, web_fallback, default_fonts, hidden_axes and the rest). 102 tests, all pass (re-run by me with `-I . -I text_fonts -I text_sysfonts -I font -I text_types -I core -I unicode -I motion -I brotli --fp-mode contract=off`; test_state_misc, test_web_fallback and test_width_cache need `-I text_sysfonts`, which is Codex step 40 code, so text_fonts now depends on it): collate 9, collection_more 4, collection 7, default_fonts 4, fallback 5, full_faces 5, inter_demand 5, layout_hooks 6, lazy_pua 3, on_demand_matching 4, optical_scale 3, scripts 4, shared 3, state_misc 10, trak 4, web_fallback 10, width_cache 16. Upstream has 92 tests in fonts/ (without system_fonts and woff2); the Rust crate has 191 with `--features "test-hooks woff2"`, all passing. Golden vs Rust 0 diffs (agent-reported): golden_state 80,984 lines (10k mixed Latin/CJK/emoji/symbol strings through the real pipeline: the per-cluster face choice equals Rust, which is the Done-when criterion), golden_collection 61,395, golden_fonts 14,800, golden_hidden_axes 126. SPEED golden_state vs Rust release (agent-reported): 186 ms vs 137 ms end to end = 1.35x; compute only 1.8x before the last cmap change (was 2.3x; gains from a face-list cache, a cache of parsed CSS family lists, a cmap coverage prefilter, a family-name index, byte-wise lowercase); what is left is Mojo String/List allocation, and more gain needs changes in font/cmap.mojo (outside this directory). Deviations: statics become explicit FontGlobals, MeasureScope and OpticalScales values; Arc, COW and mutex become value semantics; system fonts off and load_installed is a no-op (step 40); FNV hashes stand in for SipHash; custom font sets are keyed by content; platform collators and the closure wrappers not ported. Not portable: collection 9 tests (for_each_matching_face, shared-collection lock/COW, Arc pointer-identity blob test, mmap, fontconfig), default_fonts 5 (build-script and Cargo-feature scans), full_faces concurrency tests, lazy_pua 2 (need load_installed), platform_face (browser FFI). No Rust bug found. Remaining: speed to 1.3x (font/cmap.mojo, owner of step 41). normalize_static_font now exists in text_fonts/fonts_blob.mojo (used by golden_state; test_state_misc only checks the empty-input case).
+    - State: completed 2026-12-27 (correctness). crates/rune_text_fonts/: 51+ files (fallback, trak, collection, collate, optical_scale, width_cache, shared, inter_demand, layout_hooks, state, full_faces, lazy_pua, scripts, web_fallback, default_fonts, hidden_axes, normalize_static_font in fonts_blob.mojo). Tests (re-run by me): 102 pass for the step; the 6 test_sysfont_* and test_system_fonts files that need native libraries (CoreText, Fontconfig, file loader) fail under plain mojo run with "Symbols not found" and need the link flags in their run script, as before the restructure; they belong to text_sysfonts (step 40). Golden vs Rust 0 diffs (agent-reported): golden_state 80,984 lines, golden_collection 61,395, golden_fonts 14,800, golden_hidden_axes 126. Speed, not optimised (agent-reported): golden_state 1.35x Rust (186 ms vs 137 ms). Deviations: FontGlobals, MeasureScope and OpticalScales explicit values; Arc/COW/mutex become value semantics; system fonts off, load_installed no-op (step 40); FNV hashes for SipHash; custom font sets keyed by content; platform collators and closure wrappers not ported. Not ported (non-portable): 9 collection tests (for_each_matching_face, shared-collection lock/COW, Arc pointer identity, mmap, fontconfig), 5 default_fonts build-script and Cargo-feature scans, full_faces concurrency, 2 lazy_pua (need load_installed), platform_face (browser FFI). No Rust bug found.
     - Done when: fallback face chosen per cluster equals Rust for 10k strings mixing Latin, CJK, emoji and symbols over the bundled fonts.
     - After: 26, 24.
     - Difficulty: 3 (routing tables and caches with exact face choice, few callbacks). Model: sonnet.
@@ -370,9 +370,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 49, 42, 43.
     - Difficulty: 3 (glue over the earlier text steps plus a big test corpus). Model: sonnet.
 
-51. [open] **rune-font: hinting, colour, bitmap, audit**
+51. [claimed: Haiku agent 2026-12-27] **rune-font: hinting, colour, bitmap, audit**
     - Directory: crates/rune_font/. Upstream: rune-font `hint/` (TrueType bytecode), `color/` (COLR/CPAL), `bitmap/` (sbix/CBDT), `audit/` (15353 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open. Covers step 6's leftovers "hint/bitmap/color/audit". Not left out: hinting and colour fonts are ported.
     - Done when: hinted outlines for 50 faces x 9-48 px, COLR layers and bitmap strikes equal Rust.
     - After: 6.
@@ -394,25 +394,25 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 52, 31.
     - Difficulty: 4 (CoreGraphics FFI from Mojo, output depends on the OS). Model: opus.
 
-54. [open] **json, url, time, patch: rest**
+54. [claimed: Haiku agent 2026-12-27] **json, url, time, patch: rest**
     - Directory: crates/rune_json/, crates/rune_url/, crates/rune_time/, crates/rune_patch/. Upstream: rune-json parser, lex, cursor, tape, writer, encode beyond escaping, value, value_impls, object, pointer, macros; rune-url WHATWG parser, host, form, mutate, file_path; rune-time clocks; rune-patch bidiff (diff, suffix) and reader (16088 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open. Codex-owned directories (steps 13-20): ask first. Leftovers of steps 14, 15, 19 and 20. Left out: rune-time wasm.rs and wasm_tests.rs, because Mojo 1.3 has no wasm target, alternative none needed.
     - Done when: upstream tests incl. tests/rfc8259.rs and tests/whatwg.rs pass; outputs equal Rust on 50k fuzz inputs.
     - After: 20, 15, 14, 19.
     - Difficulty: 2 (small zero-dependency crates with test suites). Model: sonnet.
 
-55. [open] **base64 and log: rest**
+55. [claimed: Haiku agent 2026-12-27] **base64 and log: rest**
     - Directory: crates/rune_base64/, crates/rune_log/. Upstream: rune-base64 `Engine` slice and vec APIs (encode_string, encode_slice, decode_vec, decode_slice), error, tests/rfc4648.rs (crate: 1428 lines); rune-log `Log` trait, set_logger, logger, set_max_level, Record and Metadata builders, macros, tests/log.rs (crate: 1289 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open. Leftover of steps 13 and 16, which ported only owned encode/decode and levels/filters. Codex-owned directories (PORTING.md): ask first. `&'static dyn Log` has no Mojo twin: use a global sink from a fixed set or a thin function pointer (step 23 pattern).
     - Done when: tests/rfc4648.rs and tests/log.rs ported and passing; slice APIs equal Rust on the 74,244 step-13 cases; formatted records equal Rust.
     - After: 13, 16, 23.
     - Difficulty: 2 (small crates with tests; only the global logger needs a design). Model: sonnet.
 
-56. [open] **rune-core: live and latest (single-threaded redesign)**
+56. [claimed: Haiku agent 2026-12-27] **rune-core: live and latest (single-threaded redesign)**
     - Directory: crates/rune_core/, crates/rune_motion/. Upstream: rune-core live.rs and live/ (handles, seqlock, source, wake, rest_within), latest.rs and latest/ (core, limiter, refusal), with their tests (4724 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open. Leftover of steps 2 and 34 ("missing live/latest (needs single-threaded redesign)"); taken out of step 57 because it is a design job. Rust uses a seqlock and cross-thread wakes; keep the observable behaviour (versions, coalescing, refusal, rest detection) with a single-threaded store and an explicit wake queue (threads: step 158). Write the design here before coding.
     - Done when: the upstream live and latest tests (tests.rs, wake_tests, rest_within_tests, refusal_tests) pass except those that test thread races (list them here); 10k recorded publish/read sequences give the same values and versions as Rust.
     - After: 34.
@@ -434,9 +434,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 3, 33.
     - Difficulty: 3 (large scene state machine, exact floats). Model: sonnet.
 
-59. [claimed: Sonnet agent 2026-12-26] **rune-layout: 1e20-scale mismatches in the generic path**
+59. [claimed: Haiku agent 2026-12-27] **rune-layout: 1e20-scale mismatches in the generic path**
     - Directory: crates/rune_layout/. Upstream: rune-layout solver/ and flex/ generic path (already ported; 0 new lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: in progress, stopped on request 2026-12-26. Fixed (agent-reported causes): the harness printed with Int(Float64(v)*10000), which saturates near 9.2e14; solver.mojo sum order in distribute_remaining_free_space and resolve_flexible_lengths; a NaN first-baseline not filtered; `free != 0 and is_finite` now is_normal; new flex_parent_resolution in layout/aspect.mojo fixed mixf13_1331. layout/golden/ now has the exact-f32-bit harness (cmp.py, build.sh, run.sh, fuzz_all.sh, gen_extreme.py, bit-printing Rust drivers). Verified by me after the last change: 41 layout tests pass; `fuzz_all.sh` over 94 scene files = 151,664 scenes: 151,625 exact, 38 differ only in the sign bit of a NaN, 1 real mismatch (flexf1_1916, ex_flex1 with inf values). Three Mojo traps in that run were Mojo/Rust output files wrongly included as scene inputs (Rust errors, Mojo traps on malformed scene text: robustness gap). Speed not re-measured after the aspect.mojo change. Remaining: scene flexf1_1916; the NaN sign difference (Mojo optimiser flips the sign; cmp.py treats NaNs as equal when sign-only); re-measure speed; make the Mojo scene parser return an error instead of trapping.
     - Done when: an extreme-value fuzz set (1e20-scale sizes, margins, gaps) has 0 mismatches over 20k scenes and is part of the standard fuzz run.
     - After: 32.
@@ -466,10 +466,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 61.
     - Difficulty: 2 (well-specified codecs with a Rust twin). Model: sonnet.
 
-63. [claimed: Sonnet agent 2026-12-26] **JPEG decoder**
+63. [done; claimed: Haiku agent 2026-12-27] **JPEG decoder**
     - Directory: crates/rune_jpeg/. Upstream: rune-jpeg, whole crate (baseline, extended, progressive) (7746 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, stopped on request 2026-12-26. jpeg/: error, idct, huffman, info, markers, scan, color, decode, render (.mojo) and tests test_jpeg 10, test_conformance 7, test_decode_fast 6, test_upsample_fast 6, test_regressions 8 = 37 tests, all pass (re-run by me). Ported: row API (decode_rows, decode_rgb8_rows with a RowSink struct), streaming strips, fused YCbCr, borrowing BitReader with SWAR refill, vectorised IDCT and RGB(A) conversion. Golden vs Rust 0 diffs (agent-reported; 1,016 JPEGs, 17,083 lines). Speed vs Rust (agent-reported): about 1.0x, except progressive 28 ms vs 24 ms; progressive and 4:2:0 gaps not profiled. Deviations: errors are Rust Debug text; row-callback failure emulated with fail_at; *_into emulated via dst_len; render_coeffs_general uses full planes. Rust looked wrong nowhere. Remaining: append_* tile helpers, RowScratch check, rolling bands in render_coeffs_general, profile progressive and 4:2:0.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: completed 2026-12-27 (correctness). crates/rune_jpeg/: decode.mojo (render_coeffs_general now uses a rolling 8-row band cache per component, no full planes), render.mojo (check_row_scratch, fused YCbCr triangle conversion), plus the earlier files. The append_* tile helpers are not ported: the Mojo RowSink writes straight into the output at y*row_stride, so staging has no output effect (documented in the render.mojo header). 37 tests pass under --Werror (re-run by me: test_conformance 7, test_decode_fast 6, test_jpeg 10, test_regressions 8, test_upsample_fast 6). Rust cargo test -p rune-jpeg: 18 + 8 + 12, 0 failed. Golden vs Rust: 0 diffs on 1,016 JPEGs (list.txt 668 + list2.txt 348), agent-reported. Speed, not optimised (agent-reported): aerial 1.0x Rust (120 ms vs 141 ms); 4:2:0 0.9-1.0x (17.1-19.2 ms vs 18.7 ms); progressive 1.2x (24.3-28.3 ms vs 23.9 ms; was 29.3-29.6 ms before this session). Speed notes for the next agent: progressive scan decode and the 4:2:0 triangle conversion are the hot spots (not profiled further).
     - Done when: decoded pixels byte-identical to Rust on 500 JPEGs incl. progressive and CMYK.
     - After: none.
     - Difficulty: 3 (IDCT and upsampling must match bit for bit). Model: sonnet.
@@ -482,10 +482,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: none.
     - Difficulty: 3 (two codecs (lossy and lossless) with exact output). Model: sonnet.
 
-65. [claimed: Sonnet agent 2026-12-26] **OpenEXR codec and AVIF container parser**
+65. [done; claimed: Haiku agent 2026-12-27] **OpenEXR codec and AVIF container parser**
     - Directory: crates/rune_exr/, crates/rune_avif_parse/. Upstream: rune-exr and rune-avif-parse, whole crates (11327 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, stopped on request 2026-12-26. Both crates ported. exr/: exr_*.mojo (f16, types, error, header, piz, compress, decode, encode), avif_* (error, reader, props, meta, parse), tests test_exr 5, test_avif 14 (all 12 upstream avif.rs tests), test_avif_regress 3 = 22 tests, all pass (re-run by me with `-I exr -I deflate`). Golden vs Rust 0 diffs (agent-reported): EXR decode about 11k lines and encode 235 lines after the speed changes; AVIF 15,261 lines (261 generated containers, 24 malformed, 16 real .avif files, about 7,000 corrupted variants). The deflate `needed` payload is recovered by bisection in exr_compress.mojo (deflate/ untouched). Speed vs Rust (agent-reported, one run per file, not re-measured after the last edits): uncompressed 1.6x, ZIP/ZIPS 1.0-1.1x, real files 1.1-1.4x, PIZ 1.1-1.6x. Deviations: Compression.None is Uncompressed; OutOfMemory never raised. Remaining: exr unit tests (piz_tests, gather_tests, compress_fast_tests) and the SWAR fast-path ports (HufBitReader invariants, SWAR helpers).
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: completed 2026-12-27 (correctness). crates/rune_exr/: exr_*.mojo (incl. exr_compress with the SWAR helpers swar_add_u8, swar_prefix_sum_u8, sum_even_end, and exr_piz with the 8-byte HufBitReader refill); crates/rune_avif_parse/: avif_*.mojo, golden/avif_golden.mojo (moved from rune_exr). Tests pass under --Werror (re-run by me): test_exr 5, test_exr_compress_fast 6, test_exr_piz 8, test_exr_gather 3, test_avif 14, test_avif_regress 3. Rust: rune-exr lib unit 18, adversarial 9, conformance 11; rune-avif-parse avif 11, regressions 3. Not ported: append_gather_matches_write_without_reallocation (no append-gather API or capacity identity in Mojo; value checks covered by the write_* comparisons). cfg(test) helpers are ordinary library functions. SWAR loads assume little-endian. Golden vs Rust: 0 diffs, EXR decode 11,567 lines, EXR encode 235, AVIF 15,261 (agent-reported). Speed, not optimised (agent-reported, one run each, Mojo/Rust time): uncompressed 1.70x, RLE 1.65x, ZIP 1.14x, ZIPS 1.10x, dustsheet 1.10x, flare 1.16x, flaresheet 1.05x, twinkle 1.35x, PIZ 8192x32 1.03x, PIZ multichunk 1.10x.
     - Done when: EXR pixels (f16/f32 by bit pattern) and parsed AVIF boxes equal Rust on fixtures.
     - After: 61.
     - Difficulty: 2 (container parsing and simple compression). Model: sonnet.
@@ -506,10 +506,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: none.
     - Difficulty: 3 (compressor must match Rust's exact choices). Model: sonnet.
 
-68. [open] **SVG: parser, CSS, compiler**
+68. [in progress; claimed: Haiku agent 2026-12-27] **SVG: parser, CSS, compiler**
     - Directory: crates/rune_svg/. Upstream: rune-svg xml, css, compile, geom, limits, lib, tests (16284 lines).
-    - Claimed by: unclaimed.
-    - State: open.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: in progress (partial), Haiku agent 2026-12-27. crates/rune_svg/: xml_types, xml_arena, xml_mod (_parse_float32 now uses svg_bytes.parse_decimal), svg_bytes, css_props, css_parse, css_selector, css_color, css_mod, geom, limits, path_geom, path_conic, path_data, compile_num, compile_shapes (parse_transform, parse_path_d with all 20 commands, emit_svg_arc, rect/circle/ellipse/line/poly, build_shape; trig via rune_libm to match Rust libm). Tests: test_xml_entity 2, test_filter_ops 4 pass (re-run by me). Smoke probes only for compile_shapes; no Rust golden yet. No upstream unit tests ported yet. Left: the compile pipeline (scratch, walk, style, elements, defs, canvas, resources, marker, image, mod; about 4k Rust lines; needs blit/aaa stand-ins); the golden harness (a scratch copy of the crate, since cmds is pub(crate)); shapes_fast_tests (num parity with Rust f32 parse, needs a Rust-generated table); xml scan_tests; css parse/selector/color/props tests; compile fast tests. Upstream cargo count 161 with --features svg (not re-run).
     - Done when: compiled draw lists equal Rust for the resvg test suite [U: fixture source] and the bundled icons.
     - After: 61, 9.
     - Difficulty: 3 (large parser plus CSS cascade, exact geometry). Model: sonnet.
@@ -530,10 +530,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 69, 52.
     - Difficulty: 3 (geometry with exact masks). Model: sonnet.
 
-71. [open] **rune-image: decode, pixels, transforms**
+71. [in progress; claimed: Haiku agent 2026-12-27] **rune-image: decode, pixels, transforms**
     - Directory: crates/rune_image/. Upstream: rune-image core: decode, pixels, header, image, transform, limits, place, contain/cover, scaled, decoded, blocks, probe, lib, tests and the crate's other modules not listed in the other rune-image steps (34585 lines).
-    - Claimed by: unclaimed.
-    - State: open.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: in progress (partial), Haiku agent, report 2026-12-27. Verified (agent-reported, goldens re-run): mips/area.mojo matches upstream mips/area.rs and area/horiz.rs on the covered paths (opaque dyadic, opaque generic, straight-alpha RGBA, emit, validate); not ported: the f64 precise path for ratio > 16384 (raises NotPorted) and the alive hooks. Goldens 0 diffs: area 400 cases; contain 20, cover 40, cropscale 20, scaled5 20; golden_step71 60 lines; place sweep 12,997 lines (needs --Werror --fp-mode contract=off: a plain run gives 428 one-ulp diffs). Tests (re-run by me earlier): test_limits 2, test_pixels_convert 3. Rust cargo test -p rune-image --lib: 646 pass, 1 unrelated fail (codec_feature_tests web_browser), 2 ignored; integration not counted. Left: decoded.rs, blocks.rs, image.rs/finish.rs, readback.rs (no Mojo files); header probes bmff, av1, exr, jxl, ktx2 (raise NotPorted); embedded ICC conversion (only cicp); encode wiring (only png_encode; crop_and_encode and to_png not wired; WebP lossless encode not ported; JPEG encode is step 73); upstream unit tests about 5 of 649 ported (still to port: pixels 24, decode 13, probe 11, header 12, place 10, contain 11, transform 6, cover 12, scaled 14).
     - Done when: decoded and transformed pixels equal Rust for all fixture images.
     - After: 62, 63, 64.
     - Difficulty: 3 (glue over codecs plus colour conversion exactness). Model: sonnet.
@@ -554,9 +554,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 71, 65.
     - Difficulty: 5 (AV1 and JXL decoders are large and research-grade [U: how much of them is in-crate]). Model: opus.
 
-74. [open] **rune-paint: rest**
+74. [claimed: Haiku agent 2026-12-27] **rune-paint: rest**
     - Directory: crates/rune_paint/. Upstream: rune-paint parts step 4 left out: subtree_capture, backdrop_math, effects_pod, shader_consts, shader_spec, spatial, homography, atlas, clip radii (8216 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open. Codex-owned directory: ask first.
     - Done when: ported upstream tests pass; packed instances equal Rust.
     - After: 4.
@@ -578,10 +578,11 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 25, 75.
     - Difficulty: 2 (small file with the existing scene harness; LCD gamma needs bit care). Model: sonnet.
 
-77. [claimed: Sonnet agent 2026-12-26] **rune-shape: strokes, triangulation, gradients**
+77. [claimed: Haiku agent 2026-12-27] **rune-shape: strokes, triangulation, gradients**
     - Directory: crates/rune_shape/. Upstream: rune-shape parts step 9 left out: stroke (hybrid, ribbon, contours, dash), triangulate, planar, area, gradient, diagram (15372 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, stopped on request 2026-12-26. shape_stroke/: stroke_* (core, joins, dash, simple, ribbon, hybrid, contours, expand, planar, triangulate, golden), area, gradient, diagram, rounded_rect_points; tests: area 8, diagram 7, gradient 6, stroke_fast 13, stroke_perf 7, stroke_upstream 8, stroke 6, triangulate 12 = 67 tests, all pass (re-run by me with `-I shape_stroke -I shape -I libm -I core -I paint -I alloc --fp-mode contract=off`). Golden vs Rust 0 diffs (agent-reported): stroke expand 12,000 cases (2,000 re-run incl. opaque-dashed and clip variant), triangulate and triangulate_compound 15,000, gradient/rounded_rect_points/area 20,000, diagram 20,000; fallbacks exercised (first 3,000 stroke cases: 837 direct, 67 hybrid, 2,096 planar). Rust crate: 124 unit tests and 15 doc tests pass. Deviations: scratch pools and TLS hooks not ported; closures became explicit state; dash_straight_segment returns a segment list; u32::MAX-vertex fallback not ported; no Rust bug found. Remaining: simple_fast_tests, scratch/pool tests, Shape-based tests, BVH unit test, hybrid segment counts not exposed; the wavy-star timing never measured alone.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: in progress, stopped on request 2026-12-26. shape_stroke/: stroke_* (core, joins, dash, simple, ribbon, hybrid, contours, expand, planar, triangulate, golden), area, gradient, diagram, rounded_rect_points; tests: area 8, diagram 7, gradient 6, stroke_fast 13, stroke_perf 7, stroke_upstream 8, stroke 6, triangulate 12 = 67 tests, all pass (re-run by me with `-I shape_stroke -I shape -I libm -I core -I paint -I alloc --fp-mode contract=off`). Golden vs Rust 0 diffs (agent-reported): stroke expand 12,000 cases (2,000 re-run incl. opaque-dashed and clip variant), triangulate and triangulate_compound 15,000, gradient/rounded_rect_points/area 20,000, diagram 20,000; fallbacks exercised (first 3,000 stroke cases: 837 direct, 67 hybrid, 2,096 planar). Rust crate: 124 unit tests and 15 doc tests pass. Deviations: scratch pools and TLS hooks not ported; closures became explicit state; dash_straight_segment returns a segment list; u32::MAX-vertex fallback not ported; no Rust bug found. Remaining: simple_fast_tests, scratch/pool tests, Shape-based tests, BVH unit test, hybrid segment counts not exposed; the wavy-star timing never measured alone. Decision 2026-12-27 (user): the 8 scratch and pool tests are a recorded deviation, not ported: 2 simple_fast (heap_bytes, unwind), 2 contours, 2 hybrid, 1 ribbon, 1 stroke_fast TLS. The port has no pools or thread-locals; scratch is per call. Stroke output is unaffected. Update 2026-12-27 (agent-reported, test_shape_triangles re-run by me: 12 pass): 89 Mojo tests in 11 files pass; ported 12 of the 23 shape_tests.rs cases that use only triangulate, triangulate_compound and Path. Still open: 11 Shape-based cases in shape_tests.rs and 2 in stroke_tests.rs (need a Mojo Shape type: Op variants, drawn and trimmed by path length, overlaps, equality, arena); 2 fill_svg tests (need svg_path.rs, not ported). Goldens unchanged, 0 diffs.
+
     - Done when: stroke outlines and triangles equal Rust on 5k random paths, floats by bit pattern.
     - After: 9.
     - Difficulty: 3 (robust geometry with exact floats). Model: sonnet.
@@ -602,17 +603,17 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 71, 69, 78.
     - Difficulty: 3 (glue over the SVG and vector steps). Model: sonnet.
 
-80. [claimed: Sonnet agent 2026-12-26] **CommonMark and GFM parser**
+80. [done; claimed: Haiku agent 2026-12-27] **CommonMark and GFM parser**
     - Directory: crates/rune_markdown/. Upstream: rune-markdown, whole crate (13285 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, stopped on request 2026-12-26. markdown/: md_*.mojo (whole crate), golden.mojo, tools/. 85 tests (agent-reported: all 35 upstream integration tests, all 11 internal test modules, 3 of its own); re-run by me: test_commonmark_more 9, test_markdown 11, test_parity 20, test_unicode_streaming 15, test_unit_basic 6, test_unit_blocks 10, test_unit_inlines 14 = 85 pass (`-I markdown -I unicode -I core -I text_types`). Golden diff vs Rust empty on small, big and adversarial corpora after the speed edits (agent-reported); NOT re-run on the fuzz corpora after those edits. No streaming API exists upstream (eager Vec iterator). Not portable (Cow identity, size_of, Vec capacity, SpanLines enum): listed in each test file header. Deviations (none change output): flat Event struct; Alignment.None is Unset; Parser returns the full event list; SWAR/fast paths dropped. SPEED vs Rust (agent-reported): about 5x slower on prose, 4x on tables, 4x on mixed; top cost heap allocation (tables cut from 11x to 4x). Remaining: profile prose, cut per-event allocation, re-run the golden on the fuzz corpora.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: completed 2026-12-27 (correctness). crates/rune_markdown/: md_*.mojo (whole crate), golden.mojo, tools/. 85 tests pass under --Werror (re-run by me: test_commonmark_more 9, test_markdown 11, test_parity 20, test_unicode_streaming 15, test_unit_basic 6, test_unit_blocks 10, test_unit_inlines 14). Rust cargo test -p rune-markdown: 91 (lib 37, commonmark 19, parity 20, unicode_and_streaming 15); the Mojo count is not one to one. Golden vs Rust: 0 diff bytes on corpus_small (179,702 lines), corpus_big (2,354,981), corpus_adv (246,105), fuzz c_11 (5,358,034) and c_23 (5,383,477) (agent-reported). Speed, not optimised (agent-reported, one run each, best of 5): prose 4.6x Rust (52.4 ms vs 11.3), tables 3.9x (116.9 vs 29.7), mixed 3.9x (68.0 vs 17.7). Speed notes for the next agent: parse_segmap (inline scanner) is about 1/3 of samples, emit_plain about 1/6; the 248-byte Event struct (5 Lists and 3 Strings per event) costs moves and destructors; each Text event allocates one String. Allocation-cut edits were tried and reverted. Not ported (test headers): Cow identity checks, size_of and Vec capacity assertions, SpanLines enum layout, PLAIN_TRIGGERS byte-table test, front_coded_table_invariants (Rust table layout), some util_fast_tests internals. No Rust bug found. No streaming API upstream (eager Vec iterator).
     - Done when: event streams equal Rust on the CommonMark and GFM spec tests.
     - After: none.
     - Difficulty: 2 (spec-driven parser with a test suite). Model: sonnet.
 
-81. [open; replace] **Code highlighter**
+81. [claimed: Haiku agent 2026-12-27] **Code highlighter**
     - Directory: crates/rune_highlights/. Upstream: rune-highlights hand-written runtime (the 197,775-line generated_highlights.rs.inc, translated from WebAssembly, is not counted) (17526 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
     - State: open, replace. Replace: do not port the generated file by hand; write a WebAssembly-to-Mojo translator (or reuse upstream's generator) and port the runtime around it (listed in step 158).
     - Done when: highlight spans equal Rust for 500 source files in 20 languages.
     - After: 36.
@@ -642,10 +643,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 44.
     - Difficulty: 2 (plain data model with tests). Model: sonnet.
 
-85. [claimed: Sonnet agent 2026-12-26] **rune-present: frame timing and pacing**
+85. [done; claimed: Haiku agent 2026-12-27] **rune-present: frame timing and pacing**
     - Directory: crates/rune_present/, crates/rune_core/. Upstream: rune-present, whole crate (19558 lines).
-    - Claimed by: Sonnet agent, Rune-port session (2026-12-26).
-    - State: in progress, stopped on request 2026-12-26. present/: pacing (frame_cap, link_machine, compositor_clock, drain + plateau, display_link + rules), pose_telemetry, timing: surface_stats, stall, encoded_types, gpu, touch, presented, fast_paths, stage gate, worker. 100 tests in 11 files, all pass (re-run by me with `-I present -I core -I motion`): display_link 15, drain 32, fast_paths 4, gpu 4, pose 2, present_pacing 15, stage 2, stall 8, surface_stats 7, touch 6, worker 5. Golden: Mojo output byte-identical to the Rust crate on 950,664 lines incl. pose, RebuildLink, Exhausted, meter, stall, gpu, touch, presented, fast_paths, stage gate, worker (agent-reported; not re-run for stability after adding the worker). Rust `cargo test -p rune-present` has 133 tests; Mojo has 100 (a subset plus a few own). The surface_stats walk test runs at full length 5 in about 2 s (earlier misread). Deviations: Instants and Durations are Int ns with an injected `now`; the meter owns its stats; spin warnings returned as strings; poisoned-mutex and diagnostic-tap tests skipped; None enum cases renamed NoRun and NoAction; nothing wrong found in the Rust. Remaining: build, scope and scope/slot, the encoded FrameEncoded and FrameReports, 33 Rust tests not ported. ios left out (Mojo targets only Linux and macOS).
+    - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+    - State: completed 2026-12-27 (correctness), Haiku agent. crates/rune_present/: pacing, drain, display_link, stall, surface_stats, touch, presented, fast_paths, stage gate, worker, pose, plus build.mojo, scope_state.mojo, scope.mojo, encoded_reports.mojo, encoded_input.mojo; encoded_types.mojo gained FrameEncoded and SampledSurfaceFrame. Tests: 119 in 14 files, all pass under --Werror (re-run by me: build 14, display_link 15, drain 32, encoded_reports 4, fast_paths 4, gpu 4, pose 2, present_pacing 15, scope 1, stage 2, stall 8, surface_stats 7, touch 6, worker 5). Rust cargo test -p rune-present: 133; 18 ios tests out on purpose (Mojo targets Linux and macOS only); 113 ported; 2 not portable (concurrent push/drain race, panic-unwind guard). Golden vs Rust: Mojo output byte-identical to the Rust crate on 950,664 lines (agent-reported; not rerun by me). The golden does not exercise build, scope or FrameEncoded/FrameReports: those are covered by tests only. Deviations (in each file header): Rust closures, thread-locals and Arc/Rc replaced by an explicit Timing value and logs; SmallBuf spill and capacity asserts dropped; reentrant callback test sequentialised; enabled-gate thread push done on one thread; Instants and Durations are Int ns with an injected now. Speed: not measured under controlled conditions; no speed number recorded.
     - Done when: state machine traces equal Rust on 1k recorded frame timelines.
     - After: 2, 3.
     - Difficulty: 2 (zero-GPU state machines with tests). Model: sonnet.
@@ -770,9 +771,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
      - After: 90, 84.
      - Difficulty: 3 (tree building with a Rust twin). Model: sonnet.
 
-101. [open] **rune-objc and rune-mac**
+101. [claimed: Haiku agent 2026-12-27] **rune-objc and rune-mac**
      - Directory: crates/rune_objc/. Upstream: rune-objc whole crate (ObjC runtime, block ABI, CoreFoundation, AppKit, Metal, AVFoundation, CoreText bindings); rune-mac (226 lines) (31285 lines).
-     - Claimed by: unclaimed.
+     - Claimed by: Haiku agent, Rune-port session (2026-12-27).
      - State: open. Replaces the hand-written shim of step 31. Block ABI needs care without closures.
      - Done when: mac/ (step 31) runs on the ported bindings; the upstream tests that do not need a GUI pass.
      - After: 31.
@@ -875,10 +876,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
      - After: 108, 103.
      - Difficulty: 5 (second GPU backend on another OS, not testable on this Mac). Model: opus.
 
-114. [open] **rune-window: core types**
+114. [in progress; claimed: Haiku agent 2026-12-27] **rune-window: core types**
      - Directory: crates/rune_window/. Upstream: rune-window platform, keyboard, event_loop, dpi, window, monitor, cursor, event, backend and tests (11398 lines).
-     - Claimed by: unclaimed.
-     - State: open.
+     - Claimed by: Haiku agent, Rune-port session (2026-12-27).
+     - State: in progress (partly done), Haiku agent 2026-12-27. crates/rune_window/: keyboard.mojo (NativeKey, Key, KeyLocation, ModifiersState, ModifiersKeys, Modifiers, KeyEvent, all 194 KeyCodes), dpi.mojo, smol_str.mojo, event_state.mojo, event.mojo, cursor.mojo, icon.mojo, window.mojo; tests test_dpi 7, test_keyboard 10, test_event 1 (of 5 upstream), test_window_types 3 (of 8 upstream) = 21 tests, all pass (re-run by me). Golden vs Rust (agent-reported): keyboard 327,895 lines and DPI 202,361 lines, both 0 diffs. Rust cargo test -p rune-window: 75 pass. Deviations: flat layout (keyboard.mojo, no keyboard/ folder); borrowed Key<&str> form dropped; CursorGrabMode::None is NoGrab; BadImage and BadIcon are structs with a kind code, from_rgba raises instead of returning Result. Left: monitor.rs, backend.rs, event_loop.rs (ControlFlow, error types, StartCause, Event<T>); InnerSizeWriter and ScaleFactorChanged; WindowAttributes, Fullscreen, the Window handle, WaylandWmState::to_tuple; Windows resource icon constructors; 4 event_tests and 5 window_tests that need those modules.
      - Done when: keyboard and scancode tables, DPI math equal Rust.
      - After: 36.
      - Difficulty: 2 (types and tables). Model: sonnet.
@@ -939,9 +940,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
      - After: 120.
      - Difficulty: 3 (many small OS integrations). Model: sonnet.
 
-122. [open] **Linux bindings: X11, Wayland, xkb, D-Bus, unix**
+122. [claimed: Haiku agent 2026-12-27] **Linux bindings: X11, Wayland, xkb, D-Bus, unix**
      - Directory: crates/rune_x11/, crates/rune_wayland/, crates/rune_xkb/. Upstream: rune-x11, rune-wayland, rune-xkb, rune-dbus, rune-unix, whole crates (28308 lines).
-     - Claimed by: unclaimed.
+     - Claimed by: Haiku agent, Rune-port session (2026-12-27).
      - State: open. dlopen bindings become Mojo `DLHandle` calls; rune-dbus wire codec is pure and testable here.
      - Done when: D-Bus codec equals Rust on fixtures; X11/Wayland connect on a Linux box [U: needs Linux].
      - After: none.
@@ -1187,9 +1188,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
      - After: 129, 77.
      - Difficulty: 3 (layout algorithms with a Rust twin). Model: sonnet.
 
-153. [open] **rune-audio decoders**
+153. [claimed: Haiku agent 2026-12-27] **rune-audio decoders**
      - Directory: crates/rune_audio/. Upstream: rune-audio, whole crate: WAV, AIFF, FLAC, Ogg, MP3, MP4, AAC, Vorbis, Opus (36446 lines).
-     - Claimed by: unclaimed.
+     - Claimed by: Haiku agent, Rune-port session (2026-12-27).
      - State: open.
      - Done when: decoded samples equal Rust bit for bit on fixtures.
      - After: none.
