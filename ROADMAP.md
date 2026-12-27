@@ -458,10 +458,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: none.
     - Difficulty: 2 (self-contained, exact-output algorithm with tests). Model: sonnet.
 
-62. [open] **PNG/APNG and GIF codecs**
+62. [done; claimed: Sonnet agent 2026-12-27] **PNG/APNG and GIF codecs**
     - Directory: codecs/. Upstream: rune-codecs, whole crate (11996 lines).
-    - Claimed by: unclaimed.
-    - State: open.
+    - Claimed by: Sonnet agent 2026-12-27.
+    - State: done. codecs/: 13 library files codecs_{error,crc32,png_*,gif_*}.mojo (PNG, APNG, GIF decode; PNG encode), codecs_golden_driver.mojo, 10 test files test_codecs_*.mojo = 65 tests (Rust cargo test -p rune-codecs: 65), all pass (re-run by me with `-I codecs -I deflate`). Codex png_decode.mojo and test_png_decode.mojo are untouched and not reused (they cover only non-interlaced RGB8/RGBA8/indexed). Golden vs Rust 0 diffs (agent-reported): 53-file PngSuite corpus 2,508 lines; 1,812 generated files (719 GIFs, APNG, corrupted) 64,371 lines; 191 encode cases byte-identical. Speed Mojo/Rust (agent-reported): PNG decode RGBA 1024x1024 1.24x, RGB 1.17x, GIF decode 0.79x, PNG encode 1.15x; the rest of the PNG gap is the deflate port. Deviations: deflate MemoryLimitExceeded prints `needed: Some(?)` because deflate/ does not carry `needed`; readers own byte copies; errors latch as strings; PixelBatch, push_slice and RowPumpScratch not ported (their tests covered through FrameSink.push_one and _push_code; LZW batching collapsed); unfilter_row_shifted covered by an overlap-capable unfilter_row. No Rust bug found.
     - Done when: decoded pixels equal Rust for PngSuite and 200 GIF/APNG fixtures; encoded bytes equal Rust.
     - After: 61.
     - Difficulty: 2 (well-specified codecs with a Rust twin). Model: sonnet.
@@ -490,10 +490,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 61.
     - Difficulty: 2 (container parsing and simple compression). Model: sonnet.
 
-66. [open] **Brotli and WOFF2**
+66. [claimed: Sonnet agent 2026-12-27] **Brotli and WOFF2**
     - Directory: brotli/. Upstream: rune-brotli whole crate; rune-text-fonts `fonts/woff2` (6542 lines).
-    - Claimed by: unclaimed.
-    - State: open.
+    - Claimed by: Sonnet agent 2026-12-27.
+    - State: in progress, agent finished 2026-12-27; one function left. brotli/: brotli_{error,bit,tables,huffman,context,dict,dict_data,mem,decode,reader,vectors,golden,bench}.mojo, woff2_{cursor,glyf,sfnt,decode,golden,bench}.mojo, test_brotli 21 and test_woff2 14 = 35 tests, all pass (re-run by me with `-I brotli -I font -I text_fonts -I unicode -I core`; Rust cargo test: 21 and 14). Golden vs the real crates 0 diffs (agent-reported): Brotli 17,230 lines x 3 API variants (upstream vectors, brotli-CLI streams, bit flips, truncations, garbage, all error kinds); WOFF2 785 lines x 4 limit variants (15 real fonts, glyf/hmtx mutations, header and directory flips, cuts, TTC, zip bombs), 15 SFNT outputs byte-identical. Speed vs Rust (agent-reported): Brotli 0.75-0.85x (faster), WOFF2 1.04-1.18x. Deviations: errors are strings; OutOfMemory never raised; Read is a concrete ReadSource; huge_mlen capacity assertion relaxed to <= 2*cap + 8192 because List growth is geometric. No Rust bug found. Remaining: normalize_static_font (needs FontBlob from step 39).
     - Done when: decompressed bytes equal Rust on the brotli test vectors; WOFF2 fonts decode to the same SFNT bytes.
     - After: 39.
     - Difficulty: 2 (decoder only, with test vectors). Model: sonnet.
@@ -626,10 +626,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 54, 34.
     - Difficulty: 3 (build-time codegen needs a replacement design). Model: sonnet.
 
-83. [open] **Hunspell and platform spell checking**
+83. [claimed: Sonnet agent 2026-12-27] **Hunspell and platform spell checking**
     - Directory: spell/. Upstream: rune-hunspell whole crate; rune-spell (macOS NSSpellChecker, Linux hunspell) (18415 lines).
-    - Claimed by: unclaimed.
-    - State: open. Left out: rune-spell Windows ISpellChecker and browser spell.wasm, because Mojo 1.3 has no Windows or wasm target, alternative hunspell and NSSpellChecker.
+    - Claimed by: Sonnet agent 2026-12-27.
+    - State: in progress, started 2026-12-27. Left out: rune-spell Windows ISpellChecker and browser spell.wasm, because Mojo 1.3 has no Windows or wasm target, alternative hunspell and NSSpellChecker.
     - Done when: suggestions and checks equal Rust for 3 dictionaries x 10k words; macOS path checked by hand.
     - After: none.
     - Difficulty: 3 (affix rules are intricate; macOS FFI). Model: sonnet.
@@ -778,10 +778,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
      - After: 31.
      - Difficulty: 4 (2.5k unsafe sites and the Clang block ABI from Mojo). Model: opus.
 
-102. [open] **rune-gpu: types, adapter pick, noop, mipmap**
+102. [claimed: Sonnet agent 2026-12-27] **rune-gpu: types, adapter pick, noop, mipmap**
      - Directory: gpu/. Upstream: rune-gpu except metal, vulkan, dx12, webgpu: types, pick, bundle, features, fallback, present_policy, error_hub, health, mipmap, noop, wgsl hook table (37802 lines).
-     - Claimed by: unclaimed.
-     - State: open.
+     - Claimed by: Sonnet agent 2026-12-27.
+     - State: in progress, agent finished 2026-12-27; work left. gpu/: gpu_{flags,adapter_info,limits,format,types,texture,str,software,surface,texture_class,present_policy,fallback,error_hub,health,features,pick,noop,mipmap,instance,bundle_check,bundle,wgsl_hooks,golden}.mojo and test_gpu_*.mojo; 138 tests pass under --Werror (re-run by me: bundle 8, error_hub 6, fallback 18, features 18, health 7, mipmap 14, noop 20, pick 25, present_policy 15, types 5, wgsl_hooks 2; fallback needs `-I .` as well as `-I gpu -I alloc -I core`). Rust cargo test -p rune-gpu: 443 tests, 442 pass (the one failure, builtin_spv flat_uber_and_effects_archives_are_word_aligned_sorted_and_valid_spirv, is outside this step and fails on the unmodified crate). Golden vs Rust 0 diffs in all 8 sections (agent-reported): formats 97 KB, strategy 1.9 MB, policy 789 KB, fallback/pick helpers 307 KB, noop program (500 ops with error text and readback hashes) 36 KB, mipmap 191 KB, health 33 KB, pick 391 B. A patched copy of rune-gpu was needed because features and others are private upstream; upstream/ untouched. Design: handles are Int arena indices; closures become traits or tokens; no global state; time is UInt64 ns; error union GpuError; mipmap and bundle code run only on the concrete noop device; the mipmap golden emulates Rust Arc ownership; Rust has no CPU downsample, so downsample bytes are verified as sizes, counters and a WGSL hash. SPEED (agent-reported, noop device, 2048x2048 with 12 mips): generate 0.69 us Rust vs 6.0 us Mojo (8.8x), generate_cached 0.29 us vs 5.4 us (18x); sub-microsecond cases, not profiled. No Rust bug found. Remaining: backend.rs and selector.rs; Windows and Linux parts of pick; native-only tests; the real-compiler assertions in the wgsl hook tests (need rune-wgsl, step 103); profile the mipmap path.
      - Done when: upstream tests for these modules pass with the noop backend.
      - After: 2, 36.
      - Difficulty: 3 (backend-neutral API design in Mojo without trait objects). Model: sonnet.
