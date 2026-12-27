@@ -696,10 +696,17 @@ struct ScannedFace(Copyable):
 
 
 def _ascii_lower(s: String) -> String:
-    var out = String()
+    var upper = False
     for b in s.as_bytes():
-        out += chr(Int(b) + 32) if (b >= 65 and b <= 90) else chr(Int(b))
-    return out^
+        if b >= 65 and b <= 90:
+            upper = True
+            break
+    if not upper:
+        return s.copy()
+    var bytes = List[UInt8](capacity=len(s.as_bytes()))
+    for b in s.as_bytes():
+        bytes.append(b + 32 if (b >= 65 and b <= 90) else b)
+    return String(unsafe_from_utf8=bytes)
 
 
 def _is_ascii(s: String) -> Bool:
@@ -927,6 +934,165 @@ def charmap_slice(font_data: List[UInt8], subtable_offset: Int) -> Optional[List
     return Optional[List[UInt8]](List[UInt8](font_data[o : o + declared]))
 
 
+def _cu16(d: List[UInt8], at: Int) -> UInt32:
+    return (UInt32(d[at]) << 8) | UInt32(d[at + 1])
+
+
+def _cu32(d: List[UInt8], at: Int) -> UInt32:
+    return (UInt32(d[at]) << 24) | (UInt32(d[at + 1]) << 16) | (UInt32(d[at + 2]) << 8) | UInt32(d[at + 3])
+
+
+def charmap_cover_spans(sub: List[UInt8]) -> Optional[List[UInt32]]:
+    """Sorted, merged `[start, end]` code point spans (flattened pairs) outside which the format 4
+    or 12 subtable `sub` cannot map anything (a real hit needs `start <= cp <= end` of a segment or
+    group), or `None` for other formats / malformed tables (callers then always do the real lookup)."""
+    var n = len(sub)
+    if n < 4:
+        return None
+    var fmt = _cu16(sub, 0)
+    var raw = List[UInt32]()
+    if fmt == 4:
+        var length = Int(_cu16(sub, 2))
+        if length < 16 or length > n:
+            return None
+        var seg_x2 = Int(_cu16(sub, 6))
+        if seg_x2 < 2 or seg_x2 % 2 != 0 or 16 + seg_x2 * 4 > length:
+            return None
+        var seg_count = seg_x2 // 2
+        var start_off = 16 + seg_x2
+        for i in range(seg_count):
+            raw.append(_cu16(sub, start_off + 2 * i))
+            raw.append(_cu16(sub, 14 + 2 * i))
+    elif fmt == 12:
+        if n < 16:
+            return None
+        var length = Int(_cu32(sub, 4))
+        if length < 16 or length > n:
+            return None
+        var groups = Int(_cu32(sub, 12))
+        if 16 + groups * 12 > length:
+            return None
+        for i in range(groups):
+            raw.append(_cu32(sub, 16 + i * 12))
+            raw.append(_cu32(sub, 16 + i * 12 + 4))
+    else:
+        return None
+    var out = List[UInt32]()
+    var i = 0
+    while i < len(raw):
+        var a = raw[i]
+        var b = raw[i + 1]
+        i += 2
+        if a > b:
+            continue
+        var m = len(out)
+        if m > 0:
+            if a < out[m - 2]:
+                return None  # unsorted: no index
+            if Int(a) <= Int(out[m - 1]) + 1:
+                if b > out[m - 1]:
+                    out[m - 1] = b
+                continue
+        out.append(a)
+        out.append(b)
+    return Optional[List[UInt32]](out^)
+
+
+def _lookup_format_12(sub: List[UInt8], cp: UInt32) -> Optional[UInt32]:
+    """`map_segmented_32` (format 12) on a table validated by `charmap_cover_spans`."""
+    var groups = Int(_cu32(sub, 12))
+    var lo = 0
+    var hi = groups
+    while lo < hi:
+        var mid = lo + (hi - lo) // 2
+        if _cu32(sub, 16 + mid * 12 + 4) < cp:
+            lo = mid + 1
+        else:
+            hi = mid
+    if lo >= groups:
+        return None
+    var g = 16 + lo * 12
+    var start_code = _cu32(sub, g)
+    if cp < start_code:
+        return None
+    var gid = UInt64(_cu32(sub, g + 8)) + UInt64(cp - start_code)
+    if gid > 0xFFFF:
+        return None
+    return Optional[UInt32](UInt32(gid))
+
+
+def _lookup_format_4(sub: List[UInt8], codepoint: UInt32) -> Optional[UInt32]:
+    """`map_format_4` on a table validated by `charmap_cover_spans`."""
+    if codepoint > 0xFFFF:
+        return None
+    var length = Int(_cu16(sub, 2))
+    var seg_count = Int(_cu16(sub, 6)) // 2
+    var cp = UInt16(codepoint)
+    var seg_bytes = seg_count * 2
+    var lo = 0
+    var hi = seg_count
+    while lo < hi:
+        var mid = lo + (hi - lo) // 2
+        if UInt16(_cu16(sub, 14 + mid * 2)) < cp:
+            lo = mid + 1
+        else:
+            hi = mid
+    if lo >= seg_count:
+        return None
+    var byte_idx = lo * 2
+    var start_off = 16 + seg_bytes
+    var delta_off = start_off + seg_bytes
+    var range_pos = delta_off + seg_bytes + byte_idx
+    var start = UInt16(_cu16(sub, start_off + byte_idx))
+    if cp < start:
+        return None
+    if range_pos + 2 > length:
+        return None
+    var id_delta = UInt16(_cu16(sub, delta_off + byte_idx))
+    var range_off = Int(_cu16(sub, range_pos))
+    if range_off == 0:
+        return Optional[UInt32](UInt32(cp + id_delta))
+    var glyph_pos = range_pos + range_off + Int(cp - start) * 2
+    if glyph_pos + 2 > length:
+        return None
+    var raw = UInt16(_cu16(sub, glyph_pos))
+    if raw == 0:
+        return Optional[UInt32](UInt32(0))
+    return Optional[UInt32](UInt32(raw + id_delta))
+
+
+def _bmp_bits(spans: List[UInt32]) -> List[UInt64]:
+    """A 65536-bit set of the BMP code points inside `spans` (never empty, so `len != 0` means
+    "indexed")."""
+    var bits = List[UInt64](length=1024, fill=0)
+    for k in range(len(spans) // 2):
+        var a = Int(spans[2 * k])
+        var b = Int(min(spans[2 * k + 1], UInt32(0xFFFF)))
+        if a > b:
+            continue
+        var wa = a >> 6
+        var wb = b >> 6
+        for w in range(wa, wb + 1):
+            var lo = a & 63 if w == wa else 0
+            var hi = b & 63 if w == wb else 63
+            var width = hi - lo + 1
+            var mask = ~UInt64(0) if width == 64 else ((UInt64(1) << UInt64(width)) - 1)
+            bits[w] = bits[w] | (mask << UInt64(lo))
+    return bits^
+
+
+def _spans_contain(spans: List[UInt32], cp: UInt32) -> Bool:
+    var lo = 0
+    var hi = len(spans) // 2
+    while lo < hi:
+        var mid = (lo + hi) // 2
+        if spans[mid * 2 + 1] < cp:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo < len(spans) // 2 and spans[lo * 2] <= cp
+
+
 def charmap_map(face: FaceInfo, sub: List[UInt8], codepoint: UInt32) -> Optional[UInt32]:
     """`Charmap::map`."""
     var c = codepoint
@@ -1042,6 +1208,56 @@ struct MatchedFace(Copyable):
     var synthesis: Synthesis
 
 
+struct ClusterFaceCache(Copyable):
+    """Per-`(family, attributes)` memo of `matching_face_indices` (what upstream keeps in its
+    per-layout `Bucket4` list), reset when the collection's `mutation_epoch` moves."""
+
+    var epoch: UInt64
+    var by_family: List[List[Int]]
+    var attrs: List[Attributes]
+    var starts: List[Int]
+    var ends: List[Int]
+    var faces: List[Int]
+    var fills: Dict[String, List[FamilyId]]
+    var all_attrs: List[Attributes]
+    var all_fam: List[List[Int]]
+    var all_face: List[List[Int]]
+
+    def __init__(out self):
+        self.epoch = 0
+        self.fills = Dict[String, List[FamilyId]]()
+        self.all_attrs = List[Attributes]()
+        self.all_fam = List[List[Int]]()
+        self.all_face = List[List[Int]]()
+        self.by_family = List[List[Int]]()
+        self.attrs = List[Attributes]()
+        self.starts = List[Int]()
+        self.ends = List[Int]()
+        self.faces = List[Int]()
+
+    def reset(mut self, epoch: UInt64):
+        self.epoch = epoch
+        self.by_family.clear()
+        self.attrs.clear()
+        self.starts.clear()
+        self.ends.clear()
+        self.faces.clear()
+        self.fills.clear()
+        self.all_attrs.clear()
+        self.all_fam.clear()
+        self.all_face.clear()
+
+
+@fieldwise_init
+struct ClusterHit(Copyable):
+    """Result of `first_cluster_hit`: the covering face (`face_index < 0` when none) and how many
+    candidates were visited."""
+
+    var family: FamilyId
+    var face_index: Int
+    var count: Int
+
+
 @fieldwise_init
 struct ClusterCandidate(Copyable, ImplicitlyCopyable):
     """A `(family, face index in family)` visit. `group`: 0 the explicit/fallback family list,
@@ -1070,11 +1286,15 @@ struct FaceRef(Copyable, ImplicitlyCopyable):
 struct FontCollection(Copyable):
     var families: List[FamilyEntry]
     var by_lower_names: List[String]
+    var lower_index: Dict[String, Int]
     var generics: List[List[FamilyId]]
     var fallbacks: List[PerScriptFallbacks]
     var blob_ids: List[UInt64]
     var blob_data: List[List[UInt8]]
+    var retired_blobs: List[UInt64]
     var charmaps: List[List[UInt8]]
+    var charmap_cover: List[Optional[List[UInt32]]]
+    var charmap_bmp: List[List[UInt64]]
     var next_source_id: UInt32
     var next_blob_id: UInt64
     var mutation_epoch: UInt64
@@ -1082,13 +1302,17 @@ struct FontCollection(Copyable):
     def __init__(out self):
         self.families = List[FamilyEntry]()
         self.by_lower_names = List[String]()
+        self.lower_index = Dict[String, Int]()
         self.generics = List[List[FamilyId]]()
         for _ in range(GenericFamily.COUNT()):
             self.generics.append(List[FamilyId]())
         self.fallbacks = List[PerScriptFallbacks]()
         self.blob_ids = List[UInt64]()
         self.blob_data = List[List[UInt8]]()
+        self.retired_blobs = List[UInt64]()
         self.charmaps = List[List[UInt8]]()
+        self.charmap_cover = List[Optional[List[UInt32]]]()
+        self.charmap_bmp = List[List[UInt64]]()
         self.next_source_id = 0
         self.next_blob_id = UInt64(1) << 62
         self.mutation_epoch = 0
@@ -1098,9 +1322,9 @@ struct FontCollection(Copyable):
 
     def family_id(self, name: String) -> Optional[FamilyId]:
         var lower = to_lowercase_owned(name)
-        for i in range(len(self.by_lower_names)):
-            if self.by_lower_names[i] == lower:
-                return Optional[FamilyId](FamilyId(UInt32(i)))
+        var hit = self.lower_index.get(lower)
+        if hit:
+            return Optional[FamilyId](FamilyId(UInt32(hit.value())))
         return None
 
     def family_name(self, id: FamilyId) -> Optional[String]:
@@ -1113,7 +1337,10 @@ struct FontCollection(Copyable):
         if f:
             return f.value()
         var id = FamilyId(UInt32(len(self.families)))
-        self.by_lower_names.append(to_lowercase_owned(name))
+        var lower_name = to_lowercase_owned(name)
+        if lower_name not in self.lower_index:
+            self.lower_index[lower_name] = len(self.by_lower_names)
+        self.by_lower_names.append(lower_name^)
         self.families.append(FamilyEntry(name))
         return id
 
@@ -1127,6 +1354,10 @@ struct FontCollection(Copyable):
         """Registers every face in `data`; blob ids are allocated per collection."""
         var blob_id = self.next_blob_id
         self.next_blob_id += 1
+        return self.register_blob(blob_id, data^, info)
+
+    def register_blob(mut self, blob_id: UInt64, var data: List[UInt8], info: Optional[FontInfoOverride]) -> List[RegisteredGroup]:
+        """`register_fonts` for a `FontBlob` that already has an id; the bytes are stored once per id."""
         var source_id = SourceId(self.next_source_id)
         self.next_source_id += 1
         var scanned = scan_blob(data, blob_id, source_id, info, len(self.charmaps))
@@ -1136,6 +1367,12 @@ struct FontCollection(Copyable):
             return grouped^
         for item in scanned:
             self.charmaps.append(item.charmap.copy())
+            var cover = charmap_cover_spans(item.charmap)
+            if cover:
+                self.charmap_bmp.append(_bmp_bits(cover.value()))
+            else:
+                self.charmap_bmp.append(List[UInt64]())
+            self.charmap_cover.append(cover^)
             var id = self._get_or_insert_family(item.family_name)
             self.families[Int(id.raw)].faces.append(item.face.copy())
             var found = False
@@ -1148,9 +1385,64 @@ struct FontCollection(Copyable):
                 var l = List[FaceInfo]()
                 l.append(item.face.copy())
                 grouped.append(RegisteredGroup(id, l^))
-        self.blob_ids.append(blob_id)
-        self.blob_data.append(data^)
+        self._unretire(blob_id)
+        if not self.blob(blob_id):
+            self.blob_ids.append(blob_id)
+            self.blob_data.append(data^)
         return grouped^
+
+    def _unretire(mut self, blob_id: UInt64):
+        var kept = List[UInt64]()
+        for r in self.retired_blobs:
+            if r != blob_id:
+                kept.append(r)
+        self.retired_blobs = kept^
+
+    def _is_retired(self, blob_id: UInt64) -> Bool:
+        for r in self.retired_blobs:
+            if r == blob_id:
+                return True
+        return False
+
+    def blob_by_id(self, blob_id: UInt64) -> Optional[Int]:
+        """The slot of the registered (or retired-but-still-live) blob `blob_id`."""
+        return self.blob(blob_id)
+
+    def has_retired_blobs(self) -> Bool:
+        return len(self.retired_blobs) != 0
+
+    def _drop_retired(mut self, keep_live: List[UInt64], use_live: Bool):
+        """Drops the retired blobs (all of them, or those not in `keep_live`)."""
+        var ids = List[UInt64]()
+        var data = List[List[UInt8]]()
+        var still = List[UInt64]()
+        for i in range(len(self.blob_ids)):
+            var id = self.blob_ids[i]
+            if self._is_retired(id):
+                var live = False
+                if use_live:
+                    for l in keep_live:
+                        if l == id:
+                            live = True
+                            break
+                if not live:
+                    continue
+                still.append(id)
+            ids.append(id)
+            data.append(self.blob_data[i].copy())
+        self.blob_ids = ids^
+        self.blob_data = data^
+        self.retired_blobs = still^
+
+    def retain_retired_blobs(mut self, live: List[UInt64]):
+        """Prunes retired blobs no longer referenced by `live` atlas/color/outline font ids."""
+        if self.has_retired_blobs():
+            self._drop_retired(live, True)
+
+    def clear_retired_blobs(mut self):
+        """Drops all retired blobs after a full atlas reset/clear."""
+        if self.has_retired_blobs():
+            self._drop_retired(List[UInt64](), False)
 
     def unregister_font(mut self, id: FamilyId, width: FontWidth, style: FontStyle, weight: FontWeight) -> Bool:
         if Int(id.raw) >= len(self.families):
@@ -1161,14 +1453,27 @@ struct FontCollection(Copyable):
         var wt = sanitize_weight_value(weight.value())
         var kept = List[FaceInfo]()
         var removed = False
+        var removed_blobs = List[UInt64]()
         for f in self.families[Int(id.raw)].faces:
             var k = f.style_key()
             if f.width == w and k[0] == sk[0] and k[1] == sk[1] and f.weight == wt:
                 removed = True
+                removed_blobs.append(f.blob_id)
             else:
                 kept.append(f.copy())
         self.families[Int(id.raw)].faces = kept^
         self.mutation_epoch += 1
+        for bid in removed_blobs:
+            var used = False
+            for fam in self.families:
+                for f in fam.faces:
+                    if f.blob_id == bid:
+                        used = True
+                        break
+                if used:
+                    break
+            if not used and self.blob(bid) and not self._is_retired(bid):
+                self.retired_blobs.append(bid)
         return removed
 
     def fallback_families(self, key: FallbackKey) -> List[FamilyId]:
@@ -1314,6 +1619,150 @@ struct FontCollection(Copyable):
             self._visit_family(FamilyId(UInt32(i)), attrs, 4, out)
         return out^
 
+    def first_cluster_hit(
+        self,
+        families: List[FamilyId],
+        explicit_len: Int,
+        attrs: Attributes,
+        is_emoji: Bool,
+        script: Script,
+        language: Optional[Language],
+        codepoint: UInt32,
+    ) -> ClusterHit:
+        """`for_each_cluster_face` stopped at the first face whose charmap maps a non-zero glyph for
+        `codepoint`: same visit order as `cluster_candidates`, without materialising the tail
+        (the walk over every family in group 4 only happens when nothing earlier covers)."""
+        var count = 0
+        var buf = self.fill_cluster_families(families, explicit_len, is_emoji, script, language)
+        for fid in buf:
+            var h = self._hit_in_family(fid, attrs, codepoint, count)
+            if h:
+                return ClusterHit(h.value()[0], h.value()[1], count)
+        var gens = List[GenericFamily]()
+        gens.append(GenericFamily.SansSerif)
+        gens.append(GenericFamily.Serif)
+        gens.append(GenericFamily.Monospace)
+        for g in range(3):
+            for fid in self.generics[gens[g].index()]:
+                var h = self._hit_in_family(fid, attrs, codepoint, count)
+                if h:
+                    return ClusterHit(h.value()[0], h.value()[1], count)
+        for i in range(len(self.families)):
+            var h = self._hit_in_family(FamilyId(UInt32(i)), attrs, codepoint, count)
+            if h:
+                return ClusterHit(h.value()[0], h.value()[1], count)
+        return ClusterHit(FamilyId(0), -1, count)
+
+    def first_cluster_hit_cached(
+        self,
+        mut cache: ClusterFaceCache,
+        families: List[FamilyId],
+        explicit_len: Int,
+        attrs_in: Attributes,
+        is_emoji: Bool,
+        script: Script,
+        language: Optional[Language],
+        codepoint: UInt32,
+    ) -> ClusterHit:
+        """`first_cluster_hit` with the matching-face lists memoised in `cache`."""
+        if cache.epoch != self.mutation_epoch or len(cache.by_family) != len(self.families):
+            cache.reset(self.mutation_epoch)
+            for _ in range(len(self.families)):
+                cache.by_family.append(List[Int]())
+        var attrs = sanitize_attributes(attrs_in)
+        var count = 0
+        var fkey = String(explicit_len) + ("e" if is_emoji else "n") + String((Int(script.value[0]) << 24) | (Int(script.value[1]) << 16) | (Int(script.value[2]) << 8) | Int(script.value[3])) + ":"
+        for f in families:
+            fkey += String(Int(f.raw)) + ","
+        if language:
+            fkey += language.value().as_str()
+        var cached = cache.fills.get(fkey)
+        var buf: List[FamilyId]
+        if cached:
+            buf = cached.value().copy()
+        else:
+            buf = self.fill_cluster_families(families, explicit_len, is_emoji, script, language)
+            cache.fills[fkey] = buf.copy()
+        for fid in buf:
+            var h = self._hit_cached(cache, fid, attrs, codepoint, count)
+            if h >= 0:
+                return ClusterHit(fid, h, count)
+        var gens = List[GenericFamily]()
+        gens.append(GenericFamily.SansSerif)
+        gens.append(GenericFamily.Serif)
+        gens.append(GenericFamily.Monospace)
+        for g in range(3):
+            for fid in self.generics[gens[g].index()]:
+                var h = self._hit_cached(cache, fid, attrs, codepoint, count)
+                if h >= 0:
+                    return ClusterHit(fid, h, count)
+        var slot = -1
+        for k in range(len(cache.all_attrs)):
+            if attrs_eq(cache.all_attrs[k], attrs):
+                slot = k
+                break
+        if slot < 0:
+            slot = len(cache.all_attrs)
+            cache.all_attrs.append(attrs)
+            var fams = List[Int]()
+            var idxs = List[Int]()
+            for i in range(len(self.families)):
+                for fi in matching_face_indices(self.families[i].faces, attrs, True):
+                    fams.append(i)
+                    idxs.append(fi)
+            cache.all_fam.append(fams^)
+            cache.all_face.append(idxs^)
+        ref afam = cache.all_fam[slot]
+        ref aface = cache.all_face[slot]
+        for k in range(len(afam)):
+            count += 1
+            var gid = self.glyph_for(self.families[afam[k]].faces[aface[k]], codepoint)
+            if gid and gid.value() != 0:
+                return ClusterHit(FamilyId(UInt32(afam[k])), aface[k], count)
+        return ClusterHit(FamilyId(0), -1, count)
+
+    def _hit_cached(
+        self, mut cache: ClusterFaceCache, fid: FamilyId, attrs: Attributes, codepoint: UInt32, mut count: Int
+    ) -> Int:
+        if Int(fid.raw) >= len(self.families):
+            return -1
+        var slot = -1
+        ref entries = cache.by_family[Int(fid.raw)]
+        for e in entries:
+            if attrs_eq(cache.attrs[e], attrs):
+                slot = e
+                break
+        if slot < 0:
+            var idx = matching_face_indices(self.families[Int(fid.raw)].faces, attrs, True)
+            slot = len(cache.attrs)
+            cache.attrs.append(attrs)
+            cache.starts.append(len(cache.faces))
+            for i in idx:
+                cache.faces.append(i)
+            cache.ends.append(len(cache.faces))
+            cache.by_family[Int(fid.raw)].append(slot)
+        ref faces = self.families[Int(fid.raw)].faces
+        for k in range(cache.starts[slot], cache.ends[slot]):
+            var i = cache.faces[k]
+            count += 1
+            var gid = self.glyph_for(faces[i], codepoint)
+            if gid and gid.value() != 0:
+                return i
+        return -1
+
+    def _hit_in_family(
+        self, fid: FamilyId, attrs: Attributes, codepoint: UInt32, mut count: Int
+    ) -> Optional[Tuple[FamilyId, Int]]:
+        if Int(fid.raw) >= len(self.families):
+            return None
+        ref faces = self.families[Int(fid.raw)].faces
+        for i in matching_face_indices(faces, attrs, True):
+            count += 1
+            var gid = self.glyph_for(faces[i], codepoint)
+            if gid and gid.value() != 0:
+                return Optional[Tuple[FamilyId, Int]]((fid, i))
+        return None
+
     def _visit_family(self, fid: FamilyId, attrs: Attributes, group: Int, mut out: List[ClusterCandidate]):
         if Int(fid.raw) >= len(self.families):
             return
@@ -1356,4 +1805,18 @@ struct FontCollection(Copyable):
         ref sub = self.charmaps[face.charmap_slot]
         if len(sub) == 0:
             return None
+        if face.flags & (FLAG_CMAP_SYMBOL | FLAG_CMAP_MAC_ROMAN) == 0:
+            ref bmp = self.charmap_bmp[face.charmap_slot]
+            if len(bmp) != 0:
+                if codepoint <= 0xFFFF:
+                    if (bmp[Int(codepoint >> 6)] >> UInt64(codepoint & 63)) & 1 == 0:
+                        return None
+                else:
+                    ref spans = self.charmap_cover[face.charmap_slot].value()
+                    if not _spans_contain(spans, codepoint):
+                        return None
+                # The table passed `charmap_cover_spans`' validation: look up without bounds Optionals.
+                if _cu16(sub, 0) == 12:
+                    return _lookup_format_12(sub, codepoint)
+                return _lookup_format_4(sub, codepoint)
         return charmap_map(face, sub, codepoint)
