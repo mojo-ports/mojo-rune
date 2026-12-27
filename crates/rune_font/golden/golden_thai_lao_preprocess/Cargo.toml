@@ -1,0 +1,9 @@
+[package]
+name = "thai-lao-preprocess-golden"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-unicode = { path = "../../../../upstream/src/crates/rune-unicode" }
+
+[workspace]
