@@ -10,7 +10,8 @@ The focused test discovers a real Fontconfig family, routes that family through
 registered in the collection. It also checks the script-fallback path for Latin
 text through Fontconfig, file loading, and collection registration.
 
-This gate has not been executed on Linux in this work session; a passing run on
-a Linux host is still required to close step 40. The macOS CoreText tests do
-not establish Fontconfig runtime behavior. The test also does not cover Linux
-generic slot fallback selection or asynchronous worker behavior.
+Passed on 2026-12-28 in the repository's Podman Linux arm64 container using
+`tests/run_linux_sysfont_dispatch.sh`. Both Fontconfig family registration and
+Latin script-fallback registration passed with `--Werror`. The macOS CoreText
+tests do not establish Fontconfig runtime behavior. This focused gate does not
+cover asynchronous worker behavior.
