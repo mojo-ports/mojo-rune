@@ -20,8 +20,12 @@ from rune_font.shape_cluster import BufferClusterLevel
 from rune_font.shape_ranged import Feature
 from rune_font.shaper import ShapePlan
 from rune_unicode.utf8 import cp_at, utf8_len
+from rune_font.aat_kerx_header import parse_aat_kerx_header
+from rune_font.aat_morx_header import parse_aat_morx_header
 
 comptime MAX_CONTEXT_CODEPOINTS: Int = 5
+comptime AAT_KERX = Tag.new("kerx")
+comptime AAT_MORX = Tag.new("morx")
 
 
 @fieldwise_init
@@ -312,6 +316,8 @@ struct ShaperData(Copyable):
     var has_gsub_flag: Bool
     var has_gpos_flag: Bool
     var has_kern_flag: Bool
+    var has_morx_flag: Bool
+    var has_kerx_flag: Bool
     var ascii_cmap: List[UInt16]
     var ascii_gdef: List[UInt8]
 
@@ -324,6 +330,8 @@ struct ShaperData(Copyable):
         self.has_gsub_flag = False
         self.has_gpos_flag = False
         self.has_kern_flag = False
+        self.has_morx_flag = False
+        self.has_kerx_flag = False
         var cmap_ok = False
         try:
             var cm = font.cmap()
@@ -342,6 +350,12 @@ struct ShaperData(Copyable):
                 pass
         self.has_gsub_flag = font.has_table(GSUB)
         self.has_gpos_flag = font.has_table(GPOS)
+        var morx = font.table_data(AAT_MORX)
+        if morx:
+            self.has_morx_flag = Bool(parse_aat_morx_header(Span(morx.value())))
+        var kerx = font.table_data(AAT_KERX)
+        if kerx:
+            self.has_kerx_flag = Bool(parse_aat_kerx_header(Span(kerx.value())))
         try:
             self.has_kern_flag = Bool(font.kern())
         except:
@@ -366,10 +380,10 @@ struct ShaperData(Copyable):
         return self.has_gpos_flag
 
     def has_morx(self) -> Bool:
-        return False
+        return self.has_morx_flag
 
     def has_kerx(self) -> Bool:
-        return False
+        return self.has_kerx_flag
 
     def has_trak(self) -> Bool:
         return False

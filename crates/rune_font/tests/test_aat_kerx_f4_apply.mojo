@@ -1,11 +1,12 @@
 """Production kerx format-4 integration through the outer table dispatcher."""
-from std.testing import assert_equal, TestSuite
+from std.testing import assert_equal, assert_true, assert_false, TestSuite
 
 from rune_font.aat_kerx_apply import aat_kerx_apply
 from rune_font.aat_kerx_f4_apply import aat_kerx_f4_apply
 from rune_font.aat_kerx_f1_apply import AatKerxF1Glyph
 from rune_font.be import Tag
 from rune_font.sfnt import FontRef
+from rune_font.shape_buffer import ShaperData
 
 
 def pu16(mut out: List[UInt8], value: Int):
@@ -172,6 +173,36 @@ def test_format4_glyf_action_reads_outline_control_points() raises:
     assert_equal(Int(glyphs[1].y_offset), 15)
     assert_equal(Int(glyphs[1].attach_type), 2)
     assert_equal(Int(glyphs[1].attach_chain), -1)
+
+
+def test_shaper_data_reports_only_supported_aat_headers() raises:
+    var morx = List[UInt8]()
+    pu16(morx, 2); pu16(morx, 0); pu32(morx, 0)
+    var kerx = List[UInt8]()
+    pu16(kerx, 4); pu16(kerx, 0); pu32(kerx, 0)
+    var tags = List[Tag]()
+    var blobs = List[List[UInt8]]()
+    tags.append(Tag.new("morx")); blobs.append(morx^)
+    tags.append(Tag.new("kerx")); blobs.append(kerx^)
+    var bytes = build_sfnt(tags, blobs)
+    var font = FontRef(bytes^)
+    var data = ShaperData(font)
+    assert_true(data.has_morx())
+    assert_true(data.has_kerx())
+
+    var bad_morx = List[UInt8]()
+    pu16(bad_morx, 1); pu16(bad_morx, 0); pu32(bad_morx, 0)
+    var bad_kerx = List[UInt8]()
+    pu16(bad_kerx, 5); pu16(bad_kerx, 0); pu32(bad_kerx, 0)
+    var bad_tags = List[Tag]()
+    var bad_blobs = List[List[UInt8]]()
+    bad_tags.append(Tag.new("morx")); bad_blobs.append(bad_morx^)
+    bad_tags.append(Tag.new("kerx")); bad_blobs.append(bad_kerx^)
+    var bad_bytes = build_sfnt(bad_tags, bad_blobs)
+    var bad_font = FontRef(bad_bytes^)
+    var bad_data = ShaperData(bad_font)
+    assert_false(bad_data.has_morx())
+    assert_false(bad_data.has_kerx())
 
 
 def main() raises:
