@@ -116,6 +116,11 @@ def raw_table(idx: Int) -> List[Int]:
     return scf_cb()
 
 
+def packed_table(idx: Int) -> List[Int]:
+    """`packed_table` (Rust): packed `(bit_len << 20) | codeword` entries for tree index 0..11."""
+    return raw_table(idx)
+
+
 def _insert_tree(mut nodes: List[Int], mut count: Int, packed: List[Int]) raises -> Int:
     """Inserts one packed table as a trie rooted at node `count`. Returns the root index."""
     var base = count

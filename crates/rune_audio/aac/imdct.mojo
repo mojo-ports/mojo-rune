@@ -265,6 +265,13 @@ struct Imdct(Copyable):
     var buf_re: List[Float64]
     var buf_im: List[Float64]
 
+    @staticmethod
+    def build(n: Int) raises -> Imdct:
+        """`Imdct::build`: validates the block length (16..=8192, power of two) before planning."""
+        if n < 16 or n > 8192 or (n & (n - 1)) != 0:
+            raise Error("InvalidData")
+        return Imdct(n)
+
     def __init__(out self, n: Int):
         self.tables = ImdctTables(n)
         var n4 = n // 4

@@ -12,6 +12,14 @@ Deviations from upstream `vorbis/codebook.rs`:
 """
 
 from rune_audio.vorbis.bits import BitReader, float32_unpack, ilog, is_finite_f32, lookup1_values
+from rune_audio.vorbis.shared_types_153_22 import (
+    VQ_DENSE,
+    VQ_EXPLICIT,
+    VQ_IMPLICIT,
+    VQ_NONE,
+    Codebook,
+    HuffTree,
+)
 
 comptime CODEBOOK_SYNC: Int = 0x564342
 comptime MAX_CODE_LEN: Int = 32
@@ -20,18 +28,6 @@ comptime DENSE_VQ_MAX_FLOATS: Int = 16384
 comptime MAX_DENSE_LATTICE_VALUES: Int = 90
 comptime MAX_CODEBOOK_ENTRIES: Int = 65536
 comptime MAX_CODEBOOK_MULTIPLICANDS: Int = 262144
-comptime VQ_NONE: Int = 0
-comptime VQ_DENSE: Int = 1
-comptime VQ_IMPLICIT: Int = 2
-comptime VQ_EXPLICIT: Int = 3
-
-
-@fieldwise_init
-struct HuffTree(Copyable):
-    """Flattened trie: `nodes[2*i + b]` is 0 (empty), a positive node index, or `!symbol` (< 0)."""
-
-    var nodes: List[Int]
-    var has_tree: Bool
 
 
 def insert_codeword(mut nodes: List[Int], symbol: Int, length: Int, codeword: Int) raises:
@@ -152,19 +148,6 @@ def huffman_decode(tree: HuffTree, mut reader: BitReader) raises -> Int:
         if nxt == 0:
             raise Error("InvalidPacket")
         cursor = nxt
-
-
-@fieldwise_init
-struct Codebook(Copyable):
-    var dimensions: Int
-    var entries: Int
-    var tree: HuffTree
-    var vq_kind: Int
-    var vq_sequence_p: Bool
-    var vq_values: List[Float32]
-
-    def has_vq(self) -> Bool:
-        return self.vq_kind != VQ_NONE
 
 
 def parse_vq(

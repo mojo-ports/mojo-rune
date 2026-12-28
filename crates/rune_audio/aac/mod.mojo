@@ -12,7 +12,12 @@ Deviations from upstream `aac/mod.rs`:
   bare fields, two `DecoderCore` values in one process crashed with "Attempt to free invalid
   pointer" in the Mojo 1.3 runtime (reproduced in a standalone file). Access is `self.x[0]`.
   Same results; the golden run is bit-exact.
-- Upstream unit tests (tests/aac.rs) are not ported yet; verification is the ADTS golden only.
+- Upstream unit tests (tests/aac.rs) are ported in tests/test_aac.mojo. Rust `AacError` variants are
+  raised as `Error("<variant>")` and checked with `assert_raises(contains=...)`.
+- `Imdct.build(n)` is the validated constructor (Rust `Imdct::build`); `Imdct(n)` stays unchecked for
+  the fixed block sizes used by `Dsp`.
+- The Rust `Codebooks` and `AdtsFrameIter` types are free functions / a Mojo iterator struct
+  (`next_frame`), not Rust trait iterators.
 """
 
 from rune_audio.aac.adts import AdtsHeader
@@ -111,6 +116,17 @@ struct DecoderCore(Copyable):
         self.layout_seen = List[Int]()
         for _ in range(MAX_ELEMENTS * 2):
             self.layout_seen.append(0)
+
+    def reset(mut self):
+        """`DecoderCore::reset`: clears overlap delay, window-shape history, PRNG and element layout."""
+        for i in range(len(self.delay)):
+            self.delay[i] = 0.0
+        for c in range(len(self.prev_shape)):
+            self.prev_shape[c] = 0
+        self.lcg = Lcg()
+        self.layout_set = False
+        for i in range(len(self.layout_seen)):
+            self.layout_seen[i] = 0
 
     def decode_raw_blocks(
         mut self, payload: List[UInt8], rdb: Int, has_crc: Bool, mut out: List[Float32]
@@ -411,6 +427,11 @@ struct AacDecoder(Copyable):
         var cfg = parse_asc(asc)
         var core = DecoderCore(cfg.channels, cfg.sample_rate)
         return AacDecoder(MODE_RAW, core)
+
+    def reset(mut self):
+        """Clears overlap-add state and element layout, keeping sample rate and channels (`AacDecoder::reset`)."""
+        if self.mode != MODE_ADTS_UNCONFIGURED:
+            self.core.reset()
 
     def sample_rate(self) -> Int:
         if self.mode == MODE_ADTS_UNCONFIGURED:

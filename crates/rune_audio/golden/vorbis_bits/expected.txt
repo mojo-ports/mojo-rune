@@ -1,0 +1,94 @@
+r33 err InvalidPacket
+r0 0
+r1 0
+r2 2
+r3 2
+r4 13
+r5 3
+r6 21
+r7 46
+r8 0
+r9 436
+r10 435
+r11 483
+r12 2507
+r13 5769
+r14 8987
+r15 18217
+r16 1225
+r17 96831
+r18 129114
+r19 273605
+r20 548722
+r21 1188692
+r22 3308551
+r23 5733795
+r24 12191314
+r25 12915053
+r26 31987260
+r27 64841456
+r28 111663370
+r29 439173207
+r30 250052664
+r31 831813337
+r32 1326766494
+peek10 394
+r10 394
+t0 49
+t1 192
+t2 142
+t3 93
+t4 44
+t5 251
+t6 137
+t7 88
+t8 39
+tail8 err UnexpectedEof
+tailbit none
+tail1 err UnexpectedEof
+past bit none
+past r8 err UnexpectedEof
+bits 1 1 0 0 0 1 0 1 0 1 1 1 1 0 1 1
+mix5 3
+mix0 0
+mix32 2057359093
+mix3 4
+ilog -3 0
+ilog 0 0
+ilog 1 1
+ilog 2 2
+ilog 3 2
+ilog 4 3
+ilog 255 8
+ilog 256 9
+ilog 2147483647 31
+lookup1 0 2 0
+lookup1 5 0 0
+lookup1 10 1 10
+lookup1 10 2 3
+lookup1 100 3 4
+lookup1 1000 2 31
+lookup1 81 4 3
+lookup1 3 5 1
+lookup1 1 7 1
+pow 2 10 1024 true
+pow 2 10 1023 false
+pow 1 50 1 true
+pow 0 3 0 true
+pow 3 40 9223372036854775807 false
+u32 0 1410981539 pos 4
+u32 76 3634192935 pos 80
+u32 77 err UnexpectedEof pos 77
+adv 0 80 80 80
+adv 0 81 80 err UnexpectedEof
+adv 5 3 8 8
+adv 6 3 8 err UnexpectedEof
+f32 00000000 00000000
+f32 00000001 00000000
+f32 60a01234 3e11a000
+f32 e0a00001 b8000000
+f32 40000000 00000000
+f32 60000001 35800000
+f32 7fffffff 7f800000
+f32 00100000 00000000
+f32 80000000 00000000

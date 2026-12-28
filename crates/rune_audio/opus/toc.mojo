@@ -65,6 +65,29 @@ def bandwidth_effective_rate_hz(bw: Int) -> Int:
     return 48000
 
 
+def bandwidth_audio_hz(bw: Int) -> Int:
+    """`OpusBandwidth::audio_bandwidth_hz`."""
+    if bw == BW_NARROWBAND:
+        return 4000
+    if bw == BW_MEDIUMBAND:
+        return 6000
+    if bw == BW_WIDEBAND:
+        return 8000
+    if bw == BW_SUPERWIDEBAND:
+        return 12000
+    return 20000
+
+
+def frame_size_duration_us(fs: Int) -> Int:
+    """`OpusFrameSize::duration_us`."""
+    return frame_size_samples_48k(fs) * 1000 // 48
+
+
+def frame_size_samples_at(fs: Int, sample_rate_hz: Int) -> Int:
+    """`OpusFrameSize::samples_at`."""
+    return sample_rate_hz * frame_size_samples_48k(fs) // 48000
+
+
 @fieldwise_init
 struct Toc(Copyable, ImplicitlyCopyable):
     """Decoded TOC byte: `config` (0..31), mode, bandwidth, frame size, stereo flag and packing."""

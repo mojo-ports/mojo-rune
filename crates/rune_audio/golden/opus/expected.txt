@@ -1,0 +1,442 @@
+toc b=0 config=0 mode=0 bw=0 fs=2 ch=1 pack=0 to_byte=0
+toc b=1 config=0 mode=0 bw=0 fs=2 ch=1 pack=1 to_byte=1
+toc b=2 config=0 mode=0 bw=0 fs=2 ch=1 pack=2 to_byte=2
+toc b=3 config=0 mode=0 bw=0 fs=2 ch=1 pack=3 to_byte=3
+toc b=4 config=0 mode=0 bw=0 fs=2 ch=2 pack=0 to_byte=4
+toc b=5 config=0 mode=0 bw=0 fs=2 ch=2 pack=1 to_byte=5
+toc b=6 config=0 mode=0 bw=0 fs=2 ch=2 pack=2 to_byte=6
+toc b=7 config=0 mode=0 bw=0 fs=2 ch=2 pack=3 to_byte=7
+toc b=8 config=1 mode=0 bw=0 fs=3 ch=1 pack=0 to_byte=8
+toc b=9 config=1 mode=0 bw=0 fs=3 ch=1 pack=1 to_byte=9
+toc b=10 config=1 mode=0 bw=0 fs=3 ch=1 pack=2 to_byte=10
+toc b=11 config=1 mode=0 bw=0 fs=3 ch=1 pack=3 to_byte=11
+toc b=12 config=1 mode=0 bw=0 fs=3 ch=2 pack=0 to_byte=12
+toc b=13 config=1 mode=0 bw=0 fs=3 ch=2 pack=1 to_byte=13
+toc b=14 config=1 mode=0 bw=0 fs=3 ch=2 pack=2 to_byte=14
+toc b=15 config=1 mode=0 bw=0 fs=3 ch=2 pack=3 to_byte=15
+toc b=16 config=2 mode=0 bw=0 fs=4 ch=1 pack=0 to_byte=16
+toc b=17 config=2 mode=0 bw=0 fs=4 ch=1 pack=1 to_byte=17
+toc b=18 config=2 mode=0 bw=0 fs=4 ch=1 pack=2 to_byte=18
+toc b=19 config=2 mode=0 bw=0 fs=4 ch=1 pack=3 to_byte=19
+toc b=20 config=2 mode=0 bw=0 fs=4 ch=2 pack=0 to_byte=20
+toc b=21 config=2 mode=0 bw=0 fs=4 ch=2 pack=1 to_byte=21
+toc b=22 config=2 mode=0 bw=0 fs=4 ch=2 pack=2 to_byte=22
+toc b=23 config=2 mode=0 bw=0 fs=4 ch=2 pack=3 to_byte=23
+toc b=24 config=3 mode=0 bw=0 fs=5 ch=1 pack=0 to_byte=24
+toc b=25 config=3 mode=0 bw=0 fs=5 ch=1 pack=1 to_byte=25
+toc b=26 config=3 mode=0 bw=0 fs=5 ch=1 pack=2 to_byte=26
+toc b=27 config=3 mode=0 bw=0 fs=5 ch=1 pack=3 to_byte=27
+toc b=28 config=3 mode=0 bw=0 fs=5 ch=2 pack=0 to_byte=28
+toc b=29 config=3 mode=0 bw=0 fs=5 ch=2 pack=1 to_byte=29
+toc b=30 config=3 mode=0 bw=0 fs=5 ch=2 pack=2 to_byte=30
+toc b=31 config=3 mode=0 bw=0 fs=5 ch=2 pack=3 to_byte=31
+toc b=32 config=4 mode=0 bw=1 fs=2 ch=1 pack=0 to_byte=32
+toc b=33 config=4 mode=0 bw=1 fs=2 ch=1 pack=1 to_byte=33
+toc b=34 config=4 mode=0 bw=1 fs=2 ch=1 pack=2 to_byte=34
+toc b=35 config=4 mode=0 bw=1 fs=2 ch=1 pack=3 to_byte=35
+toc b=36 config=4 mode=0 bw=1 fs=2 ch=2 pack=0 to_byte=36
+toc b=37 config=4 mode=0 bw=1 fs=2 ch=2 pack=1 to_byte=37
+toc b=38 config=4 mode=0 bw=1 fs=2 ch=2 pack=2 to_byte=38
+toc b=39 config=4 mode=0 bw=1 fs=2 ch=2 pack=3 to_byte=39
+toc b=40 config=5 mode=0 bw=1 fs=3 ch=1 pack=0 to_byte=40
+toc b=41 config=5 mode=0 bw=1 fs=3 ch=1 pack=1 to_byte=41
+toc b=42 config=5 mode=0 bw=1 fs=3 ch=1 pack=2 to_byte=42
+toc b=43 config=5 mode=0 bw=1 fs=3 ch=1 pack=3 to_byte=43
+toc b=44 config=5 mode=0 bw=1 fs=3 ch=2 pack=0 to_byte=44
+toc b=45 config=5 mode=0 bw=1 fs=3 ch=2 pack=1 to_byte=45
+toc b=46 config=5 mode=0 bw=1 fs=3 ch=2 pack=2 to_byte=46
+toc b=47 config=5 mode=0 bw=1 fs=3 ch=2 pack=3 to_byte=47
+toc b=48 config=6 mode=0 bw=1 fs=4 ch=1 pack=0 to_byte=48
+toc b=49 config=6 mode=0 bw=1 fs=4 ch=1 pack=1 to_byte=49
+toc b=50 config=6 mode=0 bw=1 fs=4 ch=1 pack=2 to_byte=50
+toc b=51 config=6 mode=0 bw=1 fs=4 ch=1 pack=3 to_byte=51
+toc b=52 config=6 mode=0 bw=1 fs=4 ch=2 pack=0 to_byte=52
+toc b=53 config=6 mode=0 bw=1 fs=4 ch=2 pack=1 to_byte=53
+toc b=54 config=6 mode=0 bw=1 fs=4 ch=2 pack=2 to_byte=54
+toc b=55 config=6 mode=0 bw=1 fs=4 ch=2 pack=3 to_byte=55
+toc b=56 config=7 mode=0 bw=1 fs=5 ch=1 pack=0 to_byte=56
+toc b=57 config=7 mode=0 bw=1 fs=5 ch=1 pack=1 to_byte=57
+toc b=58 config=7 mode=0 bw=1 fs=5 ch=1 pack=2 to_byte=58
+toc b=59 config=7 mode=0 bw=1 fs=5 ch=1 pack=3 to_byte=59
+toc b=60 config=7 mode=0 bw=1 fs=5 ch=2 pack=0 to_byte=60
+toc b=61 config=7 mode=0 bw=1 fs=5 ch=2 pack=1 to_byte=61
+toc b=62 config=7 mode=0 bw=1 fs=5 ch=2 pack=2 to_byte=62
+toc b=63 config=7 mode=0 bw=1 fs=5 ch=2 pack=3 to_byte=63
+toc b=64 config=8 mode=0 bw=2 fs=2 ch=1 pack=0 to_byte=64
+toc b=65 config=8 mode=0 bw=2 fs=2 ch=1 pack=1 to_byte=65
+toc b=66 config=8 mode=0 bw=2 fs=2 ch=1 pack=2 to_byte=66
+toc b=67 config=8 mode=0 bw=2 fs=2 ch=1 pack=3 to_byte=67
+toc b=68 config=8 mode=0 bw=2 fs=2 ch=2 pack=0 to_byte=68
+toc b=69 config=8 mode=0 bw=2 fs=2 ch=2 pack=1 to_byte=69
+toc b=70 config=8 mode=0 bw=2 fs=2 ch=2 pack=2 to_byte=70
+toc b=71 config=8 mode=0 bw=2 fs=2 ch=2 pack=3 to_byte=71
+toc b=72 config=9 mode=0 bw=2 fs=3 ch=1 pack=0 to_byte=72
+toc b=73 config=9 mode=0 bw=2 fs=3 ch=1 pack=1 to_byte=73
+toc b=74 config=9 mode=0 bw=2 fs=3 ch=1 pack=2 to_byte=74
+toc b=75 config=9 mode=0 bw=2 fs=3 ch=1 pack=3 to_byte=75
+toc b=76 config=9 mode=0 bw=2 fs=3 ch=2 pack=0 to_byte=76
+toc b=77 config=9 mode=0 bw=2 fs=3 ch=2 pack=1 to_byte=77
+toc b=78 config=9 mode=0 bw=2 fs=3 ch=2 pack=2 to_byte=78
+toc b=79 config=9 mode=0 bw=2 fs=3 ch=2 pack=3 to_byte=79
+toc b=80 config=10 mode=0 bw=2 fs=4 ch=1 pack=0 to_byte=80
+toc b=81 config=10 mode=0 bw=2 fs=4 ch=1 pack=1 to_byte=81
+toc b=82 config=10 mode=0 bw=2 fs=4 ch=1 pack=2 to_byte=82
+toc b=83 config=10 mode=0 bw=2 fs=4 ch=1 pack=3 to_byte=83
+toc b=84 config=10 mode=0 bw=2 fs=4 ch=2 pack=0 to_byte=84
+toc b=85 config=10 mode=0 bw=2 fs=4 ch=2 pack=1 to_byte=85
+toc b=86 config=10 mode=0 bw=2 fs=4 ch=2 pack=2 to_byte=86
+toc b=87 config=10 mode=0 bw=2 fs=4 ch=2 pack=3 to_byte=87
+toc b=88 config=11 mode=0 bw=2 fs=5 ch=1 pack=0 to_byte=88
+toc b=89 config=11 mode=0 bw=2 fs=5 ch=1 pack=1 to_byte=89
+toc b=90 config=11 mode=0 bw=2 fs=5 ch=1 pack=2 to_byte=90
+toc b=91 config=11 mode=0 bw=2 fs=5 ch=1 pack=3 to_byte=91
+toc b=92 config=11 mode=0 bw=2 fs=5 ch=2 pack=0 to_byte=92
+toc b=93 config=11 mode=0 bw=2 fs=5 ch=2 pack=1 to_byte=93
+toc b=94 config=11 mode=0 bw=2 fs=5 ch=2 pack=2 to_byte=94
+toc b=95 config=11 mode=0 bw=2 fs=5 ch=2 pack=3 to_byte=95
+toc b=96 config=12 mode=1 bw=3 fs=2 ch=1 pack=0 to_byte=96
+toc b=97 config=12 mode=1 bw=3 fs=2 ch=1 pack=1 to_byte=97
+toc b=98 config=12 mode=1 bw=3 fs=2 ch=1 pack=2 to_byte=98
+toc b=99 config=12 mode=1 bw=3 fs=2 ch=1 pack=3 to_byte=99
+toc b=100 config=12 mode=1 bw=3 fs=2 ch=2 pack=0 to_byte=100
+toc b=101 config=12 mode=1 bw=3 fs=2 ch=2 pack=1 to_byte=101
+toc b=102 config=12 mode=1 bw=3 fs=2 ch=2 pack=2 to_byte=102
+toc b=103 config=12 mode=1 bw=3 fs=2 ch=2 pack=3 to_byte=103
+toc b=104 config=13 mode=1 bw=3 fs=3 ch=1 pack=0 to_byte=104
+toc b=105 config=13 mode=1 bw=3 fs=3 ch=1 pack=1 to_byte=105
+toc b=106 config=13 mode=1 bw=3 fs=3 ch=1 pack=2 to_byte=106
+toc b=107 config=13 mode=1 bw=3 fs=3 ch=1 pack=3 to_byte=107
+toc b=108 config=13 mode=1 bw=3 fs=3 ch=2 pack=0 to_byte=108
+toc b=109 config=13 mode=1 bw=3 fs=3 ch=2 pack=1 to_byte=109
+toc b=110 config=13 mode=1 bw=3 fs=3 ch=2 pack=2 to_byte=110
+toc b=111 config=13 mode=1 bw=3 fs=3 ch=2 pack=3 to_byte=111
+toc b=112 config=14 mode=1 bw=4 fs=2 ch=1 pack=0 to_byte=112
+toc b=113 config=14 mode=1 bw=4 fs=2 ch=1 pack=1 to_byte=113
+toc b=114 config=14 mode=1 bw=4 fs=2 ch=1 pack=2 to_byte=114
+toc b=115 config=14 mode=1 bw=4 fs=2 ch=1 pack=3 to_byte=115
+toc b=116 config=14 mode=1 bw=4 fs=2 ch=2 pack=0 to_byte=116
+toc b=117 config=14 mode=1 bw=4 fs=2 ch=2 pack=1 to_byte=117
+toc b=118 config=14 mode=1 bw=4 fs=2 ch=2 pack=2 to_byte=118
+toc b=119 config=14 mode=1 bw=4 fs=2 ch=2 pack=3 to_byte=119
+toc b=120 config=15 mode=1 bw=4 fs=3 ch=1 pack=0 to_byte=120
+toc b=121 config=15 mode=1 bw=4 fs=3 ch=1 pack=1 to_byte=121
+toc b=122 config=15 mode=1 bw=4 fs=3 ch=1 pack=2 to_byte=122
+toc b=123 config=15 mode=1 bw=4 fs=3 ch=1 pack=3 to_byte=123
+toc b=124 config=15 mode=1 bw=4 fs=3 ch=2 pack=0 to_byte=124
+toc b=125 config=15 mode=1 bw=4 fs=3 ch=2 pack=1 to_byte=125
+toc b=126 config=15 mode=1 bw=4 fs=3 ch=2 pack=2 to_byte=126
+toc b=127 config=15 mode=1 bw=4 fs=3 ch=2 pack=3 to_byte=127
+toc b=128 config=16 mode=2 bw=0 fs=0 ch=1 pack=0 to_byte=128
+toc b=129 config=16 mode=2 bw=0 fs=0 ch=1 pack=1 to_byte=129
+toc b=130 config=16 mode=2 bw=0 fs=0 ch=1 pack=2 to_byte=130
+toc b=131 config=16 mode=2 bw=0 fs=0 ch=1 pack=3 to_byte=131
+toc b=132 config=16 mode=2 bw=0 fs=0 ch=2 pack=0 to_byte=132
+toc b=133 config=16 mode=2 bw=0 fs=0 ch=2 pack=1 to_byte=133
+toc b=134 config=16 mode=2 bw=0 fs=0 ch=2 pack=2 to_byte=134
+toc b=135 config=16 mode=2 bw=0 fs=0 ch=2 pack=3 to_byte=135
+toc b=136 config=17 mode=2 bw=0 fs=1 ch=1 pack=0 to_byte=136
+toc b=137 config=17 mode=2 bw=0 fs=1 ch=1 pack=1 to_byte=137
+toc b=138 config=17 mode=2 bw=0 fs=1 ch=1 pack=2 to_byte=138
+toc b=139 config=17 mode=2 bw=0 fs=1 ch=1 pack=3 to_byte=139
+toc b=140 config=17 mode=2 bw=0 fs=1 ch=2 pack=0 to_byte=140
+toc b=141 config=17 mode=2 bw=0 fs=1 ch=2 pack=1 to_byte=141
+toc b=142 config=17 mode=2 bw=0 fs=1 ch=2 pack=2 to_byte=142
+toc b=143 config=17 mode=2 bw=0 fs=1 ch=2 pack=3 to_byte=143
+toc b=144 config=18 mode=2 bw=0 fs=2 ch=1 pack=0 to_byte=144
+toc b=145 config=18 mode=2 bw=0 fs=2 ch=1 pack=1 to_byte=145
+toc b=146 config=18 mode=2 bw=0 fs=2 ch=1 pack=2 to_byte=146
+toc b=147 config=18 mode=2 bw=0 fs=2 ch=1 pack=3 to_byte=147
+toc b=148 config=18 mode=2 bw=0 fs=2 ch=2 pack=0 to_byte=148
+toc b=149 config=18 mode=2 bw=0 fs=2 ch=2 pack=1 to_byte=149
+toc b=150 config=18 mode=2 bw=0 fs=2 ch=2 pack=2 to_byte=150
+toc b=151 config=18 mode=2 bw=0 fs=2 ch=2 pack=3 to_byte=151
+toc b=152 config=19 mode=2 bw=0 fs=3 ch=1 pack=0 to_byte=152
+toc b=153 config=19 mode=2 bw=0 fs=3 ch=1 pack=1 to_byte=153
+toc b=154 config=19 mode=2 bw=0 fs=3 ch=1 pack=2 to_byte=154
+toc b=155 config=19 mode=2 bw=0 fs=3 ch=1 pack=3 to_byte=155
+toc b=156 config=19 mode=2 bw=0 fs=3 ch=2 pack=0 to_byte=156
+toc b=157 config=19 mode=2 bw=0 fs=3 ch=2 pack=1 to_byte=157
+toc b=158 config=19 mode=2 bw=0 fs=3 ch=2 pack=2 to_byte=158
+toc b=159 config=19 mode=2 bw=0 fs=3 ch=2 pack=3 to_byte=159
+toc b=160 config=20 mode=2 bw=2 fs=0 ch=1 pack=0 to_byte=160
+toc b=161 config=20 mode=2 bw=2 fs=0 ch=1 pack=1 to_byte=161
+toc b=162 config=20 mode=2 bw=2 fs=0 ch=1 pack=2 to_byte=162
+toc b=163 config=20 mode=2 bw=2 fs=0 ch=1 pack=3 to_byte=163
+toc b=164 config=20 mode=2 bw=2 fs=0 ch=2 pack=0 to_byte=164
+toc b=165 config=20 mode=2 bw=2 fs=0 ch=2 pack=1 to_byte=165
+toc b=166 config=20 mode=2 bw=2 fs=0 ch=2 pack=2 to_byte=166
+toc b=167 config=20 mode=2 bw=2 fs=0 ch=2 pack=3 to_byte=167
+toc b=168 config=21 mode=2 bw=2 fs=1 ch=1 pack=0 to_byte=168
+toc b=169 config=21 mode=2 bw=2 fs=1 ch=1 pack=1 to_byte=169
+toc b=170 config=21 mode=2 bw=2 fs=1 ch=1 pack=2 to_byte=170
+toc b=171 config=21 mode=2 bw=2 fs=1 ch=1 pack=3 to_byte=171
+toc b=172 config=21 mode=2 bw=2 fs=1 ch=2 pack=0 to_byte=172
+toc b=173 config=21 mode=2 bw=2 fs=1 ch=2 pack=1 to_byte=173
+toc b=174 config=21 mode=2 bw=2 fs=1 ch=2 pack=2 to_byte=174
+toc b=175 config=21 mode=2 bw=2 fs=1 ch=2 pack=3 to_byte=175
+toc b=176 config=22 mode=2 bw=2 fs=2 ch=1 pack=0 to_byte=176
+toc b=177 config=22 mode=2 bw=2 fs=2 ch=1 pack=1 to_byte=177
+toc b=178 config=22 mode=2 bw=2 fs=2 ch=1 pack=2 to_byte=178
+toc b=179 config=22 mode=2 bw=2 fs=2 ch=1 pack=3 to_byte=179
+toc b=180 config=22 mode=2 bw=2 fs=2 ch=2 pack=0 to_byte=180
+toc b=181 config=22 mode=2 bw=2 fs=2 ch=2 pack=1 to_byte=181
+toc b=182 config=22 mode=2 bw=2 fs=2 ch=2 pack=2 to_byte=182
+toc b=183 config=22 mode=2 bw=2 fs=2 ch=2 pack=3 to_byte=183
+toc b=184 config=23 mode=2 bw=2 fs=3 ch=1 pack=0 to_byte=184
+toc b=185 config=23 mode=2 bw=2 fs=3 ch=1 pack=1 to_byte=185
+toc b=186 config=23 mode=2 bw=2 fs=3 ch=1 pack=2 to_byte=186
+toc b=187 config=23 mode=2 bw=2 fs=3 ch=1 pack=3 to_byte=187
+toc b=188 config=23 mode=2 bw=2 fs=3 ch=2 pack=0 to_byte=188
+toc b=189 config=23 mode=2 bw=2 fs=3 ch=2 pack=1 to_byte=189
+toc b=190 config=23 mode=2 bw=2 fs=3 ch=2 pack=2 to_byte=190
+toc b=191 config=23 mode=2 bw=2 fs=3 ch=2 pack=3 to_byte=191
+toc b=192 config=24 mode=2 bw=3 fs=0 ch=1 pack=0 to_byte=192
+toc b=193 config=24 mode=2 bw=3 fs=0 ch=1 pack=1 to_byte=193
+toc b=194 config=24 mode=2 bw=3 fs=0 ch=1 pack=2 to_byte=194
+toc b=195 config=24 mode=2 bw=3 fs=0 ch=1 pack=3 to_byte=195
+toc b=196 config=24 mode=2 bw=3 fs=0 ch=2 pack=0 to_byte=196
+toc b=197 config=24 mode=2 bw=3 fs=0 ch=2 pack=1 to_byte=197
+toc b=198 config=24 mode=2 bw=3 fs=0 ch=2 pack=2 to_byte=198
+toc b=199 config=24 mode=2 bw=3 fs=0 ch=2 pack=3 to_byte=199
+toc b=200 config=25 mode=2 bw=3 fs=1 ch=1 pack=0 to_byte=200
+toc b=201 config=25 mode=2 bw=3 fs=1 ch=1 pack=1 to_byte=201
+toc b=202 config=25 mode=2 bw=3 fs=1 ch=1 pack=2 to_byte=202
+toc b=203 config=25 mode=2 bw=3 fs=1 ch=1 pack=3 to_byte=203
+toc b=204 config=25 mode=2 bw=3 fs=1 ch=2 pack=0 to_byte=204
+toc b=205 config=25 mode=2 bw=3 fs=1 ch=2 pack=1 to_byte=205
+toc b=206 config=25 mode=2 bw=3 fs=1 ch=2 pack=2 to_byte=206
+toc b=207 config=25 mode=2 bw=3 fs=1 ch=2 pack=3 to_byte=207
+toc b=208 config=26 mode=2 bw=3 fs=2 ch=1 pack=0 to_byte=208
+toc b=209 config=26 mode=2 bw=3 fs=2 ch=1 pack=1 to_byte=209
+toc b=210 config=26 mode=2 bw=3 fs=2 ch=1 pack=2 to_byte=210
+toc b=211 config=26 mode=2 bw=3 fs=2 ch=1 pack=3 to_byte=211
+toc b=212 config=26 mode=2 bw=3 fs=2 ch=2 pack=0 to_byte=212
+toc b=213 config=26 mode=2 bw=3 fs=2 ch=2 pack=1 to_byte=213
+toc b=214 config=26 mode=2 bw=3 fs=2 ch=2 pack=2 to_byte=214
+toc b=215 config=26 mode=2 bw=3 fs=2 ch=2 pack=3 to_byte=215
+toc b=216 config=27 mode=2 bw=3 fs=3 ch=1 pack=0 to_byte=216
+toc b=217 config=27 mode=2 bw=3 fs=3 ch=1 pack=1 to_byte=217
+toc b=218 config=27 mode=2 bw=3 fs=3 ch=1 pack=2 to_byte=218
+toc b=219 config=27 mode=2 bw=3 fs=3 ch=1 pack=3 to_byte=219
+toc b=220 config=27 mode=2 bw=3 fs=3 ch=2 pack=0 to_byte=220
+toc b=221 config=27 mode=2 bw=3 fs=3 ch=2 pack=1 to_byte=221
+toc b=222 config=27 mode=2 bw=3 fs=3 ch=2 pack=2 to_byte=222
+toc b=223 config=27 mode=2 bw=3 fs=3 ch=2 pack=3 to_byte=223
+toc b=224 config=28 mode=2 bw=4 fs=0 ch=1 pack=0 to_byte=224
+toc b=225 config=28 mode=2 bw=4 fs=0 ch=1 pack=1 to_byte=225
+toc b=226 config=28 mode=2 bw=4 fs=0 ch=1 pack=2 to_byte=226
+toc b=227 config=28 mode=2 bw=4 fs=0 ch=1 pack=3 to_byte=227
+toc b=228 config=28 mode=2 bw=4 fs=0 ch=2 pack=0 to_byte=228
+toc b=229 config=28 mode=2 bw=4 fs=0 ch=2 pack=1 to_byte=229
+toc b=230 config=28 mode=2 bw=4 fs=0 ch=2 pack=2 to_byte=230
+toc b=231 config=28 mode=2 bw=4 fs=0 ch=2 pack=3 to_byte=231
+toc b=232 config=29 mode=2 bw=4 fs=1 ch=1 pack=0 to_byte=232
+toc b=233 config=29 mode=2 bw=4 fs=1 ch=1 pack=1 to_byte=233
+toc b=234 config=29 mode=2 bw=4 fs=1 ch=1 pack=2 to_byte=234
+toc b=235 config=29 mode=2 bw=4 fs=1 ch=1 pack=3 to_byte=235
+toc b=236 config=29 mode=2 bw=4 fs=1 ch=2 pack=0 to_byte=236
+toc b=237 config=29 mode=2 bw=4 fs=1 ch=2 pack=1 to_byte=237
+toc b=238 config=29 mode=2 bw=4 fs=1 ch=2 pack=2 to_byte=238
+toc b=239 config=29 mode=2 bw=4 fs=1 ch=2 pack=3 to_byte=239
+toc b=240 config=30 mode=2 bw=4 fs=2 ch=1 pack=0 to_byte=240
+toc b=241 config=30 mode=2 bw=4 fs=2 ch=1 pack=1 to_byte=241
+toc b=242 config=30 mode=2 bw=4 fs=2 ch=1 pack=2 to_byte=242
+toc b=243 config=30 mode=2 bw=4 fs=2 ch=1 pack=3 to_byte=243
+toc b=244 config=30 mode=2 bw=4 fs=2 ch=2 pack=0 to_byte=244
+toc b=245 config=30 mode=2 bw=4 fs=2 ch=2 pack=1 to_byte=245
+toc b=246 config=30 mode=2 bw=4 fs=2 ch=2 pack=2 to_byte=246
+toc b=247 config=30 mode=2 bw=4 fs=2 ch=2 pack=3 to_byte=247
+toc b=248 config=31 mode=2 bw=4 fs=3 ch=1 pack=0 to_byte=248
+toc b=249 config=31 mode=2 bw=4 fs=3 ch=1 pack=1 to_byte=249
+toc b=250 config=31 mode=2 bw=4 fs=3 ch=1 pack=2 to_byte=250
+toc b=251 config=31 mode=2 bw=4 fs=3 ch=1 pack=3 to_byte=251
+toc b=252 config=31 mode=2 bw=4 fs=3 ch=2 pack=0 to_byte=252
+toc b=253 config=31 mode=2 bw=4 fs=3 ch=2 pack=1 to_byte=253
+toc b=254 config=31 mode=2 bw=4 fs=3 ch=2 pack=2 to_byte=254
+toc b=255 config=31 mode=2 bw=4 fs=3 ch=2 pack=3 to_byte=255
+pkt 0 ok config=0 vbr=0 pad=0 padlen=0 padoff=0 n=1 samples=480 frames=1:3
+pkt 1 ok config=0 vbr=0 pad=0 padlen=0 padoff=0 n=2 samples=960 frames=1:2,3:2
+pkt 2 err InvalidFrameLength
+pkt 3 ok config=0 vbr=1 pad=0 padlen=0 padoff=0 n=2 samples=960 frames=2:2,4:3
+pkt 4 err TruncatedPacket
+pkt 5 err TruncatedPacket
+pkt 6 err InvalidFrameCount
+pkt 7 ok config=0 vbr=0 pad=0 padlen=0 padoff=0 n=2 samples=960 frames=2:2,4:2
+pkt 8 ok config=0 vbr=0 pad=1 padlen=2 padoff=9 n=2 samples=960 frames=3:3,6:3
+pkt 9 err TruncatedPacket
+pkt 10 ok config=0 vbr=0 pad=1 padlen=0 padoff=0 n=3 samples=1440 frames=3:2,5:2,7:2
+pkt 11 ok config=0 vbr=0 pad=1 padlen=2 padoff=5 n=2 samples=960 frames=3:1,4:1
+pkt 12 ok config=31 vbr=0 pad=0 padlen=0 padoff=0 n=1 samples=960 frames=1:8
+pkt 13 ok config=0 vbr=0 pad=0 padlen=0 padoff=0 n=1 samples=480 frames=1:0
+pkt 14 err EmptyPacket
+pkt 15 err FrameTooLarge
+pkt 16 ok config=0 vbr=1 pad=0 padlen=0 padoff=0 n=2 samples=960 frames=3:252,255:48
+pkt 17 ok config=16 vbr=0 pad=0 padlen=0 padoff=0 n=3 samples=360 frames=2:2,4:2,6:2
+pkt 18 ok config=0 vbr=1 pad=1 padlen=2 padoff=5 n=2 samples=960 frames=4:1,5:0
+init storage=96 range=2147483648 val=2085527923 tell=1 tell_frac=8 err=0
+k=0 decode ft=2 s=0 range=1073741824 val=1011786099 tell=2 tell_frac=16 err=0
+k=1 decode_bin bits=2 s=0 range=268435456 val=206479731 tell=4 tell_frac=32 err=0
+k=2 bit_logp logp=3 r=0 range=234881024 val=172925299 tell=5 tell_frac=34 err=0
+k=3 icdf r=1 range=73400320 val=62824819 tell=6 tell_frac=47 err=0
+k=4 uint ft=31678 r=4556 range=75768064 val=20324294 tell=21 tell_frac=167 err=0
+k=5 bits n=16 r=11491 range=75768064 val=20324294 tell=37 tell_frac=295 err=0
+k=6 laplace fs=4342 decay=8186 r=2 range=2100553728 val=988890648 tell=41 tell_frac=321 err=0
+k=7 decode ft=261 s=138 range=2060313088 val=1797809387 tell=49 tell_frac=385 err=0
+k=8 decode_bin bits=9 s=65 range=1030156544 val=789384509 tell=58 tell_frac=457 err=0
+k=9 bit_logp logp=10 r=0 range=1029150532 val=788378497 tell=58 tell_frac=457 err=0
+k=10 icdf r=1 range=321609520 val=305964217 tell=59 tell_frac=470 err=0
+k=11 uint ft=87111 r=4470 range=481473792 val=328085392 tell=76 tell_frac=602 err=0
+k=12 bits n=7 r=96 range=481473792 val=328085392 tell=83 tell_frac=658 err=0
+k=13 laplace fs=4741 decay=8403 r=-1 range=100191567 val=16476248 tell=85 tell_frac=676 err=0
+k=14 decode ft=520 s=434 range=49325056 val=25289826 tell=94 tell_frac=748 err=0
+k=15 decode_bin bits=1 s=0 range=24662528 val=627298 tell=95 tell_frac=756 err=0
+k=16 bit_logp logp=5 r=1 range=197300224 val=160588469 tell=100 tell_frac=796 err=0
+k=17 icdf r=0 range=43159424 val=6447669 tell=102 tell_frac=814 err=0
+k=18 uint ft=42544 r=36362 range=66160384 val=62754055 tell=118 tell_frac=937 err=0
+k=19 bits n=28 r=65576788 range=66160384 val=62754055 tell=146 tell_frac=1161 err=0
+k=20 laplace fs=5140 decay=8620 r=0 range=10379452 val=6973123 tell=148 tell_frac=1182 err=0
+k=21 decode ft=779 s=255 range=873201664 val=306174508 tell=158 tell_frac=1259 err=0
+k=22 decode_bin bits=8 s=166 range=873201664 val=665726207 tell=166 tell_frac=1323 err=0
+k=23 bit_logp logp=12 r=0 range=872988480 val=665513023 tell=166 tell_frac=1323 err=0
+k=24 icdf r=1 range=272808880 val=256299703 tell=167 tell_frac=1336 err=0
+k=25 uint ft=97977 r=6099 range=363745024 val=138619729 tell=184 tell_frac=1469 err=0
+k=26 bits n=19 r=36403 range=363745024 val=138619729 tell=203 tell_frac=1621 err=0
+k=27 laplace fs=5539 decay=8837 r=-2 range=37506900 val=12945529 tell=206 tell_frac=1647 err=0
+k=28 decode ft=38 s=24 range=252677888 val=29243044 tell=212 tell_frac=1689 err=0
+k=29 decode_bin bits=15 s=28975 range=505348096 val=192181961 tell=227 tell_frac=1809 err=0
+k=30 bit_logp logp=7 r=0 range=501400064 val=188233929 tell=227 tell_frac=1809 err=0
+k=31 icdf r=2 range=117515640 val=70718289 tell=229 tell_frac=1826 err=0
+k=32 uint ft=53410 r=21339 range=143942400 val=111082011 tell=244 tell_frac=1952 err=0
+k=33 bits n=10 r=932 range=143942400 val=111082011 tell=254 tell_frac=2032 err=0
+k=34 laplace fs=5938 decay=9054 r=-1 range=26330040 val=19574691 tell=257 tell_frac=2051 err=0
+k=35 decode ft=297 s=76 range=22695168 val=18184174 tell=265 tell_frac=2117 err=0
+k=36 decode_bin bits=7 s=25 range=45390336 val=25334336 tell=272 tell_frac=2173 err=0
+k=37 bit_logp logp=2 r=0 range=34042752 val=13986752 tell=272 tell_frac=2176 err=0
+k=38 icdf r=2 range=2042557440 val=1538051219 tell=275 tell_frac=2193 err=0
+k=39 uint ft=8843 r=2235 range=14694657 val=9806891 tell=288 tell_frac=2298 err=0
+k=40 bits n=1 r=0 range=14694657 val=9806891 tell=289 tell_frac=2306 err=0
+k=41 laplace fs=6337 decay=9271 r=-1 range=657276928 val=136522597 tell=291 tell_frac=2326 err=0
+k=42 decode ft=556 s=440 range=302630912 val=147230136 tell=300 tell_frac=2399 err=0
+k=43 decode_bin bits=14 s=8413 range=1210515456 val=1066011357 tell=314 tell_frac=2511 err=0
+k=44 bit_logp logp=9 r=0 range=1208151168 val=1063647069 tell=314 tell_frac=2511 err=0
+k=45 icdf r=0 range=264283168 val=119779069 tell=317 tell_frac=2529 err=0
+k=46 uint ft=64276 r=35100 range=268477952 val=56955183 tell=332 tell_frac=2656 err=0
+k=47 bits n=22 r=747201 range=268477952 val=56955183 tell=354 tell_frac=2832 err=0
+k=48 laplace fs=6736 decay=9488 r=-3 range=15034155 val=300588 tell=359 tell_frac=2866 err=0
+k=49 decode ft=815 s=798 range=1208877056 val=357335636 tell=368 tell_frac=2943 err=0
+k=50 decode_bin bits=6 s=45 range=18888704 val=17338964 tell=374 tell_frac=2991 err=0
+k=51 bit_logp logp=4 r=0 range=17708160 val=16158420 tell=374 tell_frac=2992 err=0
+k=52 icdf r=0 range=991682560 val=594949287 tell=377 tell_frac=3009 err=0
+k=53 uint ft=19709 r=7872 range=1648511232 val=643984249 tell=391 tell_frac=3124 err=0
+k=54 bits n=13 r=4781 range=1648511232 val=643984249 tell=404 tell_frac=3228 err=0
+k=55 laplace fs=7135 decay=9705 r=-2 range=155502028 val=35056217 tell=407 tell_frac=3255 err=0
+k=56 decode ft=74 s=57 range=537952768 val=367147468 tell=413 tell_frac=3304 err=0
+k=57 decode_bin bits=13 s=2601 range=16811008 val=16217118 tell=426 tell_frac=3408 err=0
+k=58 bit_logp logp=11 r=0 range=16802800 val=16208910 tell=426 tell_frac=3408 err=0
+k=59 icdf r=0 range=941004800 val=788969201 tell=429 tell_frac=3426 err=0
+k=60 uint ft=75142 r=12286 range=1638756608 val=409052739 tell=445 tell_frac=3556 err=0
+k=61 bits n=4 r=3 range=1638756608 val=409052739 tell=449 tell_frac=3588 err=0
+k=62 laplace fs=7534 decay=9922 r=-3 range=91168230 val=36428229 tell=453 tell_frac=3621 err=0
+k=63 decode ft=333 s=199 range=70087168 val=4033430 tell=461 tell_frac=3688 err=0
+k=64 decode_bin bits=5 s=30 range=560697344 val=471860840 tell=466 tell_frac=3728 err=0
+k=65 bit_logp logp=6 r=0 range=551936448 val=463099944 tell=466 tell_frac=3728 err=0
+k=66 icdf r=0 range=120736248 val=31899744 tell=469 tell_frac=3746 err=0
+k=67 uint ft=30575 r=22409 range=129324032 val=18920635 tell=484 tell_frac=3865 err=0
+k=68 bits n=25 r=13515685 range=129324032 val=18920635 tell=509 tell_frac=4065 err=0
+k=69 laplace fs=7933 decay=10139 r=-4 range=1132407296 val=11000589 tell=513 tell_frac=4104 err=0
+k=70 decode ft=592 s=586 range=489689600 val=367703008 tell=523 tell_frac=4178 err=0
+k=71 decode_bin bits=12 s=1020 range=30605568 val=19848498 tell=535 tell_frac=4274 err=0
+k=72 bit_logp logp=1 r=0 range=15302784 val=4545714 tell=536 tell_frac=4282 err=0
+k=73 icdf r=2 range=918159360 val=245543557 tell=538 tell_frac=4298 err=0
+k=74 uint ft=86008 r=63408 range=1399099904 val=1298754903 tell=554 tell_frac=4429 err=0
+k=75 bits n=16 r=8829 range=1399099904 val=1298754903 tell=570 tell_frac=4557 err=0
+k=76 laplace fs=8332 decay=10356 r=0 range=355756012 val=255411011 tell=572 tell_frac=4573 err=0
+k=77 decode ft=851 s=240 range=107019264 val=103467946 tell=582 tell_frac=4651 err=0
+k=78 decode_bin bits=4 s=0 range=1712308224 val=803170940 tell=586 tell_frac=4683 err=0
+k=79 bit_logp logp=8 r=0 range=1705619520 val=796482236 tell=586 tell_frac=4683 err=0
+k=80 icdf r=2 range=399754560 val=396727676 tell=588 tell_frac=4700 err=0
+k=81 uint ft=41441 r=455 range=631710720 val=488570063 tell=603 tell_frac=4823 err=0
+k=82 bits n=7 r=108 range=631710720 val=488570063 tell=610 tell_frac=4879 err=0
+k=83 laplace fs=8731 decay=10573 r=0 range=168325434 val=25184777 tell=612 tell_frac=4894 err=0
+k=84 decode ft=110 s=93 range=391739136 val=179476769 tell=619 tell_frac=4948 err=0
+k=85 decode_bin bits=11 s=1109 range=48967168 val=14849524 tell=630 tell_frac=5036 err=0
+k=86 bit_logp logp=3 r=0 range=42846272 val=8728628 tell=630 tell_frac=5038 err=0
+k=87 icdf r=3 range=1713848320 val=1377604678 tell=633 tell_frac=5059 err=0
+k=88 uint ft=96874 r=18978 range=9020254 val=6526070 tell=649 tell_frac=5192 err=0
+k=89 bits n=28 r=83909558 range=9020254 val=6526070 tell=677 tell_frac=5416 err=0
+k=90 laplace fs=9130 decay=10790 r=0 range=645069824 val=6558873 tell=679 tell_frac=5430 err=0
+k=91 decode ft=369 s=365 range=447527936 val=336487787 tell=688 tell_frac=5499 err=0
+k=92 decode_bin bits=3 s=1 range=55940992 val=841835 tell=691 tell_frac=5523 err=0
+k=93 bit_logp logp=10 r=0 range=55886363 val=787206 tell=691 tell_frac=5523 err=0
+k=94 icdf r=4 range=1117726720 val=201524926 tell=694 tell_frac=5552 err=0
+k=95 uint ft=52307 r=43178 range=1395795200 val=1341753872 tell=710 tell_frac=5677 err=0
+k=96 bits n=19 r=85748 range=1395795200 val=1341753872 tell=729 tell_frac=5829 err=0
+k=97 laplace fs=9529 decay=11007 r=0 range=405906756 val=351865428 tell=731 tell_frac=5844 err=0
+k=98 decode ft=628 s=83 range=165465088 val=64541923 tell=740 tell_frac=5918 err=0
+k=99 decode_bin bits=10 s=624 range=41366272 val=17589813 tell=750 tell_frac=5998 err=0
+k=100 bit_logp logp=5 r=0 range=40073576 val=16297117 tell=750 tell_frac=5998 err=0
+k=101 icdf r=2 range=9392220 val=6904897 tell=752 tell_frac=6015 err=0
+k=102 uint ft=7740 r=2067 range=9935360 val=9095048 tell=765 tell_frac=6119 err=0
+k=103 bits n=10 r=483 range=9935360 val=9095048 tell=775 tell_frac=6199 err=0
+k=104 laplace fs=9928 decay=11224 r=0 range=771799040 val=556679258 tell=777 tell_frac=6212 err=0
+k=105 decode ft=887 s=247 range=222751232 val=171852973 tell=787 tell_frac=6291 err=0
+k=106 decode_bin bits=2 s=0 range=55687808 val=4789549 tell=789 tell_frac=6307 err=0
+k=107 bit_logp logp=12 r=0 range=55674213 val=4775954 tell=789 tell_frac=6307 err=0
+k=108 icdf r=3 range=8699080 val=426414 tell=791 tell_frac=6328 err=0
+k=109 uint ft=63173 r=59919 range=9015808 val=972415 tell=807 tell_frac=6456 err=0
+k=110 bits n=1 r=0 range=9015808 val=972415 tell=808 tell_frac=6464 err=0
+k=111 laplace fs=10327 decay=11441 r=-6 range=39494400 val=24362450 tell=814 tell_frac=6511 err=0
+k=112 decode ft=146 s=55 range=69250304 val=4259876 tell=821 tell_frac=6568 err=0
+k=113 decode_bin bits=9 s=480 range=34625024 val=17152759 tell=830 tell_frac=6640 err=0
+k=114 bit_logp logp=7 r=0 range=34354516 val=16882251 tell=830 tell_frac=6640 err=0
+k=115 icdf r=1 range=10735760 val=778611 tell=832 tell_frac=6654 err=0
+k=116 uint ft=18606 r=17361 range=18824192 val=11082569 tell=846 tell_frac=6767 err=0
+k=117 bits n=22 r=1952564 range=18824192 val=11082569 tell=868 tell_frac=6943 err=0
+k=118 laplace fs=10726 decay=11658 r=-1 range=466547200 val=64745372 tell=872 tell_frac=6970 err=0
+k=119 decode ft=405 s=348 range=294903808 val=60202094 tell=880 tell_frac=7039 err=0
+k=120 decode_bin bits=1 s=1 range=147451904 val=60202094 tell=881 tell_frac=7047 err=0
+k=121 bit_logp logp=2 r=0 range=110588928 val=23339118 tell=882 tell_frac=7051 err=0
+k=122 icdf r=3 range=17279520 val=14699358 tell=884 tell_frac=7072 err=0
+k=123 uint ft=74039 r=11201 range=30507264 val=10642369 tell=901 tell_frac=7202 err=0
+k=124 bits n=13 r=4877 range=30507264 val=10642369 tell=914 tell_frac=7306 err=0
+k=125 laplace fs=11125 decay=11875 r=2 range=513614080 val=10991123 tell=918 tell_frac=7337 err=0
+k=126 decode ft=664 s=649 range=198019840 val=41449958 tell=927 tell_frac=7412 err=0
+k=127 decode_bin bits=8 s=202 range=198019840 val=116137784 tell=935 tell_frac=7476 err=0
+k=128 bit_logp logp=9 r=0 range=197633083 val=115751027 tell=935 tell_frac=7476 err=0
+k=129 icdf r=1 range=61760320 val=23110547 tell=937 tell_frac=7489 err=0
+k=130 uint ft=29472 r=18497 range=68444160 val=30102411 tell=951 tell_frac=7608 err=0
+k=131 bits n=4 r=5 range=68444160 val=30102411 tell=955 tell_frac=7640 err=0
+k=132 laplace fs=11524 decay=12092 r=-2 range=1096316928 val=417928029 tell=959 tell_frac=7672 err=0
+k=133 decode ft=923 s=571 range=304070400 val=260865200 tell=969 tell_frac=7751 err=0
+k=134 decode_bin bits=15 s=4654 range=608108544 val=306250453 tell=984 tell_frac=7871 err=0
+k=135 bit_logp logp=4 r=0 range=570101760 val=268243669 tell=984 tell_frac=7872 err=0
+k=136 icdf r=1 range=178156800 val=1008469 tell=986 tell_frac=7885 err=0
+k=137 uint ft=84905 r=84613 range=274747648 val=258168103 tell=1002 tell_frac=8016 err=0
+k=138 bits n=25 r=16673749 range=274747648 val=258168103 tell=1027 tell_frac=8216 err=0
+k=139 laplace fs=11923 decay=12309 r=0 range=99983168 val=83403623 tell=1029 tell_frac=8228 err=0
+k=140 decode ft=182 s=30 range=140635648 val=115344890 tell=1036 tell_frac=8288 err=0
+k=141 decode_bin bits=7 s=23 range=281271296 val=276077132 tell=1043 tell_frac=8344 err=0
+k=142 bit_logp logp=11 r=0 range=281133957 val=275939793 tell=1043 tell_frac=8344 err=0
+k=143 icdf r=0 range=61498157 val=56303993 tell=1046 tell_frac=8362 err=0
+k=144 uint ft=40338 r=3528 range=99642368 val=65321375 tell=1061 tell_frac=8484 err=0
+k=145 bits n=16 r=23827 range=99642368 val=65321375 tell=1077 tell_frac=8612 err=0
+k=146 laplace fs=12322 decay=12526 r=0 range=37486528 val=3165535 tell=1078 tell_frac=8623 err=0
+k=147 decode ft=441 s=403 range=21760768 val=5228657 tell=1087 tell_frac=8693 err=0
+k=148 decode_bin bits=14 s=12446 range=87031808 val=21087254 tell=1101 tell_frac=8805 err=0
+k=149 bit_logp logp=6 r=0 range=85671936 val=19727382 tell=1101 tell_frac=8806 err=0
+k=150 icdf r=3 range=13386240 val=13034262 tell=1104 tell_frac=8827 err=0
+k=151 uint ft=95771 r=2470 range=18227968 val=1053161 tell=1120 tell_frac=8960 err=0
+k=152 bits n=7 r=120 range=18227968 val=1053161 tell=1127 tell_frac=9016 err=0
+k=153 laplace fs=12721 decay=12743 r=10 range=32737280 val=30057787 tell=1135 tell_frac=9073 err=0
+k=154 decode ft=700 s=57 range=11972352 val=8543630 tell=1144 tell_frac=9148 err=0
+k=155 decode_bin bits=6 s=18 range=47889408 val=32146016 tell=1150 tell_frac=9196 err=0
+k=156 bit_logp logp=1 r=0 range=23944704 val=8201312 tell=1151 tell_frac=9204 err=0
+k=157 icdf r=2 range=1436682240 val=662853811 tell=1153 tell_frac=9221 err=0
+k=158 uint ft=51204 r=27706 range=1829804032 val=1348604677 tell=1169 tell_frac=9346 err=0
+k=159 bits n=28 r=35180420 range=1829804032 val=1348604677 tell=1197 tell_frac=9570 err=0
+tail storage=3 range=2147483648 val=2085527935 tell=1 tell_frac=8 err=0
+tail bits20 r=484029 range=2147483648 val=2085527935 tell=21 tell_frac=168 err=0
+tail uint1000 r=28 range=8589934 val=6763907 tell=31 tell_frac=248 err=0
+tail decode0 r=0 range=8589934 val=6763907 tell=31 tell_frac=248 err=1
+tail logp0 r=0 range=8589934 val=6763907 tell=31 tell_frac=248 err=1
+tail icdf_empty r=0 range=8589934 val=6763907 tell=31 tell_frac=248 err=1

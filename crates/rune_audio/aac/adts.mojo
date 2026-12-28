@@ -121,3 +121,72 @@ struct AdtsHeader(Copyable, ImplicitlyCopyable):
         if self.channel_config == 7:
             return 8
         return -1
+
+
+def _tail(data: List[UInt8], start: Int) -> List[UInt8]:
+    """Copies `data[start:]` (the Rust `&data[start..]` view)."""
+    var out = List[UInt8]()
+    for i in range(start, len(data)):
+        out.append(data[i])
+    return out^
+
+
+def find_adts_sync(data: List[UInt8]) -> Int:
+    """Byte offset of the first valid ADTS syncword and header in `data`, or -1 (`find_adts_sync`)."""
+    var i = 0
+    while i + ADTS_HEADER_LEN <= len(data):
+        if data[i] == 0xFF and (Int(data[i + 1]) & 0xF0) == 0xF0:
+            var ok = True
+            try:
+                _ = AdtsHeader.parse(_tail(data, i))
+            except e:
+                ok = False
+            if ok:
+                return i
+        i += 1
+    return -1
+
+
+@fieldwise_init
+struct AdtsFrame(Copyable):
+    """A complete ADTS frame: byte offset of its syncword, parsed header and payload bytes."""
+
+    var offset: Int
+    var header: AdtsHeader
+    var payload: List[UInt8]
+
+
+struct AdtsFrameIter(Copyable):
+    """Iterator over complete ADTS frames, skipping non-sync prefix or gap bytes (`AdtsFrameIter`).
+
+    `next_frame` returns False when no further complete frame remains, including a truncated tail.
+    """
+
+    var data: List[UInt8]
+    var pos: Int
+
+    def __init__(out self, var data: List[UInt8]):
+        self.data = data^
+        self.pos = 0
+
+    def next_frame(mut self, mut frame: AdtsFrame) -> Bool:
+        var rel = find_adts_sync(_tail(self.data, self.pos))
+        if rel < 0:
+            return False
+        var start = self.pos + rel
+        var header: AdtsHeader
+        try:
+            header = AdtsHeader.parse(_tail(self.data, start))
+        except e:
+            self.pos = len(self.data)
+            return False
+        var end = start + header.frame_len
+        if end > len(self.data):
+            self.pos = len(self.data)
+            return False
+        var payload = List[UInt8]()
+        for i in range(start + header.header_len, end):
+            payload.append(self.data[i])
+        self.pos = end
+        frame = AdtsFrame(start, header.copy(), payload^)
+        return True

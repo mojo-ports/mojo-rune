@@ -11,26 +11,17 @@ Deviations from upstream `vorbis/residue.rs`:
 
 from rune_audio.vorbis.bits import BitReader, checked_pow_le
 from rune_audio.vorbis.codebook import (
-    Codebook,
     decode_vq_add,
     huffman_decode,
 )
-
-comptime RESIDUE_FORMAT0: Int = 0
-comptime RESIDUE_FORMAT1: Int = 1
-comptime RESIDUE_FORMAT2: Int = 2
-
-
-@fieldwise_init
-struct Residue(Copyable):
-    var kind: Int
-    var begin: Int
-    var end: Int
-    var partition_size: Int
-    var classifications: Int
-    var classbook: Int
-    var pass_mask: Int
-    var books: List[Int]
+from rune_audio.vorbis.shared_types_153_22 import (
+    RESIDUE_FORMAT0,
+    RESIDUE_FORMAT1,
+    RESIDUE_FORMAT2,
+    Codebook,
+    Residue,
+    inverse_couple,
+)
 
 
 def parse_residue(mut reader: BitReader, codebooks: List[Codebook]) raises -> Residue:
@@ -254,31 +245,3 @@ def residue_decode(
     )
 
 
-def inverse_couple(coupling_mag: List[Int], coupling_ang: List[Int], n2: Int, stride: Int, mut spectrum: List[Float32]):
-    """Square-polar inverse coupling, applied in reverse step order (Vorbis I 4.3.6)."""
-    var steps = len(coupling_mag)
-    var s = steps - 1
-    while s >= 0:
-        var m_base = coupling_mag[s] * stride
-        var a_base = coupling_ang[s] * stride
-        for i in range(n2):
-            var m = spectrum[m_base + i]
-            var a = spectrum[a_base + i]
-            var new_m: Float32
-            var new_a: Float32
-            if m > 0.0:
-                if a > 0.0:
-                    new_m = m
-                    new_a = m - a
-                else:
-                    new_m = m + a
-                    new_a = m
-            elif a > 0.0:
-                new_m = m
-                new_a = m + a
-            else:
-                new_m = m - a
-                new_a = m
-            spectrum[m_base + i] = new_m
-            spectrum[a_base + i] = new_a
-        s -= 1

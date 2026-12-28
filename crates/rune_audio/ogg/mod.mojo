@@ -227,6 +227,24 @@ struct OggPacketReader(Movable):
             self._abort()
             raise e^
 
+    def next_packet_matching_serial(mut self, serial: Int) raises -> Optional[OggPacket]:
+        """`next_packet_matching(|p| p.serial == serial)`: skips other streams' packets."""
+        while True:
+            var pkt = self.next_packet()
+            if not pkt:
+                return pkt^
+            if pkt.value().serial == serial:
+                return pkt^
+
+    def next_packet_matching_granule(mut self, granule: UInt64) raises -> Optional[OggPacket]:
+        """`next_packet_matching(|p| p.granule_position == Some(granule))`."""
+        while True:
+            var pkt = self.next_packet()
+            if not pkt:
+                return pkt^
+            if pkt.value().has_granule and pkt.value().granule_position == granule:
+                return pkt^
+
     def _abort(mut self):
         self.finished = True
         self.has_active = False

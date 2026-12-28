@@ -1,0 +1,9 @@
+[package]
+name = "mp4_boxes_golden"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rune-audio = { path = "../../../../../upstream/src/crates/rune-audio" }
+
+[workspace]

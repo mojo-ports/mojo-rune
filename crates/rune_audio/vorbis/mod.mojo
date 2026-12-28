@@ -5,17 +5,22 @@
 Errors are raised as `Error(<Rust Debug text of VorbisError>)`.
 
 Deviations from upstream `vorbis/mod.rs`:
-- The `ByteBudget`/`max_bytes` memory accounting and the per-packet projected-scratch check are not
-  modelled; the container's own overhead check still runs.
+- The `ByteBudget` charges cover the header-time decoder buffers (imdct plans, windows, overlap,
+  spectrum, time, floor_y). Setup-table allocations (codebooks, floors, residues, mappings, modes)
+  are not charged. The per-packet projected-scratch check uses the residue scratch capacities as
+  tracked by this port (`scratch_inter_cap` in f32 units, `scratch_class_cap` in entries).
+  The container's own overhead check still runs.
 - Structures are flattened: mappings hold `coupling_mag`/`coupling_ang` lists and `mux` (8 slots);
   `floor_y` is `channels * 65` values.
 - Output is appended to a caller `List[Float32]` (no `try_reserve_exact`).
 """
 
 from rune_audio.vorbis.bits import BitReader, advance_checked, ilog, read_u32_le
-from rune_audio.vorbis.codebook import Codebook, parse_codebook
-from rune_audio.vorbis.floor import Floor1, parse_floor1, MAX_FLOOR1_VALUES
-from rune_audio.vorbis.mdct import (
+from rune_audio.vorbis.codebook import parse_codebook
+from rune_audio.vorbis.floor import floor1_decode_packet, floor1_synthesize_and_mul, parse_floor1
+from rune_audio.vorbis.shared_types_153_22 import MAX_FLOOR1_VALUES, Floor1
+from rune_audio.vorbis.shared_types_153_22 import (
+    Codebook,
     Imdct,
     apply_window,
     build_window_slope,
@@ -23,7 +28,7 @@ from rune_audio.vorbis.mdct import (
     imdct_transform,
     overlap_add_and_save,
 )
-from rune_audio.vorbis.residue import Residue, inverse_couple, parse_residue, residue_decode
+from rune_audio.vorbis.residue import RESIDUE_FORMAT2, Residue, inverse_couple, parse_residue, residue_decode
 
 comptime VORBIS_MAX_CHANNELS: Int = 8
 comptime VORBIS_MAX_CODEBOOKS: Int = 256
@@ -247,6 +252,17 @@ struct VorbisDecoder(Copyable):
     var floor_y: List[Int]
     var scratch_class: List[Int]
     var scratch_inter: List[Float32]
+    var scratch_inter_cap: Int
+    var scratch_class_cap: Int
+    var fixed_bytes: Int
+    var max_bytes: Int
+
+    def scratch_bytes(self) -> Int:
+        """Heap bytes reserved by header-time buffers plus residue scratch capacity."""
+        return self.fixed_bytes + self.scratch_inter_cap * 4 + self.scratch_class_cap
+
+    def set_max_bytes(mut self, max_bytes: Int):
+        self.max_bytes = max_bytes
 
     def sample_rate_hz(self) -> Int:
         return self.sample_rate
@@ -288,10 +304,12 @@ struct VorbisDecoder(Copyable):
 
     def decode_packet(mut self, packet: List[UInt8], mut out: List[Float32]) raises -> Int:
         """Decodes one audio packet, appends interleaved PCM to `out`, returns the frames appended.
-        Every failure is reported as `InvalidPacket`, as upstream does."""
+        Every failure is reported as `InvalidPacket`, except `LimitExceeded` (upstream's budget)."""
         try:
             return self._decode_packet_inner(packet, out)
-        except:
+        except e:
+            if String(e) == "LimitExceeded":
+                raise Error("LimitExceeded")
             raise Error("InvalidPacket")
 
     def _decode_packet_inner(mut self, packet: List[UInt8], mut out: List[Float32]) raises -> Int:
@@ -325,7 +343,7 @@ struct VorbisDecoder(Copyable):
         for c in range(ch):
             var fl_idx = mapping.submap_floors[mapping.mux[c]]
             var y = self.floor_y_slice(c)
-            var active = self.floors[fl_idx].decode_packet(reader, self.codebooks, y)
+            var active = floor1_decode_packet(self.floors[fl_idx], reader, self.codebooks, y)
             self.store_floor_y(c, y)
             floor_nonzero[c] = active
             no_residue[c] = not active
@@ -347,6 +365,19 @@ struct VorbisDecoder(Copyable):
                     sub_chs.append(c)
                     dnd.append(no_residue[c])
             var res_idx = mapping.submap_residues[s]
+            var any_active = False
+            for j in range(len(dnd)):
+                if not dnd[j]:
+                    any_active = True
+            if len(sub_chs) > 0 and any_active:
+                var lens = residue_scratch_lens(self.residues[res_idx], len(sub_chs), n2, max_half)
+                var cap_inter = self.scratch_inter_cap if self.scratch_inter_cap > lens[0] else lens[0]
+                var cap_class = self.scratch_class_cap if self.scratch_class_cap > lens[1] else lens[1]
+                var projected = cap_inter * 4 + cap_class + self.fixed_bytes
+                if projected > self.max_bytes:
+                    raise Error("LimitExceeded")
+                self.scratch_inter_cap = cap_inter
+                self.scratch_class_cap = cap_class
             residue_decode(
                 self.residues[res_idx],
                 reader,
@@ -369,7 +400,7 @@ struct VorbisDecoder(Copyable):
             if floor_nonzero[c]:
                 var fl_idx2 = mapping.submap_floors[mapping.mux[c]]
                 var y = self.floor_y_copy(c)
-                self.floors[fl_idx2].synthesize_and_mul(y, self.spectrum, row, n2)
+                floor1_synthesize_and_mul(self.floors[fl_idx2], y, self.spectrum, row, n2)
             else:
                 for i in range(n2):
                     self.spectrum[row + i] = 0.0
@@ -408,16 +439,67 @@ struct VorbisDecoder(Copyable):
             self.floor_y[c * MAX_FLOOR1_VALUES + i] = y[i]
 
 
+def residue_scratch_lens(res: Residue, ch: Int, half_block: Int, stride: Int) -> Tuple[Int, Int]:
+    """Upstream `ResidueMeta::scratch_lens`: (interleaved floats, classification entries)."""
+    var is_format2 = res.kind == RESIDUE_FORMAT2
+    var max_n = half_block
+    var plan_ch = ch
+    var interleaved = 0
+    if is_format2:
+        var total = half_block * ch
+        max_n = total
+        plan_ch = 1
+        interleaved = total
+    var end_c = res.end if res.end < max_n else max_n
+    var begin_c = res.begin if res.begin < max_n else max_n
+    var n_to_read = end_c - begin_c
+    if n_to_read < 0:
+        n_to_read = 0
+    var partitions = 0
+    if res.partition_size > 0:
+        partitions = n_to_read // res.partition_size
+    return (interleaved, plan_ch * partitions)
+
+
+def imdct_heap_bytes(n: Int) -> Int:
+    """Upstream `Imdct::heap_bytes`."""
+    var n4 = n // 4
+    var half_n4 = n4 // 2
+    return (4 * n4 + 2 * half_n4) * 8 + n4 * 2
+
+
 def vorbis_from_headers(ident: List[UInt8], comment: List[UInt8], setup: List[UInt8]) raises -> VorbisDecoder:
-    """`VorbisDecoder::from_headers` for the three Vorbis header packets."""
+    """`VorbisDecoder::from_headers`: no byte limit."""
+    return vorbis_from_headers_with_limit(ident, comment, setup, Int.max)
+
+
+def vorbis_from_headers_with_limit(
+    ident: List[UInt8], comment: List[UInt8], setup: List[UInt8], max_bytes: Int
+) raises -> VorbisDecoder:
+    """`VorbisDecoder::from_headers_with_limit`: header-time buffers must fit in `max_bytes`."""
     var hdr = parse_ident(ident)
     var channels = hdr[0]
     var sample_rate = hdr[1]
     var bs0 = hdr[2]
     var bs1 = hdr[3]
     parse_comment(comment)
-    var parsed = parse_setup(setup, channels)
+    var used = 0
+    var bytes_charge = List[Int]()
+    bytes_charge.append(imdct_heap_bytes(bs0) + bs0 // 2 * 4)
     var max_half = bs1 // 2
+    if bs1 != bs0:
+        bytes_charge.append(imdct_heap_bytes(bs1) + max_half * 4)
+    var half_slots = channels * max_half
+    var time_slots = channels * bs1
+    bytes_charge.append(half_slots * 4)
+    bytes_charge.append(half_slots * 4)
+    bytes_charge.append(time_slots * 4)
+    bytes_charge.append(channels * MAX_FLOOR1_VALUES * 4)
+    for b in bytes_charge:
+        used += b
+        if used > max_bytes:
+            raise Error("MemoryLimitExceeded { needed: Some(" + String(used) + "), max: " + String(max_bytes) + " }")
+    var parsed = parse_setup(setup, channels)
     var imdct_short: Imdct
     try:
         imdct_short = imdct_new(bs0)
@@ -435,8 +517,6 @@ def vorbis_from_headers(ident: List[UInt8], comment: List[UInt8], setup: List[UI
         window_long = build_window_slope(max_half)
     else:
         imdct_long = imdct_short.copy()
-    var half_slots = channels * max_half
-    var time_slots = channels * bs1
     var prev_right = List[Float32]()
     var spectrum = List[Float32]()
     var time = List[Float32]()
@@ -472,4 +552,8 @@ def vorbis_from_headers(ident: List[UInt8], comment: List[UInt8], setup: List[UI
         floor_y^,
         List[Int](),
         List[Float32](),
+        0,
+        0,
+        used,
+        max_bytes,
     )
