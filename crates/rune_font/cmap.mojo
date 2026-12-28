@@ -7,6 +7,7 @@ keeps the plain per-format path (results are identical).
 """
 from rune_font.be import *
 from rune_font.name import mac_roman_high
+from rune_font.indic_matras import IndicMatraCmap
 
 comptime ENCODING_RECORD_LEN = 8
 comptime NO_OFFSET: UInt32 = 0xFFFFFFFF
@@ -347,7 +348,7 @@ def map_subtable(data: List[UInt8], base: Int, codepoint: UInt32) -> Optional[UI
     return None
 
 
-struct Cmap(Copyable):
+struct Cmap(IndicMatraCmap, Copyable):
     var data: List[UInt8]
     var primary_offset: UInt32
     var primary_format: UInt16
@@ -512,6 +513,10 @@ struct Cmap(Copyable):
         if not m:
             return None
         return self._map_primary(UInt32(m.value()))
+
+    def map(self, codepoint: UInt32) -> Optional[UInt16]:
+        """Adapter used by complex-shaping preprocessing helpers."""
+        return self.map_codepoint(codepoint)
 
     def map_variant(self, ch: UInt32, variation_selector: UInt32) -> Optional[VariationGlyph]:
         if self.uvs_offset == NO_OFFSET:

@@ -41,6 +41,8 @@ from rune_font.use_layout_stages import (
 )
 from rune_font.use_reorder_layout import reorder_use_layout_slots_with_broken
 from rune_font.hangul_glyphinfo import preprocess_hangul_glyphinfo
+from rune_font.indic_layout import indic_script_for_tag, indic_is_v2_tag, indic_preprocess_layout, indic_initial_reorder, indic_final_reorder
+from rune_font.indic_stage import INDIC_RPHF_MASK, INDIC_FINAL_STAGE
 from rune_font.aat_select_tables import aat_select_tables
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported
@@ -400,6 +402,7 @@ struct ShapePlan:
         var use_complex = is_use_script(self.script.to_string()) and not (
             self.use_morx_dispatch
         )
+        var indic_script = indic_script_for_tag(script_text)
         if use_complex:
             var input_len = len(glyphs)
             var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
@@ -441,6 +444,33 @@ struct ShapePlan:
             if self.gsub:
                 self.gsub.value().run_stage(stage, 5, 5, self.gdef, env)
                 self.gsub.value().run_stage(stage, 6, 255, self.gdef, env)
+            glyphs = env.glyphs.copy()
+        elif indic_script:
+            var input_len = len(glyphs)
+            var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
+            indic_preprocess_layout(self.cmap, glyphs, indic_script.value(), max_len)
+            var env = SubEnv(glyphs^, max_len, input_len * 1024 + MAX_LOOKUP_OPS)
+            env.outer = outer.copy()
+            var stage = List[LookupEntry]()
+            var has_rphf = False
+            for e in self.gsub_lookups:
+                if (e.mask & INDIC_RPHF_MASK) != 0:
+                    has_rphf = True
+                if (not has_fraction) and e.feat_mask != 0 and (e.feat_mask & ~MASK_FRAC_ALL) == 0:
+                    continue
+                stage.append(e)
+            if self.gsub:
+                self.gsub.value().run_stage(stage, 0, 0, self.gdef, env)
+            indic_initial_reorder(env.glyphs, indic_script.value(), indic_is_v2_tag(script_text))
+            if self.gsub:
+                self.gsub.value().run_stage(stage, 1, INDIC_FINAL_STAGE - 1, self.gdef, env)
+            indic_final_reorder(env.glyphs, indic_script.value(), has_rphf)
+            if self.gsub:
+                self.gsub.value().run_stage(stage, INDIC_FINAL_STAGE, INDIC_FINAL_STAGE, self.gdef, env)
+            for i in range(len(env.glyphs)):
+                env.glyphs[i].syllable = 0
+            if self.gsub:
+                self.gsub.value().run_stage(stage, INDIC_FINAL_STAGE + 1, 255, self.gdef, env)
             glyphs = env.glyphs.copy()
         elif is_hangul:
             if self.gsub:

@@ -4,6 +4,7 @@
 from rune_font.be import *
 from rune_font.view import View
 from rune_font.hvar import ItemVariationStore
+from rune_font.indic_preprocess import IndicPreprocessGlyph
 
 comptime LOOKUP_RIGHT_TO_LEFT: UInt16 = 0x0001
 comptime LOOKUP_IGNORE_BASE_GLYPHS: UInt16 = 0x0002
@@ -303,7 +304,7 @@ struct FeatureSetting(Copyable, ImplicitlyCopyable):
     var value: UInt32
 
 
-struct GlyphInfo(Copyable, ImplicitlyCopyable):
+struct GlyphInfo(IndicPreprocessGlyph, Copyable, ImplicitlyCopyable):
     """Internal glyph slot carried through GSUB and GPOS passes (layout.rs `GlyphInfo`)."""
     var gid: UInt16
     var cluster: UInt32
@@ -349,6 +350,24 @@ struct GlyphInfo(Copyable, ImplicitlyCopyable):
         self.attach_type = 0
         self.gdef_class = 0
         self.attach_chain = 0
+
+    def indic_codepoint(self) -> UInt32:
+        return self.codepoint
+
+    def indic_category_override(self) -> UInt8:
+        return self.indic_cat
+
+    def with_indic_character(self, cp: UInt32, gid: UInt16, category: UInt8) -> Self:
+        var result = self.copy()
+        result.codepoint = cp
+        result.gid = gid
+        result.indic_cat = category
+        return result
+
+    def set_indic_syllable(mut self, syllable: UInt8, category: UInt8, position: UInt8):
+        self.syllable = syllable
+        self.indic_cat = category
+        self.indic_pos = position
 
 
 @fieldwise_init
