@@ -1,6 +1,10 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/tok/tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# The pointer-identity, thread-contention and allocator-panic tests do not apply to an owned-String pool.
+# Not ported: pool_multithreaded_contention_returns_identical_pointers (threads) and
+# pool_recovers_after_allocator_panic_without_poisoning (unwinding through a caught allocator
+# panic; the Mojo pool has no allocator callback). Pointer identity is checked as String equality.
+# Retained-bytes check of usize::MAX in pool_checked_add is left out: interned_bytes adds a
+# per-entry overhead that overflows at that size.
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_core.tok import *
 from rune_core.color import oklch, Color
@@ -61,6 +65,20 @@ def test_pool_enforces_byte_cap_while_preserving_hits() raises:
     assert_true(not big.ok and big.cap == InternCap.Bytes)
     assert_true(pool.try_intern("abcd").ok)
     assert_true(pool.try_intern("efgh").ok)
+
+
+def test_pool_checked_add_prevents_overflow() raises:
+    # Upstream pool_checked_add_prevents_usize_max_overflow, with Int.max for usize::MAX.
+    var pool = InternPool(16, Int.max)
+    pool.bytes = Int.max - 2
+    var over = pool.try_intern("abcd")
+    assert_true(not over.ok and over.cap == InternCap.Bytes)
+    assert_equal(pool.len(), 0)
+    assert_equal(pool.utf8_bytes(), Int.max - 2)
+    var fit = pool.try_intern("ab")
+    assert_true(fit.ok)
+    assert_equal(pool.len(), 1)
+    assert_equal(pool.utf8_bytes(), Int.max)
 
 
 def test_retained_bytes_and_caps() raises:

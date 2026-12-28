@@ -74,11 +74,11 @@ struct InternPool(Copyable):
                 return InternResult(self.names[i])
         if len(self.names) >= self.max_entries:
             return InternResult(InternCap.Entries)
-        var next_bytes = self.bytes + s.byte_length()
-        if next_bytes > self.max_bytes:
+        # Overflow-safe form of upstream checked_add: self.bytes <= max_bytes always holds.
+        if s.byte_length() > self.max_bytes - self.bytes:
             return InternResult(InternCap.Bytes)
         self.names.append(s)
-        self.bytes = next_bytes
+        self.bytes += s.byte_length()
         return InternResult(s)
 
     def len(self) -> Int:

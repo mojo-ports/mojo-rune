@@ -42,6 +42,9 @@ def test_parse_wide_multi_sz() raises:
     buf.append(0)
     buf.extend(units("fr-FR"))
     assert_true(eq(parse_wide_multi_sz(buf), ["zh-Hans-CN", "en-US"]))
+
+
+def test_parse_wide_multi_sz_takes_an_unterminated_single_entry() raises:
     assert_true(eq(parse_wide_multi_sz(units("de-DE")), ["de-DE"]))
     assert_equal(len(parse_wide_multi_sz(List[UInt16]())), 0)
     assert_equal(len(parse_wide_multi_sz([UInt16(0), UInt16(0)])), 0)
@@ -54,14 +57,17 @@ def test_posix_languages() raises:
     v["LC_MESSAGES"] = "en_GB.UTF-8"
     v["LANG"] = "sr_RS.UTF-8@latin"
     assert_true(eq(posix_languages(v), ["sr-RS", "hu-HU", "en-GB"]))
-    assert_equal(len(posix_languages(Dict[String, String]())), 0)
-    var c = Dict[String, String]()
-    c["LANG"] = "C.UTF-8"
-    assert_equal(len(posix_languages(c)), 0)
     var d = Dict[String, String]()
     d["LANGUAGE"] = "en_US:en_us:de-DE"
     d["LANG"] = "DE_de.UTF-8"
     assert_true(eq(posix_languages(d), ["en-US", "de-DE"]))
+
+
+def test_posix_languages_is_empty_without_a_locale() raises:
+    assert_equal(len(posix_languages(Dict[String, String]())), 0)
+    var c = Dict[String, String]()
+    c["LANG"] = "C.UTF-8"
+    assert_equal(len(posix_languages(c)), 0)
 
 
 def test_bcp47_lists() raises:
