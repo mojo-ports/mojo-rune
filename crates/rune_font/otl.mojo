@@ -429,6 +429,8 @@ def merge_feat_mask(a: UInt64, b: UInt64) -> UInt64:
 def _entry_less(a: LookupEntry, b: LookupEntry) -> Bool:
     if a.index != b.index:
         return a.index < b.index
+    if a.stage != b.stage:
+        return a.stage < b.stage
     if a.value != b.value:
         return a.value < b.value
     return a.feat_mask < b.feat_mask
@@ -479,7 +481,7 @@ def dedup_lookups(mut out: List[LookupEntry]):
     var write = 0
     for read in range(len(out)):
         var entry = out[read]
-        if write > 0 and out[write - 1].index == entry.index and (
+        if write > 0 and out[write - 1].index == entry.index and out[write - 1].stage == entry.stage and (
             out[write - 1].value == entry.value or (out[write - 1].feat_mask == 0 and entry.feat_mask == 0)
         ):
             out[write - 1].only_rtlm = out[write - 1].only_rtlm and entry.only_rtlm

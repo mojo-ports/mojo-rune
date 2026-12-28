@@ -12,6 +12,7 @@ from rune_font.otl import (
     dedup_lookups, resolve_feature_value,
 )
 from rune_font.shape_features import MASK_FRAC, MASK_NUMR, MASK_DNOM, apply_fraction_masks
+from rune_font.use_stage import is_use_script, use_gsub_feature_stage
 
 comptime USIZE_MAX: Int = 0x7FFFFFFFFFFFFFFF
 comptime FIRST_DYNAMIC_BIT: Int = 3
@@ -372,6 +373,7 @@ def collect_lookups_ranged(
     has_var_index: Bool,
     var_index: Optional[UInt32],
     coords: List[Int16],
+    staged_use_gsub: Bool,
     mut out: List[LookupEntry],
 ) -> Bool:
     """`LayoutTable::collect_lookups` with a `RangedPlan` (multiple `(value, feat_mask)` modes per feature)."""
@@ -390,11 +392,12 @@ def collect_lookups_ranged(
     var subst = table.resolve_feature_subst(has_var_index, var_index, coords)
     var has_kern = False
     var st = CollectState(MAX_COLLECT_LINKS, 4096)
+    var staged_use = staged_use_gsub and is_use_script(script.to_string())
 
     var req_idx = lang_sys.u16(table.data, 2).or_else(0xFFFF)
     if req_idx != 0xFFFF and Int(req_idx) < feature_count and not seen[Int(req_idx)]:
         seen[Int(req_idx)] = True
-        if _add_feature(table, req_idx, True, is_rtl, features, ranged, subst, st, out):
+        if _add_feature(table, req_idx, True, is_rtl, features, ranged, subst, st, out, staged_use):
             has_kern = True
     var feat_count = Int(lang_sys.u16(table.data, 4).or_else(0))
     var max_feats = (lang_sys.len() - 6) // 2 if lang_sys.len() > 6 else 0
@@ -404,7 +407,7 @@ def collect_lookups_ranged(
         var fi = lang_sys.u16(table.data, 6 + i * 2)
         if fi and Int(fi.value()) < feature_count and not seen[Int(fi.value())]:
             seen[Int(fi.value())] = True
-            if _add_feature(table, fi.value(), False, is_rtl, features, ranged, subst, st, out):
+            if _add_feature(table, fi.value(), False, is_rtl, features, ranged, subst, st, out, staged_use):
                 has_kern = True
     dedup_lookups(out)
     return has_kern
@@ -420,6 +423,7 @@ def _add_feature(
     subst: Optional[View],
     mut st: CollectState,
     mut out: List[LookupEntry],
+    staged_use: Bool,
 ) -> Bool:
     var count = table.feature_list.u16(table.data, 0)
     if not count:
@@ -430,11 +434,28 @@ def _add_feature(
     if not raw_tag:
         return False
     var tag = Tag(raw_tag.value())
+    var stage = UInt8(0)
+    var mask = UInt32(0)
+    if staged_use:
+        var stage_info = use_gsub_feature_stage(tag.to_string(), is_rtl)
+        if not stage_info:
+            return False
+        stage = stage_info.value().stage
+        mask = stage_info.value().mask
     var feat = Optional[View]()
     var feat_loaded = False
     var added_any = False
     var rtlm = _tag("rtlm")
-    for mode in ranged.modes(tag, required, is_rtl, features):
+    var modes = ranged.modes(tag, required, is_rtl, features)
+    if staged_use and len(modes) == 0 and not ranged.is_ranged_tag(tag):
+        var explicitly_set = False
+        for setting in features:
+            if setting.tag == tag:
+                explicitly_set = True
+                break
+        if not explicitly_set:
+            modes.append((UInt32(1), UInt64(0)))
+    for mode in modes:
         if not feat_loaded:
             feat_loaded = True
             if subst:
@@ -451,7 +472,7 @@ def _add_feature(
             st.remaining_links -= 1
             var li = f.u16(table.data, 4 + i * 2)
             if li and li.value() < table.lookup_count:
-                out.append(LookupEntry(li.value(), mode[0], tag == rtlm, 0, mode[1], 0))
+                out.append(LookupEntry(li.value(), mode[0], tag == rtlm, mask, mode[1], stage))
                 added_any = True
                 if len(out) >= st.next_dedup:
                     dedup_lookups(out)

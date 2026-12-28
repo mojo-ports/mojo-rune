@@ -304,13 +304,13 @@ struct ShapePlan:
         if self.gsub and not self.use_morx_dispatch and not self.use_morx_type4 and not self.use_morx_type0 and not self.use_morx_type1 and not self.use_morx_type2:
             _ = collect_lookups_ranged(
                 self.gsub.value().layout, self.script, languages, is_rtl, features, self.ranged,
-                False, None, coords, self.gsub_lookups,
+                False, None, coords, True, self.gsub_lookups,
             )
         var has_gpos_kern = False
         if self.gpos and not self.use_kerx:
             has_gpos_kern = collect_lookups_ranged(
                 self.gpos.value().layout, self.script, languages, is_rtl, features, self.ranged,
-                False, None, coords, self.gpos_lookups,
+                False, None, coords, False, self.gpos_lookups,
             )
         self.kern_enabled = resolve_feature_value(KERN, False, is_rtl, features) != 0
         self.use_legacy_kern = False
