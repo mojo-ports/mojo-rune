@@ -65,15 +65,33 @@ struct _LayoutUsePreprocessGlyph(UsePreprocessGlyph):
 def preprocess_use_layout_slots(
     script: String, cmap: Cmap, mut glyphs: List[GlyphInfo], max_len: Int,
 ) raises:
+    var pre_codepoints = List[UInt32]()
+    var post_codepoints = List[UInt32]()
+    preprocess_use_layout_slots(
+        script, cmap, glyphs, max_len, pre_codepoints, post_codepoints,
+    )
+
+
+def preprocess_use_layout_slots(
+    script: String,
+    cmap: Cmap,
+    mut glyphs: List[GlyphInfo],
+    max_len: Int,
+    pre_codepoints: List[UInt32],
+    post_codepoints: List[UInt32],
+) raises:
+    """Preprocess production slots with logical-order Unicode boundary context.
+
+    Pre context is farthest-to-nearest; post context is nearest-to-farthest,
+    matching `OuterContext` and the upstream `LazyContext` interface.
+    """
     var adapted = List[_LayoutUsePreprocessGlyph](capacity=len(glyphs))
     for glyph in glyphs:
         adapted.append(_LayoutUsePreprocessGlyph(glyph.copy()))
     var scratch = List[_LayoutUsePreprocessGlyph]()
     var wrapped_cmap = _LayoutUseCmap(cmap.copy())
-    var pre = List[UInt32]()
-    var post = List[UInt32]()
     preprocess_use[_LayoutUsePreprocessGlyph, _LayoutUseCmap](
-        script, wrapped_cmap, Span(pre), Span(post), adapted, scratch, max_len,
+        script, wrapped_cmap, Span(pre_codepoints), Span(post_codepoints), adapted, scratch, max_len,
     )
     glyphs.clear()
     for glyph in adapted:

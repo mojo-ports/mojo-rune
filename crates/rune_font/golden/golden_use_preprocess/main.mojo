@@ -1,5 +1,7 @@
 from std.sys import argv
 from rune_font.cmap import Cmap
+from rune_font.otl import GlyphInfo
+from rune_font.use_layout_preprocess import preprocess_use_layout_slots
 from rune_font.use_preprocess import UsePreprocessGlyph, preprocess_use
 from rune_font.use_split_marks import UseSplitMarkCmap
 from rune_unicode.normalize import canonical_combining_class
@@ -79,6 +81,36 @@ def _test(tag: String, cmap: TestCmap, cps: Span[UInt32, _], reverse: Bool, limi
     print(String(ok) + " " + _slot_text(glyphs) + _slot_text(scratch))
 
 
+def _test_boundary_context(
+    tag: String,
+    cmap: TestCmap,
+    pre: List[UInt32],
+    cps: Span[UInt32, _],
+    post: List[UInt32],
+):
+    var glyphs = List[GlyphInfo](capacity=len(cps))
+    for i in range(len(cps)):
+        var slot = GlyphInfo(UInt16(500 + i), UInt32(i))
+        slot.codepoint = cps[i]
+        slot.mask = UInt32(0x8000F000) | (UInt32(1) << UInt32(i % 7))
+        slot.feat_mask = UInt64(900 + i)
+        glyphs.append(slot)
+    try:
+        preprocess_use_layout_slots(
+            tag, cmap.cmap, glyphs, 16, pre.copy(), post.copy(),
+        )
+        var line = "1 "
+        for slot in glyphs:
+            line += (
+                String(slot.codepoint) + ":" + String(slot.gid) + ":" + String(slot.cluster)
+                + ":" + String(slot.mask) + ":" + String(Int(slot.allow_rtlm))
+                + ":" + String(slot.feat_mask) + ":" + String(slot.indic_cat) + " "
+            )
+        print(line + "||")
+    except:
+        print("0 ||")
+
+
 def main() raises:
     var dir = String(argv()[1])
     var maps = List[TestCmap]()
@@ -102,3 +134,12 @@ def main() raises:
     _test("bng3", maps[3], Span(bengali), True, 9)
     var empty = List[UInt32]()
     _test("mong", maps[3], Span(empty), True, 0)
+    var adlm_pre = List[UInt32]()
+    adlm_pre.append(0x0628)
+    var one_beh = [UInt32(0x0628)]
+    var alef_post = List[UInt32]()
+    alef_post.append(0x0627)
+    var no_context = List[UInt32]()
+    _test_boundary_context("adlm", maps[3], adlm_pre, Span(one_beh), no_context)
+    _test_boundary_context("adlm", maps[3], no_context, Span(one_beh), alef_post)
+    _test_boundary_context("mong", maps[3], adlm_pre, Span(one_beh), alef_post)

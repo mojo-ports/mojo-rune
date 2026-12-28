@@ -74,6 +74,42 @@ fn test(
     writeln!(out)
 }
 
+fn test_boundary_context(
+    out: &mut impl Write,
+    tag: [u8; 4],
+    cmap: &Cmap<'_>,
+    pre: &[u32],
+    cps: &[u32],
+    post: &[u32],
+) -> io::Result<()> {
+    let mut glyphs: Vec<_> = cps
+        .iter()
+        .enumerate()
+        .map(|(i, &cp)| GoldenUseSlot {
+            cp,
+            gid: 500 + i as u16,
+            cluster: i as u32,
+            mask: 0x8000_f000 | (1 << (i % 7)),
+            allow_rtlm: false,
+            feat_mask: 900 + i as u64,
+            category: 97,
+        })
+        .collect();
+    let mut scratch = Vec::new();
+    let ok = golden_use_preprocess(
+        Tag::new(tag), cmap, pre, post, &mut glyphs, &mut scratch, 16,
+    );
+    write!(out, "{} ", u8::from(ok))?;
+    for slots in [&glyphs, &scratch] {
+        for slot in slots {
+            write!(out, "{}:{}:{}:{}:{}:{}:{} ", slot.cp, slot.gid, slot.cluster,
+                slot.mask, u8::from(slot.allow_rtlm), slot.feat_mask, slot.category)?;
+        }
+        write!(out, "|")?;
+    }
+    writeln!(out)
+}
+
 fn main() -> io::Result<()> {
     let dir = std::env::args().nth(1).unwrap();
     let maps: Vec<_> = (0..5)
@@ -114,4 +150,8 @@ fn main() -> io::Result<()> {
         9,
     )?;
     test(&mut out, *b"mong", &maps[3], &[], true, 0)
+        ?;
+    test_boundary_context(&mut out, *b"adlm", &maps[3], &[0x0628], &[0x0628], &[])?;
+    test_boundary_context(&mut out, *b"adlm", &maps[3], &[], &[0x0628], &[0x0627])?;
+    test_boundary_context(&mut out, *b"mong", &maps[3], &[0x0628], &[0x0628], &[0x0627])
 }
