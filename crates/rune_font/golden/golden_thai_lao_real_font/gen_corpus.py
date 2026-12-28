@@ -4,7 +4,8 @@ import random
 
 ROOT = Path(__file__).parent
 SEED = 424242
-COUNT_PER_SCRIPT = 1000
+BASE_COUNT = 1000
+THAI_COUNT = 2000
 
 THAI = [
     "ก", "ข", "ค", "ง", "จ", "ช", "ด", "ต", "น", "บ", "ป", "ม", "ย", "ร", "ล", "ว", "ส", "ห", "อ", "ฮ",
@@ -20,9 +21,9 @@ LAO = [
 ]
 
 
-def generate(parts: list[str], rng: random.Random) -> list[str]:
+def generate(parts: list[str], rng: random.Random, count: int) -> list[str]:
     rows = []
-    for i in range(COUNT_PER_SCRIPT):
+    for i in range(count):
         size = 1 + i % 4
         rows.append("".join(rng.choice(parts) for _ in range(size)))
     return rows
@@ -30,8 +31,12 @@ def generate(parts: list[str], rng: random.Random) -> list[str]:
 
 def main() -> None:
     rng = random.Random(SEED)
-    (ROOT / "thai_1k.txt").write_text("\n".join(generate(THAI, rng)) + "\n", encoding="utf-8")
-    (ROOT / "lao_1k.txt").write_text("\n".join(generate(LAO, rng)) + "\n", encoding="utf-8")
+    thai_1k = generate(THAI, rng, BASE_COUNT)
+    lao_1k = generate(LAO, rng, BASE_COUNT)
+    thai_2k = generate(THAI, random.Random(SEED), THAI_COUNT)
+    (ROOT / "thai_1k.txt").write_text("\n".join(thai_1k) + "\n", encoding="utf-8")
+    (ROOT / "thai_2k.txt").write_text("\n".join(thai_2k) + "\n", encoding="utf-8")
+    (ROOT / "lao_1k.txt").write_text("\n".join(lao_1k) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
