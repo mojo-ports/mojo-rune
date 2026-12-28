@@ -1,0 +1,177 @@
+{
+  "actions": [
+    {
+      "index": 0,
+      "t_secs": 0.5,
+      "kind": "tap",
+      "target": "#go",
+      "detail": null
+    }
+  ],
+  "assets": [
+    {
+      "path": "assets/chrome-0123456789abcdef.css",
+      "blake3": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "bytes": 4,
+      "media_type": "text/css",
+      "role": "chrome_css"
+    },
+    {
+      "path": "assets/head-0123456789abcdef.html",
+      "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bytes": 8,
+      "media_type": "text/html",
+      "role": "head_html"
+    },
+    {
+      "path": "assets/headcss-0123456789abcdef.css",
+      "blake3": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "bytes": 8,
+      "media_type": "text/css",
+      "role": "head_css"
+    }
+  ],
+  "capabilities": {
+    "baseline_comparison": false,
+    "interactive_available": false,
+    "jspi_min_browsers": "",
+    "multi_window": false,
+    "requires_credentials": false,
+    "requires_jspi": false,
+    "requires_network": false,
+    "requires_webgpu": false,
+    "static_no_js": true,
+    "supports_webgl2": false
+  },
+  "chrome_css": "assets/chrome-0123456789abcdef.css",
+  "diff": {
+    "changed_viewports": 0,
+    "has_baseline": false,
+    "identical_viewports": 0,
+    "interactive_transfer_bytes": 0,
+    "reused_asset_bytes": 0,
+    "reused_asset_count": 0,
+    "static_transfer_bytes": 0,
+    "viewports": [
+      {
+        "width_px": 600,
+        "head_nodes": 3,
+        "baseline_nodes": 0,
+        "node_delta": 3,
+        "head_html_bytes": 10,
+        "baseline_html_bytes": 0,
+        "html_byte_delta": 10,
+        "head_css_bytes": 4,
+        "baseline_css_bytes": 0,
+        "css_byte_delta": 4,
+        "html_identical": false,
+        "css_identical": false,
+        "added_lines": 1,
+        "removed_lines": 0,
+        "text_added": 1,
+        "text_removed": 0,
+        "sample_changes": [
+          "+x"
+        ]
+      }
+    ]
+  },
+  "format": "rune.story.preview.bundle",
+  "handoff": [
+    {
+      "viewport_width_px": 600,
+      "font_pack_id": "fp",
+      "visual_displacement_px": 1.5,
+      "browser_cls": null,
+      "first_present_ms": 12.0,
+      "note": "n"
+    }
+  ],
+  "interactive": null,
+  "notes": [
+    "first note"
+  ],
+  "scenario": {
+    "fixture_id": "fx",
+    "font_pack_id": "fp",
+    "git": {
+      "baseline_ref": null,
+      "baseline_rev": null,
+      "head_ref": null,
+      "head_rev": null
+    },
+    "height_px": 600,
+    "scale": 1.0,
+    "seed": 7,
+    "story": "s",
+    "theme": "blue",
+    "title": "t",
+    "variant": null,
+    "virtual_clock": "vc"
+  },
+  "schema_version": 1,
+  "security": {
+    "frame_csp": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'",
+    "iframe_sandbox": "",
+    "meta_csp": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'",
+    "origin_isolation_note": "Host shared PR preview bundles on a dedicated sandbox origin separate from application cookies, storage, and API credentials. Static snapshots render exclusively inside opaque sandboxed iframes (sandbox=\"\") with scripts and external network requests blocked. Apply the scoped Content-Security-Policy headers separately: index.html uses frame-ancestors 'none' (and style-src 'self' when static-only), while assets/*-frame-*.html uses style-src 'unsafe-inline' and frame-ancestors 'self' so embedded snapshot frames render their inlined stylesheet.",
+    "recommended_headers": [
+      {
+        "name": "Content-Security-Policy (index.html)",
+        "value": "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      },
+      {
+        "name": "Content-Security-Policy (assets/*-frame-*.html)",
+        "value": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+      },
+      {
+        "name": "Referrer-Policy",
+        "value": "no-referrer"
+      },
+      {
+        "name": "X-Content-Type-Options",
+        "value": "nosniff"
+      },
+      {
+        "name": "Cross-Origin-Opener-Policy",
+        "value": "same-origin"
+      },
+      {
+        "name": "Cross-Origin-Resource-Policy",
+        "value": "same-origin"
+      },
+      {
+        "name": "Permissions-Policy",
+        "value": "camera=(), microphone=(), geolocation=()"
+      },
+      {
+        "name": "Cache-Control (assets/*)",
+        "value": "public, max-age=31536000, immutable"
+      },
+      {
+        "name": "Cache-Control (index.html, manifest.json)",
+        "value": "no-cache"
+      }
+    ],
+    "referrer_policy": "no-referrer"
+  },
+  "viewport_widths": [
+    600
+  ],
+  "viewports": [
+    {
+      "width_px": 600,
+      "height_px": 400,
+      "head_html": "assets/head-0123456789abcdef.html",
+      "head_css": "assets/headcss-0123456789abcdef.css",
+      "head_still": null,
+      "baseline_html": null,
+      "baseline_css": null,
+      "baseline_still": null,
+      "head_nodes": 3,
+      "baseline_nodes": null,
+      "omitted_input_nodes": 0,
+      "omitted_secure_nodes": 0
+    }
+  ]
+}
