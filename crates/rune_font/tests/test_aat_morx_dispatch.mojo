@@ -6,8 +6,9 @@ from rune_font.aat_morx_dispatch import (
     aat_morx_apply_dispatch_with_selectors, aat_morx_dispatch_supported_with_selectors,
 )
 from rune_font.aat_chain_flags import AatFeatureSelection
+from rune_font.aat_feature_settings import aat_feature_settings_to_aat_selectors
 from rune_font.gpos import Direction
-from rune_font.otl import GlyphInfo
+from rune_font.otl import FeatureSetting, GlyphInfo
 from rune_font.sfnt import FontRef
 from rune_font.shaper import ShapePlan
 
@@ -177,8 +178,13 @@ def test_dispatch_resolves_global_morx_feature_selector() raises:
     var table = mixed_type0_type4(True)
     var no_selectors = List[AatFeatureSelection]()
     assert_true(not aat_morx_dispatch_supported_with_selectors(Span(table), False, Span(no_selectors)))
-    var selectors = List[AatFeatureSelection]()
-    selectors.append(AatFeatureSelection(UInt16(1), UInt16(2), False))
+    var settings = List[FeatureSetting]()
+    settings.append(FeatureSetting(Tag.new("liga"), UInt32(1)))
+    var feat = List[UInt8]()
+    var selectors = aat_feature_settings_to_aat_selectors(Span(settings), Span(feat))
+    assert_equal(len(selectors), 1)
+    assert_equal(Int(selectors[0].feature_type), 1)
+    assert_equal(Int(selectors[0].selector), 2)
     assert_true(aat_morx_dispatch_supported_with_selectors(Span(table), False, Span(selectors)))
     var glyphs = List[GlyphInfo]()
     glyphs.append(GlyphInfo(UInt16(1), UInt32(0)))
