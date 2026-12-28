@@ -1,0 +1,6 @@
+[package]
+name = "aat-kerx-format2-golden"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
