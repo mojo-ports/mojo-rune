@@ -24,3 +24,6 @@ def main():
     _emit("<svg><circle r='-2'/></svg>")
     _emit("<svg><circle r='5000'/></svg>")
     _emit("<svg><circle r='1e39'/></svg>")
+    _emit("<svg><rect x='-2' y='3px' width='4' height='5'/><line x1='0' y1='1' x2='2' y2='3'/></svg>")
+    _emit("<svg><rect width='-1'/></svg>")
+    _emit("<svg><line x1='5000'/></svg>")

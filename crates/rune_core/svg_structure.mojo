@@ -202,6 +202,14 @@ def _shape_numeric_attribute(kind: SvgTagKind, attr: String) -> Optional[Bool]:
                 return Optional[Bool](False)
             if attr == "rx" or attr == "ry":
                 return Optional[Bool](True)
+        case SvgTagKind.Rect:
+            if attr == "x" or attr == "y":
+                return Optional[Bool](False)
+            if attr == "width" or attr == "height" or attr == "rx" or attr == "ry":
+                return Optional[Bool](True)
+        case SvgTagKind.Line:
+            if attr == "x1" or attr == "y1" or attr == "x2" or attr == "y2":
+                return Optional[Bool](False)
         case _:
             pass
     return None

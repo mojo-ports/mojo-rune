@@ -12,4 +12,7 @@ fn main() {
     println!("error:negative r \"-2\" on <circle>");
     println!("error:r coordinate \"5000\" out of bounds on <circle>");
     println!("error:non-finite number \"1e39\" in r on <circle>");
+    println!("ok");
+    println!("error:negative width \"-1\" on <rect>");
+    println!("error:x1 coordinate \"5000\" out of bounds on <line>");
 }

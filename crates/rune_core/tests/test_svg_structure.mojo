@@ -67,6 +67,11 @@ def test_circle_and_ellipse_scalar_geometry_is_finite_and_bounded() raises:
     assert_equal(out_of_range.value().display(), "r coordinate \"5000\" out of bounds on <circle>")
     var infinite = validate_svg_structure("<svg><circle r='1e39'/></svg>", SvgLimits.default())
     assert_equal(infinite.value().display(), "non-finite number \"1e39\" in r on <circle>")
+    assert_equal(_valid("<svg><rect x='-2' y='3px' width='4' height='5'/><line x1='0' y1='1' x2='2' y2='3'/></svg>"), True)
+    var negative_width = validate_svg_structure("<svg><rect width='-1'/></svg>", SvgLimits.default())
+    assert_equal(negative_width.value().display(), "negative width \"-1\" on <rect>")
+    var line_range = validate_svg_structure("<svg><line x1='5000'/></svg>", SvgLimits.default())
+    assert_equal(line_range.value().display(), "x1 coordinate \"5000\" out of bounds on <line>")
 
 
 def main() raises:
