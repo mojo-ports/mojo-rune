@@ -164,7 +164,7 @@ def test_adjacent_composed_text_joins_one_undo_step_until_selection_moves() rais
     assert_equal(edit.anchor, 1)
 
     edit.commit_composed("z")
-    edit.set_caret(edit.text.byte_length())
+    _ = edit.key(Key.Left)
     edit.commit_composed("!")
     assert_equal(edit.history_len(), (2, 0))
 
