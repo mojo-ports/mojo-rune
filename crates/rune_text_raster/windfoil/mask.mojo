@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Plain R8 Windfoil masks with quarter-pixel Skia placement."""
 from std.math import floor, ceil
-from rune_text_raster.outline import Outline, V2
+from rune_text_raster.outline.mod import Outline, V2
 from rune_text_raster.windfoil.build import Built
 from rune_text_raster.windfoil.fill import fill_mask
 

@@ -1,0 +1,13 @@
+[package]
+name = "rune-text-raster-outline-golden"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rune-font = { path = "../../../../../upstream/src/crates/rune-font" }
+rune-svg = { path = "../../../../../upstream/src/crates/rune-svg" }
+rune-paint = { path = "../../../../../upstream/src/crates/rune-paint" }
+rune-shape = { path = "../../../../../upstream/src/crates/rune-shape" }
+rune-text-raster = { path = "../../../../../upstream/src/crates/rune-text-raster", default-features = false }
+
+[workspace]

@@ -3,7 +3,7 @@
 
 from std.testing import TestSuite, assert_equal, assert_true
 
-from rune_text_raster.outline import Hinting, Outline, V2, V4
+from rune_text_raster.outline.mod import Hinting, Outline, V2, V4
 
 
 def test_hinting_key_round_trips_and_separates_mono() raises:

@@ -4,7 +4,7 @@
 from rune_font.outline import PathSink, CMD_MOVE, CMD_LINE, CMD_QUAD, CMD_CLOSE
 from rune_font.glyf import GlyphScratch, outline_glyf_glyph
 from rune_font.sfnt import FontRef
-from rune_text_raster.outline import V2, V4
+from rune_text_raster.outline.mod import V2, V4
 
 comptime Point64 = SIMD[DType.float64, 2]
 

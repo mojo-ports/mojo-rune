@@ -6,7 +6,7 @@ from rune_font.glyf import GlyphScratch
 from rune_text_raster.windfoil.build import extract
 from rune_text_raster.windfoil.mask import windfoil_mask
 from rune_text_raster.windfoil.place import place, quantisation_steps
-from rune_text_raster.outline import V2
+from rune_text_raster.outline.mod import V2
 from rune_text_fonts.windfoil.default_fonts import load_inter, inter_weight
 from rune_text_raster.windfoil.fill import byte
 

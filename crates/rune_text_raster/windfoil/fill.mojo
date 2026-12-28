@@ -5,7 +5,7 @@
 Use --fp-mode contract=off for the same f32 rounding as Rust.
 """
 from std.math import sqrt
-from rune_text_raster.outline import V2
+from rune_text_raster.outline.mod import V2
 from rune_text_raster.windfoil.build import Built
 
 

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Whole-pixel origin and x/y phase keys for atlas placement."""
 from std.math import floor, ceil
-from rune_text_raster.outline import V2
+from rune_text_raster.outline.mod import V2
 
 
 def _round(x: Float32) -> Float32:
