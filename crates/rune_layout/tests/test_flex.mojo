@@ -1,15 +1,28 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/flex.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""CSS Flexbox solver integration tests (fixed-size measures; see golden harness for the rest)."""
+"""CSS Flexbox solver integration tests (fixed-size measures; see golden harness for the rest).
+
+Step 60.4 (upstream flex.rs, 17 tests): 12 of 17 ported here. Ported in step 60.4: fast_col_auto_width_ignores_percent,
+fast_path_auto_main_conflicting_min_max, safety_modified_stretch_matches, and scroll_cull_defers_offscreen_rows
+(culled_count and row offset only).
+Not ported (reason: each needs a per-context baseline or a measure closure that varies with the available space or
+counts probes. The measure table (`set_measure_size`) is fixed and has no baseline, and Mojo 1.3 has no closures):
+  - flex_baseline_alignment_and_contain_suppression (per-ctx baselines)
+  - fit_content_row_clamps_shrinkable_child_to_available_width (measure varies with available width)
+  - fast_row_and_col_handle_stretched_bordered_hidden_scrollbar_and_non_leaf_children (ctx-keyed baseline 17)
+  - indefinite_cross_and_intrinsic_keywords_do_not_prefill_stretch (measure closure, probe asserts)
+  - safe_baseline_overflow_clamps_to_start_edge (per-ctx baselines)
+  - scroll_cull_defers_offscreen_rows: the `measured < 20` probe-count assertion (measure closure counting)
+"""
 from std.testing import assert_equal, assert_true, TestSuite
-from rune_layout.geom import Opt, ASz, AvailableSpace
+from rune_layout.geom import Opt, ASz, AvailableSpace, asz_max_content
 from rune_layout.length import Len, LenRect
 from rune_layout.types import (
     FlexDirection, FlexWrap, AlignItems, AlignItemsKeyword, AlignContent, AlignContentKeyword, Direction,
-    BoxSizing, Overflow, Contain,
+    BoxSizing, Overflow, Contain, AlignmentSafety, BoxLayout,
 )
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
+from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
 from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, auto_, px, pct, fixed_style, add_node, add_leaf, kids, layout_max, layout_def
 
@@ -251,6 +264,233 @@ def test_flex_scrollable_overflow_content_size() raises:
     var cs = st.content_size(root)
     approx(cs.width, 300)
     approx(cs.height, 140)
+
+
+def fb_style(var s: LayoutStyle, fallback: Bool) -> LayoutStyle:
+    """`mk` in upstream: `order = 1` forces the full solver instead of the fast path."""
+    if fallback:
+        s.set_order(1)
+    return s^
+
+
+def assert_same_box(a: BoxLayout, b: BoxLayout) raises:
+    """Upstream `bit_eq` on the four box fields (values are compared exactly, not within a tolerance)."""
+    assert_equal(a.x, b.x)
+    assert_equal(a.y, b.y)
+    assert_equal(a.w, b.w)
+    assert_equal(a.h, b.h)
+
+
+def build_fast_col(mut st: LayoutStore, fallback: Bool) raises -> List[SlotId]:
+    st.begin_commit()
+    var a = add_leaf(st, 2, fb_style(fixed_style(200, 20), fallback))
+    var bs = fixed_style(50, 20)
+    bs.set_min_width(pct(1.5))
+    var b = add_leaf(st, 3, fb_style(bs^, fallback))
+    var cs = fixed_style(80, 20)
+    cs.set_max_width(pct(0.1))
+    var c = add_leaf(st, 4, fb_style(cs^, fallback))
+    var ds = LayoutStyle.rune_base(FlexDirection.Row)
+    ds.set_height(px(2.0))
+    ds.set_min_width(pct(2.0))
+    var d = add_leaf(st, 5, fb_style(ds^, fallback))
+    var col = add_node(st, 1, LayoutStyle.rune_base(FlexDirection.Column), kids(a, b, c, d))
+    st.finish_flatten()
+    var out = List[SlotId]()
+    out.append(col)
+    out.append(a)
+    out.append(b)
+    out.append(c)
+    out.append(d)
+    return out^
+
+
+def test_fast_col_auto_width_ignores_percent_min_max_and_matches_compute_size() raises:
+    var fast = LayoutStore()
+    var f = build_fast_col(fast, False)
+    var slow = LayoutStore()
+    var s = build_fast_col(slow, True)
+    compute_layout(fast, f[0], asz_max_content())
+    compute_layout(slow, s[0], asz_max_content())
+    assert_equal(fast.box_layout(f[1]).w, 200.0)
+    assert_equal(fast.box_layout(f[2]).w, 50.0)
+    assert_equal(fast.box_layout(f[3]).w, 80.0)
+    assert_equal(fast.box_layout(f[4]).w, 200.0)
+    assert_equal(fast.box_layout(f[0]).w, 200.0)
+    assert_same_box(fast.box_layout(f[0]), slow.box_layout(s[0]))
+    for i in range(1, 5):
+        assert_same_box(fast.box_layout(f[i]), slow.box_layout(s[i]))
+    assert_equal(fast.content_size(f[0]).width, slow.content_size(s[0]).width)
+    assert_equal(fast.content_size(f[0]).height, slow.content_size(s[0]).height)
+    assert_equal(fast.first_baseline(f[0]).s, slow.first_baseline(s[0]).s)
+
+    # A shrink-wrapping parent probes `ComputeSize` and must see the same 200.0.
+    var wrap = LayoutStore()
+    wrap.begin_commit()
+    var wa = add_leaf(wrap, 3, fixed_style(200, 20))
+    var wbs = fixed_style(50, 20)
+    wbs.set_min_width(pct(1.5))
+    var wb = add_leaf(wrap, 4, wbs^)
+    var wcol = add_node(wrap, 2, LayoutStyle.rune_base(FlexDirection.Column), kids(wa, wb))
+    var wrs = LayoutStyle.rune_base(FlexDirection.Row)
+    wrs.set_align_items(AlignItems.new(AlignItemsKeyword.FlexStart))
+    var wroot = add_node(wrap, 1, wrs^, kids(wcol))
+    layout_max(wrap, wroot)
+    assert_equal(wrap.box_layout(wcol).w, 200.0)
+    assert_equal(wrap.box_layout(wroot).w, 200.0)
+
+
+def build_auto_main(
+    mut st: LayoutStore, is_row: Bool, min_px: Float32, max_px: Float32, fallback: Bool
+) raises -> List[SlotId]:
+    """Negative `min_px` or `max_px` means unset."""
+    st.begin_commit()
+    var cs = fixed_style(100, 20)
+    if not is_row:
+        cs = fixed_style(20, 100)
+    if min_px >= 0.0:
+        if is_row:
+            cs.set_min_width(px(min_px))
+        else:
+            cs.set_min_height(px(min_px))
+    if max_px >= 0.0:
+        if is_row:
+            cs.set_max_width(px(max_px))
+        else:
+            cs.set_max_height(px(max_px))
+    var child = add_leaf(st, 2, fb_style(cs^, fallback))
+    var dir = FlexDirection.Row
+    if not is_row:
+        dir = FlexDirection.Column
+    var rs = LayoutStyle.rune_base(dir)
+    rs.set_justify_content(AlignContent.new(AlignContentKeyword.Center))
+    var root = add_node(st, 1, rs^, kids(child))
+    st.finish_flatten()
+    var out = List[SlotId]()
+    out.append(root)
+    out.append(child)
+    return out^
+
+
+def test_fast_path_auto_main_conflicting_min_max_matches_full_solver() raises:
+    for ri in range(2):
+        var is_row = ri == 0
+        for ci in range(2):
+            var min_px: Float32 = -1.0
+            var max_px: Float32 = 50.0
+            var exp_r: Float32 = 100.0
+            var exp_c: Float32 = 50.0
+            if ci == 1:
+                min_px = 120.0
+                max_px = -1.0
+                exp_r = 120.0
+                exp_c = 120.0
+            for ai in range(2):
+                var avail: ASz
+                if ai == 0:
+                    avail = ASz(AvailableSpace.definite(400.0), AvailableSpace.definite(400.0))
+                else:
+                    avail = asz_max_content()
+                var fast = LayoutStore()
+                var fi = build_auto_main(fast, is_row, min_px, max_px, False)
+                var slow = LayoutStore()
+                var si = build_auto_main(slow, is_row, min_px, max_px, True)
+                compute_layout(fast, fi[0], avail)
+                compute_layout(slow, si[0], avail)
+                assert_same_box(fast.box_layout(fi[0]), slow.box_layout(si[0]))
+                assert_same_box(fast.box_layout(fi[1]), slow.box_layout(si[1]))
+                var rm = fast.box_layout(fi[0]).h
+                var cm = fast.box_layout(fi[1]).h
+                if is_row:
+                    rm = fast.box_layout(fi[0]).w
+                    cm = fast.box_layout(fi[1]).w
+                assert_equal(rm, exp_r)
+                assert_equal(cm, exp_c)
+
+
+def build_safety(
+    mut st: LayoutStore, is_row: Bool, safety: AlignmentSafety, auto_cross: Bool, fallback: Bool
+) raises -> List[SlotId]:
+    st.begin_commit()
+    var sa = LayoutStyle.rune_base(FlexDirection.Row)
+    if is_row:
+        sa.set_width(px(40.0))
+    else:
+        sa.set_height(px(40.0))
+    sa.set_align_self(AlignItems(AlignItemsKeyword.Stretch, safety))
+    var a = add_leaf(st, 2, fb_style(sa^, fallback))
+    var sb = fixed_style(40, 80)
+    if not is_row:
+        sb = fixed_style(80, 40)
+    var b = add_leaf(st, 3, fb_style(sb^, fallback))
+    var dir = FlexDirection.Row
+    if not is_row:
+        dir = FlexDirection.Column
+    var rs = LayoutStyle.rune_base(dir)
+    var cross: Len = px(80.0)
+    if auto_cross:
+        cross = auto_()
+    if is_row:
+        rs.set_size(px(200.0), cross)
+    else:
+        rs.set_size(cross, px(200.0))
+    var root = add_node(st, 1, rs^, kids(a, b))
+    st.finish_flatten()
+    var out = List[SlotId]()
+    out.append(root)
+    out.append(a)
+    out.append(b)
+    return out^
+
+
+def test_safety_modified_stretch_matches_between_fast_and_full_solver() raises:
+    for ri in range(2):
+        var is_row = ri == 0
+        for si in range(2):
+            var safety = AlignmentSafety.Safe
+            if si == 1:
+                safety = AlignmentSafety.Unsafe
+            for ai in range(2):
+                var fast = LayoutStore()
+                var f = build_safety(fast, is_row, safety, ai == 1, False)
+                var slow = LayoutStore()
+                var s = build_safety(slow, is_row, safety, ai == 1, True)
+                compute_layout(fast, f[0], asz_max_content())
+                compute_layout(slow, s[0], asz_max_content())
+                assert_same_box(fast.box_layout(f[0]), slow.box_layout(s[0]))
+                assert_same_box(fast.box_layout(f[1]), slow.box_layout(s[1]))
+                assert_same_box(fast.box_layout(f[2]), slow.box_layout(s[2]))
+                var ac = fast.box_layout(f[1]).w
+                if is_row:
+                    ac = fast.box_layout(f[1]).h
+                assert_equal(ac, 80.0)
+
+
+def test_scroll_cull_defers_offscreen_rows_culled_count() raises:
+    """Upstream scroll_cull_defers_offscreen_rows without the `measured < 20` probe count (see module docstring)."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var rows = List[SlotId]()
+    for i in range(100):
+        var inner = add_leaf(st, UInt64(1000 + i), fixed_style(80, 10), UInt64(i + 1))
+        st.set_measure_size(UInt64(i + 1), 80.0, 10.0)
+        var row = add_node(st, UInt64(100 + i), fixed_style(200, 20), kids(inner))
+        rows.append(row)
+    var ls = fixed_style(200, 100)
+    ls.set_flex_direction(FlexDirection.Column)
+    ls.set_overflow(Overflow.Visible, Overflow.Scroll)
+    var list = add_node(st, 1, ls^, rows.copy())
+    st.finish_flatten()
+    var pinned = List[UInt32]()
+    pinned.append(UInt32(99))
+    var targets = List[ScrollCullTarget]()
+    targets.append(ScrollCullTarget(list, list, 0.0, 0.5, False, pinned^))
+    st.set_scroll_cull_targets(targets^)
+    compute_layout(st, list, asz_max_content())
+    assert_true(st.scroll_cull_targets[0].has_result)
+    var culled = st.scroll_cull_targets[0].result.culled_count
+    assert_true(culled >= 80, String("expected >=80 culled, got ", culled))
+    approx(st.box_layout(rows[50]).y, 1000.0)
 
 
 def a_style_no_shrink(mut st: LayoutStore, id: SlotId):

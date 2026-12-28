@@ -1,0 +1,118 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/style_track_bounds.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Grid track bounds, `set_grid_cell` clamping and track-builder caps (upstream style_track_bounds.rs, step 60.7).
+
+Ported: `set_grid_cell_clamps_i16_boundary_and_usize_max_without_overflow_or_negative_lines` (full),
+and the first two thirds of `track_builders_and_repeat_count_cap_at_max_grid_tracks_without_oom`
+(builders, repeat caps and the uniform-grid implicit-row case).
+
+Not ported, with reasons:
+- Raw `Style` / `from_style` / `from_style_ref` inputs (the tail of the track-builders test, and
+  `from_style_ref_caps_...`, `zero_min_auto_repeat_...`, `grid_auto_track_setters_...`): the Mojo port has
+  no `Style` struct or `from_style`, and no `grid_style()` accessor (read `style.grid` fields instead).
+- `take_box_placement_...`: the Mojo port has no `take_box_placement`.
+- `multi_span_4096_...`, `grid_measure_sanitizes_...`, `zero_min_auto_repeat_...`: need
+  `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
+- `grid_negative_baseline_...`: needs a per-context baseline measure closure (Mojo 1.3 has no closures).
+- Auto-track setter caps in the track-builders test (`set_grid_auto_columns/rows` with more than
+  `MAX_GRID_TRACKS` entries): the Mojo setters copy the list without clamping (style.mojo is not owned by
+  this step), so those assertions are left out.
+- The `rejected` / `valid_fit` lists use `from_style`, so they are left out too.
+"""
+from std.testing import assert_equal, assert_true, TestSuite
+from rune_layout.length import GridTrack, GridPlacement, GridPlacementKind, Line, MAX_GRID_TRACKS, evenly_sized_tracks
+from rune_layout.types import FlexDirection
+from rune_layout.style import LayoutStyle
+from rune_layout.store import LayoutStore, SlotId
+from rune_layout.testkit import approx, add_node, add_leaf, layout_max
+
+
+def _place_eq(a: Line[GridPlacement], line_idx: Int, span_n: Int) -> Bool:
+    return (
+        a.start.kind == GridPlacementKind.Line
+        and Int(a.start.value) == line_idx
+        and a.end.kind == GridPlacementKind.Span
+        and Int(a.end.value) == span_n
+    )
+
+
+def test_set_grid_cell_clamps_i16_boundary_and_int_max_without_overflow_or_negative_lines() raises:
+    var cases = List[Int]()
+    cases.append(0)
+    cases.append(1)
+    cases.append(7)
+    cases.append(32764)
+    cases.append(32765)
+    cases.append(32766)
+    cases.append(32767)
+    cases.append(65535)
+    cases.append(1 << 40)
+    cases.append(Int.max)
+    for col in cases:
+        var cell = LayoutStyle.rune_base(FlexDirection.Row)
+        cell.set_grid_cell(col)
+        var placed = LayoutStyle.rune_base(FlexDirection.Row)
+        placed.set_grid_place(col, 1, 0, 1)
+
+        var expected = min(col, 32766) + 1
+        assert_true(expected >= 1)
+        assert_true(_place_eq(cell.grid_column, expected, 1), "grid_column for col")
+        assert_true(_place_eq(cell.grid_row, 1, 1), "grid_row for col")
+        assert_true(_place_eq(cell.grid_column, Int(placed.grid_column.start.value), 1), "matches set_grid_place")
+        assert_true(_place_eq(cell.grid_row, Int(placed.grid_row.start.value), 1), "row matches set_grid_place")
+
+
+def test_track_builders_and_repeat_count_cap_at_max_grid_tracks_without_oom() raises:
+    assert_equal(MAX_GRID_TRACKS, 4096)
+    assert_equal(len(evenly_sized_tracks(0)), 1)
+    assert_equal(len(evenly_sized_tracks(1)), 1)
+    assert_equal(len(evenly_sized_tracks(Int.max)), MAX_GRID_TRACKS)
+
+    var s = LayoutStyle.rune_base(FlexDirection.Row)
+    s.set_equal_columns(0)
+    assert_equal(s.grid.cols.explicit_len(), 1)
+    s.set_equal_columns(Int.max)
+    assert_equal(s.grid.cols.explicit_len(), MAX_GRID_TRACKS)
+    s.set_equal_rows(0)
+    assert_equal(s.grid.rows.explicit_len(), 1)
+    s.set_equal_rows(Int.max)
+    assert_equal(s.grid.rows.explicit_len(), MAX_GRID_TRACKS)
+
+    var over = MAX_GRID_TRACKS + 512
+    var pairs = List[Tuple[Float32, Float32]]()
+    var tracks = List[GridTrack]()
+    for _ in range(over):
+        pairs.append((Float32(10.0), Float32(1.0)))
+        tracks.append(GridTrack.fixed(5.0))
+    s.set_grid_columns(pairs)
+    assert_equal(s.grid.cols.explicit_len(), MAX_GRID_TRACKS)
+    s.set_grid_rows(pairs)
+    assert_equal(s.grid.rows.explicit_len(), MAX_GRID_TRACKS)
+    s.set_grid_column_tracks(tracks)
+    assert_equal(s.grid.cols.explicit_len(), MAX_GRID_TRACKS)
+    s.set_grid_row_tracks(tracks)
+    assert_equal(s.grid.rows.explicit_len(), MAX_GRID_TRACKS)
+
+    # Uniform grid still allows more than MAX_GRID_TRACKS implicit rows when backed by `auto_rows`.
+    var count = MAX_GRID_TRACKS + 100
+    var st = LayoutStore()
+    st.begin_commit()
+    var kids = List[SlotId]()
+    for i in range(count):
+        kids.append(add_leaf(st, UInt64(i + 2), LayoutStyle.rune_base(FlexDirection.Row)))
+    var last = kids[count - 1]
+    var ug = LayoutStyle.rune_base(FlexDirection.Row)
+    var one_col = List[GridTrack]()
+    one_col.append(GridTrack.fixed(20.0))
+    ug.set_grid_column_tracks(one_col)
+    var two = List[GridTrack]()
+    two.append(GridTrack.fixed(2.0))
+    ug.set_grid_auto_rows(two)
+    var root = add_node(st, 1, ug^, kids)
+    layout_max(st, root)
+    approx(st.box_layout(root).h, Float32(count) * 2.0)
+    approx(st.box_layout(last).y, Float32(count - 1) * 2.0)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

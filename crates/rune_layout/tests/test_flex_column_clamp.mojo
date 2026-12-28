@@ -1,0 +1,272 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/flex_column_clamp.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Column flex clamp regressions: scroll-container min-content sizing, max-height clamps, nested scroll min-heights.
+
+Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 6 of 13 (the 5 fixed-size tests plus the scroll
+min-content part of `short_bubble_shrink_wraps_and_scroll_min_content_respects_insets`).
+Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_bubble`, `measure_tall`
+or a probe-counting or ctx-keyed measure. Mojo 1.3 has no closures, and `solver.measure_leaf_size` reads only a
+fixed measure table (`set_measure_size`), so a measured leaf cannot vary with the available space here):
+  - scroll_x_in_clamped_column_bubble_keeps_wrapped_height (measure_bubble)
+  - unbreakable_wide_child_in_clamped_column_bubble_remeasures_height (measure_bubble)
+  - short_bubble_shrink_wraps_..., bubble part only (measure_bubble(short)); the scroll part is ported
+  - remeasured_column_preserves_zero_basis_sibling_content_height (measure_bubble)
+  - no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width (probe counting on a measure closure)
+  - remeasured_column_updates_unstretched_aspect_ratio_sibling_width (measure closure, aspect ratio)
+  - remeasured_shrinkable_child_keeps_new_content_minimum_height (measure closures, RunMode/deferred min)
+  - auto_height_column_clamps_content_basis_preferred_height_and_margin_floor (measure_tall, Dimension::content)
+"""
+from std.testing import assert_true, TestSuite
+from rune_layout.geom import ASz, AvailableSpace, asz_max_content, asz_min_content
+from rune_layout.length import Len
+from rune_layout.types import FlexDirection, AlignItems, AlignItemsKeyword, Overflow, BoxSizing
+from rune_layout.style import LayoutStyle
+from rune_layout.store import LayoutStore, SlotId
+from rune_layout.solver import compute_layout
+from rune_layout.testkit import approx, px, auto_, fixed_style, add_node, add_leaf, kids
+
+
+def avail_of(which: Int, w: Float32, h: Float32) -> ASz:
+    """`which == 0`: MaxContent on both axes; otherwise definite (w, h)."""
+    if which == 0:
+        return asz_max_content()
+    return ASz(AvailableSpace.definite(w), AvailableSpace.definite(h))
+
+
+def scroll_probe(ov_x: Overflow, ov_y: Overflow, avail: ASz) raises -> Tuple[Float32, Float32]:
+    """Column scroll container (padding 4, border 1, scrollbar 12) around a 600x40 leaf; returns its (w, h)."""
+    var s = LayoutStore()
+    s.begin_commit()
+    var inner = add_leaf(s, 3, fixed_style(600.0, 40.0))
+    var sc_s = LayoutStyle.rune_base(FlexDirection.Column)
+    sc_s.set_padding_all(4.0)
+    sc_s.set_border(1.0, 1.0, 1.0, 1.0)
+    sc_s.set_overflow(ov_x, ov_y)
+    sc_s.set_scrollbar_width(12.0)
+    var sc = add_node(s, 2, sc_s^, kids(inner))
+    var root_s = LayoutStyle.rune_base(FlexDirection.Column)
+    root_s.set_align_items(AlignItems.new(AlignItemsKeyword.FlexStart))
+    var root = add_node(s, 1, root_s^, kids(sc))
+    s.finish_flatten()
+    compute_layout(s, root, avail)
+    var b = s.box_layout(sc)
+    return (b.w, b.h)
+
+
+def test_scroll_min_content_respects_insets() raises:
+    """Scroll-only part of upstream short_bubble_shrink_wraps_and_scroll_min_content_respects_insets."""
+    var min_x = scroll_probe(Overflow.Scroll, Overflow.Scroll, ASz(asz_min_content().width, asz_max_content().height))
+    approx(min_x[0], 22.0)
+    approx(min_x[1], 62.0)
+
+    var min_x_no_vgutter = scroll_probe(Overflow.Scroll, Overflow.Hidden, ASz(asz_min_content().width, asz_max_content().height))
+    approx(min_x_no_vgutter[0], 10.0)
+
+    var max_both = scroll_probe(Overflow.Scroll, Overflow.Scroll, asz_max_content())
+    approx(max_both[0], 622.0)
+
+    var min_y = scroll_probe(Overflow.Scroll, Overflow.Scroll, ASz(asz_max_content().width, asz_min_content().height))
+    approx(min_y[0], 622.0)
+    approx(min_y[1], 22.0)
+
+
+def test_overflow_hidden_preserves_min_content_size() raises:
+    var hidden_x = scroll_probe(Overflow.Hidden, Overflow.Hidden, ASz(asz_min_content().width, asz_max_content().height))
+    approx(hidden_x[0], 610.0)
+    approx(hidden_x[1], 50.0)
+
+    var hidden_y = scroll_probe(Overflow.Hidden, Overflow.Hidden, ASz(asz_max_content().width, asz_min_content().height))
+    approx(hidden_y[0], 610.0)
+    approx(hidden_y[1], 50.0)
+
+    var scroll_y_min_x = scroll_probe(Overflow.Hidden, Overflow.Scroll, ASz(asz_min_content().width, asz_max_content().height))
+    approx(scroll_y_min_x[0], 622.0)
+    approx(scroll_y_min_x[1], 50.0)
+
+    var scroll_y_min_y = scroll_probe(Overflow.Hidden, Overflow.Scroll, ASz(asz_max_content().width, asz_min_content().height))
+    approx(scroll_y_min_y[0], 622.0)
+    approx(scroll_y_min_y[1], 10.0)
+
+
+def test_auto_height_column_clamps_non_shrinking_column_reverse_child_max_height() raises:
+    for which in range(2):
+        var st = LayoutStore()
+        st.begin_commit()
+        var content = add_leaf(st, 3, fixed_style(100.0, 600.0))
+        var child_s = LayoutStyle.rune_base(FlexDirection.ColumnReverse)
+        child_s.set_flex_shrink(0.0)
+        child_s.set_max_height(px(100.0))
+        var child = add_node(st, 2, child_s^, kids(content))
+        var parent_s = LayoutStyle.rune_base(FlexDirection.Column)
+        parent_s.set_width(px(300.0))
+        var parent = add_node(st, 1, parent_s^, kids(child))
+        st.finish_flatten()
+        compute_layout(st, parent, avail_of(which, 300.0, 400.0))
+        approx(st.box_layout(child).h, 100.0)
+        approx(st.box_layout(parent).h, 100.0)
+
+
+def test_auto_main_flex_clamps_non_shrinking_fast_path_child_max_main() raises:
+    for which in range(2):
+        var st = LayoutStore()
+        st.begin_commit()
+        var content = add_leaf(st, 3, fixed_style(100.0, 600.0))
+        var child_s = LayoutStyle.rune_base(FlexDirection.Column)
+        child_s.set_flex_shrink(0.0)
+        child_s.set_max_height(px(100.0))
+        var child = add_node(st, 2, child_s^, kids(content))
+        var parent_s = LayoutStyle.rune_base(FlexDirection.Column)
+        parent_s.set_width(px(300.0))
+        var parent = add_node(st, 1, parent_s^, kids(child))
+        st.finish_flatten()
+        compute_layout(st, parent, avail_of(which, 300.0, 400.0))
+        approx(st.box_layout(child).h, 100.0)
+        approx(st.box_layout(parent).h, 100.0)
+
+    var dirs = List[FlexDirection]()
+    dirs.append(FlexDirection.Row)
+    dirs.append(FlexDirection.ColumnReverse)
+    for d in dirs:
+        for which in range(2):
+            var st = LayoutStore()
+            st.begin_commit()
+            var content = add_leaf(st, 3, fixed_style(600.0, 100.0))
+            var child_s = LayoutStyle.rune_base(d)
+            child_s.set_flex_shrink(0.0)
+            child_s.set_max_width(px(100.0))
+            var child = add_node(st, 2, child_s^, kids(content))
+            var parent_s = LayoutStyle.rune_base(FlexDirection.Row)
+            parent_s.set_height(px(300.0))
+            var parent = add_node(st, 1, parent_s^, kids(child))
+            st.finish_flatten()
+            compute_layout(st, parent, avail_of(which, 400.0, 300.0))
+            approx(st.box_layout(child).w, 100.0)
+            approx(st.box_layout(parent).w, 100.0)
+
+
+def nested_scroll_run(basis: Float32, min_h: Len) raises -> Tuple[Float32, Float32, Float32]:
+    """Returns (panel h, pane h, list h)."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var content = add_leaf(st, 5, fixed_style(270.0, 1440.0))
+    var list_s = LayoutStyle.rune_base(FlexDirection.Column)
+    list_s.set_flex_grow(1.0)
+    list_s.set_flex_shrink(1.0)
+    list_s.set_flex_basis(px(basis))
+    list_s.set_min_height(min_h)
+    list_s.set_overflow(Overflow.Hidden, Overflow.Scroll)
+    var list = add_node(st, 4, list_s^, kids(content))
+    var header = add_leaf(st, 3, fixed_style(270.0, 42.0))
+    var pane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    pane_s.set_flex_grow(1.0)
+    pane_s.set_flex_shrink(1.0)
+    pane_s.set_flex_basis(px(0.0))
+    var pane = add_node(st, 2, pane_s^, kids(header, list))
+    var toolbar = add_leaf(st, 6, fixed_style(270.0, 130.0))
+    var panel_s = LayoutStyle.rune_base(FlexDirection.Column)
+    panel_s.set_size(px(270.0), px(177.0))
+    panel_s.set_overflow(Overflow.Hidden, Overflow.Scroll)
+    var panel = add_node(st, 1, panel_s^, kids(toolbar, pane))
+    st.finish_flatten()
+    compute_layout(st, panel, ASz(AvailableSpace.definite(270.0), AvailableSpace.definite(177.0)))
+    return (st.box_layout(panel).h, st.box_layout(pane).h, st.box_layout(list).h)
+
+
+def test_nested_scroll_viewport_preserves_explicit_min_height_in_parent_column() raises:
+    var bases = List[Float32]()
+    bases.append(0.0)
+    bases.append(36.0)
+    bases.append(72.0)
+    bases.append(90.0)
+    var exp_pane = List[Float32]()
+    exp_pane.append(114.0)
+    exp_pane.append(114.0)
+    exp_pane.append(114.0)
+    exp_pane.append(132.0)
+    var exp_list = List[Float32]()
+    exp_list.append(72.0)
+    exp_list.append(72.0)
+    exp_list.append(72.0)
+    exp_list.append(90.0)
+    for i in range(len(bases)):
+        var r = nested_scroll_run(bases[i], px(72.0))
+        approx(r[0], 177.0)
+        approx(r[1], exp_pane[i])
+        approx(r[2], exp_list[i])
+    # Automatic (`auto`) and explicit zero minimums keep scrollable content excluded.
+    var r_auto = nested_scroll_run(0.0, auto_())
+    approx(r_auto[0], 177.0)
+    approx(r_auto[1], 47.0)
+    approx(r_auto[2], 5.0)
+    var r_zero = nested_scroll_run(0.0, px(0.0))
+    approx(r_zero[0], 177.0)
+    approx(r_zero[1], 47.0)
+    approx(r_zero[2], 5.0)
+
+
+def col_run(use_content_box: Bool, pad_top: Float32, pad_bottom: Float32, min_h: Float32, max_h: Float32) raises -> Tuple[Float32, Float32]:
+    """Column container (width 200) around a scroll column of basis 0 over a 200x1440 leaf; returns (col h, sc h).
+    A negative `min_h` or `max_h` leaves that bound unset."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var tall = add_leaf(st, 3, fixed_style(200.0, 1440.0))
+    var sc_s = LayoutStyle.rune_base(FlexDirection.Column)
+    sc_s.set_flex_grow(1.0)
+    sc_s.set_flex_shrink(1.0)
+    sc_s.set_flex_basis(px(0.0))
+    sc_s.set_overflow(Overflow.Hidden, Overflow.Scroll)
+    if use_content_box:
+        sc_s.set_box_sizing(BoxSizing.ContentBox)
+    sc_s.set_pad_top(pad_top)
+    sc_s.set_pad_bottom(pad_bottom)
+    if min_h >= 0.0:
+        sc_s.set_min_height(px(min_h))
+    if max_h >= 0.0:
+        sc_s.set_max_height(px(max_h))
+    var sc = add_node(st, 2, sc_s^, kids(tall))
+    var col_s = LayoutStyle.rune_base(FlexDirection.Column)
+    col_s.set_width(px(200.0))
+    var col = add_node(st, 1, col_s^, kids(sc))
+    st.finish_flatten()
+    compute_layout(st, col, asz_max_content())
+    return (st.box_layout(col).h, st.box_layout(sc).h)
+
+
+def test_scroll_container_explicit_min_row_max_content_content_box_and_min_over_max() raises:
+    var ovs = List[Overflow]()
+    ovs.append(Overflow.Scroll)
+    ovs.append(Overflow.Hidden)
+    for ov in ovs:
+        var avails = List[ASz]()
+        avails.append(asz_min_content())
+        avails.append(asz_max_content())
+        for avail in avails:
+            var st = LayoutStore()
+            st.begin_commit()
+            var wide = add_leaf(st, 3, fixed_style(1440.0, 40.0))
+            var sc_s = LayoutStyle.rune_base(FlexDirection.Row)
+            sc_s.set_flex_grow(1.0)
+            sc_s.set_flex_shrink(1.0)
+            sc_s.set_flex_basis(px(0.0))
+            sc_s.set_min_width(px(72.0))
+            sc_s.set_overflow(ov, Overflow.Visible)
+            var sc = add_node(st, 2, sc_s^, kids(wide))
+            var lead = add_leaf(st, 4, fixed_style(42.0, 40.0))
+            var row = add_node(st, 1, LayoutStyle.rune_base(FlexDirection.Row), kids(lead, sc))
+            st.finish_flatten()
+            compute_layout(st, row, avail)
+            approx(st.box_layout(row).w, 114.0)
+            approx(st.box_layout(sc).w, 72.0)
+
+    # `Size::MAX_CONTENT` spot-checks: `ContentBox` includes padding; `min_height > max_height` wins.
+    var cb = col_run(True, 10.0, 6.0, 72.0, -1.0)
+    approx(cb[0], 88.0)
+    approx(cb[1], 88.0)
+
+    var cl = col_run(False, 0.0, 0.0, 100.0, 40.0)
+    approx(cl[0], 100.0)
+    approx(cl[1], 100.0)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

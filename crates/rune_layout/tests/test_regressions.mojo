@@ -1,0 +1,268 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/regressions.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
+
+Ported: 10 of 16: p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
+nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
+p1_09 (block content-box child with padding and border), p2_02 (fractional flex-grow with gap), p2_05 (auto-fit
+with empty implicit tracks), p2_06 (empty flow-root leaf does not collapse through).
+
+Not ported (reason):
+  - p1_01_hide_show_clears_descendant_caches...: needs `has_cached_layout` (the cache API is added by 60.11 to 60.16).
+  - p2_03: uniform-grid incremental path needs the store's uniform-grid cache (60.11).
+  - p1_08_scroll_cull_...: needs the scroll-cull target accessor and `list_top` readback (store cull, 60.12).
+  - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
+  - p2_04_detailed_grid_info_...: needs `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
+  - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
+    no unwinding.
+"""
+from std.testing import TestSuite
+from rune_layout.geom import Line
+from rune_layout.length import GridTrack, GridPlacement
+from rune_layout.types import FlexDirection, Display, BoxSizing, Position
+from rune_layout.style import LayoutStyle
+from rune_layout.store import LayoutStore, SlotId
+from rune_layout.testkit import approx, px, auto_, inset_rect, fixed_style, add_node, add_leaf, kids, layout_max
+
+
+def test_p1_02_flex_linear_oof_collection_preserves_order_and_scales() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var n = 2000
+    var items = List[SlotId]()
+    for i in range(n):
+        var s = fixed_style(10, 10)
+        if i == n - 1:
+            s.set_position(Position.Static)
+            s.set_order(-1)
+            var abs_s = fixed_style(7, 9)
+            abs_s.set_absolute_inset(inset_rect(px(3), auto_(), px(4), auto_()))
+            var a = add_leaf(st, 99999, abs_s^)
+            items.append(add_node(st, UInt64(i + 2), s^, kids(a)))
+        else:
+            items.append(add_leaf(st, UInt64(i + 2), s^))
+    var root = add_node(st, 1, fixed_style(500, 100), items.copy())
+    layout_max(st, root)
+    approx(st.box_layout(items[n - 1]).x, 0)
+    var gc = st.children_of(items[n - 1])[0]
+    var gc_box = st.box_layout(gc)
+    approx(gc_box.x, 3)
+    approx(gc_box.y, 4)
+    approx(gc_box.w, 7)
+
+
+def test_p1_06_fixed_inside_absolute_reaches_root_containing_block() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var fix = fixed_style(20, 10)
+    fix.set_position(Position.Fixed)
+    fix.set_inset(inset_rect(auto_(), px(10), auto_(), px(15)))
+    var fix_s = add_leaf(st, 4, fix^)
+    var abs_s = fixed_style(80, 60)
+    abs_s.set_absolute_inset(inset_rect(px(20), auto_(), px(20), auto_()))
+    var abs_id = add_node(st, 3, abs_s^, kids(fix_s))
+    var mid = fixed_style(150, 120)
+    mid.set_position(Position.Relative)
+    var mid_id = add_node(st, 2, mid^, kids(abs_id))
+    var root = add_node(st, 1, fixed_style(400, 300), kids(mid_id))
+    layout_max(st, root)
+    var fb = st.box_layout(fix_s)
+    # Relative to root (400x300), not abs (80x60) or mid (150x120).
+    approx(fb.x, 370)
+    approx(fb.y, 275)
+
+    var st2 = LayoutStore()
+    st2.begin_commit()
+    var f2 = fixed_style(10, 10)
+    f2.set_position(Position.Fixed)
+    f2.set_inset(inset_rect(auto_(), px(5), auto_(), px(5)))
+    var fs2 = add_leaf(st2, 3, f2^)
+    var a2 = fixed_style(40, 40)
+    a2.set_absolute_inset(inset_rect(px(10), auto_(), px(10), auto_()))
+    var as2 = add_node(st2, 2, a2^, kids(fs2))
+    var r2 = add_node(st2, 1, fixed_style(200, 100), kids(as2))
+    layout_max(st2, r2)
+    approx(st2.box_layout(fs2).x, 185)
+    approx(st2.box_layout(fs2).y, 85)
+
+
+def test_p1_07_oof_grid_area_resolves_span() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var oof = LayoutStyle.rune_base(FlexDirection.Row)
+    oof.set_absolute_inset(inset_rect(px(0), px(0), px(0), px(0)))
+    oof.set_grid_place(1, 1, 0, 1)
+    var abs_c = add_leaf(st, 2, oof^)
+    var gs = fixed_style(300, 100)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(100), Float32(0)))
+    cols.append((Float32(100), Float32(0)))
+    cols.append((Float32(100), Float32(0)))
+    gs.set_grid_columns(cols)
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(40), Float32(0)))
+    rows.append((Float32(60), Float32(0)))
+    gs.set_grid_rows(rows)
+    var root = add_node(st, 1, gs^, kids(abs_c))
+    layout_max(st, root)
+    var b = st.box_layout(abs_c)
+    approx(b.x, 100)
+    approx(b.w, 100)
+    approx(b.y, 0)
+    approx(b.h, 40)
+
+
+def test_p1_09_block_content_box_child_adds_padding_and_border() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var c = fixed_style(100, 40)
+    c.set_display(Display.Block)
+    c.set_box_sizing(BoxSizing.ContentBox)
+    c.set_padding_all(10)
+    c.set_border(2, 3, 4, 5)
+    var child = add_leaf(st, 2, c^)
+    var rs = LayoutStyle()
+    rs.set_display(Display.FlowRoot)
+    rs.set_width(px(300))
+    var root = add_node(st, 1, rs^, kids(child))
+    layout_max(st, root)
+    approx(st.box_layout(child).w, 128)
+    approx(st.box_layout(child).h, 66)
+
+
+def test_p2_02_fractional_flex_grow_no_double_gap_subtraction() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var a = LayoutStyle.rune_base(FlexDirection.Row)
+    a.set_grow(0.25)
+    a.set_height(px(10))
+    var b = LayoutStyle.rune_base(FlexDirection.Row)
+    b.set_grow(0.25)
+    b.set_height(px(10))
+    var c0 = add_leaf(st, 2, a^)
+    var c1 = add_leaf(st, 3, b^)
+    var rs = fixed_style(100, 20)
+    rs.set_gap(10, 0)
+    var root = add_node(st, 1, rs^, kids(c0, c1))
+    layout_max(st, root)
+    approx(st.box_layout(c0).w, 22.5)
+    approx(st.box_layout(c1).w, 22.5)
+
+
+def test_p2_06_empty_flow_root_leaf_does_not_collapse_through() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var fr_leaf = LayoutStyle()
+    fr_leaf.set_display(Display.FlowRoot)
+    fr_leaf.set_margin_top(20)
+    fr_leaf.set_margin_bottom(30)
+    var c_fr = add_leaf(st, 2, fr_leaf^)
+    var b = fixed_style(50, 10)
+    b.set_display(Display.Block)
+    b.set_margin_top(10)
+    var cb = add_leaf(st, 3, b^)
+    var rs = LayoutStyle()
+    rs.set_display(Display.FlowRoot)
+    rs.set_width(px(100))
+    var root = add_node(st, 1, rs^, kids(c_fr, cb))
+    layout_max(st, root)
+    # Without collapse-through: c_fr sits at y=20 (h=0), max(30, 10)=30, so cb sits at y=50 (not 30).
+    approx(st.box_layout(c_fr).y, 20)
+    approx(st.box_layout(cb).y, 50)
+
+
+def test_p1_03_grid_minmax_zero_fr_measures_intrinsic_child_and_maximizes() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    st.set_measure_size(1, 200, 20)
+    var c = add_leaf(st, 2, LayoutStyle.rune_base(FlexDirection.Row), 1)
+    var c2 = add_leaf(st, 3, fixed_style(10, 10))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    # minmax(0, 1fr) + minmax(50, 150) under MaxContent -> 200px + 150px = 350px.
+    var tracks = List[GridTrack]()
+    tracks.append(GridTrack.from_min_share(0, 1))
+    tracks.append(GridTrack.minmax(GridTrack.fixed(50), GridTrack.fixed(150)))
+    gs.set_grid_column_tracks(tracks)
+    var root = add_node(st, 1, gs^, kids(c, c2))
+    layout_max(st, root)
+    approx(st.box_layout(c).w, 200)
+    approx(st.box_layout(root).w, 350)
+
+
+def test_p2_05_auto_fit_preserves_empty_implicit_tracks() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var s0 = LayoutStyle.rune_base(FlexDirection.Row)
+    s0.set_height(px(20))
+    s0.set_grid_column(Line[GridPlacement](GridPlacement.line(1), GridPlacement.line(2)))
+    var c0 = add_leaf(st, 2, s0^)
+    # Placing c1 at line 5 creates implicit tracks 2, 3 (empty) and 4 (occupied).
+    var s1 = fixed_style(10, 20)
+    s1.set_grid_column(Line[GridPlacement](GridPlacement.line(5), GridPlacement.line(6)))
+    var c1 = add_leaf(st, 3, s1^)
+    var gs = fixed_style(400, 50)
+    gs.set_auto_fit_columns(200)
+    var auto_cols = List[GridTrack]()
+    auto_cols.append(GridTrack.fixed(50))
+    gs.set_grid_auto_columns(auto_cols)
+    var root = add_node(st, 1, gs^, kids(c0, c1))
+    layout_max(st, root)
+    # Explicit col 1 collapsed, implicit cols 2 and 3 (50px each) stay: c0 is 250px, so c1 starts at 350.
+    approx(st.box_layout(c0).w, 250)
+    approx(st.box_layout(c1).x, 350)
+
+
+def test_p1_04_uniform_grid_bails_out_on_nonuniform_explicit_tracks() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var c0 = add_leaf(st, 2, LayoutStyle.rune_base(FlexDirection.Row))
+    var c1 = add_leaf(st, 3, LayoutStyle.rune_base(FlexDirection.Row))
+    var c2 = add_leaf(st, 4, LayoutStyle.rune_base(FlexDirection.Row))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(100.0), Float32(0.0)))
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(20.0), Float32(0.0)))
+    rows.append((Float32(40.0), Float32(0.0)))
+    gs.set_grid_columns(cols)
+    gs.set_grid_rows(rows)
+    var auto_rows = List[GridTrack]()
+    auto_rows.append(GridTrack.fixed(30))
+    gs.set_grid_auto_rows(auto_rows)
+    var root = add_node(st, 1, gs^, kids(c0, c1, c2))
+    layout_max(st, root)
+    approx(st.box_layout(c0).h, 20)
+    approx(st.box_layout(c1).y, 20)
+    approx(st.box_layout(c1).h, 40)
+    approx(st.box_layout(c2).y, 60)
+    approx(st.box_layout(c2).h, 30)
+
+
+def test_p1_05_uniform_grid_propagates_nested_oof_candidates() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var abs_s = fixed_style(12, 14)
+    abs_s.set_absolute_inset(inset_rect(px(5), auto_(), px(6), auto_()))
+    var abs_slot = add_leaf(st, 10, abs_s^)
+    # Position::Static cell, so the absolute child bubbles up to the uniform grid.
+    var cell = add_node(st, 2, LayoutStyle(), kids(abs_slot))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(100.0), Float32(0.0)))
+    cols.append((Float32(100.0), Float32(0.0)))
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(50.0), Float32(0.0)))
+    gs.set_grid_columns(cols)
+    gs.set_grid_rows(rows)
+    var root = add_node(st, 1, gs^, kids(cell))
+    layout_max(st, root)
+    var ab = st.box_layout(abs_slot)
+    approx(ab.x, 5)
+    approx(ab.y, 6)
+    approx(ab.w, 12)
+    approx(ab.h, 14)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()
