@@ -88,4 +88,7 @@ fn main() {
     println!("shape {}", shape(base,false,None));
     println!("wrap {}", shape(base,true,None));
     println!("pill {}", shape(base,false,Some((0,3,Some(4.0)))));
+    println!("cert_paint {}", hash("abc",None,None));
+    println!("cert_bold {}", hash("abc",Some((0,3,1<<4,600.0f32.to_bits(),0)),None));
+    println!("shape_cert {}", shape(base,false,Some((0,3,Some(4.0)))));
 }

@@ -3,7 +3,8 @@ from rune_core.color import Color
 from rune_core.tok import TextStyle
 from rune_text_types.tt_pill import PillChip
 from rune_text_types.tt_span import Span as TextSpan
-from rune_text_types.tt_text_shape_hash import shape_key, text_hash
+from rune_text_types.tt_span_proof import CertifiedSpans
+from rune_text_types.tt_text_shape_hash import shape_key, shape_key_certified, text_hash, text_hash_certified
 
 
 def main():
@@ -22,3 +23,12 @@ def main():
     print("shape", shape_key("abc", Span(plain), style, 1.0, False, Span(empty_pills)))
     print("wrap", shape_key("abc", Span(plain), style, 1.0, True, Span(empty_pills)))
     print("pill", shape_key("abc", Span(plain), style, 1.0, False, Span(pills)))
+    var certified_paint = CertifiedSpans()
+    var cspan = TextSpan.new(0, 3).with_color(Color(0.0, 1.0, 0.0, 1.0))
+    certified_paint.push(cspan^)
+    var certified_bold = CertifiedSpans()
+    var bspan = TextSpan.new(0, 3).bold()
+    certified_bold.push(bspan^)
+    print("cert_paint", text_hash_certified("abc", certified_paint, style, 1.0))
+    print("cert_bold", text_hash_certified("abc", certified_bold, style, 1.0))
+    print("shape_cert", shape_key_certified("abc", certified_paint, style, 1.0, False, Span(pills)))

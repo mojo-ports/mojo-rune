@@ -4,6 +4,7 @@
 from std.memory import bitcast
 from rune_core.tok import Family, OpticalSize, TextStyle
 from rune_text_types.tt_pill import PillChip
+from rune_text_types.tt_span_proof import CertifiedSpans, SpanProof
 from rune_text_types.tt_run_hash import KeyHasher
 from rune_text_types.tt_span import Span as TextSpan
 
@@ -87,15 +88,40 @@ def text_hash(
     width: Optional[Float32] = None,
 ) -> UInt64:
     """Hashes text, layout-affecting spans, style, scale, and optional width like Rust."""
+    return text_hash_with_proof(
+        text, spans, SpanProof.UNCERTIFIED, style, scale, width,
+    )
+
+
+def text_hash_certified(
+    text: StringSpan,
+    spans: CertifiedSpans,
+    style: TextStyle,
+    scale: Float32,
+    width: Optional[Float32] = None,
+) -> UInt64:
+    """Hashes a certified span owner while skipping its proven paint-only scan."""
+    return text_hash_with_proof(text, spans.as_slice(), spans.proof(), style, scale, width)
+
+
+def text_hash_with_proof(
+    text: StringSpan,
+    spans: Span[TextSpan, _],
+    proof: SpanProof,
+    style: TextStyle,
+    scale: Float32,
+    width: Optional[Float32] = None,
+) -> UInt64:
     var key = KeyHasher()
     key.write(text.as_bytes())
-    var any_layout = False
-    for span in spans:
-        if span.affects_layout():
-            if not any_layout:
-                key.write_u64(_SPAN_SALT)
-                any_layout = True
-            _layout_span_hash(key, span)
+    if len(spans) > 0 and not proof.is_paint_only():
+        var any_layout = False
+        for span in spans:
+            if span.affects_layout():
+                if not any_layout:
+                    key.write_u64(_SPAN_SALT)
+                    any_layout = True
+                _layout_span_hash(key, span)
 
     var family_tag: UInt64
     match style.family:
@@ -156,7 +182,35 @@ def shape_key[P: Copyable & Deinitable](
     pills: Span[PillChip[P], _],
 ) -> UInt64:
     """Adds overflow-wrap and pill geometry to the text/style shaping key."""
-    var key = text_hash(text, spans, style, scale)
+    return shape_key_with_proof(
+        text, spans, SpanProof.UNCERTIFIED, style, scale, wrap_anywhere, pills,
+    )
+
+
+def shape_key_certified[P: Copyable & Deinitable](
+    text: StringSpan,
+    spans: CertifiedSpans,
+    style: TextStyle,
+    scale: Float32,
+    wrap_anywhere: Bool,
+    pills: Span[PillChip[P], _],
+) -> UInt64:
+    """Adds wrap and pill geometry while honoring a CertifiedSpans paint-only proof."""
+    return shape_key_with_proof(
+        text, spans.as_slice(), spans.proof(), style, scale, wrap_anywhere, pills,
+    )
+
+
+def shape_key_with_proof[P: Copyable & Deinitable](
+    text: StringSpan,
+    spans: Span[TextSpan, _],
+    proof: SpanProof,
+    style: TextStyle,
+    scale: Float32,
+    wrap_anywhere: Bool,
+    pills: Span[PillChip[P], _],
+) -> UInt64:
+    var key = text_hash_with_proof(text, spans, proof, style, scale)
     if not wrap_anywhere and len(pills) == 0:
         return key
     var hasher = KeyHasher()

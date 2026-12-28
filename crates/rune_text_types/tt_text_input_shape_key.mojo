@@ -13,15 +13,23 @@ from rune_text_types.tt_shape_context import (
     mix_span_boxes,
     mix_span_styles,
 )
+from rune_text_types.tt_span_proof import SpanProof
 from rune_text_types.tt_text_input import TextInput
-from rune_text_types.tt_text_shape_hash import shape_key
+from rune_text_types.tt_text_shape_hash import shape_key_with_proof
 
 
 def fresh_shape_key[P: Copyable & Deinitable](input: TextInput[P], scale: Float32) -> UInt64:
     """Hashes a complete text input's shaping data in upstream mix order."""
-    var key = shape_key(
-        StringSpan(input.content), Span(input.spans), input.style, scale, input.wrap_anywhere,
-        Span(input.pills),
+    return fresh_shape_key_with_proof(input, SpanProof.UNCERTIFIED, scale)
+
+
+def fresh_shape_key_with_proof[P: Copyable & Deinitable](
+    input: TextInput[P], proof: SpanProof, scale: Float32,
+) -> UInt64:
+    """Hashes TextInput while honoring a caller's internally-verified span proof."""
+    var key = shape_key_with_proof(
+        StringSpan(input.content), Span(input.spans), proof, input.style, scale,
+        input.wrap_anywhere, Span(input.pills),
     )
     key = mix_span_boxes(key, Span(input.span_boxes))
     key = mix_inline_boxes(key, Span(input.inline_boxes))

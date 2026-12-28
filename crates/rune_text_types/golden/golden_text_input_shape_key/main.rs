@@ -12,6 +12,7 @@ fn base()->u64 {
 fn main() {
     let key=base();
     println!("auto {key}");
+    println!("proof {key}");
     println!("rtl {}",key ^ 0x6a09_e667_f3bc_c909);
     println!("byte {}",key ^ 0xbb67_ae85_84ca_a73b ^ 0x510e_527f_ade6_82d1);
 }
