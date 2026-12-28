@@ -40,3 +40,25 @@ crates/rune_font/golden/golden_aat_kerx_f4_real_font/run_bengali_corpus.sh
 
 Pass a different font path as the first argument to check another installation.
 The exact per-glyph output is recorded in `bengali_corpus.expected.txt`.
+
+## Hangul corpus
+
+`hangul_2k.txt` contains 1,000 deterministic precomposed syllable strings,
+followed by 1,000 strings decomposed to modern L/V/T Jamo. Regenerate it with
+`python3 gen_hangul_corpus.py`, then run:
+
+```sh
+crates/rune_font/golden/golden_aat_kerx_f4_real_font/run.sh \
+  /System/Library/Fonts/AppleSDGothicNeo.ttc hang \
+  @crates/rune_font/golden/golden_aat_kerx_f4_real_font/hangul_2k.txt
+```
+
+On this host, the first 1,000 precomposed strings match exactly. The first
+mismatch is decomposed string 1,000 (`벘`): Rust composes it to glyph 12641 at
+cluster 0, while Mojo emits three Jamo glyphs 18289, 18307, 18343 at clusters
+0, 3, 6. All emitted advances are `1146634240` and offsets are zero. This is a
+Hangul preprocessing/production integration gap, not a kerx position delta.
+The standalone Hangul preprocessing helpers exist, but the current real-font
+ShapePlan path does not call them. The active `shaper.mojo` edit belongs to
+another worker, so this parity slice records the failure without changing that
+file.

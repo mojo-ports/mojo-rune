@@ -1,4 +1,5 @@
 from std.memory import bitcast
+from std.pathlib import Path
 from std.sys import argv
 
 from rune_font.be import Tag
@@ -17,8 +18,18 @@ def main() raises:
     )
     var font = FontRef(open(path, "r").read_bytes())
     var plan = ShapePlan(font, script, Direction.Ltr)
+    var texts = List[String]()
     for i in range(3, len(args)):
-        var text = String(args[i])
+        var spec = String(args[i])
+        if spec.startswith("@"):
+            var corpus = Path(spec[byte=1:]).read_text()
+            for line in corpus.split("\n"):
+                var text = String(line)
+                if text.byte_length() != 0:
+                    texts.append(text^)
+        else:
+            texts.append(spec^)
+    for text in texts:
         print("text=" + text)
         for glyph in plan.shape(font, text):
             print(

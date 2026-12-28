@@ -13,7 +13,16 @@ fn main() {
     let plan = ShapePlan::new(&font, tag, None, Direction::LeftToRight, &[], &[])
         .expect("compile Rust ShapePlan");
     let mut buffer = ShapeBuffer::new();
-    for text in args.iter().skip(3) {
+    let mut texts = Vec::new();
+    for spec in args.iter().skip(3) {
+        if let Some(path) = spec.strip_prefix('@') {
+            let corpus = fs::read_to_string(path).expect("read corpus");
+            texts.extend(corpus.lines().map(str::to_owned));
+        } else {
+            texts.push(spec.clone());
+        }
+    }
+    for text in &texts {
         println!("text={text}");
         plan.shape(&font, text, &[], &mut buffer).expect("shape Rust text");
         for glyph in buffer.glyphs() {
