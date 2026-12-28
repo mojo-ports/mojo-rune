@@ -8,6 +8,7 @@ codecs are here (they need `Kind`) but `SpatialNode` is not ported.
 from std.math import isfinite, floor
 from std.memory import bitcast
 from rune_paint.pack import pack_clip_radii
+from rune_paint.homography import Mat9f, m9f
 from rune_paint.types import V4, U4, round_away, sanitize_unit_opacity
 from rune_core.color import Color
 from rune_core.blend_mode import Blend, BlendMode
@@ -340,6 +341,29 @@ struct Instance(Copyable, ImplicitlyCopyable):
             s.uv[0] = mat.m[4]
             s.uv[1] = mat.m[5]
         return s
+
+    def perspective(self, h: Mat9f) -> Instance:
+        """Transform this scope's composite by the 3x3 homography `h` (row-major, device pixels):
+        `params[3] = 5`, `border = [h00, h01, h10, h11]`, `uv[0..2] = [h02, h12]`,
+        `fill[0..3] = [h20, h21, h22]` (`fill[3]` kept for opacity)."""
+        var s = self
+        if s.kind() and s.kind().value() == Kind.Layer:
+            s.params[3] = LAYER_PERSPECTIVE_PARAM
+            s.border = V4(h[0], h[1], h[3], h[4])
+            s.uv[0] = h[2]
+            s.uv[1] = h[5]
+            s.fill[0] = h[6]
+            s.fill[1] = h[7]
+            s.fill[2] = h[8]
+        return s
+
+    def perspective_matrix(self) -> Mat9f:
+        """The homography packed by `perspective` (valid when `is_perspective_layer()`)."""
+        return m9f(
+            self.border[0], self.border[1], self.uv[0],
+            self.border[2], self.border[3], self.uv[1],
+            self.fill[0], self.fill[1], self.fill[2],
+        )
 
     @staticmethod
     def end_layer() -> Instance:

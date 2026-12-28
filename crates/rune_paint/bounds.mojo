@@ -3,13 +3,14 @@
 """Where an instance's quad reaches (`quad_bounds`), what an isolated layer counts
 (`layer_bounds`) and the pixels it covers (`pixel_bounds`).
 
-Not ported: `LayerTransform::Perspective` (homography.rs); only Rotate and Affine composites.
+Layer composites: Affine, Perspective (homography.mojo) and Rotate; `LayerTransform` as an enum is not ported.
 Optional results use a `Bool` flag in `Bounds4` so callers read `.ok` before the lanes.
 """
 from std.math import isfinite, isnan, ceil, floor, inf, sin, cos
 from std.memory import bitcast
 from rune_paint.instance import Instance, Kind
 from rune_paint.types import V4
+from rune_paint.homography import perspective_bounds
 import rune_paint.shader_consts as sc
 
 comptime SINGULAR_DET_REL: Float64 = 1e-12
@@ -217,7 +218,9 @@ def _bounds_core(i: Instance, damage: Bool, glyph_rot_pad: Float32) -> MaybeBoun
         if i.is_affine_layer():
             var m = SIMD[DType.float32, 8](i.border[0], i.border[1], i.border[2], i.border[3], i.uv[0], i.uv[1], 0.0, 0.0)
             return MaybeBounds(True, affine_bounds(e, m))
-        if (not i.is_perspective_layer()) and i.border[1] != 0.0:
+        if i.is_perspective_layer():
+            return MaybeBounds(True, perspective_bounds(e, i.perspective_matrix()))
+        if i.border[1] != 0.0:
             return MaybeBounds(True, turned_bounds(e, i.border[1], i.border[2], i.border[3]))
     return MaybeBounds(True, e)
 
@@ -226,6 +229,11 @@ def quad_bounds(i: Instance) -> MaybeBounds:
     """Pre-clip device-pixel bounds `[x0, y0, x1, y1]` of the quad the uber vertex shader emits;
     `some == False` for records that rasterize no quad."""
     return _bounds_core(i, False, 0.0)
+
+
+def damage_quad_bounds(i: Instance) -> MaybeBounds:
+    """Bounds used for damage tracking (`damage_quad_bounds`): `quad_bounds` with the damage grow rules."""
+    return _bounds_core(i, True, 0.0)
 
 
 def pixel_bounds(i: Instance, w: Int32, h: Int32) -> SIMD[DType.int32, 4]:
