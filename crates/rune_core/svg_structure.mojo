@@ -1,7 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/svg_sanitize/mod.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Restricted element, nesting, and document-level SVG validation."""
-from rune_core.svg_element import SvgTagCategory, classify_svg_element, disallowed_svg_element
+from rune_core.svg_element import SvgTagCategory, SvgTagKind, classify_svg_element, disallowed_svg_element
 from rune_core.svg_attribute_safety import validate_svg_attribute_safety
 from rune_core.svg_entities import validate_svg_entities
 from rune_core.svg_limits import SvgLimits
@@ -9,6 +9,7 @@ from rune_core.svg_metadata import validate_svg_metadata_attribute
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
 from rune_core.svg_scan import check_svg_control_bytes
 from rune_core.svg_scanner import SvgAttribute, SvgScanner, SvgToken, SvgTokenKind
+from rune_core.svg_shape_numbers import validate_svg_shape_number
 
 
 def _error(kind: SvgDiagnosticKind, message: String) -> Optional[SvgDiagnostic]:
@@ -164,6 +165,13 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
                 )
                 if metadata_error:
                     return metadata_error^
+            var numeric = _shape_numeric_attribute(kind, attr.name)
+            if numeric:
+                var number_error = validate_svg_shape_number(
+                    token.name, attr.name, attr.value, limits, numeric.value()
+                )
+                if number_error:
+                    return number_error^
         if not token.self_closing:
             stack_names.append(token.name.copy())
             stack_kinds.append(category)
@@ -180,3 +188,20 @@ def _only_xml_whitespace(text: String) -> Bool:
         if byte != 0x20 and byte != 0x09 and byte != 0x0A and byte != 0x0C and byte != 0x0D:
             return False
     return True
+
+
+def _shape_numeric_attribute(kind: SvgTagKind, attr: String) -> Optional[Bool]:
+    match kind:
+        case SvgTagKind.Circle:
+            if attr == "cx" or attr == "cy":
+                return Optional[Bool](False)
+            if attr == "r":
+                return Optional[Bool](True)
+        case SvgTagKind.Ellipse:
+            if attr == "cx" or attr == "cy":
+                return Optional[Bool](False)
+            if attr == "rx" or attr == "ry":
+                return Optional[Bool](True)
+        case _:
+            pass
+    return None

@@ -19,3 +19,8 @@ def main():
     _emit("<svg><title>text</title></svg>")
     _emit("<svg><path d='M0 0' href='#x'/></svg>")
     _emit("<svg><title style='color:red'>text</title><path/></svg>")
+    _emit("<svg><circle cx='-5px' cy='+2.5' r='3e1'/></svg>")
+    _emit("<svg><circle cx='oops' r='1'/></svg>")
+    _emit("<svg><circle r='-2'/></svg>")
+    _emit("<svg><circle r='5000'/></svg>")
+    _emit("<svg><circle r='1e39'/></svg>")

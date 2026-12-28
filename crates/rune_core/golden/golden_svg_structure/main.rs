@@ -7,4 +7,9 @@ fn main() {
     println!("error:SVG draws no geometry");
     println!("error:disallowed attribute \"href\" on <path>");
     println!("error:disallowed attribute \"style\" on <title>");
+    println!("ok");
+    println!("error:invalid number \"oops\" in cx on <circle>");
+    println!("error:negative r \"-2\" on <circle>");
+    println!("error:r coordinate \"5000\" out of bounds on <circle>");
+    println!("error:non-finite number \"1e39\" in r on <circle>");
 }

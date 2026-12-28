@@ -56,5 +56,18 @@ def test_structure_enforces_element_depth_and_shape_budgets() raises:
     assert_equal(shapes.value().display(), "SVG exceeds shape limit (1)")
 
 
+def test_circle_and_ellipse_scalar_geometry_is_finite_and_bounded() raises:
+    assert_equal(_valid("<svg><circle cx='-5px' cy='+2.5' r='3e1'/></svg>"), True)
+    assert_equal(_valid("<svg><ellipse cx='1' cy='2' rx='3px' ry='4.5'/></svg>"), True)
+    var invalid = validate_svg_structure("<svg><circle cx='oops' r='1'/></svg>", SvgLimits.default())
+    assert_equal(invalid.value().display(), "invalid number \"oops\" in cx on <circle>")
+    var negative = validate_svg_structure("<svg><circle r='-2'/></svg>", SvgLimits.default())
+    assert_equal(negative.value().display(), "negative r \"-2\" on <circle>")
+    var out_of_range = validate_svg_structure("<svg><circle r='5000'/></svg>", SvgLimits.default())
+    assert_equal(out_of_range.value().display(), "r coordinate \"5000\" out of bounds on <circle>")
+    var infinite = validate_svg_structure("<svg><circle r='1e39'/></svg>", SvgLimits.default())
+    assert_equal(infinite.value().display(), "non-finite number \"1e39\" in r on <circle>")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
