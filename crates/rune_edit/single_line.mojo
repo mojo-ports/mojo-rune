@@ -92,6 +92,7 @@ struct TextEdit:
     var input_budget: Optional[InputBudget]
     var undo_stack: List[EditSnapshot]
     var redo_stack: List[EditSnapshot]
+    var typing_history_open: Bool
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -100,10 +101,12 @@ struct TextEdit:
         self.input_budget = None
         self.undo_stack = List[EditSnapshot]()
         self.redo_stack = List[EditSnapshot]()
+        self.typing_history_open = False
 
     def clear_history(mut self):
         self.undo_stack = List[EditSnapshot]()
         self.redo_stack = List[EditSnapshot]()
+        self.typing_history_open = False
 
     def history_len(self) -> Tuple[Int, Int]:
         return (len(self.undo_stack), len(self.redo_stack))
@@ -112,6 +115,7 @@ struct TextEdit:
         return 128
 
     def undo(mut self):
+        self.typing_history_open = False
         if len(self.undo_stack) == 0:
             return
         var snapshot = self.undo_stack.pop()
@@ -121,6 +125,7 @@ struct TextEdit:
         self.focus = snapshot.focus
 
     def redo(mut self):
+        self.typing_history_open = False
         if len(self.redo_stack) == 0:
             return
         var snapshot = self.redo_stack.pop()
@@ -163,6 +168,7 @@ struct TextEdit:
         self.set_selection(byte, byte)
 
     def set_selection(mut self, anchor: Int, focus: Int):
+        self.typing_history_open = False
         var bytes = self.text.as_bytes()
         self.anchor = floor_boundary(bytes, max(0, anchor))
         self.focus = floor_boundary(bytes, max(0, focus))
@@ -171,7 +177,14 @@ struct TextEdit:
         var bounds = self.range()
         return String(self.text[byte=bounds[0]:bounds[1]])
 
-    def _replace(mut self, start: Int, end: Int, text: String, origin: EditOrigin):
+    def _replace(
+        mut self,
+        start: Int,
+        end: Int,
+        text: String,
+        origin: EditOrigin,
+        typing: Bool = False,
+    ):
         var accepted = text.copy()
         if self.input_budget:
             var budget = self.input_budget.value()
@@ -181,12 +194,14 @@ struct TextEdit:
                 var room = max(0, budget.max() - used)
                 accepted = fit_prefix(text, room, budget.unit)
         if self.text[byte=start:end] != accepted:
-            self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
-            if len(self.undo_stack) > 128:
-                _ = self.undo_stack.pop(0)
+            if not (typing and self.typing_history_open):
+                self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+                if len(self.undo_stack) > 128:
+                    _ = self.undo_stack.pop(0)
             self.redo_stack = List[EditSnapshot]()
             var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^
+            self.typing_history_open = typing
         self.anchor = start + accepted.byte_length()
         self.focus = self.anchor
 
@@ -206,7 +221,8 @@ struct TextEdit:
     def commit_composed(mut self, text: String):
         var clean = sanitize_single_line(text)
         if clean.byte_length() != 0:
-            self.insert_user(clean)
+            var bounds = self.range()
+            self._replace(bounds[0], bounds[1], clean, EditOrigin.User, True)
 
     def key_text(mut self, text: String):
         var bytes = text.as_bytes()

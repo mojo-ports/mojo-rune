@@ -43,3 +43,11 @@ def main():
     for _ in range(128):
         capped.undo()
     emit("capacity-undo", capped)
+
+    var typed = TextEdit("ab")
+    typed.set_caret(1)
+    typed.commit_composed("x")
+    typed.commit_composed("y")
+    emit("typed", typed)
+    typed.undo()
+    emit("typed-undo", typed)

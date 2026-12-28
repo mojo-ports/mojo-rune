@@ -1,4 +1,4 @@
-use rune_edit::TextEdit;
+use rune_edit::{Key, KeyEvent, Mods, TextEdit};
 
 fn emit(label: &str, edit: &TextEdit) {
     let bytes = edit.text.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -33,4 +33,13 @@ fn main() {
         capped.undo();
     }
     emit("capacity-undo", &capped);
+
+    let mut typed = TextEdit::new("ab");
+    typed.set_caret(1);
+    for text in ["x", "y"] {
+        typed.key(&KeyEvent { key: Key::Text(text.into()), mods: Mods::default() }, None);
+    }
+    emit("typed", &typed);
+    typed.undo();
+    emit("typed-undo", &typed);
 }

@@ -152,5 +152,22 @@ def test_history_capacity_keeps_the_newest_128_steps() raises:
     assert_equal(edit.history_len(), (0, 128))
 
 
+def test_adjacent_composed_text_joins_one_undo_step_until_selection_moves() raises:
+    var edit = TextEdit("ab")
+    edit.set_caret(1)
+    edit.commit_composed("x")
+    edit.commit_composed("y")
+    assert_equal(edit.text, "axyb")
+    assert_equal(edit.history_len(), (1, 0))
+    edit.undo()
+    assert_equal(edit.text, "ab")
+    assert_equal(edit.anchor, 1)
+
+    edit.commit_composed("z")
+    edit.set_caret(edit.text.byte_length())
+    edit.commit_composed("!")
+    assert_equal(edit.history_len(), (2, 0))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
