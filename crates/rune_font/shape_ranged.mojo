@@ -464,7 +464,9 @@ def _add_feature(
     var tag = Tag(raw_tag.value())
     var stage = UInt8(0)
     var mask = UInt32(0)
-    if staged_use:
+    if staged_indic and tag.to_string() == "rvrn":
+        stage = 0
+    elif staged_use:
         var stage_info = use_gsub_feature_stage(tag.to_string(), is_rtl)
         if not stage_info:
             return False

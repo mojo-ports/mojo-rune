@@ -238,6 +238,7 @@ struct ShapePlan:
     var use_morx_type1: Bool
     var use_morx_type2: Bool
     var use_morx_dispatch: Bool
+    var use_morx_selected: Bool
     var morx_selectors: List[AatFeatureSelection]
     var has_ranged_morx_features: Bool
     var gsub_lookups: List[LookupEntry]
@@ -290,6 +291,7 @@ struct ShapePlan:
         self.use_morx_type1 = False
         self.use_morx_type2 = False
         self.use_morx_dispatch = False
+        self.use_morx_selected = False
         self.morx_selectors = List[AatFeatureSelection]()
         self.has_ranged_morx_features = False
         self.gsub_lookups = List[LookupEntry]()
@@ -317,8 +319,8 @@ struct ShapePlan:
         self.kerx_data = font.table_data(AAT_KERX)
         self.ankr_data = font.table_data(AAT_ANKR)
         self.morx_data = font.table_data(AAT_MORX)
-        # Hebrew complex shaping has a mark-ordering preprocessing step. Keep AAT selection
-        # from bypassing that script-specific pipeline.
+        # Hebrew mark ordering is a script-specific preprocessing step that our AAT executor
+        # does not run. Keep dispatch gated while preserving Rust's table selection below.
         var skip_hebrew_aat = script.to_string() == "hebr"
         var valid_morx = False
         if self.morx_data:
@@ -334,13 +336,14 @@ struct ShapePlan:
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
         var selected_aat = aat_select_tables(
-            valid_morx and not skip_hebrew_aat, valid_kerx and not skip_hebrew_aat,
+            valid_morx, valid_kerx,
             Bool(self.gsub), Bool(self.gpos),
         )
+        self.use_morx_selected = selected_aat.use_morx
         self.use_kerx = selected_aat.use_kerx
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
-        if self.gsub and not self.use_morx_dispatch:
+        if self.gsub and not self.use_morx_selected:
             _ = collect_lookups_ranged(
                 self.gsub.value().layout, self.script, languages, is_rtl, features, self.ranged,
                 False, None, coords, True, self.gsub_lookups,
@@ -402,7 +405,7 @@ struct ShapePlan:
         if script_text == "hebr":
             var hebrew_scratch = List[GlyphInfo]()
             reorder_hebrew_marks[GlyphInfo](Span(glyphs), hebrew_scratch)
-        var is_hangul = (script_text == "hang" or script_text == "jamo") and not self.use_morx_dispatch
+        var is_hangul = (script_text == "hang" or script_text == "jamo") and not self.use_morx_selected
         if is_hangul:
             var max_hangul_len = len(glyphs) * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
             preprocess_hangul_glyphinfo(self.cmap, glyphs, max_hangul_len)
@@ -411,9 +414,7 @@ struct ShapePlan:
             _ = aat_morx_apply_dispatch_with_selectors(
                 Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors), glyphs, morx_budget,
             )
-        var use_complex = is_use_script(self.script.to_string()) and not (
-            self.use_morx_dispatch
-        )
+        var use_complex = is_use_script(self.script.to_string()) and not self.use_morx_selected
         var indic_script = indic_script_for_tag(script_text)
         if use_complex:
             var input_len = len(glyphs)
@@ -457,7 +458,7 @@ struct ShapePlan:
                 self.gsub.value().run_stage(stage, 5, 5, self.gdef, env)
                 self.gsub.value().run_stage(stage, 6, 255, self.gdef, env)
             glyphs = env.glyphs.copy()
-        elif indic_script:
+        elif indic_script and not self.use_morx_selected:
             var input_len = len(glyphs)
             var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
             indic_preprocess_layout(self.cmap, glyphs, indic_script.value(), max_len)
