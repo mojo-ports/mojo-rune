@@ -16,7 +16,7 @@ def main():
         var edit = MultiLineEdit("", scenario % 2 == 1)
         for event in range(100):
             state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
-            var op = (state >> 16) % 20
+            var op = (state >> 16) % 22
             var shift = Bool((state >> 31) & 1)
             var sample = (state >> 20) % len(samples)
             var outcome = EditOutcome(False, False)
@@ -49,13 +49,19 @@ def main():
                 outcome = edit.key(Key.Tab, shift)
             elif op == 14 or op == 15:
                 edit.move_vertical(down=op == 15, shift=shift)
-            else:
+            elif op < 20:
                 outcome = edit.enter(
                     shift, alt=op == 16 or op == 19, primary=17 <= op <= 19
                 )
+            elif op == 20:
+                edit.buffer.undo()
+            else:
+                edit.buffer.redo()
             var record = String(scenario) + " " + String(event)
             record += " " + String(edit.buffer.anchor) + " " + String(edit.buffer.focus)
             record += " " + String(Int(outcome.submit)) + " " + String(Int(outcome.blur))
+            var history = edit.buffer.history_len()
+            record += " " + String(history[0]) + " " + String(history[1])
             var bytes = edit.buffer.text.as_bytes()
             for i in range(len(bytes)):
                 record += " " + String(Int(bytes[i]))

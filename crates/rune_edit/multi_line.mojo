@@ -50,7 +50,7 @@ struct MultiLineEdit:
 
     def commit_composed(mut self, text: String):
         if text.byte_length() != 0:
-            self.paste(text)
+            self.buffer.insert_typed(normalize_crlf(text))
 
     def key_text(mut self, text: String):
         var bytes = text.as_bytes()
@@ -69,6 +69,7 @@ struct MultiLineEdit:
 
     def move_vertical(mut self, down: Bool, shift: Bool = False):
         """The layout-free Up and Down keys move to the buffer ends."""
+        self.buffer.break_history_group()
         var target = self.buffer.text.byte_length() if down else 0
         self.buffer.set_selection(self.buffer.anchor if shift else target, target)
 
@@ -79,7 +80,7 @@ struct MultiLineEdit:
         if self.return_inserts_newline and primary:
             return EditOutcome(not (shift or alt), False)
         if self.return_inserts_newline or shift or alt:
-            self.buffer.insert_user("\n")
+            self.buffer.insert_typed("\n")
             return EditOutcome(False, False)
         return EditOutcome(True, False)
 

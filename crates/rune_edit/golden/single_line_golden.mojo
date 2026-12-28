@@ -15,7 +15,7 @@ def main():
         var edit = TextEdit("")
         for event in range(100):
             state = (state * 1664525 + 1013904223) & 0xFFFFFFFF
-            var op = (state >> 16) % 14
+            var op = (state >> 16) % 16
             var shift = Bool((state >> 31) & 1)
             var sample = (state >> 20) % len(samples)
             var outcome = EditOutcome(False, False)
@@ -44,10 +44,16 @@ def main():
                 outcome = edit.key(Key.Enter, shift)
             elif op == 12:
                 outcome = edit.key(Key.Escape, shift)
-            else:
+            elif op == 13:
                 outcome = edit.key(Key.Tab, shift)
+            elif op == 14:
+                edit.undo()
+            else:
+                edit.redo()
             var record = String(scenario) + " " + String(event) + " " + String(edit.anchor) + " " + String(edit.focus)
             record += " " + String(Int(outcome.submit)) + " " + String(Int(outcome.blur))
+            var history = edit.history_len()
+            record += " " + String(history[0]) + " " + String(history[1])
             var bytes = edit.text.as_bytes()
             for i in range(len(bytes)):
                 record += " " + String(Int(bytes[i]))

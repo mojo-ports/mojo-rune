@@ -2,11 +2,13 @@ use rune_edit::{EditOutcome, Key, KeyEvent, Mods, TextEdit};
 
 fn emit(scenario: usize, event: usize, edit: &TextEdit, outcome: EditOutcome) {
     print!(
-        "{scenario} {event} {} {} {} {}",
+        "{scenario} {event} {} {} {} {} {} {}",
         edit.anchor as usize,
         edit.focus as usize,
         usize::from(outcome.submit),
         usize::from(outcome.blur),
+        edit.history_len().0,
+        edit.history_len().1,
     );
     for byte in edit.text.as_bytes() {
         print!(" {}", byte);
@@ -25,7 +27,7 @@ fn main() {
         edit.set_single_line(true);
         for event in 0..100 {
             state = (state.wrapping_mul(1664525).wrapping_add(1013904223)) & 0xffff_ffff;
-            let op = ((state >> 16) % 14) as usize;
+            let op = ((state >> 16) % 16) as usize;
             let shift = (state >> 31) != 0;
             let sample = ((state >> 20) as usize) % samples.len();
             let mut outcome = EditOutcome::default();
@@ -50,7 +52,9 @@ fn main() {
                 10 => outcome = edit.key(&KeyEvent { key: Key::Delete, mods: Mods { shift, ..Mods::default() } }, None),
                 11 => outcome = edit.key(&KeyEvent { key: Key::Enter, mods: Mods { shift, ..Mods::default() } }, None),
                 12 => outcome = edit.key(&KeyEvent { key: Key::Escape, mods: Mods { shift, ..Mods::default() } }, None),
-                _ => outcome = edit.key(&KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } }, None),
+                13 => outcome = edit.key(&KeyEvent { key: Key::Tab, mods: Mods { shift, ..Mods::default() } }, None),
+                14 => edit.undo(),
+                _ => edit.redo(),
             }
             emit(scenario, event, &edit, outcome);
         }

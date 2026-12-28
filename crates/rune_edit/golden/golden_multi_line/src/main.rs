@@ -2,11 +2,13 @@ use rune_edit::{EditOutcome, Key, KeyEvent, Mods, TextEdit};
 
 fn emit(scenario: usize, event: usize, edit: &TextEdit, outcome: EditOutcome) {
     print!(
-        "{scenario} {event} {} {} {} {}",
+        "{scenario} {event} {} {} {} {} {} {}",
         edit.anchor as usize,
         edit.focus as usize,
         usize::from(outcome.submit),
         usize::from(outcome.blur),
+        edit.history_len().0,
+        edit.history_len().1,
     );
     for byte in edit.text.as_bytes() {
         print!(" {}", byte);
@@ -26,7 +28,7 @@ fn main() {
         edit.set_line_home_end(true);
         for event in 0..100 {
             state = (state.wrapping_mul(1664525).wrapping_add(1013904223)) & 0xffff_ffff;
-            let op = ((state >> 16) % 20) as usize;
+            let op = ((state >> 16) % 22) as usize;
             let shift = (state >> 31) != 0;
             let sample = ((state >> 20) as usize) % samples.len();
             let mut outcome = EditOutcome::default();
@@ -60,10 +62,12 @@ fn main() {
                     if op == 19 { simple_mods.cmd = true; }
                     outcome = edit.key(&KeyEvent { key: Key::Enter, mods: simple_mods }, None);
                 }
-                _ => {
+                17 | 18 => {
                     simple_mods.cmd = true;
                     outcome = edit.key(&KeyEvent { key: Key::Enter, mods: simple_mods }, None);
                 }
+                20 => edit.undo(),
+                _ => edit.redo(),
             }
             emit(scenario, event, &edit, outcome);
         }

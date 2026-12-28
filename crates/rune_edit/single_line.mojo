@@ -28,6 +28,8 @@ struct EditSnapshot(Movable):
     var text: String
     var anchor: Int
     var focus: Int
+    var after_anchor: Int
+    var after_focus: Int
     var cost: Int
 
 
@@ -152,6 +154,9 @@ struct TextEdit:
     def history_capacity(self) -> Int:
         return 128
 
+    def break_history_group(mut self):
+        self.history_run = 0
+
     def _trim_history(mut self):
         var bytes = 0
         for i in range(len(self.undo_stack)):
@@ -166,7 +171,10 @@ struct TextEdit:
             return
         var snapshot = self.undo_stack.pop()
         self.redo_stack.append(
-            EditSnapshot(self.text.copy(), self.anchor, self.focus, snapshot.cost)
+            EditSnapshot(
+                self.text.copy(), snapshot.anchor, snapshot.focus,
+                snapshot.after_anchor, snapshot.after_focus, snapshot.cost
+            )
         )
         self.text = snapshot.text.copy()
         self.anchor = snapshot.anchor
@@ -178,11 +186,14 @@ struct TextEdit:
             return
         var snapshot = self.redo_stack.pop()
         self.undo_stack.append(
-            EditSnapshot(self.text.copy(), self.anchor, self.focus, snapshot.cost)
+            EditSnapshot(
+                self.text.copy(), snapshot.anchor, snapshot.focus,
+                snapshot.after_anchor, snapshot.after_focus, snapshot.cost
+            )
         )
         self.text = snapshot.text.copy()
-        self.anchor = snapshot.anchor
-        self.focus = snapshot.focus
+        self.anchor = snapshot.after_anchor
+        self.focus = snapshot.after_focus
 
     def set_input_budget(mut self, budget: Optional[InputBudget]):
         self.input_budget = budget
@@ -218,10 +229,13 @@ struct TextEdit:
         self.set_selection(byte, byte)
 
     def set_selection(mut self, anchor: Int, focus: Int):
-        self.history_run = 0
         var bytes = self.text.as_bytes()
-        self.anchor = floor_boundary(bytes, max(0, anchor))
-        self.focus = floor_boundary(bytes, max(0, focus))
+        var next_anchor = floor_boundary(bytes, max(0, anchor))
+        var next_focus = floor_boundary(bytes, max(0, focus))
+        if next_anchor != self.anchor or next_focus != self.focus:
+            self.history_run = 0
+        self.anchor = next_anchor
+        self.focus = next_focus
 
     def selected(self) -> String:
         var bounds = self.range()
@@ -235,6 +249,8 @@ struct TextEdit:
         origin: EditOrigin,
         history_kind: Int = 0,
     ):
+        if history_kind == 0:
+            self.history_run = 0
         var accepted = text.copy()
         if self.input_budget:
             var budget = self.input_budget.value()
@@ -244,14 +260,19 @@ struct TextEdit:
                 var room = max(0, budget.max() - used)
                 accepted = fit_prefix(text, room, budget.unit)
         if self.text[byte=start:end] != accepted:
-            var joins_open_run = (history_kind == 1 and self.history_run != 0) or (
-                history_kind == 2 and self.history_run == 2
+            var joins_open_run = self.anchor == self.focus and (
+                (history_kind == 1 and self.history_run != 0)
+                or (history_kind == 2 and self.history_run == 2)
             )
             if not joins_open_run:
                 var removed = String(self.text[byte=start:end])
                 var change_cost = changed_byte_cost(removed, accepted)
                 self.undo_stack.append(
-                    EditSnapshot(self.text.copy(), self.anchor, self.focus, change_cost)
+                    EditSnapshot(
+                        self.text.copy(), self.anchor, self.focus,
+                        start + accepted.byte_length(), start + accepted.byte_length(),
+                        change_cost
+                    )
                 )
                 if len(self.undo_stack) > 128:
                     _ = self.undo_stack.pop(0)
@@ -260,6 +281,13 @@ struct TextEdit:
             var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^
             self.history_run = history_kind
+            if joins_open_run and len(self.undo_stack) > 0:
+                self.undo_stack[len(self.undo_stack) - 1].after_anchor = (
+                    start + accepted.byte_length()
+                )
+                self.undo_stack[len(self.undo_stack) - 1].after_focus = (
+                    start + accepted.byte_length()
+                )
         self.anchor = start + accepted.byte_length()
         self.focus = self.anchor
 
@@ -273,14 +301,18 @@ struct TextEdit:
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.User)
 
+    def insert_typed(mut self, text: String):
+        """Insert user text as a coalescible typing or line-break history run."""
+        var bounds = self.range()
+        self._replace(bounds[0], bounds[1], text, EditOrigin.User, 1)
+
     def paste(mut self, text: String):
         self.insert_user(sanitize_single_line(text))
 
     def commit_composed(mut self, text: String):
         var clean = sanitize_single_line(text)
         if clean.byte_length() != 0:
-            var bounds = self.range()
-            self._replace(bounds[0], bounds[1], clean, EditOrigin.User, 1)
+            self.insert_typed(clean)
 
     def key_text(mut self, text: String):
         var bytes = text.as_bytes()
@@ -325,6 +357,15 @@ struct TextEdit:
 
     def key(mut self, key: Key, shift: Bool = False) -> EditOutcome:
         """Apply a key in the layout-free, non-Mac path, with optional Shift."""
+        if (
+            key == Key.Left
+            or key == Key.Right
+            or key == Key.Home
+            or key == Key.End
+            or key == Key.Tab
+            or key == Key.Escape
+        ):
+            self.history_run = 0
         match key:
             case Key.Left:
                 self._move_h(False, shift)
