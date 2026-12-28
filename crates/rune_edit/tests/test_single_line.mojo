@@ -109,5 +109,36 @@ def test_legacy_max_len_sets_and_clears_scalar_budget() raises:
     assert_equal(edit.text, "aéx")
 
 
+def test_basic_undo_redo_restore_text_and_selection_and_branching_clears_redo() raises:
+    var edit = TextEdit("ab")
+    edit.set_caret(1)
+    edit.paste("X")
+    assert_equal(edit.text, "aXb")
+    assert_equal(edit.history_len(), (1, 0))
+
+    edit.undo()
+    assert_equal(edit.text, "ab")
+    assert_equal(edit.anchor, 1)
+    assert_equal(edit.focus, 1)
+    assert_equal(edit.history_len(), (0, 1))
+
+    edit.redo()
+    assert_equal(edit.text, "aXb")
+    assert_equal(edit.anchor, 2)
+    assert_equal(edit.history_len(), (1, 0))
+
+    edit.undo()
+    edit.insert("y")
+    assert_equal(edit.text, "ayb")
+    assert_equal(edit.history_len(), (1, 0))
+    edit.redo()
+    assert_equal(edit.text, "ayb")
+
+    edit.clear_history()
+    assert_equal(edit.history_len(), (0, 0))
+    edit.undo()
+    assert_equal(edit.text, "ayb")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

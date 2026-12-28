@@ -24,6 +24,13 @@ enum Key(Copyable, ImplicitlyCopyable):
 
 
 @fieldwise_init
+struct EditSnapshot(Movable):
+    var text: String
+    var anchor: Int
+    var focus: Int
+
+
+@fieldwise_init
 struct EditOutcome(Copyable, ImplicitlyCopyable):
     var submit: Bool
     var blur: Bool
@@ -83,12 +90,41 @@ struct TextEdit:
     var anchor: Int
     var focus: Int
     var input_budget: Optional[InputBudget]
+    var undo_stack: List[EditSnapshot]
+    var redo_stack: List[EditSnapshot]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
         self.focus = self.anchor
         self.text = text^
         self.input_budget = None
+        self.undo_stack = List[EditSnapshot]()
+        self.redo_stack = List[EditSnapshot]()
+
+    def clear_history(mut self):
+        self.undo_stack = List[EditSnapshot]()
+        self.redo_stack = List[EditSnapshot]()
+
+    def history_len(self) -> Tuple[Int, Int]:
+        return (len(self.undo_stack), len(self.redo_stack))
+
+    def undo(mut self):
+        if len(self.undo_stack) == 0:
+            return
+        var snapshot = self.undo_stack.pop()
+        self.redo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+        self.text = snapshot.text.copy()
+        self.anchor = snapshot.anchor
+        self.focus = snapshot.focus
+
+    def redo(mut self):
+        if len(self.redo_stack) == 0:
+            return
+        var snapshot = self.redo_stack.pop()
+        self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+        self.text = snapshot.text.copy()
+        self.anchor = snapshot.anchor
+        self.focus = snapshot.focus
 
     def set_input_budget(mut self, budget: Optional[InputBudget]):
         self.input_budget = budget
@@ -142,6 +178,8 @@ struct TextEdit:
                 var room = max(0, budget.max() - used)
                 accepted = fit_prefix(text, room, budget.unit)
         if self.text[byte=start:end] != accepted:
+            self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+            self.redo_stack = List[EditSnapshot]()
             var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^
         self.anchor = start + accepted.byte_length()

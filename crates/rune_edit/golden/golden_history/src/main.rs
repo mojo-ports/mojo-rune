@@ -1,0 +1,26 @@
+use rune_edit::TextEdit;
+
+fn emit(label: &str, edit: &TextEdit) {
+    let bytes = edit.text.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let (undo, redo) = edit.history_len();
+    println!("{label} {bytes} {} {} {undo} {redo}", edit.anchor, edit.focus);
+}
+
+fn main() {
+    let mut edit = TextEdit::new("ab");
+    edit.set_caret(1);
+    edit.paste("X");
+    emit("edit", &edit);
+    edit.undo();
+    emit("undo", &edit);
+    edit.redo();
+    emit("redo", &edit);
+    edit.undo();
+    edit.insert("y");
+    emit("branch", &edit);
+    edit.redo();
+    emit("redo-empty", &edit);
+    edit.clear_history();
+    edit.undo();
+    emit("clear", &edit);
+}
