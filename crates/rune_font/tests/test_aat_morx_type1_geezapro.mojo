@@ -67,11 +67,12 @@ def _shape_type1(font: FontRef) raises -> List[GlyphInfo]:
 
 
 def test_geezapro_isolated_morx_type1_contextual_subtable_matches_rust() raises:
-    # Rust ShapePlan on the featureless isolated chain preserves the cmap gids.
+    # Rust ShapePlan on the featureless isolated chain yields these gids at
+    # byte clusters 0, 2, 4, 6.
     var font = FontRef(open("/System/Library/Fonts/GeezaPro.ttc", "r").read_bytes())
     var glyphs = _shape_type1(font)
     assert_equal(len(glyphs), 4)
-    for i, expected_gid in enumerate([292, 272, 362, 332]):
+    for i, expected_gid in enumerate([293, 273, 363, 335]):
         assert_equal(Int(glyphs[i].gid), expected_gid)
         assert_equal(Int(glyphs[i].cluster), i * 2)
 
