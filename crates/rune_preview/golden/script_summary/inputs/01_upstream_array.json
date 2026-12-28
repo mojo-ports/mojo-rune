@@ -1,0 +1,6 @@
+[
+        {"t": 0.0, "mark": "ready"},
+        {"t": 0.1, "key": "submit"},
+        {"t": 0.2, "type": "key", "name": "Enter"},
+        {"t": 0.5, "x": 120, "y": 48}
+    ]

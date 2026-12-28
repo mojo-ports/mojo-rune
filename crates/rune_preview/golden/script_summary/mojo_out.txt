@@ -1,0 +1,62 @@
+== 01_upstream_array.json
+ok 4
+step 0 t=0.0 kind="mark" target=None detail=Some("mark: ready")
+step 1 t=0.1 kind="tap" target=Some("submit") detail=None
+step 2 t=0.2 kind="key" target=None detail=Some("key: Enter")
+step 3 t=0.5 kind="tap" target=None detail=Some("(120, 48)")
+== 02_events_object.json
+ok 1
+step 0 t=1.25 kind="text" target=None detail=Some("text: \"hello\"")
+== 03_empty_array.json
+ok 0
+== 04_err_negative_t.json
+err script event [0] "t" must be in 0..=86400 seconds; got -1
+== 05_err_no_events.json
+err script JSON object must contain an "events" array
+== 06_err_scalar_root.json
+err script JSON must be an array of events or {"events": [...]}
+== 07_err_non_object_event.json
+err script event [1] must be a JSON object
+== 08_err_t_string.json
+err script event [0] "t" must be a number
+== 09_err_t_range.json
+err script event [0] "t" must be in 0..=86400 seconds; got 86401
+== 10_kind_fallback.json
+ok 1
+step 0 t=0.0 kind="press" target=None detail=None
+== 11_focus_key_delta.json
+ok 1
+step 0 t=0.0 kind="focus_key" target=Some("btn") detail=Some("delta (3, -5)")
+== 12_size_round_half_even.json
+ok 1
+step 0 t=0.0 kind="tap" target=None detail=Some("2x4")
+== 13_window.json
+ok 1
+step 0 t=0.0 kind="window" target=Some("main") detail=Some("note")
+== 14_text_escapes.json
+ok 1
+step 0 t=0.0 kind="text" target=None detail=Some("text: \"a\\\"b\\\\c\\u{1}\"")
+== 15_shortcut_non_string.json
+ok 1
+step 0 t=0.0 kind="key" target=None detail=None
+== 16_name_before_chord.json
+ok 1
+step 0 t=0.0 kind="tap" target=None detail=Some("key: K")
+== 17_err_events_not_array.json
+err script JSON object must contain an "events" array
+== 18_xy_round_half_even.json
+ok 1
+step 0 t=0.0 kind="tap" target=None detail=Some("(2, 2)")
+== 19_nul_in_mark.json
+ok 1
+step 0 t=0.0 kind="mark" target=None detail=Some("mark: ab")
+== 20_long_text.json
+ok 1
+step 0 t=0.0 kind="text" target=None detail=Some("text: \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé")
+== 21_too_many_events.json
+err script contains 513 events, exceeding maximum 512
+== 22_err_bad_json.json
+err invalid action script JSON: expected JSON value at line 1, column 8 (byte 7)
+== 23_key_name_over_detail.json
+ok 1
+step 0 t=0.25 kind="key" target=None detail=Some("key: Enter")

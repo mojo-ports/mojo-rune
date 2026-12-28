@@ -1,0 +1,43 @@
+validate 0 ok
+validate 1 err unsupported preview manifest format "bogus"; expected "rune.story.preview.bundle"
+validate 2 err unsupported preview manifest schema_version 2; expected 1
+validate 3 err scenario.story must not be empty
+validate 4 err scenario.title must not be empty
+validate 5 err scenario.variant must not contain NUL bytes
+validate 6 err scenario.scale must be finite and in (0, 16]; got 0
+validate 7 err scenario.scale must be finite and in (0, 16]; got 17
+validate 8 err scenario.height_px must be greater than 0
+validate 9 err viewports length 0 must be in 1..=16
+validate 10 err viewport_widths[0] (801) does not match viewports[0].width_px (800)
+validate 11 err action 3 has out-of-range timestamp 90000
+validate 12 err duplicate asset path "assets/aaaaaaaaaaaaaaaa-head.html"
+validate 13 err asset "assets/aaaaaaaaaaaaaaaa-head.html" has invalid blake3 digest "xyz"
+validate 14 err asset "assets/aaaaaaaaaaaaaaaa-head.html" size 67108865 exceeds single-asset limit 67108864
+validate 15 err total bundle asset size 134217729 exceeds limit 134217728
+validate 16 err chrome_css references missing asset "assets/dddddddddddddddd-x.css"
+validate 17 err unsafe relative asset path "../secret.js"
+validate 18 err unsafe relative asset path "assets/CCCCCCCCCCCCCCCC-CHROME.css"
+validate 19 err unsafe relative asset path "assets/cccccccccccccccc-CHROME.css"
+validate 20 err viewports must be strictly ascending and unique; saw 700 after 800
+validate 21 err viewport 800 must set both baseline_html and baseline_css together
+validate 22 err diff.has_baseline must match presence of viewport baselines
+validate 23 err preview bundles must not require network access
+validate 24 err handoff.visual_displacement_px must be finite and >= 0; got -1
+validate 25 err handoff.note must not contain NUL bytes
+validate 26 err notes length 65 exceeds maximum 64
+validate 27 err security.referrer_policy must be "no-referrer"
+validate 28 err security.recommended_headers entries must not contain CR or LF
+validate 29 err scenario.git.baseline_rev length 5000 exceeds limit 4096
+validate 30 err static-only bundle cannot declare requires_jspi, requires_webgpu, or supports_webgl2
+validate 31 err security.origin_isolation_note length 4097 exceeds limit 4096
+validate 100 err unsafe interactive.mount_id "bad id"
+validate 101 ok
+pool 1 ok assets/801ca03f3acdb9fb-style.css reused 0 0 entries 1 bytes 6
+pool 2 ok assets/801ca03f3acdb9fb-style.css reused 1 6 entries 1 bytes 6
+pool 3 ok assets/801ca03f3acdb9fb-style.js reused 1 6 entries 2 bytes 12
+pool 4 ok assets/af1349b9f5f9a1a6-empty.css reused 1 6 entries 3 bytes 12
+pool 5 ok assets/af1349b9f5f9a1a6-empty.js reused 1 6 entries 4 bytes 12
+pool 6 ok assets/b177ec1bf26dfb3b-weird-slug.evil reused 1 6 entries 5 bytes 15
+pool 7 ok assets/ffffffffffffffff-a.bin reused 1 6 entries 6 bytes 16
+pool 8 err duplicate or case-colliding interactive asset path "assets/ffffffffffffffff-a.bin"
+pool 9 err unsafe relative asset path "../x"

@@ -1,0 +1,533 @@
+escape|a&amp;b&lt;c&gt;&quot;d&#39;e
+bytes|0 B|1023 B|1.0 KiB|1.5 KiB|1024.0 KiB|2.86 MiB
+signed|0|+5|-5
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;">
+<title>sto&lt;ry (390px)</title>
+<style data-rune-static>a{}<\/STYLE>x</style>
+</head>
+<body>
+<p>hi</p>
+</body>
+</html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;self&#39;; img-src &#39;self&#39;; font-src &#39;self&#39;; frame-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<title>Checkout &lt;Cart&gt; — Rune Story Preview</title>
+<link rel="stylesheet" href="assets/chrome-0.css">
+</head>
+<body>
+<main class="page">
+<header class="hdr">
+<p class="eyebrow">Rune Story Preview · checkout</p>
+<h1>Checkout &lt;Cart&gt;</h1>
+<div class="chips">
+<span class="chip"><strong>variant:</strong> compact</span>
+<span class="chip"><strong>fixture (declared):</strong> fx-1</span>
+<span class="chip"><strong>font pack (declared):</strong> inter-v4</span>
+<span class="chip"><strong>seed (declared):</strong> 42</span>
+<span class="chip"><strong>clock (declared):</strong> 2026-01-01T00:00:00Z</span>
+<span class="chip"><strong>theme:</strong> dark</span>
+<span class="chip"><strong>scale:</strong> 1.50x</span>
+<span class="chip"><strong>main:</strong> 0123456789ab</span>
+<span class="chip"><strong>head:</strong> fedcba987654</span>
+<span class="chip chip-ok">offline · no credentials</span>
+</div>
+</header>
+<noscript><div class="notice notice-ok"><strong>JavaScript disabled:</strong> showing the full static comparison, viewport selector, diff statistics, and declared action sequence without JavaScript. On-demand interactive activation requires JavaScript and browser capability checks.</div></noscript>
+<section class="kpis" aria-label="Bundle summary">
+<div class="kpi"><div class="kpi-lbl">Viewports</div><div class="kpi-val">2</div><div class="kpi-sub">390px, 1280px</div></div>
+<div class="kpi"><div class="kpi-lbl">Comparison</div><div class="kpi-val">1 changed / 0 identical</div><div class="kpi-sub">baseline vs head viewports</div></div>
+<div class="kpi"><div class="kpi-lbl">Static assets</div><div class="kpi-val">2.86 MiB</div><div class="kpi-sub">hashed &amp; cacheable across PRs</div></div>
+<div class="kpi"><div class="kpi-lbl">Deduplicated</div><div class="kpi-val">2.0 KiB</div><div class="kpi-sub">2 shared asset ref(s)</div></div>
+<div class="kpi"><div class="kpi-lbl">Interactive WASM</div><div class="kpi-val">Static only</div><div class="kpi-sub">no WASM attached</div></div>
+</section>
+<section class="interactive-card" id="rune-interactive" data-state="static-only">
+<div class="interactive-row">
+<div><strong>Static-first comparison bundle</strong><p class="interactive-status">No standalone interactive story WASM artifact is attached. Pass <code>--interactive &lt;wasm-dir&gt;</code> to enable opt-in reviewer activation while keeping the initial download static.</p></div>
+<span class="chip">no JS required</span>
+</div>
+</section>
+<section class="compare-shell" aria-label="Static story comparison">
+<input class="view-radio" type="radio" name="rune-view" id="view-side" checked>
+<input class="view-radio" type="radio" name="rune-view" id="view-head">
+<input class="view-radio" type="radio" name="rune-view" id="view-base">
+<input class="view-radio" type="radio" name="rune-view" id="view-diff">
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-all" checked>
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-0">
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-1">
+<div class="tab-bars">
+<div class="tab-group" role="group" aria-label="Comparison view">
+<label class="tab-btn" for="view-side">Side by side</label>
+<label class="tab-btn" for="view-head">Head only</label>
+<label class="tab-btn" for="view-base">Baseline only</label>
+<label class="tab-btn" for="view-diff">Diff summary</label>
+</div>
+<div class="tab-group" role="group" aria-label="Viewport width">
+<label class="tab-btn" for="vp-all">All widths</label>
+<label class="tab-btn" for="vp-0">390px</label>
+<label class="tab-btn" for="vp-1">1280px</label>
+</div>
+</div>
+<div class="viewports-wrap">
+<article class="vp-panel vp-panel-0">
+<div class="vp-head">
+<h2>Viewport 390 &times; 844 px</h2>
+<div class="chips">
+<span class="chip chip-wn">changed</span>
+<span class="chip"><strong>nodes:</strong> 12 (+2)</span>
+<span class="chip"><strong>html Δ:</strong> +100 B</span>
+<span class="chip"><strong>css Δ:</strong> -20 B</span>
+<span class="chip chip-wn">omitted inputs: 1, secure: 0</span>
+</div>
+</div>
+<div class="frames-grid">
+<figure class="frame-card frame-baseline">
+<figcaption><span>Baseline · 390px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="390" height="844" src="assets/ddd-frame-w390.html" title="Baseline static preview for checkout at 390px"></iframe>
+</div>
+</figure>
+<figure class="frame-card frame-head">
+<figcaption><span>Head · 390px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="390" height="844" src="assets/aaa-frame-w390.html" title="Head static preview for checkout at 390px"></iframe>
+<img class="still-img" src="assets/ccc-still-w390.png" alt="Head rendered still for checkout at 390px" loading="lazy" decoding="async">
+</div>
+</figure>
+</div>
+</article>
+<article class="vp-panel vp-panel-1">
+<div class="vp-head">
+<h2>Viewport 1280 &times; 720 px</h2>
+<div class="chips">
+<span class="chip"><strong>nodes:</strong> 30</span>
+<span class="chip"><strong>html:</strong> 900 B</span>
+<span class="chip"><strong>css:</strong> 500 B</span>
+</div>
+</div>
+<div class="frames-grid">
+<figure class="frame-card frame-head">
+<figcaption><span>Head · 1280px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="1280" height="720" src="assets/aaa-frame-w1280.html" title="Head static preview for checkout at 1280px"></iframe>
+</div>
+</figure>
+</div>
+</article>
+</div>
+<details class="panel" open>
+<summary><span>Static diff statistics</span><span class="mono">1 changed · 0 identical</span></summary>
+<div class="panel-body">
+<table>
+<thead><tr><th>Width</th><th>Status</th><th class="num">Base nodes</th><th class="num">Head nodes</th><th class="num">Node Δ</th><th class="num">HTML Δ</th><th class="num">CSS Δ</th><th class="num">Markup +/−</th><th class="num">Text +/−</th></tr></thead>
+<tbody>
+<tr><td class="mono">390px</td><td class="mono">html+css-changed</td><td class="num">10</td><td class="num">12</td><td class="num">+2</td><td class="num">+100 B</td><td class="num">-20 B</td><td class="num">+3 / -1</td><td class="num">+2 / -0</td></tr>
+<tr><td class="mono">1280px</td><td class="mono">head-only</td><td class="num">0</td><td class="num">30</td><td class="num">+30</td><td class="num">0 B</td><td class="num">0 B</td><td class="num">+0 / -0</td><td class="num">+0 / -0</td></tr>
+</tbody>
+</table>
+<p class="note-text">Sample text differences at <code>390px</code>:</p>
+<ul class="samples">
+<li class="sample-add">+ hello</li>
+<li class="sample-rem">- world</li>
+</ul>
+</div>
+</details>
+</section>
+<details class="panel" open>
+<summary><span>Declared action sequence (metadata)</span><span class="mono">2 step(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Declared action sequence metadata attached via <code>--script</code>. Live <code>--html</code> captures export the settled initial scene without executing script steps automatically unless pre-captured via a scripted run.</p>
+<table>
+<thead><tr><th class="num">#</th><th class="num">t (s)</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="num">1</td><td class="num">0.000</td><td class="mono">click</td><td class="mono">#buy</td><td>—</td></tr>
+<tr><td class="num">2</td><td class="num">1.500</td><td class="mono">type</td><td class="mono">—</td><td>hi &lt;b&gt;</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Handoff &amp; layout measurement contract</span><span class="mono">1 slot(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Static HTML export performs a visual handoff when an interactive canvas mounts; it is not universal zero-CLS hydration. Measurements below apply strictly to the declared story, viewport width, and font pack. Fixture ID, font pack ID, seed, and virtual clock values in the header are recorded metadata unless enforced by the capture harness. Omitted input/secure node counts are measured only during direct capture_app exports and are unavailable (unknown, recorded as 0) for pre-captured or CLI --app-bin/--html imports. Visual handoff displacement is tracked separately from browser CLS because canvas contents can shift inside a stationary rectangle without reporting layout shift.</p>
+<table>
+<thead><tr><th>Viewport</th><th>Font pack</th><th class="num">Visual displacement</th><th class="num">Browser CLS</th><th class="num">First present</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td class="mono">390px</td><td class="mono">inter-v4</td><td class="num">1.23 px</td><td class="num">unmeasured</td><td class="num">16.00 ms</td><td>note a</td></tr>
+</tbody>
+</table>
+<ul class="samples">
+<li>note &lt;one&gt;</li>
+<li>two &amp; three</li>
+</ul>
+</div>
+</details>
+<details class="panel">
+<summary><span>Content-addressed assets</span><span class="mono">2 file(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Assets are keyed by their <code>blake3</code> content digest under <code>assets/</code> rather than base64-inlined into <code>index.html</code>, allowing immutable caching and reuse across PRs. Active documents (HTML frames, SVG stills, scripts, WASM) are listed as plain paths rather than top-level navigable same-origin links.</p>
+<table>
+<thead><tr><th>Path</th><th>Role</th><th>Delivery</th><th>Media type</th><th class="num">Size</th><th>BLAKE3</th></tr></thead>
+<tbody>
+<tr><td class="mono"><code>assets/abc.css</code></td><td class="mono">chrome_css</td><td class="mono">static</td><td class="mono">text/css</td><td class="num">1.5 KiB</td><td class="mono" title="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef">0123456789abcdef…</td></tr>
+<tr><td class="mono"><code>assets/x-frame.html</code></td><td class="mono">head_html</td><td class="mono">static</td><td class="mono">text/html</td><td class="num">2.86 MiB</td><td class="mono" title="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef">0123456789abcdef…</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Security &amp; origin isolation</span><span class="mono">sandbox=&quot;&quot; · no-referrer</span></summary>
+<div class="panel-body">
+<p class="note-text">Host shared PR preview bundles on a dedicated sandbox origin separate from application cookies, storage, and API credentials. Static snapshots render exclusively inside opaque sandboxed iframes (sandbox=&quot;&quot;) with scripts and external network requests blocked. Apply the scoped Content-Security-Policy headers separately: index.html uses frame-ancestors &#39;none&#39; (and style-src &#39;self&#39; when static-only), while assets/*-frame-*.html uses style-src &#39;unsafe-inline&#39; and frame-ancestors &#39;self&#39; so embedded snapshot frames render their inlined stylesheet.</p>
+<table>
+<thead><tr><th>Control / Header</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td class="mono">meta CSP</td><td class="mono">default-src &#39;none&#39;; style-src &#39;self&#39;; img-src &#39;self&#39;; font-src &#39;self&#39;; frame-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">snapshot frame CSP</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (index.html)</td><td class="mono">default-src &#39;none&#39;; style-src &#39;self&#39;; img-src &#39;self&#39;; font-src &#39;self&#39;; frame-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (assets/*-frame-*.html)</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;self&#39;</td></tr>
+<tr><td class="mono">Referrer-Policy</td><td class="mono">no-referrer</td></tr>
+<tr><td class="mono">X-Content-Type-Options</td><td class="mono">nosniff</td></tr>
+<tr><td class="mono">Cross-Origin-Opener-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Cross-Origin-Resource-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Permissions-Policy</td><td class="mono">camera=(), microphone=(), geolocation=()</td></tr>
+<tr><td class="mono">Cache-Control (assets/*)</td><td class="mono">public, max-age=31536000, immutable</td></tr>
+<tr><td class="mono">Cache-Control (index.html, manifest.json)</td><td class="mono">no-cache</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<footer class="ftr"><span>Rune preview bundle · schema v1 · single-window static-first review · no server or live credentials required</span><a href="manifest.json" download="manifest.json" rel="noopener noreferrer">manifest.json</a></footer>
+</main>
+</body>
+</html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<title>Dash — Rune Story Preview</title>
+<link rel="stylesheet" href="assets/chrome-0.css">
+</head>
+<body>
+<main class="page">
+<header class="hdr">
+<p class="eyebrow">Rune Story Preview · s2</p>
+<h1>Dash</h1>
+<div class="chips">
+<span class="chip"><strong>fixture (declared):</strong> fx-1</span>
+<span class="chip"><strong>font pack (declared):</strong> inter-v4</span>
+<span class="chip"><strong>seed (declared):</strong> 42</span>
+<span class="chip"><strong>clock (declared):</strong> 2026-01-01T00:00:00Z</span>
+<span class="chip"><strong>theme:</strong> light</span>
+<span class="chip"><strong>scale:</strong> 2.00x</span>
+<span class="chip chip-ok">offline · no credentials</span>
+</div>
+</header>
+<noscript><div class="notice notice-ok"><strong>JavaScript disabled:</strong> showing the full static comparison, viewport selector, diff statistics, and declared action sequence without JavaScript. On-demand interactive activation requires JavaScript and browser capability checks.</div></noscript>
+<section class="kpis" aria-label="Bundle summary">
+<div class="kpi"><div class="kpi-lbl">Viewports</div><div class="kpi-val">1</div><div class="kpi-sub">800px</div></div>
+<div class="kpi"><div class="kpi-lbl">Comparison</div><div class="kpi-val">Head only</div><div class="kpi-sub">no baseline attached</div></div>
+<div class="kpi"><div class="kpi-lbl">Static assets</div><div class="kpi-val">2.86 MiB</div><div class="kpi-sub">hashed &amp; cacheable across PRs</div></div>
+<div class="kpi"><div class="kpi-lbl">Deduplicated</div><div class="kpi-val">2.0 KiB</div><div class="kpi-sub">2 shared asset ref(s)</div></div>
+<div class="kpi"><div class="kpi-lbl">Interactive WASM</div><div class="kpi-val">2.38 MiB</div><div class="kpi-sub">on-demand · requires JSPI</div></div>
+</section>
+<section class="interactive-card" id="rune-interactive" data-state="awaiting-probe" data-entry="assets/t-interactive/entry.js" data-wasm="assets/t-interactive/app.wasm" data-bytes="2500000" data-requires-jspi="true" data-requires-webgpu="true" data-supports-webgl2="false" data-story="s2" data-seed="42" data-clock="2026-01-01T00:00:00Z" data-mount-id="rune-interactive-stage">
+<div class="interactive-row">
+<div class="chips">
+<span class="chip"><strong>mode:</strong> on-demand only</span>
+<span class="chip"><strong>payload:</strong> 2.38 MiB</span>
+<span class="chip chip-wn">requires JSPI</span>
+<span class="chip">WebGPU</span>
+<span class="chip chip-wn">oversized (&gt; 2 MiB)</span>
+</div>
+<div>
+<button type="button" class="btn" id="rune-try-interactive" disabled>Try interactive (2.38 MiB)</button>
+<button type="button" class="btn btn-sec" id="rune-back-static" hidden>Back to static</button>
+</div>
+</div>
+<p class="interactive-status" id="rune-interactive-status" role="status">Nothing downloads until you click Try interactive. Requires JavaScript, HTTP(S) origin, WebAssembly.Suspending / WebAssembly.promising (Chrome/Edge 137+, Firefox 153+, Safari/iOS 27+), and GPU support. Older or non-JSPI browsers retain the static before/after comparison and recorded action trace below.</p>
+<p class="notice notice-wn"><strong>Size notice:</strong> This interactive payload exceeds 2 MiB. Consider building a standalone single-story entry instead of bundling a full application module.</p>
+<div class="interactive-stage" id="rune-interactive-stage" hidden></div>
+</section>
+<section class="compare-shell" aria-label="Static story comparison">
+<input class="view-radio" type="radio" name="rune-view" id="view-head" checked>
+<input class="view-radio" type="radio" name="rune-view" id="view-diff">
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-all" checked>
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-0">
+<div class="tab-bars">
+<div class="tab-group" role="group" aria-label="Comparison view">
+<label class="tab-btn" for="view-head">Head preview</label>
+<label class="tab-btn" for="view-diff">Diff summary</label>
+</div>
+<div class="tab-group" role="group" aria-label="Viewport width">
+<label class="tab-btn" for="vp-all">All widths</label>
+<label class="tab-btn" for="vp-0">800px</label>
+</div>
+</div>
+<div class="viewports-wrap">
+<article class="vp-panel vp-panel-0">
+<div class="vp-head">
+<h2>Viewport 800 &times; 600 px</h2>
+<div class="chips">
+<span class="chip"><strong>nodes:</strong> 5</span>
+<span class="chip"><strong>html:</strong> 900 B</span>
+<span class="chip"><strong>css:</strong> 500 B</span>
+</div>
+</div>
+<div class="frames-grid">
+<figure class="frame-card frame-head">
+<figcaption><span>Head · 800px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="800" height="600" src="assets/aaa-frame-w800.html" title="Head static preview for s2 at 800px"></iframe>
+</div>
+</figure>
+</div>
+</article>
+</div>
+<details class="panel" open>
+<summary><span>Static diff statistics</span><span class="mono">head only (no baseline)</span></summary>
+<div class="panel-body">
+<table>
+<thead><tr><th>Width</th><th>Status</th><th class="num">Base nodes</th><th class="num">Head nodes</th><th class="num">Node Δ</th><th class="num">HTML Δ</th><th class="num">CSS Δ</th><th class="num">Markup +/−</th><th class="num">Text +/−</th></tr></thead>
+<tbody>
+<tr><td class="mono">800px</td><td class="mono">head-only</td><td class="num">0</td><td class="num">5</td><td class="num">+5</td><td class="num">0 B</td><td class="num">0 B</td><td class="num">+0 / -0</td><td class="num">+0 / -0</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+</section>
+<details class="panel" open>
+<summary><span>Declared action sequence (metadata)</span><span class="mono">0 step(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">No scripted action metadata attached to this preview bundle (settled initial state only). Pass <code>--script &lt;file.json&gt;</code> to attach a declared action sequence.</p>
+</div>
+</details>
+<details class="panel">
+<summary><span>Handoff &amp; layout measurement contract</span><span class="mono">0 slot(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Static HTML export performs a visual handoff when an interactive canvas mounts; it is not universal zero-CLS hydration. Measurements below apply strictly to the declared story, viewport width, and font pack. Fixture ID, font pack ID, seed, and virtual clock values in the header are recorded metadata unless enforced by the capture harness. Omitted input/secure node counts are measured only during direct capture_app exports and are unavailable (unknown, recorded as 0) for pre-captured or CLI --app-bin/--html imports. Visual handoff displacement is tracked separately from browser CLS because canvas contents can shift inside a stationary rectangle without reporting layout shift.</p>
+<table>
+<thead><tr><th>Viewport</th><th>Font pack</th><th class="num">Visual displacement</th><th class="num">Browser CLS</th><th class="num">First present</th><th>Note</th></tr></thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Content-addressed assets</span><span class="mono">0 file(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Assets are keyed by their <code>blake3</code> content digest under <code>assets/</code> rather than base64-inlined into <code>index.html</code>, allowing immutable caching and reuse across PRs. Active documents (HTML frames, SVG stills, scripts, WASM) are listed as plain paths rather than top-level navigable same-origin links.</p>
+<table>
+<thead><tr><th>Path</th><th>Role</th><th>Delivery</th><th>Media type</th><th class="num">Size</th><th>BLAKE3</th></tr></thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Security &amp; origin isolation</span><span class="mono">sandbox=&quot;&quot; · no-referrer</span></summary>
+<div class="panel-body">
+<p class="note-text">Host shared PR preview bundles on a dedicated sandbox origin separate from application cookies, storage, and API credentials. Static snapshots render exclusively inside opaque sandboxed iframes (sandbox=&quot;&quot;) with scripts and external network requests blocked. Apply the scoped Content-Security-Policy headers separately: index.html uses frame-ancestors &#39;none&#39; (and style-src &#39;self&#39; when static-only), while assets/*-frame-*.html uses style-src &#39;unsafe-inline&#39; and frame-ancestors &#39;self&#39; so embedded snapshot frames render their inlined stylesheet.</p>
+<table>
+<thead><tr><th>Control / Header</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td class="mono">meta CSP</td><td class="mono">default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">snapshot frame CSP</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (index.html)</td><td class="mono">default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (assets/*-frame-*.html)</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;self&#39;</td></tr>
+<tr><td class="mono">Referrer-Policy</td><td class="mono">no-referrer</td></tr>
+<tr><td class="mono">X-Content-Type-Options</td><td class="mono">nosniff</td></tr>
+<tr><td class="mono">Cross-Origin-Opener-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Cross-Origin-Resource-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Permissions-Policy</td><td class="mono">camera=(), microphone=(), geolocation=()</td></tr>
+<tr><td class="mono">Cache-Control (assets/*)</td><td class="mono">public, max-age=31536000, immutable</td></tr>
+<tr><td class="mono">Cache-Control (index.html, manifest.json)</td><td class="mono">no-cache</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<footer class="ftr"><span>Rune preview bundle · schema v1 · single-window static-first review · no server or live credentials required</span><a href="manifest.json" download="manifest.json" rel="noopener noreferrer">manifest.json</a></footer>
+</main>
+<script defer src="assets/loader.js"></script>
+</body>
+</html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<title>Dash — Rune Story Preview</title>
+<link rel="stylesheet" href="assets/chrome-0.css">
+</head>
+<body>
+<main class="page">
+<header class="hdr">
+<p class="eyebrow">Rune Story Preview · s3 &lt;x&gt;</p>
+<h1>Dash</h1>
+<div class="chips">
+<span class="chip"><strong>fixture (declared):</strong> fx-1</span>
+<span class="chip"><strong>font pack (declared):</strong> inter-v4</span>
+<span class="chip"><strong>seed (declared):</strong> 42</span>
+<span class="chip"><strong>clock (declared):</strong> 2026-01-01T00:00:00Z</span>
+<span class="chip"><strong>theme:</strong> light</span>
+<span class="chip"><strong>scale:</strong> 2.00x</span>
+<span class="chip chip-ok">offline · no credentials</span>
+</div>
+</header>
+<noscript><div class="notice notice-ok"><strong>JavaScript disabled:</strong> showing the full static comparison, viewport selector, diff statistics, and declared action sequence without JavaScript. On-demand interactive activation requires JavaScript and browser capability checks.</div></noscript>
+<section class="kpis" aria-label="Bundle summary">
+<div class="kpi"><div class="kpi-lbl">Viewports</div><div class="kpi-val">1</div><div class="kpi-sub">800px</div></div>
+<div class="kpi"><div class="kpi-lbl">Comparison</div><div class="kpi-val">1 changed / 0 identical</div><div class="kpi-sub">baseline vs head viewports</div></div>
+<div class="kpi"><div class="kpi-lbl">Static assets</div><div class="kpi-val">2.86 MiB</div><div class="kpi-sub">hashed &amp; cacheable across PRs</div></div>
+<div class="kpi"><div class="kpi-lbl">Deduplicated</div><div class="kpi-val">2.0 KiB</div><div class="kpi-sub">2 shared asset ref(s)</div></div>
+<div class="kpi"><div class="kpi-lbl">Interactive WASM</div><div class="kpi-val">2.38 MiB</div><div class="kpi-sub">on-demand · click to load</div></div>
+</section>
+<section class="interactive-card" id="rune-interactive" data-state="awaiting-probe" data-entry="assets/t-interactive/entry.js" data-wasm="assets/t-interactive/app.wasm" data-bytes="2500000" data-requires-jspi="false" data-requires-webgpu="false" data-supports-webgl2="true" data-story="s3 &lt;x&gt;" data-seed="42" data-clock="2026-01-01T00:00:00Z" data-mount-id="rune-interactive-stage">
+<div class="interactive-row">
+<div class="chips">
+<span class="chip"><strong>mode:</strong> on-demand only</span>
+<span class="chip"><strong>payload:</strong> 2.38 MiB</span>
+<span class="chip chip-ok">non-JSPI entry</span>
+<span class="chip">WebGPU / WebGL2</span>
+</div>
+<div>
+<button type="button" class="btn" id="rune-try-interactive" disabled>Try interactive (2.38 MiB)</button>
+<button type="button" class="btn btn-sec" id="rune-back-static" hidden>Back to static</button>
+</div>
+</div>
+<p class="interactive-status" id="rune-interactive-status" role="status">Nothing downloads until you click Try interactive. Requires JavaScript, HTTP(S) origin, and WebAssembly + WebGPU/WebGL2. Unsupported browsers retain the static before/after comparison and recorded action trace below.</p>
+<div class="interactive-stage" id="rune-interactive-stage" hidden></div>
+</section>
+<section class="compare-shell" aria-label="Static story comparison">
+<input class="view-radio" type="radio" name="rune-view" id="view-side" checked>
+<input class="view-radio" type="radio" name="rune-view" id="view-head">
+<input class="view-radio" type="radio" name="rune-view" id="view-base">
+<input class="view-radio" type="radio" name="rune-view" id="view-diff">
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-all" checked>
+<input class="vp-radio" type="radio" name="rune-vp" id="vp-0">
+<div class="tab-bars">
+<div class="tab-group" role="group" aria-label="Comparison view">
+<label class="tab-btn" for="view-side">Side by side</label>
+<label class="tab-btn" for="view-head">Head only</label>
+<label class="tab-btn" for="view-base">Baseline only</label>
+<label class="tab-btn" for="view-diff">Diff summary</label>
+</div>
+<div class="tab-group" role="group" aria-label="Viewport width">
+<label class="tab-btn" for="vp-all">All widths</label>
+<label class="tab-btn" for="vp-0">800px</label>
+</div>
+</div>
+<div class="viewports-wrap">
+<article class="vp-panel vp-panel-0">
+<div class="vp-head">
+<h2>Viewport 800 &times; 600 px</h2>
+<div class="chips">
+<span class="chip chip-wn">changed</span>
+<span class="chip"><strong>nodes:</strong> 5 (+1)</span>
+<span class="chip"><strong>html Δ:</strong> +100 B</span>
+<span class="chip"><strong>css Δ:</strong> -20 B</span>
+</div>
+</div>
+<div class="frames-grid">
+<figure class="frame-card frame-baseline">
+<figcaption><span>Baseline · 800px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="800" height="600" src="assets/q-frame.html" title="Baseline static preview for s3 &lt;x&gt; at 800px"></iframe>
+</div>
+</figure>
+<figure class="frame-card frame-head">
+<figcaption><span>Head · 800px</span><span>isolated · sandbox=&quot;&quot; · data: URLs stripped</span></figcaption>
+<div class="frame-scroll">
+<iframe sandbox="" referrerpolicy="no-referrer" loading="lazy" width="800" height="600" src="assets/aaa-frame-w800.html" title="Head static preview for s3 &lt;x&gt; at 800px"></iframe>
+</div>
+</figure>
+</div>
+</article>
+</div>
+<details class="panel" open>
+<summary><span>Static diff statistics</span><span class="mono">1 changed · 0 identical</span></summary>
+<div class="panel-body">
+<table>
+<thead><tr><th>Width</th><th>Status</th><th class="num">Base nodes</th><th class="num">Head nodes</th><th class="num">Node Δ</th><th class="num">HTML Δ</th><th class="num">CSS Δ</th><th class="num">Markup +/−</th><th class="num">Text +/−</th></tr></thead>
+<tbody>
+<tr><td class="mono">800px</td><td class="mono">html+css-changed</td><td class="num">4</td><td class="num">5</td><td class="num">+1</td><td class="num">+100 B</td><td class="num">-20 B</td><td class="num">+3 / -1</td><td class="num">+2 / -0</td></tr>
+</tbody>
+</table>
+<p class="note-text">Sample text differences at <code>800px</code>:</p>
+<ul class="samples">
+<li class="sample-add">+ hello</li>
+<li class="sample-rem">- world</li>
+</ul>
+</div>
+</details>
+</section>
+<details class="panel" open>
+<summary><span>Declared action sequence (metadata)</span><span class="mono">0 step(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">No scripted action metadata attached to this preview bundle (settled initial state only). Pass <code>--script &lt;file.json&gt;</code> to attach a declared action sequence.</p>
+</div>
+</details>
+<details class="panel">
+<summary><span>Handoff &amp; layout measurement contract</span><span class="mono">0 slot(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Static HTML export performs a visual handoff when an interactive canvas mounts; it is not universal zero-CLS hydration. Measurements below apply strictly to the declared story, viewport width, and font pack. Fixture ID, font pack ID, seed, and virtual clock values in the header are recorded metadata unless enforced by the capture harness. Omitted input/secure node counts are measured only during direct capture_app exports and are unavailable (unknown, recorded as 0) for pre-captured or CLI --app-bin/--html imports. Visual handoff displacement is tracked separately from browser CLS because canvas contents can shift inside a stationary rectangle without reporting layout shift.</p>
+<table>
+<thead><tr><th>Viewport</th><th>Font pack</th><th class="num">Visual displacement</th><th class="num">Browser CLS</th><th class="num">First present</th><th>Note</th></tr></thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Content-addressed assets</span><span class="mono">0 file(s)</span></summary>
+<div class="panel-body">
+<p class="note-text">Assets are keyed by their <code>blake3</code> content digest under <code>assets/</code> rather than base64-inlined into <code>index.html</code>, allowing immutable caching and reuse across PRs. Active documents (HTML frames, SVG stills, scripts, WASM) are listed as plain paths rather than top-level navigable same-origin links.</p>
+<table>
+<thead><tr><th>Path</th><th>Role</th><th>Delivery</th><th>Media type</th><th class="num">Size</th><th>BLAKE3</th></tr></thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</details>
+<details class="panel">
+<summary><span>Security &amp; origin isolation</span><span class="mono">sandbox=&quot;&quot; · no-referrer</span></summary>
+<div class="panel-body">
+<p class="note-text">Host shared PR preview bundles on a dedicated sandbox origin separate from application cookies, storage, and API credentials. Static snapshots render exclusively inside opaque sandboxed iframes (sandbox=&quot;&quot;) with scripts and external network requests blocked. Apply the scoped Content-Security-Policy headers separately: index.html uses frame-ancestors &#39;none&#39; (and style-src &#39;self&#39; when static-only), while assets/*-frame-*.html uses style-src &#39;unsafe-inline&#39; and frame-ancestors &#39;self&#39; so embedded snapshot frames render their inlined stylesheet.</p>
+<table>
+<thead><tr><th>Control / Header</th><th>Value</th></tr></thead>
+<tbody>
+<tr><td class="mono">meta CSP</td><td class="mono">default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">snapshot frame CSP</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (index.html)</td><td class="mono">default-src &#39;none&#39;; script-src &#39;self&#39; &#39;wasm-unsafe-eval&#39;; style-src &#39;self&#39; &#39;unsafe-inline&#39;; img-src &#39;self&#39; blob: data:; font-src &#39;self&#39;; frame-src &#39;self&#39;; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;none&#39;</td></tr>
+<tr><td class="mono">Content-Security-Policy (assets/*-frame-*.html)</td><td class="mono">default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;; frame-ancestors &#39;self&#39;</td></tr>
+<tr><td class="mono">Referrer-Policy</td><td class="mono">no-referrer</td></tr>
+<tr><td class="mono">X-Content-Type-Options</td><td class="mono">nosniff</td></tr>
+<tr><td class="mono">Cross-Origin-Opener-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Cross-Origin-Resource-Policy</td><td class="mono">same-origin</td></tr>
+<tr><td class="mono">Permissions-Policy</td><td class="mono">camera=(), microphone=(), geolocation=()</td></tr>
+<tr><td class="mono">Cache-Control (assets/*)</td><td class="mono">public, max-age=31536000, immutable</td></tr>
+<tr><td class="mono">Cache-Control (index.html, manifest.json)</td><td class="mono">no-cache</td></tr>
+</tbody>
+</table>
+</div>
+</details>
+<footer class="ftr"><span>Rune preview bundle · schema v1 · single-window static-first review · no server or live credentials required</span><a href="manifest.json" download="manifest.json" rel="noopener noreferrer">manifest.json</a></footer>
+</main>
+<script defer src="assets/loader.js"></script>
+</body>
+</html>
