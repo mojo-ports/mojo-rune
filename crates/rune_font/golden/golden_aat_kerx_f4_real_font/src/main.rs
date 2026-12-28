@@ -1,0 +1,29 @@
+use rune_font::{Direction, FontRef, ShapeBuffer, ShapePlan, Tag};
+use std::env;
+use std::fs;
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+    let path = args.get(1).expect("font path");
+    let script = args.get(2).expect("four-byte script tag");
+    let text = args.get(3).expect("text");
+    let bytes = fs::read(path).expect("read font");
+    let font = FontRef::from_data(&bytes).expect("parse face 0");
+    let script_bytes: [u8; 4] = script.as_bytes().try_into().expect("four-byte script tag");
+    let tag = Tag::new(script_bytes);
+    let plan = ShapePlan::new(&font, tag, None, Direction::LeftToRight, &[], &[])
+        .expect("compile Rust ShapePlan");
+    let mut buffer = ShapeBuffer::new();
+    plan.shape(&font, text, &[], &mut buffer).expect("shape Rust text");
+    for glyph in buffer.glyphs() {
+        println!(
+            "{},{},{},{},{},{}",
+            glyph.gid.0,
+            glyph.cluster,
+            glyph.x_advance.to_bits(),
+            glyph.y_advance.to_bits(),
+            glyph.x_offset.to_bits(),
+            glyph.y_offset.to_bits(),
+        );
+    }
+}
