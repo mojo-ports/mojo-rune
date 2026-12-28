@@ -26,6 +26,10 @@ from rune_font.shape_ranged import MASK_FRAC_ALL, Feature, RangedPlan, collect_l
 from rune_font.shape_features import apply_fraction_masks, collect_fraction_lookups, enable_auto_fraction
 from rune_unicode.utf8 import cp_at, utf8_len
 from rune_font.value import resolve_attachments
+from rune_font.aat_kerx_glyphinfo import aat_kerx_apply_glyphinfo
+from rune_font.aat_kerx_header import parse_aat_kerx_header
+
+comptime AAT_KERX = Tag.new("kerx")
 
 
 @fieldwise_init
@@ -194,6 +198,8 @@ struct ShapePlan:
     var gsub: Optional[Gsub]
     var gpos: Optional[Gpos]
     var kern: Optional[Kern]
+    var kerx_data: Optional[List[UInt8]]
+    var use_kerx: Bool
     var gsub_lookups: List[LookupEntry]
     var gpos_lookups: List[LookupEntry]
     var coords: List[Int16]
@@ -235,6 +241,8 @@ struct ShapePlan:
         self.gsub = None
         self.gpos = None
         self.kern = None
+        self.kerx_data = None
+        self.use_kerx = False
         self.gsub_lookups = List[LookupEntry]()
         self.gpos_lookups = List[LookupEntry]()
         var is_rtl = direction == Direction.Rtl
@@ -244,6 +252,11 @@ struct ShapePlan:
         var gpos_bytes = font.table_data(GPOS)
         if gpos_bytes:
             self.gpos = Gpos(gpos_bytes.take())
+        self.kerx_data = font.table_data(AAT_KERX)
+        var valid_kerx = False
+        if self.kerx_data:
+            valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
+        self.use_kerx = valid_kerx and (not Bool(self.gpos) or not Bool(self.gsub))
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
         if self.gsub:
@@ -252,14 +265,14 @@ struct ShapePlan:
                 False, None, coords, self.gsub_lookups,
             )
         var has_gpos_kern = False
-        if self.gpos:
+        if self.gpos and not self.use_kerx:
             has_gpos_kern = collect_lookups_ranged(
                 self.gpos.value().layout, self.script, languages, is_rtl, features, self.ranged,
                 False, None, coords, self.gpos_lookups,
             )
         self.kern_enabled = resolve_feature_value(KERN, False, is_rtl, features) != 0
         self.use_legacy_kern = False
-        if (self.kern_enabled or self.ranged.is_ranged_tag(KERN)) and not has_gpos_kern:
+        if (self.kern_enabled or self.ranged.is_ranged_tag(KERN)) and not has_gpos_kern and not self.use_kerx:
             self.kern = font.kern()
             self.use_legacy_kern = Bool(self.kern)
 
@@ -345,6 +358,15 @@ struct ShapePlan:
             self.gpos.value().run_lookups(
                 self.gpos_lookups, Direction.Rtl if is_rtl else Direction.Ltr,
                 self.gdef, outer, ivs, self.coords, glyphs, budget,
+            )
+        if self.use_kerx and self.kerx_data and len(glyphs) >= 2:
+            var enabled_kerx_clusters = List[UInt32]()
+            for glyph in glyphs:
+                if is_kern_enabled_at(self.kern_enabled, features, Int(glyph.cluster)):
+                    enabled_kerx_clusters.append(glyph.cluster)
+            var kerx_budget = UInt32(len(glyphs) * 64 + 4096)
+            aat_kerx_apply_glyphinfo(
+                Span(self.kerx_data.value()), is_rtl, Span(enabled_kerx_clusters), glyphs, kerx_budget,
             )
         if self.kern and len(glyphs) >= 2:
             var previous = -1
