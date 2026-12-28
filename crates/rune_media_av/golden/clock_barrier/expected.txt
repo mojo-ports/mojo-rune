@@ -1,0 +1,598 @@
+A rate=24000/1001
+A first frame=0 changed=true dropped=0 av=0/1
+A step=1 ms=250 frame=5 changed=true dropped=4 total=4 av=199/4800
+A step=2 ms=266 frame=6 changed=true dropped=0 total=4 av=63/4000
+A step=3 ms=282 frame=6 changed=false dropped=0 total=4 av=127/4000
+A step=4 ms=298 frame=7 changed=true dropped=0 total=4 av=29/4800
+A step=5 ms=314 frame=7 changed=false dropped=0 total=4 av=529/24000
+A step=6 ms=330 frame=7 changed=false dropped=0 total=4 av=913/24000
+A step=7 ms=346 frame=8 changed=true dropped=0 total=4 av=37/3000
+A step=8 ms=362 frame=8 changed=false dropped=0 total=4 av=17/600
+A step=9 ms=378 frame=9 changed=true dropped=0 total=4 av=21/8000
+A step=10 ms=394 frame=9 changed=false dropped=0 total=4 av=149/8000
+A step=11 ms=410 frame=9 changed=false dropped=0 total=4 av=277/8000
+A step=12 ms=426 frame=10 changed=true dropped=0 total=4 av=107/12000
+A step=13 ms=442 frame=10 changed=false dropped=0 total=4 av=299/12000
+A step=14 ms=458 frame=10 changed=false dropped=0 total=4 av=491/12000
+A step=15 ms=474 frame=11 changed=true dropped=0 total=4 av=73/4800
+A step=16 ms=490 frame=11 changed=false dropped=0 total=4 av=749/24000
+A step=17 ms=506 frame=12 changed=true dropped=0 total=4 av=11/2000
+A step=18 ms=522 frame=12 changed=false dropped=0 total=4 av=43/2000
+A step=19 ms=538 frame=12 changed=false dropped=0 total=4 av=3/80
+A step=20 ms=554 frame=13 changed=true dropped=0 total=4 av=283/24000
+A step=21 ms=804 frame=19 changed=true dropped=5 total=9 av=277/24000
+A step=22 ms=820 frame=19 changed=false dropped=0 total=9 av=661/24000
+A step=23 ms=836 frame=20 changed=true dropped=0 total=9 av=11/6000
+A step=24 ms=852 frame=20 changed=false dropped=0 total=9 av=107/6000
+A step=25 ms=868 frame=20 changed=false dropped=0 total=9 av=203/6000
+A step=26 ms=884 frame=21 changed=true dropped=0 total=9 av=13/1600
+A step=27 ms=900 frame=21 changed=false dropped=0 total=9 av=193/8000
+A step=28 ms=916 frame=21 changed=false dropped=0 total=9 av=321/8000
+A step=29 ms=932 frame=22 changed=true dropped=0 total=9 av=173/12000
+A step=30 ms=948 frame=22 changed=false dropped=0 total=9 av=73/2400
+A step=97 ms=2722 frame=65 changed=true dropped=0 total=24 av=263/24000
+A step=194 ms=5444 frame=130 changed=false dropped=0 total=49 av=263/12000
+A step=291 ms=8166 frame=195 changed=false dropped=0 total=74 av=263/8000
+A step=388 ms=10888 frame=261 changed=true dropped=0 total=99 av=17/8000
+A step=485 ms=13610 frame=326 changed=true dropped=0 total=124 av=157/12000
+A step=582 ms=16332 frame=391 changed=false dropped=0 total=149 av=577/24000
+A step=679 ms=18820 frame=451 changed=true dropped=0 total=169 av=229/24000
+A step=776 ms=21542 frame=516 changed=false dropped=0 total=194 av=41/2000
+A step=873 ms=24264 frame=581 changed=false dropped=0 total=219 av=151/4800
+A step=970 ms=26986 frame=647 changed=true dropped=0 total=243 av=17/24000
+A step=1067 ms=29708 frame=712 changed=true dropped=0 total=268 av=7/600
+A step=1164 ms=32430 frame=777 changed=false dropped=0 total=293 av=181/8000
+A step=1261 ms=35152 frame=842 changed=true dropped=5 total=318 av=403/12000
+A step=1358 ms=37640 frame=902 changed=false dropped=0 total=338 av=229/12000
+A step=1455 ms=40362 frame=967 changed=false dropped=0 total=363 av=721/24000
+A step=1552 ms=43084 frame=1032 changed=false dropped=0 total=388 av=41/1000
+A step=1649 ms=45806 frame=1098 changed=true dropped=0 total=413 av=41/4000
+A step=1746 ms=48528 frame=1163 changed=false dropped=0 total=438 av=509/24000
+A step=1843 ms=51250 frame=1228 changed=false dropped=0 total=463 av=193/6000
+A step=1940 ms=53738 frame=1288 changed=false dropped=0 total=483 av=53/3000
+A step=2037 ms=56460 frame=1353 changed=false dropped=0 total=508 av=229/8000
+A step=2134 ms=59182 frame=1418 changed=false dropped=0 total=533 av=19/480
+A step=2231 ms=61904 frame=1484 changed=true dropped=0 total=558 av=53/6000
+A step=2328 ms=64626 frame=1549 changed=false dropped=0 total=583 av=19/960
+A step=2425 ms=67348 frame=1614 changed=false dropped=0 total=608 av=123/4000
+A step=2522 ms=70070 frame=1680 changed=true dropped=0 total=633 av=0/1
+A step=2619 ms=72558 frame=1739 changed=false dropped=0 total=653 av=653/24000
+A step=2716 ms=75280 frame=1804 changed=false dropped=0 total=678 av=229/6000
+A step=2813 ms=78002 frame=1870 changed=true dropped=0 total=703 av=89/12000
+A step=2910 ms=80724 frame=1935 changed=false dropped=0 total=728 av=147/8000
+A step=3007 ms=83446 frame=2000 changed=false dropped=0 total=753 av=11/375
+A step=3104 ms=86168 frame=2065 changed=false dropped=0 total=778 av=967/24000
+A step=3201 ms=88890 frame=2131 changed=true dropped=5 total=803 av=229/24000
+A step=3298 ms=91378 frame=2190 changed=false dropped=0 total=823 av=147/4000
+A step=3395 ms=94100 frame=2256 changed=true dropped=0 total=848 av=3/500
+A step=3492 ms=96822 frame=2321 changed=false dropped=0 total=873 av=407/24000
+A step=3589 ms=99544 frame=2386 changed=false dropped=0 total=898 av=67/2400
+A step=3686 ms=102266 frame=2451 changed=false dropped=0 total=923 av=311/8000
+A step=3783 ms=104988 frame=2517 changed=true dropped=0 total=948 av=13/1600
+A step=3880 ms=107476 frame=2576 changed=false dropped=0 total=968 av=53/1500
+A step=3977 ms=110198 frame=2642 changed=true dropped=0 total=993 av=11/2400
+A step=4074 ms=112920 frame=2707 changed=true dropped=0 total=1018 av=373/24000
+A step=4171 ms=115642 frame=2772 changed=false dropped=0 total=1043 av=53/2000
+A step=4268 ms=118364 frame=2837 changed=false dropped=0 total=1068 av=899/24000
+A step=4365 ms=121086 frame=2903 changed=true dropped=0 total=1093 av=161/24000
+A step=4462 ms=123808 frame=2968 changed=false dropped=0 total=1118 av=53/3000
+A step=4559 ms=126296 frame=3028 changed=true dropped=0 total=1138 av=19/6000
+A step=4656 ms=129018 frame=3093 changed=true dropped=0 total=1163 av=113/8000
+A step=4753 ms=131740 frame=3158 changed=false dropped=0 total=1187 av=301/12000
+A step=4850 ms=134462 frame=3223 changed=false dropped=0 total=1212 av=173/4800
+A step=4947 ms=137184 frame=3289 changed=true dropped=0 total=1237 av=127/24000
+A step=5044 ms=139906 frame=3354 changed=false dropped=0 total=1262 av=13/800
+A step=5141 ms=142628 frame=3419 changed=true dropped=5 total=1287 av=653/24000
+A step=5238 ms=145116 frame=3479 changed=true dropped=0 total=1307 av=61/4800
+A step=5335 ms=147838 frame=3544 changed=false dropped=0 total=1332 av=71/3000
+A step=5432 ms=150560 frame=3609 changed=false dropped=0 total=1357 av=277/8000
+A step=5529 ms=153282 frame=3675 changed=true dropped=0 total=1382 av=31/8000
+A step=5626 ms=156004 frame=3740 changed=true dropped=0 total=1407 av=89/6000
+A step=5723 ms=158726 frame=3805 changed=false dropped=0 total=1432 av=619/24000
+A step=5820 ms=161214 frame=3865 changed=true dropped=0 total=1452 av=271/24000
+A step=5917 ms=163936 frame=3930 changed=false dropped=0 total=1477 av=89/4000
+A step=6014 ms=166658 frame=3995 changed=false dropped=0 total=1502 av=797/24000
+A step=6111 ms=169380 frame=4061 changed=true dropped=0 total=1527 av=59/24000
+A step=6208 ms=172102 frame=4126 changed=true dropped=0 total=1552 av=161/12000
+A step=6305 ms=174824 frame=4191 changed=false dropped=0 total=1577 av=39/1600
+A step=6402 ms=177546 frame=4256 changed=false dropped=0 total=1602 av=53/1500
+A step=6499 ms=180034 frame=4316 changed=false dropped=0 total=1622 av=1/48
+A step=6596 ms=182756 frame=4381 changed=false dropped=0 total=1647 av=763/24000
+A step=6693 ms=185478 frame=4447 changed=true dropped=0 total=1672 av=1/960
+A step=6790 ms=188200 frame=4512 changed=true dropped=0 total=1697 av=3/250
+A step=6887 ms=190922 frame=4577 changed=false dropped=0 total=1722 av=551/24000
+A step=6984 ms=193644 frame=4642 changed=false dropped=0 total=1747 av=407/12000
+A step=7081 ms=196366 frame=4708 changed=true dropped=5 total=1772 av=19/6000
+A step=7178 ms=198854 frame=4767 changed=false dropped=0 total=1792 av=243/8000
+A step=7275 ms=201576 frame=4832 changed=false dropped=0 total=1817 av=31/750
+A step=7372 ms=204298 frame=4898 changed=true dropped=0 total=1842 av=127/12000
+A step=7469 ms=207020 frame=4963 changed=false dropped=0 total=1867 av=517/24000
+A step=7566 ms=209742 frame=5028 changed=false dropped=0 total=1892 av=13/400
+A step=7663 ms=212464 frame=5094 changed=true dropped=0 total=1917 av=7/4000
+A step=7760 ms=214952 frame=5153 changed=false dropped=0 total=1937 av=139/4800
+A step=7857 ms=217674 frame=5218 changed=false dropped=0 total=1962 av=479/12000
+A step=7954 ms=220396 frame=5284 changed=true dropped=0 total=1987 av=11/1200
+A step=8051 ms=223118 frame=5349 changed=false dropped=0 total=2012 av=161/8000
+A step=8148 ms=225840 frame=5414 changed=false dropped=0 total=2037 av=373/12000
+A step=8245 ms=228562 frame=5480 changed=true dropped=0 total=2062 av=1/3000
+A step=8342 ms=231284 frame=5545 changed=true dropped=0 total=2087 av=271/24000
+A step=8439 ms=233772 frame=5604 changed=false dropped=0 total=2107 av=77/2000
+A step=8536 ms=236494 frame=5670 changed=true dropped=0 total=2132 av=31/4000
+A step=8633 ms=239216 frame=5735 changed=false dropped=0 total=2156 av=449/24000
+A step=8730 ms=241938 frame=5800 changed=false dropped=0 total=2181 av=89/3000
+A step=8827 ms=244660 frame=5865 changed=false dropped=0 total=2206 av=13/320
+A step=8924 ms=247382 frame=5931 changed=true dropped=0 total=2231 av=79/8000
+A step=9021 ms=250104 frame=5996 changed=true dropped=5 total=2256 av=1/48
+A step=9118 ms=252592 frame=6056 changed=true dropped=0 total=2276 av=19/3000
+A step=9215 ms=255314 frame=6121 changed=false dropped=0 total=2301 av=83/4800
+A step=9312 ms=258036 frame=6186 changed=false dropped=0 total=2326 av=113/4000
+A step=9409 ms=260758 frame=6251 changed=false dropped=0 total=2351 av=941/24000
+A step=9506 ms=263480 frame=6317 changed=true dropped=0 total=2376 av=203/24000
+A step=9603 ms=266202 frame=6382 changed=false dropped=0 total=2401 av=233/12000
+A step=9700 ms=268690 frame=6442 changed=true dropped=0 total=2421 av=59/12000
+A step=9797 ms=271412 frame=6507 changed=true dropped=0 total=2446 av=127/8000
+A step=9894 ms=274134 frame=6572 changed=false dropped=0 total=2471 av=161/6000
+A step=9991 ms=276856 frame=6637 changed=false dropped=0 total=2496 av=907/24000
+A step=10088 ms=279578 frame=6703 changed=true dropped=0 total=2521 av=169/24000
+A step=10185 ms=282300 frame=6768 changed=false dropped=0 total=2546 av=9/500
+A step=10282 ms=285022 frame=6833 changed=false dropped=0 total=2571 av=139/4800
+A step=10379 ms=287510 frame=6893 changed=true dropped=0 total=2591 av=347/24000
+A step=10476 ms=290232 frame=6958 changed=false dropped=0 total=2616 av=61/2400
+A step=10573 ms=292954 frame=7023 changed=false dropped=0 total=2641 av=291/8000
+A step=10670 ms=295676 frame=7089 changed=true dropped=0 total=2666 av=9/1600
+A step=10767 ms=298398 frame=7154 changed=false dropped=0 total=2691 av=199/12000
+A step=10864 ms=301120 frame=7219 changed=false dropped=0 total=2716 av=661/24000
+A step=10961 ms=303842 frame=7284 changed=true dropped=5 total=2741 av=77/2000
+A step=11058 ms=306330 frame=7344 changed=false dropped=0 total=2761 av=3/125
+A step=11155 ms=309052 frame=7409 changed=false dropped=0 total=2786 av=839/24000
+A step=11252 ms=311774 frame=7475 changed=true dropped=0 total=2811 av=101/24000
+A step=11349 ms=314496 frame=7540 changed=true dropped=0 total=2836 av=91/6000
+A step=11446 ms=317218 frame=7605 changed=false dropped=0 total=2861 av=209/8000
+A step=11543 ms=319940 frame=7670 changed=false dropped=0 total=2886 av=89/2400
+A step=11640 ms=322428 frame=7730 changed=false dropped=0 total=2906 av=271/12000
+A step=11737 ms=325150 frame=7795 changed=false dropped=0 total=2931 av=161/4800
+A step=11834 ms=327872 frame=7861 changed=true dropped=0 total=2956 av=67/24000
+A step=11931 ms=330594 frame=7926 changed=true dropped=0 total=2981 av=11/800
+A step=12028 ms=333316 frame=7991 changed=false dropped=0 total=3006 av=593/24000
+A step=12125 ms=336038 frame=8056 changed=false dropped=0 total=3031 av=107/3000
+A step=12222 ms=338760 frame=8122 changed=true dropped=0 total=3056 av=59/12000
+A step=12319 ms=341248 frame=8181 changed=false dropped=0 total=3076 av=257/8000
+A step=12416 ms=343970 frame=8247 changed=true dropped=0 total=3100 av=11/8000
+A step=12513 ms=346692 frame=8312 changed=true dropped=0 total=3125 av=37/3000
+A step=12610 ms=349414 frame=8377 changed=false dropped=0 total=3150 av=559/24000
+A step=12707 ms=352136 frame=8442 changed=false dropped=0 total=3175 av=137/4000
+A step=12804 ms=354858 frame=8508 changed=true dropped=0 total=3200 av=7/2000
+A step=12901 ms=357580 frame=8573 changed=true dropped=5 total=3225 av=347/24000
+A step=12998 ms=360068 frame=8632 changed=false dropped=0 total=3245 av=1/24
+A step=13095 ms=362790 frame=8698 changed=true dropped=0 total=3270 av=131/12000
+A step=13192 ms=365512 frame=8763 changed=false dropped=0 total=3295 av=7/320
+A step=13289 ms=368234 frame=8828 changed=false dropped=0 total=3320 av=197/6000
+A step=13386 ms=370956 frame=8894 changed=true dropped=0 total=3345 av=1/480
+A step=13483 ms=373678 frame=8959 changed=true dropped=0 total=3370 av=313/24000
+A step=13580 ms=376166 frame=9018 changed=false dropped=0 total=3390 av=161/4000
+A step=13677 ms=378888 frame=9084 changed=true dropped=0 total=3415 av=19/2000
+A step=13774 ms=381610 frame=9149 changed=false dropped=0 total=3440 av=491/24000
+A step=13871 ms=384332 frame=9214 changed=false dropped=0 total=3465 av=377/12000
+A step=13968 ms=387054 frame=9280 changed=true dropped=0 total=3490 av=1/1500
+A step=14065 ms=389776 frame=9345 changed=true dropped=0 total=3515 av=93/8000
+A step=14162 ms=392498 frame=9410 changed=false dropped=0 total=3540 av=271/12000
+A step=14259 ms=394986 frame=9470 changed=true dropped=0 total=3560 av=97/12000
+A step=14356 ms=397708 frame=9535 changed=false dropped=0 total=3585 av=457/24000
+A step=14453 ms=400430 frame=9600 changed=false dropped=0 total=3610 av=3/100
+A step=14550 ms=403152 frame=9665 changed=false dropped=0 total=3635 av=983/24000
+A step=14647 ms=405874 frame=9731 changed=true dropped=0 total=3660 av=49/4800
+A step=14744 ms=408596 frame=9796 changed=false dropped=0 total=3685 av=127/6000
+A step=14841 ms=411318 frame=9861 changed=true dropped=5 total=3710 av=257/8000
+A step=14938 ms=413806 frame=9921 changed=false dropped=0 total=3730 av=141/8000
+A step=15035 ms=416528 frame=9986 changed=false dropped=0 total=3755 av=343/12000
+A step=15132 ms=419250 frame=10051 changed=false dropped=0 total=3780 av=949/24000
+A step=15229 ms=421972 frame=10117 changed=true dropped=0 total=3805 av=211/24000
+A step=15326 ms=424694 frame=10182 changed=false dropped=0 total=3830 av=79/4000
+A step=15423 ms=427416 frame=10247 changed=false dropped=0 total=3855 av=737/24000
+A step=15520 ms=429904 frame=10307 changed=false dropped=0 total=3875 av=389/24000
+A step=15617 ms=432626 frame=10372 changed=false dropped=0 total=3900 av=163/6000
+A step=15714 ms=435348 frame=10437 changed=false dropped=0 total=3925 av=61/1600
+A step=15811 ms=438070 frame=10503 changed=true dropped=0 total=3950 av=59/8000
+A step=15908 ms=440792 frame=10568 changed=false dropped=0 total=3975 av=11/600
+A step=16005 ms=443514 frame=10633 changed=false dropped=0 total=4000 av=703/24000
+A step=16102 ms=446236 frame=10698 changed=false dropped=0 total=4025 av=161/4000
+A step=16199 ms=448724 frame=10758 changed=false dropped=0 total=4045 av=103/4000
+A step=16296 ms=451446 frame=10823 changed=false dropped=0 total=4069 av=881/24000
+A step=16393 ms=454168 frame=10889 changed=true dropped=0 total=4094 av=143/24000
+A step=16490 ms=456890 frame=10954 changed=false dropped=0 total=4119 av=203/12000
+A step=16587 ms=459612 frame=11019 changed=false dropped=0 total=4144 av=223/8000
+A step=16684 ms=462334 frame=11084 changed=false dropped=0 total=4169 av=233/6000
+A step=16781 ms=465056 frame=11150 changed=true dropped=5 total=4194 av=97/12000
+A step=16878 ms=467544 frame=11209 changed=false dropped=0 total=4214 av=847/24000
+A step=16975 ms=470266 frame=11275 changed=true dropped=0 total=4239 av=109/24000
+A step=17072 ms=472988 frame=11340 changed=true dropped=0 total=4264 av=31/2000
+A step=17169 ms=475710 frame=11405 changed=false dropped=0 total=4289 av=127/4800
+A step=17266 ms=478432 frame=11470 changed=false dropped=0 total=4314 av=449/12000
+A step=17363 ms=481154 frame=11536 changed=true dropped=0 total=4339 av=1/150
+A step=17460 ms=483642 frame=11595 changed=false dropped=0 total=4359 av=271/8000
+A step=17557 ms=486364 frame=11661 changed=true dropped=0 total=4384 av=1/320
+A step=17654 ms=489086 frame=11726 changed=true dropped=0 total=4409 av=169/12000
+A step=17751 ms=491808 frame=11791 changed=false dropped=0 total=4434 av=601/24000
+A step=17848 ms=494530 frame=11856 changed=false dropped=0 total=4459 av=9/250
+A step=17945 ms=497252 frame=11922 changed=true dropped=0 total=4484 av=21/4000
+A step=18042 ms=499974 frame=11987 changed=false dropped=0 total=4509 av=389/24000
+A step=18139 ms=502462 frame=12047 changed=true dropped=0 total=4529 av=41/24000
+A step=18236 ms=505184 frame=12112 changed=true dropped=0 total=4554 av=19/1500
+A step=18333 ms=507906 frame=12177 changed=false dropped=0 total=4579 av=189/8000
+A step=18430 ms=510628 frame=12242 changed=false dropped=0 total=4604 av=83/2400
+A step=18527 ms=513350 frame=12308 changed=true dropped=0 total=4629 av=23/6000
+A step=18624 ms=516072 frame=12373 changed=true dropped=0 total=4654 av=71/4800
+A step=18721 ms=518794 frame=12438 changed=true dropped=5 total=4679 av=103/4000
+A step=18818 ms=521282 frame=12498 changed=true dropped=0 total=4699 av=9/800
+A step=18915 ms=524004 frame=12563 changed=false dropped=0 total=4724 av=533/24000
+A step=19012 ms=526726 frame=12628 changed=false dropped=0 total=4749 av=199/6000
+A step=19109 ms=529448 frame=12694 changed=true dropped=0 total=4774 av=29/12000
+A step=19206 ms=532170 frame=12759 changed=true dropped=0 total=4799 av=107/8000
+A step=19303 ms=534892 frame=12824 changed=false dropped=0 total=4824 av=73/3000
+A step=19400 ms=537380 frame=12884 changed=true dropped=0 total=4844 av=59/6000
+A step=19497 ms=540102 frame=12949 changed=false dropped=0 total=4869 av=499/24000
+A step=19594 ms=542824 frame=13014 changed=false dropped=0 total=4894 av=127/4000
+A step=19691 ms=545546 frame=13080 changed=true dropped=0 total=4919 av=1/1000
+A step=19788 ms=548268 frame=13145 changed=true dropped=0 total=4944 av=287/24000
+A step=19885 ms=550990 frame=13210 changed=false dropped=0 total=4969 av=11/480
+A step=19982 ms=553712 frame=13275 changed=false dropped=0 total=4994 av=271/8000
+A step=20079 ms=556200 frame=13335 changed=false dropped=0 total=5013 av=31/1600
+A step=20176 ms=558922 frame=13400 changed=false dropped=0 total=5038 av=91/3000
+A step=20273 ms=561644 frame=13465 changed=false dropped=0 total=5063 av=991/24000
+A step=20370 ms=564366 frame=13531 changed=true dropped=0 total=5088 av=253/24000
+A step=20467 ms=567088 frame=13596 changed=false dropped=0 total=5113 av=43/2000
+A step=20564 ms=569810 frame=13661 changed=false dropped=0 total=5138 av=779/24000
+A step=20661 ms=572532 frame=13727 changed=true dropped=5 total=5163 av=41/24000
+A step=20758 ms=575020 frame=13786 changed=false dropped=0 total=5183 av=347/12000
+A step=20855 ms=577742 frame=13851 changed=false dropped=0 total=5208 av=319/8000
+A step=20952 ms=580464 frame=13917 changed=true dropped=0 total=5232 av=73/8000
+A step=21049 ms=583186 frame=13982 changed=false dropped=0 total=5257 av=241/12000
+A step=21146 ms=585908 frame=14047 changed=false dropped=0 total=5282 av=149/4800
+A step=21243 ms=588630 frame=14113 changed=true dropped=0 total=5307 av=7/24000
+A step=21340 ms=591118 frame=14172 changed=false dropped=0 total=5327 av=11/400
+A step=21437 ms=593840 frame=14237 changed=false dropped=0 total=5352 av=923/24000
+A step=21534 ms=596562 frame=14303 changed=true dropped=0 total=5377 av=37/4800
+A step=21631 ms=599284 frame=14368 changed=false dropped=0 total=5402 av=7/375
+A end steps=21661 frame=14385 total_dropped=5407
+A rate=30000/1001
+A first frame=0 changed=true dropped=0 av=0/1
+A step=1 ms=250 frame=7 changed=true dropped=6 total=6 av=493/30000
+A step=2 ms=266 frame=7 changed=false dropped=0 total=6 av=973/30000
+A step=3 ms=282 frame=8 changed=true dropped=0 total=6 av=113/7500
+A step=4 ms=298 frame=8 changed=false dropped=0 total=6 av=233/7500
+A step=5 ms=314 frame=9 changed=true dropped=0 total=6 av=137/10000
+A step=6 ms=330 frame=9 changed=false dropped=0 total=6 av=297/10000
+A step=7 ms=346 frame=10 changed=true dropped=0 total=6 av=37/3000
+A step=8 ms=362 frame=10 changed=false dropped=0 total=6 av=17/600
+A step=9 ms=378 frame=11 changed=true dropped=0 total=6 av=329/30000
+A step=10 ms=394 frame=11 changed=false dropped=0 total=6 av=809/30000
+A step=11 ms=410 frame=12 changed=true dropped=0 total=6 av=6/625
+A step=12 ms=426 frame=12 changed=false dropped=0 total=6 av=16/625
+A step=13 ms=442 frame=13 changed=true dropped=0 total=6 av=247/30000
+A step=14 ms=458 frame=13 changed=false dropped=0 total=6 av=727/30000
+A step=15 ms=474 frame=14 changed=true dropped=0 total=6 av=103/15000
+A step=16 ms=490 frame=14 changed=false dropped=0 total=6 av=343/15000
+A step=17 ms=506 frame=15 changed=true dropped=0 total=6 av=11/2000
+A step=18 ms=522 frame=15 changed=false dropped=0 total=6 av=43/2000
+A step=19 ms=538 frame=16 changed=true dropped=0 total=6 av=31/7500
+A step=20 ms=554 frame=16 changed=false dropped=0 total=6 av=151/7500
+A step=21 ms=804 frame=24 changed=true dropped=7 total=13 av=2/625
+A step=22 ms=820 frame=24 changed=false dropped=0 total=13 av=12/625
+A step=23 ms=836 frame=25 changed=true dropped=0 total=13 av=11/6000
+A step=24 ms=852 frame=25 changed=false dropped=0 total=13 av=107/6000
+A step=25 ms=868 frame=26 changed=true dropped=0 total=13 av=7/15000
+A step=26 ms=884 frame=26 changed=false dropped=0 total=13 av=247/15000
+A step=27 ms=900 frame=26 changed=false dropped=0 total=13 av=487/15000
+A step=28 ms=916 frame=27 changed=true dropped=0 total=13 av=151/10000
+A step=29 ms=932 frame=27 changed=false dropped=0 total=13 av=311/10000
+A step=30 ms=948 frame=28 changed=true dropped=0 total=13 av=103/7500
+A step=97 ms=2722 frame=81 changed=false dropped=0 total=32 av=193/10000
+A step=194 ms=5444 frame=163 changed=true dropped=0 total=64 av=157/30000
+A step=291 ms=8166 frame=244 changed=false dropped=0 total=96 av=46/1875
+A step=388 ms=10888 frame=326 changed=true dropped=0 total=128 av=157/15000
+A step=485 ms=13610 frame=407 changed=false dropped=0 total=160 av=893/30000
+A step=582 ms=16332 frame=489 changed=true dropped=0 total=192 av=157/10000
+A step=679 ms=18820 frame=564 changed=true dropped=0 total=218 av=3/2500
+A step=776 ms=21542 frame=645 changed=false dropped=0 total=251 av=41/2000
+A step=873 ms=24264 frame=727 changed=true dropped=0 total=284 av=193/30000
+A step=970 ms=26986 frame=808 changed=false dropped=0 total=317 av=193/7500
+A step=1067 ms=29708 frame=890 changed=true dropped=0 total=350 av=7/600
+A step=1164 ms=32430 frame=971 changed=false dropped=0 total=383 av=929/30000
+A step=1261 ms=35152 frame=1053 changed=true dropped=6 total=415 av=169/10000
+A step=1358 ms=37640 frame=1128 changed=true dropped=0 total=441 av=3/1250
+A step=1455 ms=40362 frame=1209 changed=false dropped=0 total=473 av=217/10000
+A step=1552 ms=43084 frame=1291 changed=true dropped=0 total=505 av=229/30000
+A step=1649 ms=45806 frame=1372 changed=false dropped=0 total=537 av=101/3750
+A step=1746 ms=48528 frame=1454 changed=true dropped=0 total=569 av=193/15000
+A step=1843 ms=51250 frame=1535 changed=false dropped=0 total=602 av=193/6000
+A step=1940 ms=53738 frame=1610 changed=false dropped=0 total=628 av=53/3000
+A step=2037 ms=56460 frame=1692 changed=true dropped=0 total=661 av=9/2500
+A step=2134 ms=59182 frame=1773 changed=false dropped=0 total=694 av=229/10000
+A step=2231 ms=61904 frame=1855 changed=true dropped=0 total=727 av=53/6000
+A step=2328 ms=64626 frame=1936 changed=false dropped=0 total=760 av=211/7500
+A step=2425 ms=67348 frame=2018 changed=true dropped=0 total=792 av=211/15000
+A step=2522 ms=70070 frame=2100 changed=true dropped=0 total=824 av=0/1
+A step=2619 ms=72558 frame=2174 changed=false dropped=0 total=850 av=283/15000
+A step=2716 ms=75280 frame=2256 changed=true dropped=0 total=882 av=3/625
+A step=2813 ms=78002 frame=2337 changed=false dropped=0 total=914 av=241/10000
+A step=2910 ms=80724 frame=2419 changed=true dropped=0 total=946 av=301/30000
+A step=3007 ms=83446 frame=2500 changed=false dropped=0 total=979 av=11/375
+A step=3104 ms=86168 frame=2582 changed=true dropped=0 total=1012 av=229/15000
+A step=3201 ms=88890 frame=2664 changed=true dropped=7 total=1045 av=3/2500
+A step=3298 ms=91378 frame=2738 changed=false dropped=0 total=1071 av=301/15000
+A step=3395 ms=94100 frame=2820 changed=true dropped=0 total=1104 av=3/500
+A step=3492 ms=96822 frame=2901 changed=false dropped=0 total=1137 av=253/10000
+A step=3589 ms=99544 frame=2983 changed=true dropped=0 total=1169 av=337/30000
+A step=3686 ms=102266 frame=3064 changed=false dropped=0 total=1201 av=229/7500
+A step=3783 ms=104988 frame=3146 changed=false dropped=0 total=1233 av=247/15000
+A step=3880 ms=107476 frame=3221 changed=true dropped=0 total=1259 av=59/30000
+A step=3977 ms=110198 frame=3302 changed=false dropped=0 total=1291 av=319/15000
+A step=4074 ms=112920 frame=3384 changed=true dropped=0 total=1323 av=9/1250
+A step=4171 ms=115642 frame=3465 changed=false dropped=0 total=1355 av=53/2000
+A step=4268 ms=118364 frame=3547 changed=true dropped=0 total=1388 av=373/30000
+A step=4365 ms=121086 frame=3628 changed=false dropped=0 total=1421 av=119/3750
+A step=4462 ms=123808 frame=3710 changed=false dropped=0 total=1454 av=53/3000
+A step=4559 ms=126296 frame=3785 changed=true dropped=0 total=1480 av=19/6000
+A step=4656 ms=129018 frame=3866 changed=false dropped=0 total=1513 av=337/15000
+A step=4753 ms=131740 frame=3948 changed=true dropped=0 total=1545 av=21/2500
+A step=4850 ms=134462 frame=4029 changed=false dropped=0 total=1577 av=277/10000
+A step=4947 ms=137184 frame=4111 changed=true dropped=0 total=1609 av=409/30000
+A step=5044 ms=139906 frame=4192 changed=false dropped=0 total=1641 av=247/7500
+A step=5141 ms=142628 frame=4274 changed=true dropped=6 total=1673 av=283/15000
+A step=5238 ms=145116 frame=4349 changed=true dropped=0 total=1699 av=131/30000
+A step=5335 ms=147838 frame=4430 changed=false dropped=0 total=1731 av=71/3000
+A step=5432 ms=150560 frame=4512 changed=true dropped=0 total=1764 av=6/625
+A step=5529 ms=153282 frame=4593 changed=false dropped=0 total=1797 av=289/10000
+A step=5626 ms=156004 frame=4675 changed=true dropped=0 total=1830 av=89/6000
+A step=5723 ms=158726 frame=4757 changed=true dropped=0 total=1863 av=23/30000
+A step=5820 ms=161214 frame=4831 changed=false dropped=0 total=1889 av=589/30000
+A step=5917 ms=163936 frame=4913 changed=true dropped=0 total=1921 av=167/30000
+A step=6014 ms=166658 frame=4994 changed=false dropped=0 total=1953 av=373/15000
+A step=6111 ms=169380 frame=5076 changed=true dropped=0 total=1985 av=27/2500
+A step=6208 ms=172102 frame=5157 changed=false dropped=0 total=2017 av=301/10000
+A step=6305 ms=174824 frame=5239 changed=false dropped=0 total=2049 av=481/30000
+A step=6402 ms=177546 frame=5321 changed=true dropped=0 total=2081 av=59/30000
+A step=6499 ms=180034 frame=5395 changed=false dropped=0 total=2107 av=1/48
+A step=6596 ms=182756 frame=5477 changed=true dropped=0 total=2140 av=203/30000
+A step=6693 ms=185478 frame=5558 changed=false dropped=0 total=2173 av=391/15000
+A step=6790 ms=188200 frame=5640 changed=true dropped=0 total=2206 av=3/250
+A step=6887 ms=190922 frame=5721 changed=false dropped=0 total=2239 av=313/10000
+A step=6984 ms=193644 frame=5803 changed=false dropped=0 total=2272 av=517/30000
+A step=7081 ms=196366 frame=5885 changed=true dropped=7 total=2305 av=19/6000
+A step=7178 ms=198854 frame=5959 changed=false dropped=0 total=2330 av=661/30000
+A step=7275 ms=201576 frame=6041 changed=true dropped=0 total=2362 av=239/30000
+A step=7372 ms=204298 frame=6122 changed=false dropped=0 total=2394 av=409/15000
+A step=7469 ms=207020 frame=6204 changed=true dropped=0 total=2426 av=33/2500
+A step=7566 ms=209742 frame=6285 changed=false dropped=0 total=2458 av=13/400
+A step=7663 ms=212464 frame=6367 changed=false dropped=0 total=2490 av=553/30000
+A step=7760 ms=214952 frame=6442 changed=true dropped=0 total=2517 av=59/15000
+A step=7857 ms=217674 frame=6523 changed=false dropped=0 total=2550 av=697/30000
+A step=7954 ms=220396 frame=6605 changed=true dropped=0 total=2583 av=11/1200
+A step=8051 ms=223118 frame=6686 changed=false dropped=0 total=2616 av=427/15000
+A step=8148 ms=225840 frame=6768 changed=true dropped=0 total=2649 av=9/625
+A step=8245 ms=228562 frame=6850 changed=true dropped=0 total=2682 av=1/3000
+A step=8342 ms=231284 frame=6931 changed=false dropped=0 total=2714 av=589/30000
+A step=8439 ms=233772 frame=7006 changed=true dropped=0 total=2739 av=77/15000
+A step=8536 ms=236494 frame=7087 changed=false dropped=0 total=2771 av=733/30000
+A step=8633 ms=239216 frame=7169 changed=true dropped=0 total=2803 av=311/30000
+A step=8730 ms=241938 frame=7250 changed=false dropped=0 total=2835 av=89/3000
+A step=8827 ms=244660 frame=7332 changed=true dropped=0 total=2867 av=39/2500
+A step=8924 ms=247382 frame=7414 changed=true dropped=0 total=2900 av=23/15000
+A step=9021 ms=250104 frame=7495 changed=true dropped=6 total=2933 av=1/48
+A step=9118 ms=252592 frame=7570 changed=true dropped=0 total=2960 av=19/3000
+A step=9215 ms=255314 frame=7651 changed=false dropped=0 total=2993 av=769/30000
+A step=9312 ms=258036 frame=7733 changed=true dropped=0 total=3026 av=347/30000
+A step=9409 ms=260758 frame=7814 changed=false dropped=0 total=3059 av=463/15000
+A step=9506 ms=263480 frame=7896 changed=false dropped=0 total=3091 av=21/1250
+A step=9603 ms=266202 frame=7978 changed=true dropped=0 total=3123 av=41/15000
+A step=9700 ms=268690 frame=8052 changed=false dropped=0 total=3148 av=27/1250
+A step=9797 ms=271412 frame=8134 changed=true dropped=0 total=3180 av=113/15000
+A step=9894 ms=274134 frame=8215 changed=false dropped=0 total=3212 av=161/6000
+A step=9991 ms=276856 frame=8297 changed=true dropped=0 total=3244 av=383/30000
+A step=10088 ms=279578 frame=8378 changed=false dropped=0 total=3277 av=481/15000
+A step=10185 ms=282300 frame=8460 changed=false dropped=0 total=3310 av=9/500
+A step=10282 ms=285022 frame=8542 changed=true dropped=0 total=3343 av=59/15000
+A step=10379 ms=287510 frame=8616 changed=false dropped=0 total=3370 av=57/2500
+A step=10476 ms=290232 frame=8698 changed=true dropped=0 total=3403 av=131/15000
+A step=10573 ms=292954 frame=8779 changed=false dropped=0 total=3436 av=841/30000
+A step=10670 ms=295676 frame=8861 changed=true dropped=0 total=3468 av=419/30000
+A step=10767 ms=298398 frame=8942 changed=false dropped=0 total=3500 av=499/15000
+A step=10864 ms=301120 frame=9024 changed=false dropped=0 total=3532 av=12/625
+A step=10961 ms=303842 frame=9106 changed=true dropped=7 total=3564 av=77/15000
+A step=11058 ms=306330 frame=9180 changed=false dropped=0 total=3589 av=3/125
+A step=11155 ms=309052 frame=9262 changed=true dropped=0 total=3621 av=149/15000
+A step=11252 ms=311774 frame=9343 changed=false dropped=0 total=3653 av=877/30000
+A step=11349 ms=314496 frame=9425 changed=true dropped=0 total=3686 av=91/6000
+A step=11446 ms=317218 frame=9507 changed=true dropped=0 total=3719 av=11/10000
+A step=11543 ms=319940 frame=9588 changed=false dropped=0 total=3752 av=51/2500
+A step=11640 ms=322428 frame=9663 changed=true dropped=0 total=3779 av=59/10000
+A step=11737 ms=325150 frame=9744 changed=false dropped=0 total=3812 av=63/2500
+A step=11834 ms=327872 frame=9826 changed=true dropped=0 total=3844 av=167/15000
+A step=11931 ms=330594 frame=9907 changed=false dropped=0 total=3876 av=913/30000
+A step=12028 ms=333316 frame=9989 changed=false dropped=0 total=3908 av=491/30000
+A step=12125 ms=336038 frame=10071 changed=true dropped=0 total=3940 av=23/10000
+A step=12222 ms=338760 frame=10152 changed=false dropped=0 total=3972 av=27/1250
+A step=12319 ms=341248 frame=10227 changed=true dropped=0 total=3997 av=71/10000
+A step=12416 ms=343970 frame=10308 changed=false dropped=0 total=4029 av=33/1250
+A step=12513 ms=346692 frame=10390 changed=true dropped=0 total=4062 av=37/3000
+A step=12610 ms=349414 frame=10471 changed=false dropped=0 total=4095 av=949/30000
+A step=12707 ms=352136 frame=10553 changed=false dropped=0 total=4128 av=527/30000
+A step=12804 ms=354858 frame=10635 changed=true dropped=0 total=4161 av=7/2000
+A step=12901 ms=357580 frame=10716 changed=true dropped=6 total=4194 av=57/2500
+A step=12998 ms=360068 frame=10791 changed=true dropped=0 total=4220 av=83/10000
+A step=13095 ms=362790 frame=10872 changed=false dropped=0 total=4252 av=69/2500
+A step=13192 ms=365512 frame=10954 changed=true dropped=0 total=4284 av=203/15000
+A step=13289 ms=368234 frame=11035 changed=false dropped=0 total=4316 av=197/6000
+A step=13386 ms=370956 frame=11117 changed=false dropped=0 total=4348 av=563/30000
+A step=13483 ms=373678 frame=11199 changed=true dropped=0 total=4380 av=47/10000
+A step=13580 ms=376166 frame=11273 changed=false dropped=0 total=4405 av=707/30000
+A step=13677 ms=378888 frame=11355 changed=true dropped=0 total=4438 av=19/2000
+A step=13774 ms=381610 frame=11436 changed=false dropped=0 total=4471 av=18/625
+A step=13871 ms=384332 frame=11518 changed=true dropped=0 total=4504 av=221/15000
+A step=13968 ms=387054 frame=11600 changed=true dropped=0 total=4537 av=1/1500
+A step=14065 ms=389776 frame=11681 changed=false dropped=0 total=4570 av=599/30000
+A step=14162 ms=392498 frame=11763 changed=true dropped=0 total=4603 av=59/10000
+A step=14259 ms=394986 frame=11837 changed=false dropped=0 total=4629 av=743/30000
+A step=14356 ms=397708 frame=11919 changed=true dropped=0 total=4661 av=107/10000
+A step=14453 ms=400430 frame=12000 changed=false dropped=0 total=4693 av=3/100
+A step=14550 ms=403152 frame=12082 changed=true dropped=0 total=4725 av=239/15000
+A step=14647 ms=405874 frame=12164 changed=true dropped=0 total=4757 av=7/3750
+A step=14744 ms=408596 frame=12245 changed=false dropped=0 total=4789 av=127/6000
+A step=14841 ms=411318 frame=12327 changed=true dropped=7 total=4822 av=71/10000
+A step=14938 ms=413806 frame=12401 changed=false dropped=0 total=4848 av=779/30000
+A step=15035 ms=416528 frame=12483 changed=true dropped=0 total=4881 av=119/10000
+A step=15132 ms=419250 frame=12564 changed=false dropped=0 total=4914 av=39/1250
+A step=15229 ms=421972 frame=12646 changed=false dropped=0 total=4947 av=257/15000
+A step=15326 ms=424694 frame=12728 changed=true dropped=0 total=4980 av=23/7500
+A step=15423 ms=427416 frame=12809 changed=false dropped=0 total=5012 av=671/30000
+A step=15520 ms=429904 frame=12884 changed=true dropped=0 total=5038 av=59/7500
+A step=15617 ms=432626 frame=12965 changed=false dropped=0 total=5070 av=163/6000
+A step=15714 ms=435348 frame=13047 changed=true dropped=0 total=5102 av=131/10000
+A step=15811 ms=438070 frame=13128 changed=false dropped=0 total=5134 av=81/2500
+A step=15908 ms=440792 frame=13210 changed=false dropped=0 total=5166 av=11/600
+A step=16005 ms=443514 frame=13292 changed=true dropped=0 total=5199 av=8/1875
+A step=16102 ms=446236 frame=13373 changed=false dropped=0 total=5232 av=707/30000
+A step=16199 ms=448724 frame=13448 changed=true dropped=0 total=5258 av=17/1875
+A step=16296 ms=451446 frame=13529 changed=false dropped=0 total=5291 av=851/30000
+A step=16393 ms=454168 frame=13611 changed=true dropped=0 total=5324 av=143/10000
+A step=16490 ms=456890 frame=13693 changed=true dropped=0 total=5357 av=7/30000
+A step=16587 ms=459612 frame=13774 changed=false dropped=0 total=5389 av=293/15000
+A step=16684 ms=462334 frame=13856 changed=true dropped=0 total=5421 av=41/7500
+A step=16781 ms=465056 frame=13937 changed=true dropped=6 total=5453 av=743/30000
+A step=16878 ms=467544 frame=14012 changed=true dropped=0 total=5479 av=77/7500
+A step=16975 ms=470266 frame=14093 changed=false dropped=0 total=5511 av=887/30000
+A step=17072 ms=472988 frame=14175 changed=true dropped=0 total=5543 av=31/2000
+A step=17169 ms=475710 frame=14257 changed=true dropped=0 total=5576 av=43/30000
+A step=17266 ms=478432 frame=14338 changed=false dropped=0 total=5609 av=311/15000
+A step=17363 ms=481154 frame=14420 changed=true dropped=0 total=5642 av=1/150
+A step=17460 ms=483642 frame=14494 changed=false dropped=0 total=5668 av=383/15000
+A step=17557 ms=486364 frame=14576 changed=true dropped=0 total=5701 av=43/3750
+A step=17654 ms=489086 frame=14657 changed=false dropped=0 total=5734 av=923/30000
+A step=17751 ms=491808 frame=14739 changed=false dropped=0 total=5766 av=167/10000
+A step=17848 ms=494530 frame=14821 changed=true dropped=0 total=5798 av=79/30000
+A step=17945 ms=497252 frame=14902 changed=false dropped=0 total=5830 av=329/15000
+A step=18042 ms=499974 frame=14984 changed=true dropped=0 total=5862 av=59/7500
+A step=18139 ms=502462 frame=15058 changed=false dropped=0 total=5888 av=401/15000
+A step=18236 ms=505184 frame=15140 changed=true dropped=0 total=5920 av=19/1500
+A step=18333 ms=507906 frame=15221 changed=false dropped=0 total=5952 av=959/30000
+A step=18430 ms=510628 frame=15303 changed=false dropped=0 total=5985 av=179/10000
+A step=18527 ms=513350 frame=15385 changed=true dropped=0 total=6018 av=23/6000
+A step=18624 ms=516072 frame=15466 changed=false dropped=0 total=6051 av=347/15000
+A step=18721 ms=518794 frame=15548 changed=true dropped=7 total=6084 av=17/1875
+A step=18818 ms=521282 frame=15622 changed=false dropped=0 total=6110 av=419/15000
+A step=18915 ms=524004 frame=15704 changed=true dropped=0 total=6142 av=26/1875
+A step=19012 ms=526726 frame=15785 changed=false dropped=0 total=6174 av=199/6000
+A step=19109 ms=529448 frame=15867 changed=false dropped=0 total=6206 av=191/10000
+A step=19206 ms=532170 frame=15949 changed=true dropped=0 total=6238 av=151/30000
+A step=19303 ms=534892 frame=16030 changed=false dropped=0 total=6270 av=73/3000
+A step=19400 ms=537380 frame=16105 changed=true dropped=0 total=6296 av=59/6000
+A step=19497 ms=540102 frame=16186 changed=false dropped=0 total=6328 av=437/15000
+A step=19594 ms=542824 frame=16268 changed=true dropped=0 total=6361 av=113/7500
+A step=19691 ms=545546 frame=16350 changed=true dropped=0 total=6394 av=1/1000
+A step=19788 ms=548268 frame=16431 changed=false dropped=0 total=6427 av=203/10000
+A step=19885 ms=550990 frame=16513 changed=true dropped=0 total=6460 av=187/30000
+A step=19982 ms=553712 frame=16594 changed=false dropped=0 total=6493 av=383/15000
+A step=20079 ms=556200 frame=16669 changed=true dropped=0 total=6518 av=331/30000
+A step=20176 ms=558922 frame=16750 changed=false dropped=0 total=6550 av=91/3000
+A step=20273 ms=561644 frame=16832 changed=false dropped=0 total=6582 av=61/3750
+A step=20370 ms=564366 frame=16914 changed=true dropped=0 total=6614 av=11/5000
+A step=20467 ms=567088 frame=16995 changed=false dropped=0 total=6646 av=43/2000
+A step=20564 ms=569810 frame=17077 changed=true dropped=0 total=6678 av=223/30000
+A step=20661 ms=572532 frame=17158 changed=true dropped=6 total=6710 av=401/15000
+A step=20758 ms=575020 frame=17233 changed=true dropped=0 total=6737 av=367/30000
+A step=20855 ms=577742 frame=17314 changed=false dropped=0 total=6770 av=473/15000
+A step=20952 ms=580464 frame=17396 changed=false dropped=0 total=6803 av=131/7500
+A step=21049 ms=583186 frame=17478 changed=true dropped=0 total=6836 av=17/5000
+A step=21146 ms=585908 frame=17559 changed=false dropped=0 total=6869 av=227/10000
+A step=21243 ms=588630 frame=17641 changed=true dropped=0 total=6902 av=259/30000
+A step=21340 ms=591118 frame=17715 changed=false dropped=0 total=6927 av=11/400
+A step=21437 ms=593840 frame=17797 changed=true dropped=0 total=6959 av=403/30000
+A step=21534 ms=596562 frame=17878 changed=false dropped=0 total=6991 av=491/15000
+A step=21631 ms=599284 frame=17960 changed=false dropped=0 total=7023 av=7/375
+A end steps=21661 frame=17982 total_dropped=7030
+B rate=24000/1001 quantum=1024
+B step=4000 samples=4094976 frame=2045 av=443/24000
+B step=8000 samples=8190976 frame=4091 av=397/24000
+B step=12000 samples=12286976 frame=6137 av=117/8000
+B step=16000 samples=16382976 frame=8183 av=61/4800
+B step=20000 samples=20478976 frame=10229 av=259/24000
+B step=24000 samples=24574976 frame=12275 av=71/8000
+B step=28000 samples=28670976 frame=14321 av=167/24000
+B end frame=14385 av=41/1600 dropped_sum=0 total=0
+B rate=30000/1001 quantum=512
+B step=4000 samples=2047488 frame=1278 av=67/5000
+B step=8000 samples=4095488 frame=2557 av=41/10000
+B step=12000 samples=6143488 frame=3835 av=169/6000
+B step=16000 samples=8191488 frame=5114 av=283/15000
+B step=20000 samples=10239488 frame=6393 av=287/30000
+B step=24000 samples=12287488 frame=7672 av=1/3750
+B step=28000 samples=14335488 frame=8950 av=73/3000
+B step=32000 samples=16383488 frame=10229 av=451/30000
+B step=36000 samples=18431488 frame=11508 av=43/7500
+B step=40000 samples=20479488 frame=12786 av=149/5000
+B step=44000 samples=22527488 frame=14065 av=41/2000
+B step=48000 samples=24575488 frame=15344 av=7/625
+B step=52000 samples=26623488 frame=16623 av=19/10000
+B step=56000 samples=28671488 frame=17901 av=779/30000
+B end frame=17982 av=3/5000 dropped_sum=0 total=0
+C rate=24000/1001 n=200 mismatches=0 end_frame=0 end_time=0/1
+C fwd k=0 frame=0 time=0/1
+C fwd k=50 frame=50 time=1001/480
+C fwd k=100 frame=100 time=1001/240
+C fwd k=150 frame=150 time=1001/160
+C fwd k=200 frame=200 time=1001/120
+C rate=30000/1001 n=200 mismatches=0 end_frame=0 end_time=0/1
+C fwd k=0 frame=0 time=0/1
+C fwd k=50 frame=50 time=1001/600
+C fwd k=100 frame=100 time=1001/300
+C fwd k=150 frame=150 time=1001/200
+C fwd k=200 frame=200 time=1001/150
+C rate=24/1 n=200 mismatches=0 end_frame=0 end_time=0/1
+C fwd k=0 frame=0 time=0/1
+C fwd k=50 frame=50 time=25/12
+C fwd k=100 frame=100 time=25/6
+C fwd k=150 frame=150 time=25/4
+C fwd k=200 frame=200 time=25/3
+C rate=30/1 n=200 mismatches=0 end_frame=0 end_time=0/1
+C fwd k=0 frame=0 time=0/1
+C fwd k=50 frame=50 time=5/3
+C fwd k=100 frame=100 time=10/3
+C fwd k=150 frame=150 time=5/1
+C fwd k=200 frame=200 time=20/3
+C rate=60/1 n=200 mismatches=0 end_frame=0 end_time=0/1
+C fwd k=0 frame=0 time=0/1
+C fwd k=50 frame=50 time=5/6
+C fwd k=100 frame=100 time=5/3
+C fwd k=150 frame=150 time=5/2
+C fwd k=200 frame=200 time=10/3
+D seek frame=42 time=7007/4000 gen=2
+D token id=1 gen=2 frame=42 kind=video decoder
+D token id=2 gen=2 frame=42 kind=video decoder
+D token id=3 gen=2 frame=42 kind=image
+D token id=4 gen=2 frame=42 kind=font
+D counts total=4 pending=4 vd=2 img=1 font=1
+D Applied(Pending(remaining=3))
+D Duplicate(Pending(remaining=3))
+D Applied(Pending(remaining=2))
+D Applied(Pending(remaining=1))
+D ready_before_font=false
+D Applied(Ready)
+D ready_after=true status=Ready
+D stale r10_gen=2 r11_frame=11 r11_gen=3
+D Stale
+D Stale
+D status=Pending(remaining=2)
+D rate_changed frame=11
+D Stale
+D Stale
+D fail frame=7
+D Applied(Failed(failed=1, remaining=1))
+D finished=false
+D Applied(Failed(failed=1, remaining=0))
+D finished=true ready=false
+D failure id=1 reason=corrupt PNG header
+E frame clock is in realtime mode, but operation requires stepped mode
+E frame clock is in realtime mode, but operation requires stepped mode
+E audio sample rate must be non-zero
+E frame clock is in stepped mode, but operation requires realtime mode
+E frame clock is in stepped mode, but operation requires realtime mode

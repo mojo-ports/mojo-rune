@@ -1,0 +1,15 @@
+[package]
+name = "clock_barrier_golden"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "clock_barrier_golden"
+path = "src/main.rs"
+
+[dependencies]
+rune-media-surface = { path = "surface_stub" }
+
+[workspace]
+# Golden driver: prints the same lines as golden/clock_barrier/clock_barrier_golden.mojo (the
+# upstream rune-media-av clock/mod.rs and clock/barrier.rs compiled by rustc). Diff the outputs.
