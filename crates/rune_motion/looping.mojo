@@ -5,6 +5,7 @@
 Deviations: `Phase` is `(done, since)` fields; spec equality is structural helpers (`loop_spec_eq`);
 builder names that clash with fields use `with_` (`with_essential`, `with_follow_clock`, `with_easing`,
 `with_fps`); `[f32; 2]` is `SIMD[float32, 2]`; `TAU` is `TAU32`. `pose`/`motion` return `Optional`.
+Step 58: `shadow_pose` returns `Optional[...]()` directly and `dwell_remaining` falls through to its piecewise check instead of returning early (Mojo 1.3 cannot copy `Optional[Tuple[ShadowBeat, Float32]]`, and a dead initial value warned under --Werror). No behaviour change.
 """
 from std.math import isfinite, isnan, inf, floor
 from rune_motion.animated import Animated
@@ -579,7 +580,7 @@ struct LoopTrack(Copyable):
             case LoopKind.SlidePaced(_, _, e, _):
                 easing = e.copy()
             case _:
-                return none
+                pass
         match easing:
             case Easing.Piecewise(_):
                 pass
@@ -704,7 +705,6 @@ struct LoopTrack(Copyable):
         return Optional[Float32](max(1.0 + (raw - 1.0) * a, Float32(0.0)))
 
     def shadow_pose(self, now: Float64, reduced_in: Bool) -> Optional[Tuple[ShadowBeat, Float32]]:
-        var none = Optional[Tuple[ShadowBeat, Float32]]()
         match self.spec.kind:
             case LoopKind.Shadow(frames):
                 var reduced = self.held(reduced_in)
@@ -715,13 +715,13 @@ struct LoopTrack(Copyable):
                         return Optional[Tuple[ShadowBeat, Float32]]((frames.sample(at), a))
                     case SequenceMode.Release:
                         if reduced or not self.active(now):
-                            return none
+                            return Optional[Tuple[ShadowBeat, Float32]]()
                     case _:
                         pass
                 var at = frames.duration() if (reduced or self.done) else self.phase(now) * frames.duration()
                 return Optional[Tuple[ShadowBeat, Float32]]((frames.sample(at), Float32(1.0)))
             case _:
-                return none
+                return Optional[Tuple[ShadowBeat, Float32]]()
 
     def offset(self, now: Float64, reduced_in: Bool) -> Optional[V2]:
         var from_: V2

@@ -20,9 +20,35 @@ Deviations from upstream (all of them storage, none changes a presented value):
   exit order of an unmounted subtree (active children, then resting children, then the node).
   `parent_slot` hints are ignored (the index is always used). Not kept: the memory saving,
   `reserve_resting` (a no-op), `estimated_bytes`.
-- Not ported: the external-slot tables (`*_by_slot`), parked subtrees, compaction and
-  `changed_snapshot_limit`. Every node is an active node, which is what upstream's materialized
-  nodes are; presented values are computed by the same `compute` arithmetic.
+- External slots (external.rs) are ported as a logical table: `slot_to_scene` (slot -> arena index) and
+  `node_ext` (arena index -> slot), kept a bijection; `slot_raw` tags resting nodes with `RESTING_BIT`
+  as upstream does. The by-slot queries used by the tests are ported (`contains_by_slot`,
+  `is_resting_by_slot`, `phase_by_slot`, `presented_by_slot`, `is_presented_by_slot`, `exact_rect_by_slot`,
+  `rest_by_slot`), and so are the mutators and getters `set_frame_by_slot`, `land_frame_by_slot`,
+  `set_transition_by_slot`, `get_by_slot`, `is_resting_at_by_slot`, `is_pose_settled_by_slot`,
+  `exact_x_f64_by_slot`, `exact_y_f64_by_slot` (each resolves the slot, then runs the NodeId method).
+  Ported in step 58 (second run): the parent-origin query family
+  (`ancestor_pose`, `presented_with_parent_origin`, `offscreen_rect_with_parent_origin`,
+  `rigid_child_pose_with_parent_origin`, `presented_stationary_top_down` and their `_by_slot` forms) and
+  `insert_presented_resting_with_slot` / `insert_implicit_resting`. Deviation: the parent-origin, parent-intent
+  and parent-moving arguments are not taken; the arena holds every node's pose, so results are read from
+  `rests` / `last` (the values upstream gives for consistent inputs). The fast-path internals
+  (`LastPose`, `RestingNode` flags, snapped edge caches) have no counterpart. `insert_implicit_resting` restores
+  `mutation_gen` and `presence_gen` after the lazy insert (no counter moves). Not ported: the panic tests
+  (`set_external_slot(NONE)` aborts instead). Capacity (`shrink_to_live`, `estimated_bytes`,
+  zero-capacity checks) has no counterpart.
+- Parked subtrees (external.rs park/unpark) are ported: a parked root (`Node.parked`) is unlinked from the
+  root/child lists, so the order walk skips its subtree; `parked_active_count` / `parked_resting_count` count
+  roots; clocks of an active subtree freeze at 0 (`parked_clocks`), and its exiting nodes move to
+  `parked_exiting` until unpark. Resting nodes keep a snapshot (`last`) here, while upstream derives a resting
+  pose from its parent chain on each query. So park and unpark recompute the resting snapshot silently
+  (`refresh_resting_subtree`), a never-presented node in a parked region is presented silently on the next
+  present when its resting chain reaches a parked resting root or a presented active parent
+  (`present_parked_silently`), and `presented` / `is_presented` read as unpresented while the nearest active
+  ancestor is unpresented (`resting_chain_presented`). Verified by an op-script golden against upstream
+  (see the golden_park driver).
+- Not ported: compaction and `changed_snapshot_limit`. Every node is an active node, which is what upstream's
+  materialized nodes are; presented values are computed by the same `compute` arithmetic.
 - `present` always walks `order` with `dirty` / `paint_dirty` / `cascades` flags (upstream's `dirty_all`
   path) instead of the sparse `dirty_slots` path; both produce the same `changed` list.
 - `frame()` returns a `FrameOutput` value (copies) rather than borrowed slices; typed calls take
@@ -236,6 +262,7 @@ struct Node(Copyable):
     var cascaded_intent: UInt8
     var res: Bool  # lives in the logical resting tier (step 58)
     var pending_frame: Optional[Rect]  # queued instant frame of a presented resting node
+    var parked: Bool  # root of a parked subtree (detached from the child lists; step 58)
 
     def __init__(
         out self,
@@ -280,6 +307,7 @@ struct Node(Copyable):
         self.cascaded_intent = 0
         self.res = False
         self.pending_frame = Optional[Rect]()
+        self.parked = False
 
     def is_presented(self) -> Bool:
         return Bool(self.last)
@@ -304,12 +332,93 @@ struct Node(Copyable):
 
 
 @fieldwise_init
+struct AncestorPose(Copyable, ImplicitlyCopyable):
+    """resting/query.rs `AncestorPose`: root-space origin and rest in f64, cascaded intent, settled check."""
+    var origin_x: Float64
+    var origin_y: Float64
+    var rest_x: Float64
+    var rest_y: Float64
+    var anc_moving: Bool
+    var anc_intent: UInt32
+    var settled_stationary: Bool
+    var is_active: Bool
+    var parent_id: NodeId
+
+
+@fieldwise_init
+struct OriginPresented(Copyable, ImplicitlyCopyable):
+    """`(Presented, [origin_x64, origin_y64], child_anc_intent)`."""
+    var presented: Presented
+    var origin_x: Float64
+    var origin_y: Float64
+    var child_intent: UInt32
+
+
+@fieldwise_init
+struct OffscreenRect(Copyable, ImplicitlyCopyable):
+    """`([left, top, right, bottom], [origin_x64, origin_y64], child_anc_intent)`."""
+    var edges: SIMD[DType.float32, 4]
+    var origin_x: Float64
+    var origin_y: Float64
+    var child_intent: UInt32
+
+
+@fieldwise_init
+struct RigidChildPose(Copyable, ImplicitlyCopyable):
+    """resting/query.rs `RigidChildPose`."""
+    var rect: Rect
+    var anchor: Vec2
+    var opacity: Float32
+    var radius: Corners
+    var fill: Color
+    var flags: UInt32
+    var has_rest: Bool
+    var is_resting: Bool
+
+
+@fieldwise_init
+struct RigidOrigin(Copyable, ImplicitlyCopyable):
+    """`(RigidChildPose, [origin_x64, origin_y64], child_anc_intent, child_anc_moving)`."""
+    var pose: RigidChildPose
+    var origin_x: Float64
+    var origin_y: Float64
+    var child_intent: UInt32
+    var anc_moving: Bool
+
+
+@fieldwise_init
+struct StationaryPose(Copyable, ImplicitlyCopyable):
+    """`(Presented, [origin_x64, origin_y64], [w, h])`."""
+    var presented: Presented
+    var origin_x: Float64
+    var origin_y: Float64
+    var w: Float32
+    var h: Float32
+
+
+def _same_parent(a: Optional[NodeId], b: Optional[NodeId]) -> Bool:
+    if not a or not b:
+        return Bool(a) == Bool(b)
+    return a.value().v == b.value().v
+
+
+@fieldwise_init
 struct FrameOutput(Copyable):
     """One frame's output."""
     var changed: List[Presented]  # nodes whose presented values changed, parents before children
     var exited: List[NodeId]  # nodes whose exit settled this frame
     var events: List[MotionEvent]
     var animating: Bool  # anything still moving? If not, the display link can pause
+
+
+def _take_node_id(mut ids: List[NodeId], id: NodeId) -> Bool:
+    """Swap-removes the first `id` from `ids`; False when it is not there (upstream swap_remove)."""
+    for k in range(len(ids)):
+        if ids[k] == id:
+            ids[k] = ids[len(ids) - 1]
+            _ = ids.pop()
+            return True
+    return False
 
 
 def _is_self_only(p: PropId) -> Bool:
@@ -359,6 +468,12 @@ struct Scene(Movable):
     var frame_land_gen_: UInt64
     var resting_live: Int
     var pending_slots: List[UInt32]
+    var slot_to_scene: List[UInt32]  # external slot -> arena index (NONE if unbound)
+    var node_ext: Dict[UInt32, UInt32]  # arena index -> external slot (inverse of slot_to_scene)
+    var parked_active_count: Int  # parked roots that were active when parked (upstream parked_active_count)
+    var parked_resting_count: Int  # parked roots that were resting when parked
+    var parked_clocks: Dict[UInt64, Float32]  # node id -> time scale saved when its clock was frozen
+    var parked_exiting: List[NodeId]  # exiting nodes hidden from `exiting()` while parked
 
     def __init__(out self):
         self.store = AnimationStore()
@@ -398,6 +513,489 @@ struct Scene(Movable):
         self.frame_land_gen_ = 0
         self.resting_live = 0
         self.pending_slots = List[UInt32]()
+        self.slot_to_scene = List[UInt32]()
+        self.node_ext = Dict[UInt32, UInt32]()
+        self.parked_active_count = 0
+        self.parked_resting_count = 0
+        self.parked_clocks = Dict[UInt64, Float32]()
+        self.parked_exiting = List[NodeId]()
+
+    # ------------------------------------------------------------------------------------------
+    # external.rs: external slots (caller-owned dense indices bound to nodes)
+
+    def slot_raw(self, slot: UInt32) -> UInt32:
+        """Raw handle bound to `slot`: the arena index, tagged with `RESTING_BIT` while the node is
+        resting, or `NONE` when unbound or out of range."""
+        if slot == NONE or Int(slot) >= len(self.slot_to_scene):
+            return NONE
+        var idx = self.slot_to_scene[Int(slot)]
+        if idx == NONE:
+            return NONE
+        if self.nodes[Int(idx)].res:
+            return idx | RESTING_BIT
+        return idx
+
+    def external_slot_of(self, id: NodeId) -> Optional[UInt32]:
+        """The external slot bound to `id`, or None when `id` is absent or unbound."""
+        var s = self.slot(id)
+        if not s:
+            return Optional[UInt32]()
+        var e = self.node_ext.get(UInt32(s.value()))
+        if e:
+            return Optional[UInt32](e.value())
+        return Optional[UInt32]()
+
+    def external_slot_id(self, slot: UInt32) -> Optional[NodeId]:
+        """The NodeId bound to `slot`, or None when unbound."""
+        var raw = self.slot_raw(slot)
+        if raw == NONE:
+            return Optional[NodeId]()
+        return Optional[NodeId](self.nodes[Int(raw & ~RESTING_BIT)].id)
+
+    def set_external_slot(mut self, id: NodeId, slot: UInt32):
+        """Binds `slot` to `id` (replacing any earlier binding of either). An absent `id` clears `slot`.
+        Upstream panics on `slot == NONE`; here that aborts."""
+        if slot == NONE:
+            abort("external slot cannot be SCENE_NONE")
+        var s = self.slot(id)
+        if not s:
+            self.clear_external_slot(slot)
+            return
+        self.bind_external_slot(UInt32(s.value()), slot)
+
+    def clear_external_slot(mut self, slot: UInt32):
+        """Removes any binding at `slot`. No-op for `NONE`, out of range, or unbound slots."""
+        if slot == NONE or Int(slot) >= len(self.slot_to_scene):
+            return
+        var prev = self.slot_to_scene[Int(slot)]
+        if prev == NONE:
+            return
+        self.slot_to_scene[Int(slot)] = NONE
+        _ = self.node_ext.pop(prev, NONE)
+
+    def bind_external_slot(mut self, idx: UInt32, slot: UInt32):
+        """`bind_raw_external_slot`: unbinds the slot's previous node and the node's previous slot,
+        then binds `idx` to `slot`, keeping the two maps a bijection."""
+        var ext = Int(slot)
+        if ext < len(self.slot_to_scene) and self.slot_to_scene[ext] == idx:
+            return
+        if ext < len(self.slot_to_scene):
+            var prev = self.slot_to_scene[ext]
+            if prev != NONE:
+                self.slot_to_scene[ext] = NONE
+                _ = self.node_ext.pop(prev, NONE)
+        var prev_ext = self.node_ext.get(idx)
+        if prev_ext:
+            var pe = Int(prev_ext.value())
+            if pe < len(self.slot_to_scene):
+                self.slot_to_scene[pe] = NONE
+        if ext >= len(self.slot_to_scene):
+            var add = ext + 1 - len(self.slot_to_scene)
+            for _ in range(add):
+                self.slot_to_scene.append(NONE)
+        self.slot_to_scene[ext] = idx
+        self.node_ext[idx] = slot
+
+    def clear_node_ext(mut self, idx: UInt32):
+        """Called when arena node `idx` is freed: its external binding goes with it."""
+        var e = self.node_ext.pop(idx, NONE)
+        if e != NONE and Int(e) < len(self.slot_to_scene):
+            self.slot_to_scene[Int(e)] = NONE
+
+    def insert_lazy_resting_with_slot(
+        mut self,
+        ext_slot: UInt32,
+        id: NodeId,
+        parent: Optional[NodeId],
+        parent_slot: Optional[UInt32],
+        frame: Rect,
+        opacity: Float32,
+        radius: Corners,
+        fill: Color,
+        transition: Optional[Transition],
+        ride_trailing: Bool,
+        ride_vertical: Float32,
+    ) -> UInt32:
+        """`insert_lazy_resting`, then binds the new node to `ext_slot`. Upstream panics on `NONE`."""
+        if ext_slot == NONE:
+            abort("external slot cannot be SCENE_NONE")
+        var raw = self.insert_lazy_resting(
+            id, parent, parent_slot, frame, opacity, radius, fill, transition, ride_trailing, ride_vertical
+        )
+        if raw != NONE:
+            self.bind_external_slot(raw & ~RESTING_BIT, ext_slot)
+        return raw
+
+    def remap_external_slots(mut self, remap: List[UInt32], new_len: Int):
+        """`remap_external_slots`: entry `old -> remap[old]` moves each bound slot; entries that are
+        `NONE` or `>= new_len` drop their binding (the node stays mounted). Identity and empty maps
+        are no-ops when nothing needs to move; with no surviving entry every binding is cleared."""
+        var old_len = len(self.slot_to_scene)
+        if old_len == 0:
+            return
+        if len(remap) == 0 and new_len >= old_len:
+            return
+        var identity = len(remap) >= old_len and new_len >= old_len
+        if identity:
+            for i in range(old_len):
+                if remap[i] != UInt32(i):
+                    identity = False
+                    break
+        if identity:
+            return
+        var next_len = 0
+        if new_len > 0:
+            for old in range(old_len):
+                if self.slot_to_scene[old] == NONE:
+                    continue
+                if old < len(remap):
+                    var new = remap[old]
+                    if new != NONE and Int(new) < new_len:
+                        next_len = max(next_len, Int(new) + 1)
+        var old_slots = self.slot_to_scene.copy()
+        self.slot_to_scene = List[UInt32]()
+        if next_len == 0:
+            self.node_ext = Dict[UInt32, UInt32]()
+            return
+        var nxt = List[UInt32]()
+        for _ in range(next_len):
+            nxt.append(NONE)
+        for old in range(old_len):
+            var raw = old_slots[old]
+            if raw == NONE:
+                continue
+            var new = NONE
+            if old < len(remap):
+                new = remap[old]
+            if new != NONE and Int(new) < new_len:
+                var evicted = nxt[Int(new)]
+                if evicted != NONE:
+                    _ = self.node_ext.pop(evicted, NONE)
+                nxt[Int(new)] = raw
+                self.node_ext[raw] = new
+            else:
+                _ = self.node_ext.pop(raw, NONE)
+        self.slot_to_scene = nxt^
+
+    def contains_by_slot(self, slot: UInt32) -> Bool:
+        return self.slot_raw(slot) != NONE
+
+    def is_resting_by_slot(self, slot: UInt32) -> Bool:
+        var raw = self.slot_raw(slot)
+        return raw != NONE and (raw & RESTING_BIT) != 0
+
+    def phase_by_slot(self, slot: UInt32) -> Optional[Phase]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Phase]()
+        return self.phase(id.value())
+
+    def presented_by_slot(self, slot: UInt32) -> Optional[Presented]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Presented]()
+        return self.presented(id.value())
+
+    def is_presented_by_slot(self, slot: UInt32) -> Bool:
+        var p = self.presented_by_slot(slot)
+        return Bool(p)
+
+    def exact_rect_by_slot(self, slot: UInt32) -> Optional[Rect]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Rect]()
+        return self.exact_rect(id.value())
+
+    def rest_by_slot(self, slot: UInt32) -> Optional[Rect]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Rect]()
+        return self.rest(id.value())
+
+    # ------------------------------------------------------------------------------------------
+    # external.rs: parked subtrees. A parked root is unlinked from the root/child lists (so the
+    # order walk skips its subtree), its clocks are frozen at 0 and its exiting nodes are hidden.
+
+    def has_parked(self) -> Bool:
+        return self.parked_active_count != 0 or self.parked_resting_count != 0
+
+    def is_in_parked(self, i: Int) -> Bool:
+        """True when arena node `i` is a parked root or descends from one."""
+        if not self.has_parked():
+            return False
+        var k = i
+        while True:
+            if self.nodes[k].parked:
+                return True
+            var par = self.nodes[k].parent
+            if par == NONE:
+                return False
+            k = Int(par)
+
+    def is_descendant_or_self(self, a: Int, root: Int) -> Bool:
+        """True when `a` is `root` or lies below it (cycle guard for unpark)."""
+        var k = a
+        while True:
+            if k == root:
+                return True
+            var par = self.nodes[k].parent
+            if par == NONE:
+                return False
+            k = Int(par)
+
+    def is_parked_id(self, id: NodeId) -> Bool:
+        var s = self.slot(id)
+        return Bool(s) and self.is_in_parked(s.value())
+
+    def is_parked_slot(self, slot: UInt32) -> Bool:
+        var raw = self.slot_raw(slot)
+        if raw == NONE:
+            return False
+        return self.is_in_parked(Int(raw & ~RESTING_BIT))
+
+    def unmount_parked_slot(mut self, slot: UInt32) -> Bool:
+        """Unmounts the parked node bound to `slot`; False when it is not parked."""
+        if not self.is_parked_slot(slot):
+            return False
+        var id = self.external_slot_id(slot)
+        if not id:
+            return False
+        self.unmount(id.value())
+        return True
+
+    def unmount_parked_id(mut self, id: NodeId) -> Bool:
+        if not self.is_parked_id(id):
+            return False
+        self.unmount(id)
+        return True
+
+    def freeze_parked_node_clock(mut self, id: NodeId):
+        var prev = self.store.node_time_scale(id)
+        if prev != 0.0:
+            if id.v not in self.parked_clocks:
+                self.parked_clocks[id.v] = prev
+            self.store.set_node_time_scale(id, 0.0)
+
+    def suspend_active_subtree(mut self, root: Int):
+        """Freezes the clocks of `root`'s subtree and moves its exiting nodes to `parked_exiting`."""
+        var stack = List[UInt32]()
+        stack.append(UInt32(root))
+        while len(stack) > 0:
+            var i = Int(stack.pop())
+            var id = self.nodes[i].id
+            if self.store.has_node_tracks(id):
+                self.freeze_parked_node_clock(id)
+            if len(self.exiting_) > 0 and self.presence_exiting(i):
+                if _take_node_id(self.exiting_, id):
+                    self.parked_exiting.append(id)
+            var c = self.nodes[i].first_child
+            while c != NONE:
+                stack.append(c)
+                c = self.nodes[Int(c)].next_sibling
+
+    def resume_active_subtree(mut self, root: Int, still_parked: Bool):
+        """Undoes `suspend_active_subtree` (when not still parked) and re-marks the subtree dirty."""
+        var stack = List[UInt32]()
+        stack.append(UInt32(root))
+        while len(stack) > 0:
+            var i = Int(stack.pop())
+            var id = self.nodes[i].id
+            if not still_parked:
+                if id.v in self.parked_clocks:
+                    var prev = self.parked_clocks.pop(id.v, Float32(1.0))
+                    self.store.set_node_time_scale(id, prev)
+                if len(self.parked_exiting) > 0 and self.presence_exiting(i):
+                    if _take_node_id(self.parked_exiting, id):
+                        self.exiting_.append(id)
+            var was_dirty = self.nodes[i].dirty
+            var was_paint = self.nodes[i].paint_dirty
+            self.nodes[i].dirty = False
+            self.nodes[i].paint_dirty = False
+            if still_parked:
+                if i == root or was_dirty:
+                    self.nodes[i].dirty = True
+                elif was_paint:
+                    self.nodes[i].paint_dirty = True
+            else:
+                if i == root or was_dirty:
+                    self.mark_dirty(i)
+                elif was_paint:
+                    self.any_dirty = True
+                    self.nodes[i].paint_dirty = True
+            var c = self.nodes[i].first_child
+            while c != NONE:
+                stack.append(c)
+                c = self.nodes[Int(c)].next_sibling
+
+    def refresh_resting_node(mut self, i: Int, first_present: Bool):
+        """Recomputes the placement of resting node `i` (its origin and rest, which its children read).
+        The snapshot is replaced when `i` was presented, or when `first_present` is set."""
+        var reduced = self.store.reduced_motion()
+        var scale = self.store.pixel_scale()
+        var was_presented = Bool(self.nodes[i].last)
+        var p = self.compute(i, scale, reduced, True, False)
+        if was_presented or first_present:
+            self.nodes[i].last = Optional[Presented](p^)
+
+    def refresh_resting_subtree(mut self, root: Int, first_present: Bool):
+        """Recomputes the presented snapshot of resting node `root` and its resting descendants, silently,
+        under their current parents. Upstream derives a resting node's presented pose from its parent
+        chain on every query, so attaching or detaching a subtree changes that pose at once. The resting
+        ancestors above `root` are placed first, top-down, since the pose reads their origins. A node that
+        was never presented is presented only when `first_present` (the silent first present)."""
+        var chain = List[UInt32]()
+        var k = root
+        while True:
+            var par = self.nodes[k].parent
+            if par == NONE or not self.nodes[Int(par)].res:
+                break
+            chain.append(par)
+            k = Int(par)
+        var q = len(chain) - 1
+        while q >= 0:
+            self.refresh_resting_node(Int(chain[q]), False)
+            q -= 1
+        var stack = List[UInt32]()
+        stack.append(UInt32(root))
+        while len(stack) > 0:
+            var i = Int(stack.pop())
+            if self.nodes[i].res:
+                self.refresh_resting_node(i, first_present)
+            var c = self.nodes[i].first_child
+            while c != NONE:
+                stack.append(c)
+                c = self.nodes[Int(c)].next_sibling
+
+    def present_parked_silently(mut self):
+        """Upstream presents a never-presented resting node on the next frame even while it is parked, silently
+        (no `changed` entry), when its resting chain reaches a parked resting root."""
+        if not self.has_parked():
+            return
+        for i in range(len(self.nodes)):
+            if not (self.nodes[i].alive and self.nodes[i].res and not self.nodes[i].is_presented()):
+                continue
+            if not self.is_in_parked(i):
+                continue
+            var top = i
+            while True:
+                var par = self.nodes[top].parent
+                if par == NONE or not self.nodes[Int(par)].res:
+                    break
+                top = Int(par)
+            # Upstream presents it when the resting chain reaches a parked resting root, or when the active
+            # parent above the chain was presented. Below a never-presented parked active root it stays unpresented.
+            var par_top = self.nodes[top].parent
+            var presents = (self.nodes[top].parked and self.nodes[top].res) or (
+                par_top != NONE and not self.nodes[Int(par_top)].res and self.nodes[Int(par_top)].is_presented()
+            )
+            if presents:
+                self.refresh_resting_subtree(top, True)
+
+    def park_subtree(mut self, slot: UInt32) -> Bool:
+        """Detaches the subtree rooted at `slot` without unmounting it. False when `slot` is unbound or
+        already inside a parked subtree. Active roots freeze their clocks and hide their exiting nodes."""
+        var raw = self.slot_raw(slot)
+        if raw == NONE:
+            return False
+        var i = Int(raw & ~RESTING_BIT)
+        if not self.nodes[i].alive or self.is_in_parked(i):
+            return False
+        var was_res = self.nodes[i].res
+        self.unlink_active_node(i)
+        self.nodes[i].parked = True
+        self.order_dirty = True
+        if was_res:
+            self.parked_resting_count += 1
+            self.refresh_resting_subtree(i, False)
+        else:
+            self.parked_active_count += 1
+            if self.store.track_len() > 0 or len(self.exiting_) > 0:
+                self.suspend_active_subtree(i)
+        return True
+
+    def unpark_subtree(mut self, slot: UInt32, parent_slot: Optional[UInt32]) -> Bool:
+        """Re-attaches the parked root at `slot` under `parent_slot` (a scene root when None or unbound).
+        A resting parent is promoted first. False when `slot` is unbound, not a parked root, or the new
+        parent would make a cycle."""
+        var raw = self.slot_raw(slot)
+        if raw == NONE:
+            return False
+        var i = Int(raw & ~RESTING_BIT)
+        if not self.nodes[i].alive or not self.nodes[i].parked:
+            return False
+        var was_res = self.nodes[i].res
+        var parent = NONE
+        if parent_slot:
+            var praw = self.slot_raw(parent_slot.value())
+            if praw != NONE:
+                var pi = Int(praw & ~RESTING_BIT)
+                if not self.nodes[pi].alive or self.is_descendant_or_self(pi, i):
+                    return False
+                # An active root keeps its active ancestors: a resting parent is promoted first.
+                if self.nodes[pi].res and not was_res:
+                    self.promote(pi)
+                parent = UInt32(pi)
+        self.nodes[i].parked = False
+        if was_res:
+            self.parked_resting_count -= 1
+        else:
+            self.parked_active_count -= 1
+        self.link_active_child(UInt32(i), parent)
+        self.order_dirty = True
+        if was_res:
+            self.refresh_resting_subtree(i, False)
+            # A presented resting root keeps its pose until the next present: queue its current frame.
+            if self.nodes[i].is_presented() and not self.nodes[i].pending_frame:
+                self.nodes[i].pending_frame = Optional[Rect](self.nodes[i].frame)
+                self.pending_slots.append(UInt32(i))
+        else:
+            var still = self.is_in_parked(i)
+            self.resume_active_subtree(i, still)
+        return True
+
+    # Direct-index mutators and getters (upstream `*_by_slot`): the slot is resolved once, then the
+    # NodeId method runs. An unbound or out-of-range slot is a no-op (or None / false).
+
+    def set_frame_by_slot(mut self, slot: UInt32, frame: Rect, anim: LayoutAnim):
+        var id = self.external_slot_id(slot)
+        if id:
+            self.set_frame(id.value(), frame, anim)
+
+    def land_frame_by_slot(mut self, slot: UInt32, frame: Rect):
+        var id = self.external_slot_id(slot)
+        if id:
+            self.land_frame(id.value(), frame)
+
+    def set_transition_by_slot(mut self, slot: UInt32, transition: Transition):
+        var id = self.external_slot_id(slot)
+        if id:
+            self.set_transition(id.value(), transition)
+
+    def get_by_slot[T: Animatable](self, slot: UInt32, prop: Prop[T]) -> Optional[T]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[T]()
+        return self.get(id.value(), prop)
+
+    def is_resting_at_by_slot(self, slot: UInt32, frame: Rect) -> Bool:
+        var id = self.external_slot_id(slot)
+        return Bool(id) and self.is_resting_at(id.value(), frame)
+
+    def is_pose_settled_by_slot(self, slot: UInt32) -> Bool:
+        var id = self.external_slot_id(slot)
+        return Bool(id) and self.is_pose_settled(id.value())
+
+    def exact_x_f64_by_slot(self, slot: UInt32) -> Optional[Float64]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Float64]()
+        return self.exact_x_f64(id.value())
+
+    def exact_y_f64_by_slot(self, slot: UInt32) -> Optional[Float64]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[Float64]()
+        return self.exact_y_f64(id.value())
 
     # ------------------------------------------------------------------------------------------
     # tree.rs: queries
@@ -444,15 +1042,33 @@ struct Scene(Movable):
     def exiting(self) -> List[NodeId]:
         return self.exiting_.copy()
 
+    def resting_chain_presented(self, i: Int) -> Bool:
+        """Upstream `resting_is_presented`: a resting node reads as presented only when the nearest active
+        ancestor above its resting chain is presented (its own snapshot is kept while hidden)."""
+        var k = i
+        while True:
+            var par = self.nodes[k].parent
+            if par == NONE:
+                return True
+            if not self.nodes[Int(par)].res:
+                return self.nodes[Int(par)].is_presented()
+            k = Int(par)
+
     def presented(self, id: NodeId) -> Optional[Presented]:
         var s = self.slot(id)
         if not s:
+            return Optional[Presented]()
+        if self.nodes[s.value()].res and not self.resting_chain_presented(s.value()):
             return Optional[Presented]()
         return self.nodes[s.value()].last.copy()
 
     def is_presented(self, id: NodeId) -> Bool:
         var s = self.slot(id)
-        return Bool(s) and self.nodes[s.value()].is_presented()
+        if not s:
+            return False
+        if self.nodes[s.value()].res and not self.resting_chain_presented(s.value()):
+            return False
+        return self.nodes[s.value()].is_presented()
 
     def exact_rect(self, id: NodeId) -> Optional[Rect]:
         var s = self.slot(id)
@@ -482,13 +1098,13 @@ struct Scene(Movable):
 
     def exact_x_f64(self, id: NodeId) -> Optional[Float64]:
         var s = self.slot(id)
-        if s and self.nodes[s.value()].is_presented():
+        if s and self.is_presented(id):
             return Optional[Float64](self.rests[s.value()].origin_x)
         return Optional[Float64]()
 
     def exact_y_f64(self, id: NodeId) -> Optional[Float64]:
         var s = self.slot(id)
-        if s and self.nodes[s.value()].is_presented():
+        if s and self.is_presented(id):
             return Optional[Float64](self.rests[s.value()].origin_y)
         return Optional[Float64]()
 
@@ -716,7 +1332,7 @@ struct Scene(Movable):
         return True
 
     def has_pending_present(self) -> Bool:
-        return self.any_dirty or len(self.pending_slots) > 0 or self.store.has_pending_sets() or self.store.has_pending_starts()
+        return self.any_dirty or self.has_unparked_pending_resting_frames() or self.store.has_pending_sets() or self.store.has_pending_starts()
 
     def store_mut(mut self) -> ref[self.store] AnimationStore:
         self.store_mut_gen_ += 1
@@ -885,13 +1501,19 @@ struct Scene(Movable):
         self.mutation_gen_ += 1
         self.presence_gen_ += 1
         var id = self.nodes[i].id
-        self.unlink_active_node(i)
+        # A parked root is already detached: unlinking it would overwrite root_head / root_tail.
+        if self.nodes[i].parked:
+            if self.nodes[i].res:
+                self.parked_resting_count -= 1
+            else:
+                self.parked_active_count -= 1
+            self.nodes[i].parked = False
+        else:
+            self.unlink_active_node(i)
+        _ = self.parked_clocks.pop(id.v, Float32(1.0))
         if self.presence_exiting(i):
-            for k in range(len(self.exiting_)):
-                if self.exiting_[k] == id:
-                    self.exiting_[k] = self.exiting_[len(self.exiting_) - 1]
-                    _ = self.exiting_.pop()
-                    break
+            if not _take_node_id(self.exiting_, id):
+                _ = _take_node_id(self.parked_exiting, id)
         if self.nodes[i].has_path():
             var keep = List[UInt32]()
             for k in range(len(self.travelling)):
@@ -907,6 +1529,7 @@ struct Scene(Movable):
         if id.v in self.presence_opacity_tracks:
             _ = self.presence_opacity_tracks.pop(id.v, TrackId(0, 0))
         _ = self.index.pop(id.v, UInt32(0))
+        self.clear_node_ext(UInt32(i))
         if self.nodes[i].res:
             self.nodes[i].res = False
             self.resting_live -= 1
@@ -982,6 +1605,13 @@ struct Scene(Movable):
         while k >= 0 and self.nodes[k].res:
             self.nodes[k].res = False
             self.resting_live -= 1
+            if self.nodes[k].parked:
+                # A parked resting root becomes a parked active root (upstream promote_resting).
+                self.parked_resting_count -= 1
+                self.parked_active_count += 1
+            var kid = self.nodes[k].id
+            if self.parked_active_count > 0 and self.is_in_parked(k) and self.store.has_node_tracks(kid):
+                self.freeze_parked_node_clock(kid)
             if self.nodes[k].pending_frame:
                 var pf = self.nodes[k].pending_frame.value()
                 self.nodes[k].pending_frame = Optional[Rect]()
@@ -1156,15 +1786,27 @@ struct Scene(Movable):
         """Lands every queued resting frame in place and marks it dirty for the walk."""
         if len(self.pending_slots) == 0:
             return
+        # Frames queued on a parked subtree stay queued until it is unparked.
+        var keep = List[UInt32]()
         for k in range(len(self.pending_slots)):
             var i = Int(self.pending_slots[k])
             if i < len(self.nodes) and self.nodes[i].alive and self.nodes[i].pending_frame:
+                if self.is_in_parked(i):
+                    keep.append(UInt32(i))
+                    continue
                 var pf = self.nodes[i].pending_frame.value()
                 self.nodes[i].pending_frame = Optional[Rect]()
                 self.nodes[i].frame = pf
                 self.nodes[i].edge_frame = not rect_edges_roundtrip_exact(pf)
                 self.mark_dirty(i)
-        self.pending_slots.clear()
+        self.pending_slots = keep^
+
+    def has_unparked_pending_resting_frames(self) -> Bool:
+        for k in range(len(self.pending_slots)):
+            var i = Int(self.pending_slots[k])
+            if i < len(self.nodes) and self.nodes[i].alive and self.nodes[i].pending_frame and not self.is_in_parked(i):
+                return True
+        return False
 
     def exact_scroll_pose(self, id: NodeId) -> Optional[Tuple[Rect, Float64, Float32]]:
         var s = self.slot(id)
@@ -1178,6 +1820,269 @@ struct Scene(Movable):
 
     # ------------------------------------------------------------------------------------------
     # presence.rs
+
+    # ------------------------------------------------------------------------------------------
+    # resting/query.rs: parent-origin family. The arena keeps every node's pose (`rests`, `last`),
+    # so the caller's parent origin, intent and moving inputs are accepted for signature parity and
+    # ignored: each result is the one upstream gives for consistent inputs (its fallback path for
+    # inconsistent ones). Resting nodes read `rests` (the snapshot upstream derives from the chain).
+
+    def nearest_active_index(self, i: Int) -> Int:
+        """Arena index of the nearest active ancestor above resting node `i`, or -1 when none."""
+        var k = self.nodes[i].parent
+        while k != NONE and self.nodes[Int(k)].res:
+            k = self.nodes[Int(k)].parent
+        if k == NONE:
+            return -1
+        return Int(k)
+
+    def res_anc_intent(self, i: Int) -> UInt32:
+        """Cascaded intent bits of the nearest active ancestor of resting node `i` (0 when none)."""
+        var a = self.nearest_active_index(i)
+        if a < 0 or not self.nodes[a].is_presented():
+            return 0
+        return self.nodes[a].parent_intent_bits()
+
+    def res_anc_moving(self, i: Int) -> Bool:
+        var a = self.nearest_active_index(i)
+        return a >= 0 and self.rests[a].moving
+
+    def ancestor_pose(self, id: NodeId) -> Optional[AncestorPose]:
+        var s = self.slot(id)
+        if not s or not self.is_presented(id):
+            return Optional[AncestorPose]()
+        var i = s.value()
+        var r = self.rests[i]
+        var origin_ok = isfinite(r.origin_x) and isfinite(r.origin_y)
+        var same_bits = _dbits(r.origin_x) == _dbits(r.rest_x) and _dbits(r.origin_y) == _dbits(r.rest_y)
+        if not self.nodes[i].res:
+            var intent = self.nodes[i].parent_intent_bits()
+            var settled = self.is_pose_settled(id) and intent == 0 and same_bits and origin_ok
+            return Optional[AncestorPose](AncestorPose(
+                r.origin_x, r.origin_y, r.rest_x, r.rest_y, r.moving, intent, settled, True, id
+            ))
+        var anc_moving = self.res_anc_moving(i)
+        var intent = self.res_anc_intent(i)
+        var settled = (not anc_moving) and intent == 0 and same_bits and origin_ok
+        return Optional[AncestorPose](AncestorPose(
+            r.origin_x, r.origin_y, r.rest_x, r.rest_y, anc_moving, intent, settled, False, id
+        ))
+
+    def ancestor_pose_by_slot(self, slot: UInt32) -> Optional[AncestorPose]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[AncestorPose]()
+        return self.ancestor_pose(id.value())
+
+    def presented_with_parent_origin(self, id: NodeId) -> Optional[OriginPresented]:
+        var s = self.slot(id)
+        if not s:
+            return Optional[OriginPresented]()
+        var p = self.presented(id)
+        if not p:
+            return Optional[OriginPresented]()
+        var i = s.value()
+        var r = self.rests[i]
+        var intent = self.nodes[i].parent_intent_bits()
+        if self.nodes[i].res:
+            intent = self.res_anc_intent(i)
+        return Optional[OriginPresented](OriginPresented(p.value(), r.origin_x, r.origin_y, intent))
+
+    def presented_with_parent_origin_by_slot(self, slot: UInt32) -> Optional[OriginPresented]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[OriginPresented]()
+        return self.presented_with_parent_origin(id.value())
+
+    def offscreen_rect_with_parent_origin(self, id: NodeId) -> Optional[OffscreenRect]:
+        """Raw snapped edges for offscreen culling. Active nodes must be plain (phase present, opacity 1,
+        no blur, rotation, scale or mask); resting nodes only need stored opacity 1."""
+        var s = self.slot(id)
+        if not s:
+            return Optional[OffscreenRect]()
+        var i = s.value()
+        var p = self.presented(id)
+        if not p:
+            return Optional[OffscreenRect]()
+        var r = self.rests[i]
+        ref n = self.nodes[i]
+        if not n.res:
+            var pv = p.value()
+            if (
+                not pv.phase.is_present() or pv.opacity != 1.0 or pv.blur != 0.0 or pv.transform.rotate != 0.0
+                or pv.transform.scale.x != 1.0 or not pv.mask.is_none()
+            ):
+                return Optional[OffscreenRect]()
+            var shown = Rect(n.origin.x, n.origin.y, n.world.w, n.world.h)
+            return Optional[OffscreenRect](OffscreenRect(
+                self.presented_snap.snap_edges_raw(shown.edges()), r.origin_x, r.origin_y, n.parent_intent_bits()
+            ))
+        if min(max(n.opacity, Float32(0.0)), Float32(1.0)) != 1.0:
+            return Optional[OffscreenRect]()
+        var disp = n.display_frame()
+        var shown = Rect(Float32(r.origin_x), Float32(r.origin_y), disp.w, disp.h)
+        return Optional[OffscreenRect](OffscreenRect(
+            self.presented_snap.snap_edges_raw(shown.edges()), r.origin_x, r.origin_y, self.res_anc_intent(i)
+        ))
+
+    def offscreen_rect_with_parent_origin_by_slot(self, slot: UInt32) -> Optional[OffscreenRect]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[OffscreenRect]()
+        return self.offscreen_rect_with_parent_origin(id.value())
+
+    def rigid_child_pose_with_parent_origin(self, id: NodeId) -> Optional[RigidOrigin]:
+        var s = self.slot(id)
+        if not s:
+            return Optional[RigidOrigin]()
+        var i = s.value()
+        var p = self.presented(id)
+        if not p:
+            return Optional[RigidOrigin]()
+        var r = self.rests[i]
+        ref n = self.nodes[i]
+        if not n.res:
+            var shown = Rect(n.origin.x, n.origin.y, n.world.w, n.world.h)
+            var rect = self.presented_snap.snap_rect(shown)
+            var has_rest = r.moving and self.presented_snap.snap_rect(r.rect()) != rect
+            var pose = RigidChildPose(rect, Vec2.ZERO(), 0.0, Corners.all(0.0), Color.TRANSPARENT(), 0, has_rest, False)
+            return Optional[RigidOrigin](RigidOrigin(pose, r.origin_x, r.origin_y, n.parent_intent_bits(), r.moving))
+        var anc_moving = self.res_anc_moving(i)
+        var anc_intent = self.res_anc_intent(i)
+        var disp = n.display_frame()
+        var shown = Rect(Float32(r.origin_x), Float32(r.origin_y), disp.w, disp.h)
+        var rect = self.presented_snap.snap_rect(shown)
+        var has_rest = False
+        if anc_moving:
+            var rx = Float32(r.rest_x)
+            var ry = Float32(r.rest_y)
+            has_rest = (rx != shown.x or ry != shown.y) and self.presented_snap.snap_rect(Rect(rx, ry, disp.w, disp.h)) != rect
+        var pv = p.value()
+        var pose = RigidChildPose(rect, pv.anchor, pv.opacity, pv.radius, pv.fill, pv.flags, has_rest, True)
+        return Optional[RigidOrigin](RigidOrigin(pose, r.origin_x, r.origin_y, anc_intent, anc_moving))
+
+    def rigid_child_pose_with_parent_origin_by_slot(self, slot: UInt32) -> Optional[RigidOrigin]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[RigidOrigin]()
+        return self.rigid_child_pose_with_parent_origin(id.value())
+
+    def presented_stationary_top_down(self, id: NodeId, parent_id: Optional[NodeId]) -> Optional[StationaryPose]:
+        """Strict top-down pose for stationary nodes: the parent must be the direct scene parent, an active
+        parent must be settled with zero intent and origin == rest, and every value must be finite."""
+        var s = self.slot(id)
+        if not s or not self.is_presented(id):
+            return Optional[StationaryPose]()
+        var i = s.value()
+        var p = self.presented(id)
+        ref n = self.nodes[i]
+        var r = self.rests[i]
+        var pa = n.parent
+        if n.res:
+            if pa == NONE:
+                if parent_id:
+                    return Optional[StationaryPose]()
+            else:
+                if not parent_id or parent_id.value().v != self.nodes[Int(pa)].id.v:
+                    return Optional[StationaryPose]()
+                if not self.nodes[Int(pa)].res:
+                    var ar = self.rests[Int(pa)]
+                    if (
+                        not self.is_pose_settled(self.nodes[Int(pa)].id)
+                        or self.nodes[Int(pa)].parent_intent_bits() != 0
+                        or _dbits(ar.origin_x) != _dbits(ar.rest_x) or _dbits(ar.origin_y) != _dbits(ar.rest_y)
+                        or not isfinite(ar.origin_x) or not isfinite(ar.origin_y)
+                    ):
+                        return Optional[StationaryPose]()
+            if not isfinite(r.origin_x) or not isfinite(r.origin_y):
+                return Optional[StationaryPose]()
+            var disp = n.display_frame()
+            if not isfinite(disp.w) or not isfinite(disp.h):
+                return Optional[StationaryPose]()
+            return Optional[StationaryPose](StationaryPose(p.value(), r.origin_x, r.origin_y, disp.w, disp.h))
+        if not self.is_pose_settled(id):
+            return Optional[StationaryPose]()
+        if n.parent_intent_bits() != 0 or _dbits(r.origin_x) != _dbits(r.rest_x) or _dbits(r.origin_y) != _dbits(r.rest_y):
+            return Optional[StationaryPose]()
+        if not isfinite(r.origin_x) or not isfinite(r.origin_y) or not isfinite(n.world.w) or not isfinite(n.world.h):
+            return Optional[StationaryPose]()
+        if not _same_parent(p.value().parent, parent_id):
+            return Optional[StationaryPose]()
+        return Optional[StationaryPose](StationaryPose(p.value(), r.origin_x, r.origin_y, n.world.w, n.world.h))
+
+    def presented_stationary_top_down_by_slot(self, slot: UInt32, parent_id: Optional[NodeId]) -> Optional[StationaryPose]:
+        var id = self.external_slot_id(slot)
+        if not id:
+            return Optional[StationaryPose]()
+        return self.presented_stationary_top_down(id.value(), parent_id)
+
+    def insert_implicit_resting(
+        mut self,
+        ext_slot: Optional[UInt32],
+        already_presented: Bool,
+        id: NodeId,
+        parent: Optional[NodeId],
+        parent_slot: Optional[UInt32],
+        frame: Rect,
+        opacity: Float32,
+        radius: Corners,
+        fill: Color,
+        transition: Optional[Transition],
+        ride_trailing: Bool,
+        ride_vertical: Float32,
+    ) -> UInt32:
+        """Quietly mounts a plain static node in the resting tier: no `presence_gen` or `mutation_gen` bump,
+        no pending frame. With `already_presented` it is presented at once (its pose is computed now).
+        Idempotent when `id` is mounted already. Upstream panics on a `NONE` slot."""
+        if ext_slot and ext_slot.value() == NONE:
+            abort("external slot cannot be SCENE_NONE")
+        var raw: UInt32
+        var existing = self.slot(id)
+        if existing:
+            var ei = existing.value()
+            raw = UInt32(ei)
+            if self.nodes[ei].res:
+                raw = raw | RESTING_BIT
+        else:
+            var mg = self.mutation_gen_
+            var pg = self.presence_gen_
+            var was_dirty = self.any_dirty
+            raw = self.insert_lazy_resting(
+                id, parent, parent_slot, frame, opacity, radius, fill, transition, ride_trailing, ride_vertical
+            )
+            self.mutation_gen_ = mg
+            self.presence_gen_ = pg
+            var i = Int(raw & ~RESTING_BIT)
+            if already_presented:
+                var p = self.compute(i, self.presented_scale, self.store.reduced_motion(), False, False)
+                self.nodes[i].last = Optional[Presented](p^)
+                self.nodes[i].dirty = False
+                self.any_dirty = was_dirty
+            # Otherwise the node stays dirty and the next present() adopts its pose silently.
+        if raw != NONE and ext_slot:
+            self.bind_external_slot(raw & ~RESTING_BIT, ext_slot.value())
+        return raw
+
+    def insert_presented_resting_with_slot(
+        mut self,
+        ext_slot: UInt32,
+        id: NodeId,
+        parent: Optional[NodeId],
+        parent_slot: Optional[UInt32],
+        frame: Rect,
+        opacity: Float32,
+        radius: Corners,
+        fill: Color,
+        transition: Optional[Transition],
+        ride_trailing: Bool,
+        ride_vertical: Float32,
+    ) -> UInt32:
+        if ext_slot == NONE:
+            abort("external slot cannot be SCENE_NONE")
+        return self.insert_implicit_resting(
+            Optional[UInt32](ext_slot), True, id, parent, parent_slot, frame, opacity, radius, fill,
+            transition, ride_trailing, ride_vertical,
+        )
 
     def insert(mut self, id: NodeId, spec: NodeSpec, mount: Mount):
         self.insert_delayed(id, spec, mount, 0.0)
@@ -2733,6 +3638,7 @@ struct Scene(Movable):
         if scale_changed:
             self.mark_all_dirty(True)
         self.apply_pending_resting_frames()
+        self.present_parked_silently()
         if not self.any_dirty:
             self.set_presented_scale(scale)
             return
