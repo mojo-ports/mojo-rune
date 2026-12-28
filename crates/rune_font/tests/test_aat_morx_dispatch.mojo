@@ -118,5 +118,17 @@ def test_shape_plan_runs_mixed_morx_chain() raises:
     assert_equal(Int(shaped[1].gid), 2)
 
 
+def test_dispatch_rejects_unsupported_mixed_chain_before_mutating() raises:
+    var table = mixed_type0_type4()
+    table[31] = 3
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(0)))
+    glyphs.append(GlyphInfo(UInt16(2), UInt32(1)))
+    var budget = UInt32(100)
+    assert_true(not aat_morx_apply_dispatch(Span(table), False, glyphs, budget))
+    assert_equal(Int(glyphs[0].gid), 1)
+    assert_equal(Int(glyphs[1].gid), 2)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
