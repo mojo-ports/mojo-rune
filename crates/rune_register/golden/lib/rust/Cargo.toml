@@ -1,0 +1,10 @@
+[package]
+name = "golden-register"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+rune-register = { path = "../../../../../upstream/src/crates/rune-register" }
