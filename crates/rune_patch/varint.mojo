@@ -1,6 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-patch/src/varint.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.memory import bitcast
+from rune_patch.error import MSG_UNEXPECTED_EOF, MSG_VARINT_OVERFLOW
 
 comptime MAX_VARINT_LEN = 10
 comptime CONTINUATION: UInt8 = 0x80
@@ -48,7 +49,7 @@ struct VarintDecoder:
     def push(mut self, byte: UInt8) raises -> Optional[UInt64]:
         if self.shift == 63:
             if byte > 1:
-                raise Error("varint overflow")
+                raise Error(MSG_VARINT_OVERFLOW)
             return self.value | (UInt64(byte) << 63)
         self.value |= UInt64(byte & PAYLOAD_MASK) << self.shift
         self.shift += 7
@@ -70,4 +71,4 @@ def decode_u64_at(src: List[UInt8], start: Int) raises -> Tuple[UInt64, Int]:
         var result = decoder.push(src[i])
         if result:
             return (result.value(), i - start + 1)
-    raise Error("unexpected end of varint")
+    raise Error(MSG_UNEXPECTED_EOF)
