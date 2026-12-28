@@ -4,8 +4,14 @@
 TcpListener and ToSocketAddrs. Same external_call style as rune_unix.
 
 Deviations from Rust:
-- DNS is a synchronous getaddrinfo on the calling thread. There is no DNS worker pool and no
-  5-second resolve cache, so the stale-cache retry in dial_tcp does not exist.
+- DNS is a synchronous getaddrinfo on the calling thread. There is no DNS worker pool (upstream
+  client.rs DnsPool: 2 workers, queue of 16, 30 s idle retire) and no 5-second, 32-entry resolve
+  cache, so the stale-cache retry in dial_tcp does not exist. Reason: the cache is a performance
+  path only (a miss re-resolves, so connection outcomes match). The pool's observable part is the
+  "DNS timeout" Error::Timeout when a lookup outlives the request deadline; that needs a worker
+  thread that can be abandoned, which this tree does not have. So a slow getaddrinfo is not cut
+  off by the request timeout. Upstream DNS pool and cache tests are inline unit tests in
+  client.rs, not in tests/, so no ported test covers them.
 - Connect timeouts use a non-blocking connect plus poll(2). Read and write deadlines are applied by
   http_stream.Conn with poll(2) before each call, not with SO_RCVTIMEO.
 - Addresses are kept as raw bytes (4 for IPv4, 16 for IPv6) plus a family flag."""
