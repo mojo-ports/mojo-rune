@@ -322,9 +322,9 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 28.
     - Difficulty: 2 (plain data types and hashing with an existing harness). Model: sonnet.
 
-45. [open] **rune-edit: single-line and multi-line editing**
+45. [claimed: Codex 2026-12-28] **rune-edit: single-line and multi-line editing**
     - Directory: crates/rune_edit/. Upstream: rune-edit except html, blocks, rich, document, marks, display, substitutions: input, commands, history, caret_motion, multi_caret, ime, secure, secret, amend, drag, replace, budget (22979 lines).
-    - Claimed by: unclaimed.
+    - Claimed by: Codex, Rune-port session (2026-12-28).
     - State: open.
     - Done when: ported upstream tests pass; 5k random key/IME sequences give the same text, selection and undo stack as Rust.
     - After: 44.
