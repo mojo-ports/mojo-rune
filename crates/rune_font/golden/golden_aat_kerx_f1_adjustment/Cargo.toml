@@ -1,0 +1,6 @@
+[package]
+name = "golden_aat_kerx_f1_adjustment"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
