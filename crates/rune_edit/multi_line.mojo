@@ -8,6 +8,7 @@ single-line editor.
 """
 
 from rune_edit.single_line import EditOutcome, Key, TextEdit
+from rune_edit.budget import InputBudget
 from rune_unicode.utf8 import cp_at, utf8_len
 
 
@@ -36,8 +37,15 @@ struct MultiLineEdit:
         self.buffer = TextEdit(text^)
         self.return_inserts_newline = return_inserts_newline
 
+    def set_input_budget(mut self, budget: Optional[InputBudget]):
+        self.buffer.set_input_budget(budget)
+
+    def with_input_budget(var self, budget: InputBudget) -> Self:
+        self.buffer.set_input_budget(Optional[InputBudget](budget))
+        return self^
+
     def paste(mut self, text: String):
-        self.buffer.insert(normalize_crlf(text))
+        self.buffer.insert_user(normalize_crlf(text))
 
     def commit_composed(mut self, text: String):
         if text.byte_length() != 0:
@@ -70,7 +78,7 @@ struct MultiLineEdit:
         if self.return_inserts_newline and primary:
             return EditOutcome(not (shift or alt), False)
         if self.return_inserts_newline or shift or alt:
-            self.buffer.insert("\n")
+            self.buffer.insert_user("\n")
             return EditOutcome(False, False)
         return EditOutcome(True, False)
 

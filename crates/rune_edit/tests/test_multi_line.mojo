@@ -1,6 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/input_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from rune_edit.budget import BudgetScope, InputBudget, LengthUnit, utf16_user
 from rune_edit.single_line import Key
 from rune_edit.multi_line import MultiLineEdit
 
@@ -50,6 +51,22 @@ def test_layout_free_line_navigation() raises:
     assert_equal(edit.buffer.focus, 0)
     assert_equal(edit.buffer.selected(), "")
     assert_true(edit.key(Key.Escape).blur)
+
+
+def test_multiline_user_budget_applies_after_crlf_normalization() raises:
+    var edit = MultiLineEdit("a").with_input_budget(utf16_user(3))
+    edit.paste("é\r\n👩x")
+    assert_equal(edit.buffer.text, "aé\n")
+    edit.buffer.insert("programmatic")
+    assert_equal(edit.buffer.text, "aé\nprogrammatic")
+
+    var all_edits = MultiLineEdit("a").with_input_budget(
+        InputBudget(3, LengthUnit.Chars, BudgetScope.AllEdits)
+    )
+    _ = all_edits.enter(shift=True)
+    assert_equal(all_edits.buffer.text, "a\n")
+    all_edits.buffer.insert("xy")
+    assert_equal(all_edits.buffer.text, "a\nx")
 
 
 def main() raises:

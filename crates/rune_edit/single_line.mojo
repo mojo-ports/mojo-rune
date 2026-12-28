@@ -152,15 +152,18 @@ struct TextEdit:
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.Programmatic)
 
-    def paste(mut self, text: String):
+    def insert_user(mut self, text: String):
+        """Replace the selection with user-origin text without single-line sanitizing."""
         var bounds = self.range()
-        self._replace(bounds[0], bounds[1], sanitize_single_line(text), EditOrigin.User)
+        self._replace(bounds[0], bounds[1], text, EditOrigin.User)
+
+    def paste(mut self, text: String):
+        self.insert_user(sanitize_single_line(text))
 
     def commit_composed(mut self, text: String):
         var clean = sanitize_single_line(text)
         if clean.byte_length() != 0:
-            var bounds = self.range()
-            self._replace(bounds[0], bounds[1], clean, EditOrigin.User)
+            self.insert_user(clean)
 
     def key_text(mut self, text: String):
         var bytes = text.as_bytes()
