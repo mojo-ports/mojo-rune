@@ -1,6 +1,6 @@
 # Real-font kerx format-4 parity
 
-`run.sh FONT_PATH SCRIPT_TAG TEXT` shapes face 0 of one installed font with
+`run.sh FONT_PATH SCRIPT_TAG TEXT [TEXT ...]` shapes face 0 of one installed font with
 the Rust and Mojo `ShapePlan` APIs and diffs each output glyph's id, cluster,
 and exact f32 advance/offset bits. The font stays outside the repository.
 
@@ -14,9 +14,9 @@ crates/rune_font/golden/golden_aat_kerx_f4_real_font/run.sh \
   "/System/Library/Fonts/Supplemental/Bangla MN.ttc" beng "কো"
 ```
 
-The harness does not assert that a particular glyph pair executed format 4;
-these fonts also contain `morx`, `GSUB`, and `GPOS`. It is a real-font
-ShapePlan output comparison and leaves table precedence unchanged.
+This is a real-font ShapePlan comparison and leaves table precedence unchanged.
+The listed fonts also contain `morx`, `GSUB`, and `GPOS`, so script-level
+differences can arise outside kerx.
 
 On this host, the Bangla MN `beng` sample `কু` matched exactly in both runners:
 
@@ -30,3 +30,13 @@ y advance, x offset, and y offset. The second glyph has a nonzero x offset
 (`-383.0` font units), exercising the real format-4 anchor path. The control
 sample `কা` also matched, with a zero offset on its second glyph. The ArialHB
 `arab` sample `سلام` matched as well.
+
+The second corpus combines marked and unmarked Bengali clusters and includes
+both zero and nonzero anchor deltas. Run it with:
+
+```sh
+crates/rune_font/golden/golden_aat_kerx_f4_real_font/run_bengali_corpus.sh
+```
+
+Pass a different font path as the first argument to check another installation.
+The exact per-glyph output is recorded in `bengali_corpus.expected.txt`.

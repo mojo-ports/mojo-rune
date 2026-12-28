@@ -15,14 +15,16 @@ def main() raises:
         (UInt32(script_bytes[0]) << 24) | (UInt32(script_bytes[1]) << 16)
         | (UInt32(script_bytes[2]) << 8) | UInt32(script_bytes[3])
     )
-    var text = String(args[3])
     var font = FontRef(open(path, "r").read_bytes())
     var plan = ShapePlan(font, script, Direction.Ltr)
-    for glyph in plan.shape(font, text):
-        print(
-            String(glyph.gid) + "," + String(glyph.cluster) + ","
-            + String(bitcast[DType.uint32](glyph.x_advance)) + ","
-            + String(bitcast[DType.uint32](glyph.y_advance)) + ","
-            + String(bitcast[DType.uint32](glyph.x_offset)) + ","
-            + String(bitcast[DType.uint32](glyph.y_offset))
-        )
+    for i in range(3, len(args)):
+        var text = String(args[i])
+        print("text=" + text)
+        for glyph in plan.shape(font, text):
+            print(
+                String(glyph.gid) + "," + String(glyph.cluster) + ","
+                + String(bitcast[DType.uint32](glyph.x_advance)) + ","
+                + String(bitcast[DType.uint32](glyph.y_advance)) + ","
+                + String(bitcast[DType.uint32](glyph.x_offset)) + ","
+                + String(bitcast[DType.uint32](glyph.y_offset))
+            )
