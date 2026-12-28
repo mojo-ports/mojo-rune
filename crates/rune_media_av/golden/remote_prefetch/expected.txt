@@ -1,0 +1,46 @@
+validate ok
+validate err invalid remote stream configuration: backoff_multiplier must be at least 1
+validate err invalid remote stream configuration: max_backoff must be >= initial_backoff
+validate err invalid remote stream configuration: max_attempts_per_read must be at least 1
+backoff 0 100
+backoff 1 100
+backoff 2 200
+backoff 3 400
+backoff 4 800
+backoff 5 1600
+backoff 6 3200
+backoff 40 4000
+backoff retry_after_9s 9000
+backoff retry_after_20s 15000
+backoff retry_after_50ms_attempt6 3200
+state idle
+snapshot state=idle token=1 failures=0 reconnects=0 bytes=0 outage_ms=0
+begin_fetch true
+state buffering
+on_success 100 true
+state connected
+on_success 50 false
+snapshot state=connected token=1 failures=0 reconnects=0 bytes=150 outage_ms=0
+decision retry attempt 1 backoff_ms 100 token 2
+state reconnecting (attempt 1, backoff 100ms, elapsed 0ms)
+decision retry attempt 2 backoff_ms 200 token 3
+state reconnecting (attempt 2, backoff 200ms, elapsed 100ms)
+decision retry attempt 3 backoff_ms 900 token 4
+state reconnecting (attempt 3, backoff 900ms, elapsed 300ms)
+snapshot state=reconnecting (attempt 3, backoff 900ms, elapsed 300ms) token=4 failures=3 reconnects=0 bytes=150 outage_ms=300
+decision retry attempt 4 backoff_ms 800 token 5
+state offline (4 failures, elapsed 3500ms)
+snapshot state=offline (4 failures, elapsed 3500ms) token=5 failures=4 reconnects=0 bytes=150 outage_ms=3500
+decision giveup elapsed 3600
+state offline (5 failures, elapsed 3600ms)
+decision giveup elapsed 59000
+state offline (6 failures, elapsed 59000ms)
+begin_reconnect_probe 61000 true
+state reconnecting (attempt 7, backoff 0ms, elapsed 60000ms)
+on_success 10 true
+snapshot state=connected token=7 failures=0 reconnects=1 bytes=160 outage_ms=0
+on_fatal_error 404 true
+state error: 404
+on_fatal_error 404 again false
+begin_reconnect_probe on error false
+state error: 404

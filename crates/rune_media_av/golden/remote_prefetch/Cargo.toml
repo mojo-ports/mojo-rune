@@ -1,0 +1,13 @@
+[package]
+name = "remote_prefetch_golden"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "remote_prefetch_golden"
+path = "src/main.rs"
+
+[dependencies]
+rune_core = { path = "rune_core_stub" }
+
+[workspace]
