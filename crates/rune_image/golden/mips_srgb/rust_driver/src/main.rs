@@ -9,7 +9,7 @@ mod mips {
         (v.clamp(0.0, 1.0) * 255.0).round() as u8
     }
 
-    #[path = "upstream/src/crates/rune-image/src/mips/srgb.rs"]
+    #[path = "../../../../../../upstream/src/crates/rune-image/src/mips/srgb.rs"]
     pub mod srgb;
 
     use self::srgb::SRGB;
