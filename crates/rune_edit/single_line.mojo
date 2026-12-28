@@ -108,6 +108,9 @@ struct TextEdit:
     def history_len(self) -> Tuple[Int, Int]:
         return (len(self.undo_stack), len(self.redo_stack))
 
+    def history_capacity(self) -> Int:
+        return 128
+
     def undo(mut self):
         if len(self.undo_stack) == 0:
             return
@@ -179,6 +182,8 @@ struct TextEdit:
                 accepted = fit_prefix(text, room, budget.unit)
         if self.text[byte=start:end] != accepted:
             self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+            if len(self.undo_stack) > 128:
+                _ = self.undo_stack.pop(0)
             self.redo_stack = List[EditSnapshot]()
             var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^

@@ -35,3 +35,11 @@ def main():
     edit.clear_history()
     edit.undo()
     emit("clear", edit)
+
+    var capped = TextEdit("")
+    for _ in range(130):
+        capped.insert("x")
+    emit("capacity", capped)
+    for _ in range(128):
+        capped.undo()
+    emit("capacity-undo", capped)

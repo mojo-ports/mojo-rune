@@ -23,4 +23,14 @@ fn main() {
     edit.clear_history();
     edit.undo();
     emit("clear", &edit);
+
+    let mut capped = TextEdit::new("");
+    for _ in 0..130 {
+        capped.insert("x");
+    }
+    emit("capacity", &capped);
+    for _ in 0..128 {
+        capped.undo();
+    }
+    emit("capacity-undo", &capped);
 }

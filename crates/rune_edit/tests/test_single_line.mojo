@@ -140,5 +140,17 @@ def test_basic_undo_redo_restore_text_and_selection_and_branching_clears_redo() 
     assert_equal(edit.text, "ayb")
 
 
+def test_history_capacity_keeps_the_newest_128_steps() raises:
+    var edit = TextEdit("")
+    for _ in range(130):
+        edit.insert("x")
+    assert_equal(edit.history_capacity(), 128)
+    assert_equal(edit.history_len(), (128, 0))
+    for _ in range(128):
+        edit.undo()
+    assert_equal(edit.text, "xx")
+    assert_equal(edit.history_len(), (0, 128))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
