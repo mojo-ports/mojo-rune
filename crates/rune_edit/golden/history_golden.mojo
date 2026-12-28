@@ -84,3 +84,10 @@ def main():
     emit_len("large", large)
     large.undo()
     emit_len("large-undo", large)
+
+    var replaced = TextEdit("old")
+    replaced.insert("!")
+    replaced.replace_text("new")
+    emit("replace-text", replaced)
+    replaced.undo()
+    emit("replace-text-undo", replaced)

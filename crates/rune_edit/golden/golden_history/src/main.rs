@@ -72,4 +72,11 @@ fn main() {
     emit_len("large", &large);
     large.undo();
     emit_len("large-undo", &large);
+
+    let mut replaced = TextEdit::new("old");
+    replaced.insert("!");
+    replaced.replace_text("new");
+    emit("replace-text", &replaced);
+    replaced.undo();
+    emit("replace-text-undo", &replaced);
 }

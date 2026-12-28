@@ -204,5 +204,17 @@ def test_history_byte_limit_keeps_newest_large_step() raises:
     assert_equal(edit.text.byte_length(), 600_000)
 
 
+def test_replace_text_moves_caret_and_discards_history() raises:
+    var edit = TextEdit("old")
+    edit.insert("!")
+    edit.replace_text("new")
+    assert_equal(edit.text, "new")
+    assert_equal(edit.anchor, 3)
+    assert_equal(edit.focus, 3)
+    assert_equal(edit.history_len(), (0, 0))
+    edit.undo()
+    assert_equal(edit.text, "new")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

@@ -134,6 +134,13 @@ struct TextEdit:
     def set_line_home_end(mut self, enabled: Bool):
         self.line_home_end = enabled
 
+    def replace_text(mut self, text: String):
+        """Replace the document and discard undo history, preserving the active input budget."""
+        self.text = text.copy()
+        self.anchor = self.text.byte_length()
+        self.focus = self.anchor
+        self.clear_history()
+
     def clear_history(mut self):
         self.undo_stack = List[EditSnapshot]()
         self.redo_stack = List[EditSnapshot]()
