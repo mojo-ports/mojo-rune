@@ -1,0 +1,7 @@
+[package]
+name = "rune-sysfont-50-parity-oracle"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-text-fonts = { path = "../../../../upstream/src/crates/rune-text-fonts" }
