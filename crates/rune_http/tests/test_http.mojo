@@ -1,8 +1,8 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-http/src/headers_fast_tests.rs, proxy_tests.rs and tests/http11.rs (pure parts)
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Ports of the socket-free rune-http tests. Socket/TLS/deadline tests and the SWAR/LUT parity
-tests (no SWAR or BYTE_CLASS table exists in the Mojo port) are not ported; the byte-class test is
-kept as a count check against the reference predicates."""
+"""Ports of the socket-free rune-http tests. The socket tests are in test_http11.mojo and
+test_https_proxy.mojo. The SWAR/LUT parity tests are not ported (no SWAR or BYTE_CLASS table exists
+in the Mojo port); the byte-class test is kept as a count check against the reference predicates."""
 
 from std.collections import Dict
 from std.testing import assert_equal, assert_true, assert_false, TestSuite

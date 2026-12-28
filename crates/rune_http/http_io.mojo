@@ -1,8 +1,8 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-http/src/stream.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Pure parts of stream.rs: the Read abstraction (generic trait instead of dyn Read) and an
-in-memory scripted reader used by tests. Sockets, TLS, deadlines and BodyReader's network
-variants are not ported."""
+in-memory scripted reader used by tests. The socket transport, deadlines and BodyReader's network
+variants live in http_stream.mojo (Conn) and http_client.mojo."""
 
 from rune_http.http_error import HttpError, IoError, IoErrorKind
 

@@ -1,11 +1,15 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-http/src/message.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""HTTP/1.1 request, method, and wire-head serialization. Response (streaming BodyReader) and
-the Duration timeout fields of Request are not ported (they need sockets/clocks)."""
+"""HTTP/1.1 request and response types, and request wire-head serialization.
 
-from rune_http.http_error import HttpError
-from rune_http.http_headers import Header, validate_header_name, validate_header_value
+Deviations from Rust:
+- Durations are Int nanoseconds. -1 means "not set" (Rust None); 0 is an expired timeout.
+- Response.body is a public field instead of a `body()` accessor."""
+
+from rune_http.http_error import HttpError, HttpErrorKind, IoError, IoErrorKind
+from rune_http.http_headers import Header, Headers, validate_header_name, validate_header_value
 from rune_http.http_proxy import ProxyEndpoint
+from rune_http.http_stream import BodyReader
 from rune_http.http_url import Url, to_ascii_lowercase
 
 
@@ -36,6 +40,9 @@ struct Request(Copyable):
     var headers: List[Header]
     var has_body: Bool
     var body: List[UInt8]
+    var connect_timeout_ns: Int  # -1 = None
+    var header_timeout_ns: Int  # -1 = None
+    var timeout_ns: Int  # -1 = None
 
     def __init__(out self, method: Method, url: String):
         self.method = method
@@ -43,6 +50,9 @@ struct Request(Copyable):
         self.headers = List[Header]()
         self.has_body = False
         self.body = List[UInt8]()
+        self.connect_timeout_ns = -1
+        self.header_timeout_ns = -1
+        self.timeout_ns = -1
 
     @staticmethod
     def get(url: String) -> Self:
@@ -70,6 +80,64 @@ struct Request(Copyable):
         self.has_body = True
         self.body = body.copy()
         return self^
+
+    def timeout(var self, ns: Int) -> Self:
+        """Global request timeout (connect, headers and body)."""
+        self.timeout_ns = ns
+        return self^
+
+    def connect_timeout(var self, ns: Int) -> Self:
+        self.connect_timeout_ns = ns
+        return self^
+
+    def header_timeout(var self, ns: Int) -> Self:
+        self.header_timeout_ns = ns
+        return self^
+
+
+struct Response(Movable):
+    """Status line, headers and a streaming body (Rust Response)."""
+
+    var status: Int
+    var reason: String
+    var headers: Headers
+    var content_length: Optional[UInt64]
+    var body: BodyReader
+
+    def __init__(out self, status: Int, var reason: String, var headers: Headers, content_length: Optional[UInt64], var body: BodyReader):
+        self.status = status
+        self.reason = reason^
+        self.headers = headers^
+        self.content_length = content_length
+        self.body = body^
+
+    def header(self, name: String) -> Optional[String]:
+        return self.headers.get(name)
+
+    def read_to_end_limited(mut self, max_bytes: Int) raises HttpError -> List[UInt8]:
+        """Reads the body to EOF. Fails when it is longer than `max_bytes`."""
+        var out = List[UInt8]()
+        var scratch = List[UInt8](length=8 * 1024, fill=0)
+        while True:
+            var remaining = max_bytes - len(out)
+            if remaining < 0:
+                remaining = 0
+            var probe = min(remaining + 1, 8 * 1024)
+            var n: Int
+            try:
+                n = self.body.read(scratch, probe)
+            except e:
+                if e.kind == IoErrorKind.Interrupted:
+                    continue
+                raise HttpError.from_io(e)
+            if n == 0:
+                return out^
+            if n > probe:
+                raise HttpError.from_io(IoError(IoErrorKind.InvalidData, String("reader reported ", n, " bytes for a ", probe, "-byte body buffer")))
+            if n > remaining:
+                raise HttpError.invalid_response(String("response body exceeds limit of ", max_bytes, " bytes"))
+            for i in range(n):
+                out.append(scratch[i])
 
 
 struct HeaderFlags(Copyable):

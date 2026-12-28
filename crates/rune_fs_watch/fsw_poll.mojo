@@ -1,12 +1,22 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-fs-watch/src/poll.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Synchronous core of PollWatcher: scan_root (metadata snapshot via WalkDir) and diff_snapshots.
-The worker thread, Mutex/Condvar state, watch/unwatch registry and Drop join are not ported
-(Mojo here is single-threaded); callers drive scan + diff themselves. Fingerprint fields use the
-macOS stat layout (st_mtimespec/st_ctimespec)."""
+"""PollWatcher: scan_root (metadata snapshot via WalkDir), diff_snapshots, and the worker-thread
+watcher (watch, unwatch, take_events, close).
 
+Deviations from Rust:
+- The worker is a pthread running a C-ABI function. The shared state (roots, events, pthread mutex
+  and condvar) lives in a List-owned slot whose heap buffer never moves; every access from either
+  thread holds the mutex.
+- The Rust handler callback becomes a queue: the worker appends events, `take_events()` drains them.
+- The interval wait polls the monotonic clock in 1 ms steps (no timed condvar: clock_gettime clashes
+  with a stdlib declaration in one module); the loop structure follows poll_loop.
+"""
+
+from std.ffi import external_call
 from std.os import lstat, stat
-from rune_fs_watch.fsw_event import EventKind, RecursiveMode, WatchEvent, path_parts
+from std.time import perf_counter_ns, sleep
+from rune_objc.runtime.mod import fn_addr, free, malloc
+from rune_fs_watch.fsw_event import EventKind, RecursiveMode, WatchError, WatchEvent, normalize_path, path_parts
 from rune_fs_watch.fsw_walk import WalkDir, WalkError
 
 comptime DEFAULT_POLL_INTERVAL_MS = 200
@@ -224,3 +234,234 @@ def diff_snapshots(prev: Snapshot, next: Snapshot, mut out: List[WatchEvent]):
             j += 1
         else:
             break
+
+
+comptime _F_THREAD = def(Int) thin abi("C") -> Int
+comptime _NS_PER_MS = 1000000
+comptime _MIN_INTERVAL_MS = 1
+
+
+struct PollRoot(Copyable, Movable):
+    """One registered root: BTreeMap<PathBuf, RootSnapshot> entry."""
+
+    var path: String
+    var mode: RecursiveMode
+    var generation: Int
+    var entries: Snapshot
+    var root_error_reported: Bool
+
+    def __init__(out self, path: String, mode: RecursiveMode, generation: Int, var entries: Snapshot, root_error_reported: Bool):
+        self.path = path
+        self.mode = mode
+        self.generation = generation
+        self.entries = entries^
+        self.root_error_reported = root_error_reported
+
+
+struct PollShared(Movable):
+    """State shared by the caller and the worker. Always accessed with `mutex` held."""
+
+    var roots: List[PollRoot]
+    var next_generation: Int
+    var stopping: Bool
+    var events: List[WatchEvent]
+    var interval_ns: Int
+    var follow_symlinks: Bool
+    var mutex: Int
+    var cond: Int
+
+    def __init__(out self, interval_ns: Int, follow_symlinks: Bool) raises:
+        self.roots = List[PollRoot]()
+        self.next_generation = 1
+        self.stopping = False
+        self.events = List[WatchEvent]()
+        self.interval_ns = interval_ns
+        self.follow_symlinks = follow_symlinks
+        self.mutex = malloc(128)
+        self.cond = malloc(128)
+        if external_call["pthread_mutex_init", Int32](self.mutex, 0) != 0:
+            raise WatchError.generic("pthread_mutex_init failed")
+        if external_call["pthread_cond_init", Int32](self.cond, 0) != 0:
+            raise WatchError.generic("pthread_cond_init failed")
+
+
+def _lock(mutex: Int):
+    _ = external_call["pthread_mutex_lock", Int32](mutex)
+
+
+def _unlock(mutex: Int):
+    _ = external_call["pthread_mutex_unlock", Int32](mutex)
+
+
+def _find_root(roots: List[PollRoot], path: String) -> Int:
+    for i in range(len(roots)):
+        if path_eq(roots[i].path, path):
+            return i
+    return -1
+
+
+def _apply_scan(mut sh: PollShared, path: String, generation: Int, var scan: ScanResult):
+    """Caller holds the mutex. Mirrors the per-root block of poll_loop."""
+    var idx = _find_root(sh.roots, path)
+    if idx < 0 or sh.roots[idx].generation != generation:
+        return
+    if scan.root_error:
+        if not sh.roots[idx].root_error_reported:
+            sh.roots[idx].root_error_reported = True
+            sh.events.append(WatchEvent.make_rescan())
+        return
+    sh.roots[idx].root_error_reported = False
+    var next = scan.entries.copy()
+    if len(scan.failed_prefixes) > 0:
+        var prev = sh.roots[idx].entries.copy()
+        for i in range(len(prev.paths)):
+            if not next.contains(prev.paths[i]) and is_under_any(prev.paths[i], scan.failed_prefixes):
+                next.insert(prev.paths[i], prev.prints[i].copy())
+    diff_snapshots(sh.roots[idx].entries, next, sh.events)
+    sh.roots[idx].entries = next^
+
+
+def _poll_worker(arg: Int) abi("C") -> Int:
+    """poll_loop: wait for roots, wait one interval, scan every root without the lock, then diff."""
+    var sh = Pointer[PollShared, MutAnyOrigin](unsafe_from_address=arg)
+    var mutex = sh[].mutex
+    var cond = sh[].cond
+    var interval_ns = sh[].interval_ns
+    var follow = sh[].follow_symlinks
+    while True:
+        _lock(mutex)
+        while not sh[].stopping and len(sh[].roots) == 0:
+            _ = external_call["pthread_cond_wait", Int32](cond, mutex)
+        if sh[].stopping:
+            _unlock(mutex)
+            break
+        var deadline = perf_counter_ns() + interval_ns
+        while not sh[].stopping and len(sh[].roots) > 0 and perf_counter_ns() < deadline:
+            _unlock(mutex)
+            sleep(0.001)
+            _lock(mutex)
+        if sh[].stopping:
+            _unlock(mutex)
+            break
+        if len(sh[].roots) == 0:
+            _unlock(mutex)
+            continue
+        var paths = List[String]()
+        var modes = List[RecursiveMode]()
+        var gens = List[Int]()
+        for i in range(len(sh[].roots)):
+            paths.append(sh[].roots[i].path)
+            modes.append(sh[].roots[i].mode)
+            gens.append(sh[].roots[i].generation)
+        _unlock(mutex)
+        var scans = List[ScanResult]()
+        for i in range(len(paths)):
+            scans.append(scan_root(paths[i], modes[i], follow))
+        _lock(mutex)
+        if sh[].stopping:
+            _unlock(mutex)
+            break
+        for i in range(len(paths)):
+            _apply_scan(sh[], paths[i], gens[i], scans[i].copy())
+        _unlock(mutex)
+    return 0
+
+
+def _stop_worker(sh_addr: Int, thread: Int):
+    var sh = Pointer[PollShared, MutAnyOrigin](unsafe_from_address=sh_addr)
+    var mutex = sh[].mutex
+    var cond = sh[].cond
+    _lock(mutex)
+    sh[].stopping = True
+    _ = external_call["pthread_cond_broadcast", Int32](cond)
+    _unlock(mutex)
+    _ = external_call["pthread_join", Int32](thread, 0)
+    _ = external_call["pthread_cond_destroy", Int32](cond)
+    _ = external_call["pthread_mutex_destroy", Int32](mutex)
+    free(cond)
+    free(mutex)
+
+
+struct PollWatcher(Movable):
+    """Worker-thread polling watcher. `box` holds the PollShared slot; its buffer never moves."""
+
+    var box: List[PollShared]
+    var thread: Int
+    var interval_ms: Int
+    var follow_symlinks: Bool
+    var stopped: Bool
+
+    def __init__(out self, interval_ms: Int = DEFAULT_POLL_INTERVAL_MS, follow_symlinks: Bool = False) raises:
+        var ms = interval_ms if interval_ms > _MIN_INTERVAL_MS else _MIN_INTERVAL_MS
+        self.interval_ms = ms
+        self.follow_symlinks = follow_symlinks
+        self.box = List[PollShared]()
+        self.box.append(PollShared(ms * _NS_PER_MS, follow_symlinks))
+        var tid = malloc(16)
+        var rc = external_call["pthread_create", Int32](
+            tid, 0, fn_addr[_F_THREAD](_poll_worker), Int(self.box.unsafe_ptr())
+        )
+        if rc != 0:
+            raise WatchError.io("pthread_create failed for poll watcher")
+        self.thread = Pointer[Int, MutAnyOrigin](unsafe_from_address=tid)[]
+        free(tid)
+        self.stopped = False
+
+    def interval(self) -> Int:
+        """Effective polling interval in milliseconds."""
+        return self.interval_ms
+
+    def watch(mut self, path: String, mode: RecursiveMode) raises:
+        var key = normalize_path(path)
+        try:
+            _ = lstat(key)
+        except e:
+            raise WatchError.io(String(e))
+        var scan = scan_root(key, mode, self.follow_symlinks)
+        var mutex = self.box[0].mutex
+        _lock(mutex)
+        ref sh = self.box[0]
+        var gen = sh.next_generation
+        sh.next_generation += 1
+        var root = PollRoot(key, mode, gen, scan.entries.copy(), scan.root_error)
+        var idx = _find_root(sh.roots, key)
+        if idx >= 0:
+            sh.roots[idx] = root^
+        else:
+            var at = 0
+            while at < len(sh.roots) and path_cmp(sh.roots[at].path, key) < 0:
+                at += 1
+            sh.roots.insert(at, root^)
+        _ = external_call["pthread_cond_broadcast", Int32](self.box[0].cond)
+        _unlock(mutex)
+
+    def unwatch(mut self, path: String) raises:
+        var key = normalize_path(path)
+        var mutex = self.box[0].mutex
+        _lock(mutex)
+        var idx = _find_root(self.box[0].roots, key)
+        if idx >= 0:
+            _ = self.box[0].roots.pop(idx)
+        _unlock(mutex)
+        if idx < 0:
+            raise WatchError.watch_not_found(path)
+
+    def take_events(mut self) -> List[WatchEvent]:
+        """Removes and returns every event queued since the last call."""
+        var mutex = self.box[0].mutex
+        _lock(mutex)
+        var out = self.box[0].events.copy()
+        self.box[0].events = List[WatchEvent]()
+        _unlock(mutex)
+        return out^
+
+    def close(mut self):
+        """Stops the worker, joins it, and frees the mutex and condvar. Idempotent."""
+        if self.stopped:
+            return
+        self.stopped = True
+        _stop_worker(Int(self.box.unsafe_ptr()), self.thread)
+
+    def __deinit__(deinit self):
+        if not self.stopped:
+            _stop_worker(Int(self.box.unsafe_ptr()), self.thread)
