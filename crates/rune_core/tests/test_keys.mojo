@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_core.keys import *
+from rune_core.zeroize import Zeroize, Zeroizing, zeroize_bytes, zeroize_range, zeroize_scalar_int, zeroize_scalar_u8, zeroize_scalar_bool
 
 
 def platforms() -> List[KeyPlatform]:
@@ -246,6 +247,41 @@ def test_key_modifier_state_and_misc() raises:
     assert_true(KeyEvent(Key.Text(" "), Mods.CMD()).is_command(32))
     assert_true(not KeyEvent(Key.Text(" "), Mods()).is_command(32))
     assert_true(opt_eq(KeyEvent(Key.Command(65), Mods.CTRL()).control_binding_on(KeyPlatform.Mac), 97))
+
+
+@fieldwise_init
+struct ZeroSpy(Movable, Zeroize):
+    var val: Int
+
+    def zeroize(mut self):
+        self.val = 0
+
+
+def test_zeroize_helpers() raises:
+    var buf = List[UInt8]()
+    for _ in range(25):
+        buf.append(0xAA)
+    zeroize_range(buf, 1, 24)
+    assert_equal(len(buf), 25)
+    assert_equal(Int(buf[0]), 0xAA)
+    assert_equal(Int(buf[1]), 0)
+    assert_equal(Int(buf[23]), 0)
+    assert_equal(Int(buf[24]), 0xAA)
+    zeroize_bytes(buf)
+    assert_equal(len(buf), 0)
+    var n = 9
+    zeroize_scalar_int(n)
+    assert_equal(n, 0)
+    var u: UInt8 = 200
+    zeroize_scalar_u8(u)
+    assert_equal(Int(u), 0)
+    var b = True
+    zeroize_scalar_bool(b)
+    assert_true(not b)
+    var z = Zeroizing(ZeroSpy(7))
+    assert_equal(z.__repr__(), "Zeroizing { .. }")
+    z.zeroize()
+    assert_equal(z.inner.val, 0)
 
 
 def main() raises:
