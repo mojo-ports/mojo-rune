@@ -9,7 +9,8 @@ trap 'rm -rf "$work_dir"' EXIT
 
 cd "$repo_root"
 CARGO_TARGET_DIR="$work_dir/rust-target" cargo run --offline --quiet \
-    --manifest-path "$golden/Cargo.toml" -- "$font" "$golden/arabic_2k.txt" \
+    --manifest-path "$golden/Cargo.toml" --bin arabic-real-font-golden -- \
+    "$font" "$golden/arabic_2k.txt" \
     > "$work_dir/rust.txt"
 MODULAR_CACHE_DIR="$work_dir/mojo-cache" XDG_DATA_HOME="$work_dir/mojo-data" \
     pixi run mojo build --target-accelerator=none -I crates "$golden/main.mojo" \

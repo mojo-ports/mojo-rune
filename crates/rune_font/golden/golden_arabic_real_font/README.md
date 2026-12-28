@@ -10,20 +10,25 @@ Noto Sans Arabic is unavailable on this Mac. The run uses installed
 RTL direction and script tag `arab`; output comparison includes glyph IDs,
 clusters, and exact advance/offset bits.
 
-The first mismatch is sample 0 in the `plain` category, `طريق`. Clusters are
-the same (`6, 4, 2, 0`), but every glyph ID differs: Rust `332, 362, 272,
-292`; Mojo `335, 363, 273, 293`. One advance also differs at cluster 4
-(`1152458752` Rust, `1143209984` Mojo); offsets are zero. This is an Arabic
-contextual-form lookup mismatch, before harakat or punctuation cases. The
-production Arabic joining/preprocessing path is not wired through ShapePlan,
-so this corpus records the baseline without changing `shaper.mojo`.
+The Rust oracle enables the upstream `aat` feature. With that configuration,
+`طريق` (sample 0) matches exactly: both engines return glyphs `335, 363, 273,
+293` with matching clusters and position bits. The earlier apparent type-1
+mismatch came from this golden's Rust dependency omitting `aat`, which meant
+Rust skipped `morx` entirely. `run_feature_diagnosis.sh` now reports parity for
+all nine isolated subtables, including type 1 subtable 2 (coverage
+`0x40000001`, feature flag `0x4`).
 
-`run_feature_diagnosis.sh` isolates the cause on this font. Its cmap results
-match for the four input codepoints. Turning off each of `isol`, `fina`,
+The full corpus still has a later mismatch at sample 1608 in
+`mixed_digits_punctuation_controls`: `‏نص عربي [مدينة] كتاب: جديد`. All
+preceding glyphs match. At cluster 0 Rust emits missing glyph 0 with advance
+bits `1148715008`; Mojo emits glyph 3 with advance bits `0`. This is the
+remaining corpus discrepancy; it is separate from the type-1 contextual
+substitution path.
+
+`run_feature_diagnosis.sh` probes the subtable path on this font. Its cmap
+results match for the four input codepoints. Turning off each of `isol`, `fina`,
 `medi`, `init`, `rlig`, `rclt`, `calt`, `liga`, `clig`, `mark`, and `mkmk`
 individually leaves both engines' outputs unchanged. The AAT `morx` table has
-one chain and nine subtables; reproducing that chain with only subtable 2
-(type 1, coverage `0x40000001`, feature flag `0x4`) still yields the mismatch.
-Each of the other eight isolated subtables yields Rust/Mojo parity. The
-remaining defect is therefore in the AAT contextual-substitution path rather
-than cmap or an OpenType feature-stage choice.
+one chain and nine subtables. Reproducing each chain with only one subtable
+yields Rust/Mojo parity for all nine. The first discrepancy in the full corpus
+is now the cluster-0 missing-glyph case described above, not AAT type 1.
