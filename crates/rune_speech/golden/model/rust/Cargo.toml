@@ -1,0 +1,10 @@
+[package]
+name = "golden_model"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune-speech = { path = "../../../../../upstream/src/crates/rune-speech" }
+
+[workspace]
