@@ -1,0 +1,6 @@
+[package]
+name = "golden_aat_kerx_f4_apply"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]

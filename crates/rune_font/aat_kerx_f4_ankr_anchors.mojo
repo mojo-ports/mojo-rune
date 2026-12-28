@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Resolve kerx format-4 action records through an ankr table."""
 
-from rune_font.aat_ankr import aat_ankr_status, aat_ankr_anchor
+from rune_font.aat_ankr import aat_ankr_status
+from rune_font.aat_ankr_generic_table import aat_ankr_generic_table_anchor
 
 
 def _kerx_f4a_u16(data: Span[UInt8, _], off: Int) -> Optional[UInt16]:
@@ -21,8 +22,8 @@ def aat_kerx_f4_ankr_anchors(
     var curr_idx = _kerx_f4a_u16(actions, Int(base + 2))
     if not mark_idx or not curr_idx:
         return Optional[Tuple[Int32, Int32, Int32, Int32]]()
-    var mark = aat_ankr_anchor(ankr_data, mark_gid, mark_idx.value())
-    var curr = aat_ankr_anchor(ankr_data, curr_gid, curr_idx.value())
+    var mark = aat_ankr_generic_table_anchor(ankr_data, mark_gid, mark_idx.value())
+    var curr = aat_ankr_generic_table_anchor(ankr_data, curr_gid, curr_idx.value())
     var mx: Int32 = 0
     var my: Int32 = 0
     var cx: Int32 = 0

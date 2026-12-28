@@ -28,8 +28,12 @@ from rune_unicode.utf8 import cp_at, utf8_len
 from rune_font.value import resolve_attachments
 from rune_font.aat_kerx_glyphinfo import aat_kerx_apply_glyphinfo
 from rune_font.aat_kerx_header import parse_aat_kerx_header
+from rune_font.aat_morx_header import parse_aat_morx_header
+from rune_font.aat_select_tables import aat_select_tables
 
 comptime AAT_KERX = Tag.new("kerx")
+comptime AAT_ANKR = Tag.new("ankr")
+comptime AAT_MORX = Tag.new("morx")
 
 
 @fieldwise_init
@@ -199,6 +203,7 @@ struct ShapePlan:
     var gpos: Optional[Gpos]
     var kern: Optional[Kern]
     var kerx_data: Optional[List[UInt8]]
+    var ankr_data: Optional[List[UInt8]]
     var use_kerx: Bool
     var gsub_lookups: List[LookupEntry]
     var gpos_lookups: List[LookupEntry]
@@ -242,6 +247,7 @@ struct ShapePlan:
         self.gpos = None
         self.kern = None
         self.kerx_data = None
+        self.ankr_data = None
         self.use_kerx = False
         self.gsub_lookups = List[LookupEntry]()
         self.gpos_lookups = List[LookupEntry]()
@@ -253,10 +259,16 @@ struct ShapePlan:
         if gpos_bytes:
             self.gpos = Gpos(gpos_bytes.take())
         self.kerx_data = font.table_data(AAT_KERX)
+        self.ankr_data = font.table_data(AAT_ANKR)
+        var morx_data = font.table_data(AAT_MORX)
+        var valid_morx = False
+        if morx_data:
+            valid_morx = Bool(parse_aat_morx_header(Span(morx_data.value())))
         var valid_kerx = False
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
-        self.use_kerx = valid_kerx and (not Bool(self.gpos) or not Bool(self.gsub))
+        var selected_aat = aat_select_tables(valid_morx, valid_kerx, Bool(self.gsub), Bool(self.gpos))
+        self.use_kerx = selected_aat.use_kerx
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
         if self.gsub:
@@ -365,8 +377,12 @@ struct ShapePlan:
                 if is_kern_enabled_at(self.kern_enabled, features, Int(glyph.cluster)):
                     enabled_kerx_clusters.append(glyph.cluster)
             var kerx_budget = UInt32(len(glyphs) * 64 + 4096)
+            var ankr_bytes = List[UInt8]()
+            if self.ankr_data:
+                ankr_bytes = self.ankr_data.value().copy()
             aat_kerx_apply_glyphinfo(
-                Span(self.kerx_data.value()), is_rtl, Span(enabled_kerx_clusters), glyphs, kerx_budget,
+                Span(self.kerx_data.value()), Span(ankr_bytes), font, self.coords,
+                is_rtl, Span(enabled_kerx_clusters), glyphs, kerx_budget,
             )
         if self.kern and len(glyphs) >= 2:
             var previous = -1

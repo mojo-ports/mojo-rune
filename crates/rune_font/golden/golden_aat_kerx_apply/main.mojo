@@ -37,7 +37,8 @@ def main() raises:
                     UInt8(Int(String(fields[5]))), Int32(Int(String(fields[6]))),
                 ))
             var budget = UInt32(Int(String(p[2])))
-            aat_kerx_apply(Span(data), String(p[1]) == "1", Span(enabled), glyphs, budget)
+            var ankr = List[UInt8]()
+            aat_kerx_apply(Span(data), Span(ankr), String(p[1]) == "1", Span(enabled), glyphs, budget)
             var out = String()
             for i in range(len(glyphs)):
                 if i > 0:

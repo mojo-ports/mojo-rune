@@ -9,6 +9,8 @@ from rune_font.aat_kerx_format0 import aat_kerx_format0_pair
 from rune_font.aat_kerx_format2 import aat_kerx_format2_pair
 from rune_font.aat_kerx_format6 import aat_kerx_format6_pair
 from rune_font.aat_kerx_f1_apply import AatKerxF1Glyph, aat_kerx_f1_apply
+from rune_font.aat_kerx_f4_apply import aat_kerx_f4_apply
+from rune_font.sfnt import FontRef
 
 
 def _kerx_apply_flip(mut glyphs: List[AatKerxF1Glyph]):
@@ -56,8 +58,9 @@ def _kerx_apply_simple(
 
 
 def aat_kerx_apply(
-    data: Span[UInt8, _], is_rtl: Bool, enabled_clusters: Span[UInt32, _],
+    data: Span[UInt8, _], ankr_data: Span[UInt8, _], is_rtl: Bool, enabled_clusters: Span[UInt32, _],
     mut glyphs: List[AatKerxF1Glyph], mut budget: UInt32,
+    font: Optional[FontRef] = None, coords: List[Int16] = List[Int16](),
 ):
     if len(glyphs) < 2 or budget == 0:
         return
@@ -96,6 +99,8 @@ def aat_kerx_apply(
             aat_kerx_f1_apply(sub[12:], h[2], coverage.cross_stream, enabled_clusters, glyphs, budget)
         elif coverage.format == 2 and h[2] == 0:
             _kerx_apply_simple(sub, coverage.format, h[2], coverage.cross_stream, enabled_clusters, glyphs)
+        elif coverage.format == 4:
+            aat_kerx_f4_apply(sub[12:], ankr_data, glyphs, budget, font, coords)
         elif coverage.format == 6:
             _kerx_apply_simple(sub, coverage.format, h[2], coverage.cross_stream, enabled_clusters, glyphs)
         if reverse:
