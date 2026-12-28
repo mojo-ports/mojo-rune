@@ -7,8 +7,9 @@ methods with default bodies (`add`, `sub`, `scale`, `distance`, `lerp`) are free
 Rust tuples and arrays are `Pair[A, B]`, `Triple[A, B, C]` and `Arr[T, N]`; `Color::to_oklab` etc.
 return `SIMD[float32, 4]` (lane 3 unused) where Rust returns `[f32; 3]`.
 """
-from std.math import isfinite, sqrt, cbrt, pow, copysign
+from std.math import isfinite, sqrt, copysign
 from std.memory import bitcast
+from std.ffi import external_call
 from rune_motion.math import sin_cos
 
 comptime MAX_LANES = 16
@@ -327,23 +328,31 @@ struct Transform(Animatable, Defaultable, Equatable):
 comptime PREMUL_ALPHA_EPS: Float32 = 1e-6
 
 
+def _host_cbrtf(x: Float32) -> Float32:
+    return external_call["cbrtf", Float32](x)
+
+
+def _host_powf(x: Float32, y: Float32) -> Float32:
+    return external_call["powf", Float32](x, y)
+
+
 def srgb_decode(c: Float32) -> Float32:
     if c <= 0.04045:
         return c / 12.92
-    return pow((c + 0.055) / 1.055, Float32(2.4))
+    return _host_powf((c + 0.055) / 1.055, Float32(2.4))
 
 
 def srgb_encode(c: Float32) -> Float32:
     if c <= 0.0031308:
         return c * 12.92
-    return 1.055 * pow(c, Float32(1.0) / Float32(2.4)) - 0.055
+    return 1.055 * _host_powf(c, Float32(1.0) / Float32(2.4)) - 0.055
 
 
 def linear_to_oklab(r: Float32, g: Float32, b: Float32) -> V3:
     """Linear sRGB to OKLab `[L, a, b, 0]` (Ottosson's matrices)."""
-    var l = cbrt(0.41222147 * r + 0.53633255 * g + 0.051445995 * b)
-    var m = cbrt(0.2119035 * r + 0.6806995 * g + 0.10739696 * b)
-    var s = cbrt(0.08830246 * r + 0.28171885 * g + 0.6299787 * b)
+    var l = _host_cbrtf(0.41222147 * r + 0.53633255 * g + 0.051445995 * b)
+    var m = _host_cbrtf(0.2119035 * r + 0.6806995 * g + 0.10739696 * b)
+    var s = _host_cbrtf(0.08830246 * r + 0.28171885 * g + 0.6299787 * b)
     return V3(
         0.21045426 * l + 0.7936178 * m - 0.004072047 * s,
         1.9779985 * l - 2.4285922 * m + 0.4505937 * s,

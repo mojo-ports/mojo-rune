@@ -294,5 +294,228 @@ def test_set_transition_promotes_only_when_the_insertion_look_changes() raises:
     assert_true(not s.is_resting(NodeId(1)))
 
 
+def test_resting_presence_exit_match_geometry_and_store_mutation_work_identically() raises:
+    var lz = Scene()
+    var eg = Scene()
+    var root = NodeId(1)
+    var a = NodeId(2)
+    var b = NodeId(3)
+    var c = NodeId(4)
+    var root_r = Rect(0.0, 0.0, 400.0, 300.0)
+    var a_r = Rect(10.0, 10.0, 80.0, 30.0)
+    var b_r = Rect(200.0, 100.0, 120.0, 44.0)
+    var c_r = Rect(10.0, 60.0, 90.0, 24.0)
+    var rs = lz.insert_lazy_resting(
+        root, Optional[NodeId](), Optional[UInt32](), root_r, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    _ = lz.insert_lazy_resting(
+        a, Optional[NodeId](root), Optional[UInt32](rs), a_r, 1.0, Corners.all(4.0), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    _ = lz.insert_lazy_resting(
+        b, Optional[NodeId](root), Optional[UInt32](rs), b_r, 1.0, Corners.all(12.0), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    _ = lz.insert_lazy_resting(
+        c, Optional[NodeId](root), Optional[UInt32](rs), c_r, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    eg.insert(root, NodeSpec(root_r), Mount.Initial)
+    eg.insert(a, NodeSpec(a_r).with_parent(root).with_radius(Corners.all(4.0)), Mount.Initial)
+    eg.insert(b, NodeSpec(b_r).with_parent(root).with_radius(Corners.all(12.0)), Mount.Initial)
+    eg.insert(c, NodeSpec(c_r).with_parent(root), Mount.Initial)
+    _ = lz.frame_at(0.0)
+    _ = eg.frame_at(0.0)
+
+    # 1. Matched geometry from resting a to resting b.
+    lz.match_geometry(a, b, LayoutAnim.from_spring(SMOOTH()))
+    eg.match_geometry(a, b, LayoutAnim.from_spring(SMOOTH()))
+    assert_true(not lz.contains(a))
+    assert_true(not eg.contains(a))
+
+    # 2. Presence exit on resting c.
+    lz.remove(c)
+    eg.remove(c)
+    assert_true(lz.phase(c).value().is_exiting())
+
+    # 3. Direct store mutation on a newly mounted resting sibling.
+    var d = NodeId(5)
+    var d_r = Rect(10.0, 120.0, 50.0, 20.0)
+    _ = lz.insert_lazy_resting(
+        d, Optional[NodeId](root), Optional[UInt32](), d_r, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    eg.insert(d, NodeSpec(d_r).with_parent(root), Mount.Initial)
+    _ = lz.frame_at(1.0 / 60.0)
+    _ = eg.frame_at(1.0 / 60.0)
+    _ = lz.store_mut().set(d, prop_OPACITY(), F32(1.0))
+    _ = eg.store_mut().set(d, prop_OPACITY(), F32(1.0))
+    _ = lz.store_mut().animate(d, prop_OPACITY(), F32(0.2), Anim.from_spring(SMOOTH()))
+    _ = eg.store_mut().animate(d, prop_OPACITY(), F32(0.2), Anim.from_spring(SMOOTH()))
+
+    for step in range(2, 31):
+        var t = Float64(step) / 60.0
+        _ = lz.frame_at(t)
+        _ = eg.frame_at(t)
+        var ids = [root, b, d]
+        for i in range(3):
+            assert_equal(sig(lz.presented(ids[i]).value()), sig(eg.presented(ids[i]).value()))
+        assert_true(Bool(lz.phase(c)) == Bool(eg.phase(c)))
+        if lz.phase(c):
+            assert_true(lz.phase(c).value() == eg.phase(c).value())
+        if lz.presented(c) and eg.presented(c):
+            assert_equal(sig(lz.presented(c).value()), sig(eg.presented(c).value()))
+    _ = lz.frame_at(5.0)
+    _ = eg.frame_at(5.0)
+    assert_true(not lz.contains(c))
+    assert_true(not eg.contains(c))
+
+
+def test_pending_store_mut_frame_is_overridden_by_land_frame_and_instant_set_frame() raises:
+    var lz = Scene()
+    var eg = Scene()
+    var root = NodeId(1)
+    var n1 = NodeId(2)
+    var n2 = NodeId(3)
+    var n3 = NodeId(4)
+    var root_r = Rect(0.0, 0.0, 400.0, 300.0)
+    var r_a = Rect(10.0, 10.0, 50.0, 20.0)
+    var r_b = Rect(90.0, 90.0, 80.0, 40.0)
+    var r_c = Rect(200.0, 40.0, 60.0, 24.0)
+    var rs = lz.insert_lazy_resting(
+        root, Optional[NodeId](), Optional[UInt32](), root_r, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    for id in [n1, n2, n3]:
+        _ = lz.insert_lazy_resting(
+            id, Optional[NodeId](root), Optional[UInt32](rs), r_a, 1.0, Corners(), Color.TRANSPARENT(),
+            Optional[Transition](), False, 0.0,
+        )
+    eg.insert(root, NodeSpec(root_r), Mount.Initial)
+    for id in [n1, n2, n3]:
+        eg.insert(id, NodeSpec(r_a).with_parent(root), Mount.Initial)
+    _ = lz.frame_at(0.0)
+    _ = eg.frame_at(0.0)
+
+    # 1. store_mut().set(n1, FRAME, B) then land_frame(n1, C): C wins.
+    _ = lz.store_mut().set(n1, prop_FRAME(), r_b)
+    _ = eg.store_mut().set(n1, prop_FRAME(), r_b)
+    lz.land_frame(n1, r_c)
+    eg.land_frame(n1, r_c)
+
+    # 2. store_mut().set(n2, FRAME, B) then land_frame(n2, A): A wins.
+    _ = lz.store_mut().set(n2, prop_FRAME(), r_b)
+    _ = eg.store_mut().set(n2, prop_FRAME(), r_b)
+    lz.land_frame(n2, r_a)
+    eg.land_frame(n2, r_a)
+
+    # 3. store_mut().set(n3, FRAME, B) then set_frame(n3, C, INSTANT): C wins.
+    _ = lz.store_mut().set(n3, prop_FRAME(), r_b)
+    _ = eg.store_mut().set(n3, prop_FRAME(), r_b)
+    lz.set_frame(n3, r_c, LayoutAnim.INSTANT())
+    eg.set_frame(n3, r_c, LayoutAnim.INSTANT())
+
+    _ = lz.frame_at(1.0 / 60.0)
+    _ = eg.frame_at(1.0 / 60.0)
+    assert_true(lz.presented(n1).value().rect == r_c)
+    assert_true(lz.presented(n2).value().rect == r_a)
+    assert_true(lz.presented(n3).value().rect == r_c)
+    var ids = [root, n1, n2, n3]
+    for i in range(4):
+        assert_equal(sig(lz.presented(ids[i]).value()), sig(eg.presented(ids[i]).value()))
+
+
+def test_pixel_scale_change_emits_changed_and_paint_changed_for_resting_nodes() raises:
+    var lz = Scene()
+    var eg = Scene()
+    lz.set_pixel_scale(1.5)
+    eg.set_pixel_scale(1.5)
+    var root = NodeId(1)
+    var child = NodeId(2)
+    var grand = NodeId(3)
+    var root_r = Rect(0.3, 0.7, 300.3, 200.7)
+    var child_r = Rect(10.33, 12.66, 120.1, 30.2)
+    var grand_r = Rect(4.17, 5.29, 40.3, 14.7)
+    var rs = lz.insert_lazy_resting(
+        root, Optional[NodeId](), Optional[UInt32](), root_r, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    var cs = lz.insert_lazy_resting(
+        child, Optional[NodeId](root), Optional[UInt32](rs), child_r, 1.0, Corners.all(3.0), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    _ = lz.insert_lazy_resting(
+        grand, Optional[NodeId](child), Optional[UInt32](cs), grand_r, 0.9, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](), False, 0.0,
+    )
+    eg.insert(root, NodeSpec(root_r), Mount.Initial)
+    eg.insert(child, NodeSpec(child_r).with_parent(root).with_radius(Corners.all(3.0)), Mount.Initial)
+    eg.insert(grand, NodeSpec(grand_r).with_parent(child).with_opacity(0.9), Mount.Initial)
+    _ = lz.frame_at(0.0)
+    _ = eg.frame_at(0.0)
+    assert_equal(lz.materialized_len(), 0)
+
+    # A pixel-scale change must emit in changed and paint_changed like the eager scene, without promoting.
+    lz.set_pixel_scale(1.25)
+    eg.set_pixel_scale(1.25)
+    _ = lz.frame_at(1.0 / 60.0)
+    _ = eg.frame_at(1.0 / 60.0)
+    assert_equal(lz.materialized_len(), 0)
+    var lc = lz.changed()
+    var ec = eg.changed()
+    assert_equal(len(lc), len(ec))
+    for i in range(len(lc)):
+        assert_equal(sig(lc[i]), sig(ec[i]))
+    var lp = lz.paint_changed()
+    var ep = eg.paint_changed()
+    assert_equal(len(lp), len(ep))
+    for i in range(len(lp)):
+        assert_equal(lp[i].v, ep[i].v)
+    var ids = [root, child, grand]
+    for i in range(3):
+        assert_equal(sig(lz.presented(ids[i]).value()), sig(eg.presented(ids[i]).value()))
+
+
+def test_set_transition_preserves_prior_insertion_effect_on_resting_node() raises:
+    var lz = Scene()
+    var eg = Scene()
+    var a = NodeId(1)
+    var b = NodeId(2)
+    var rect = Rect(0.0, 0.0, 80.0, 30.0)
+    var scale_tr = Transition.scale(0.9)
+    var blur_tr = Transition.blur(8.0)
+    var id_tr = Transition.identity()
+    _ = lz.insert_lazy_resting(
+        a, Optional[NodeId](), Optional[UInt32](), rect, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](scale_tr), False, 0.0,
+    )
+    _ = lz.insert_lazy_resting(
+        b, Optional[NodeId](), Optional[UInt32](), rect, 1.0, Corners(), Color.TRANSPARENT(),
+        Optional[Transition](id_tr), False, 0.0,
+    )
+    eg.insert(a, NodeSpec(rect).with_transition(scale_tr), Mount.Initial)
+    eg.insert(b, NodeSpec(rect).with_transition(id_tr), Mount.Initial)
+    _ = lz.frame_at(0.0)
+    _ = eg.frame_at(0.0)
+    assert_equal(lz.materialized_len(), 0)
+    assert_true(lz.presence_scales(a))
+    assert_true(eg.presence_scales(a))
+    assert_true(not lz.presence_scales(b))
+
+    # Replacing a scale transition with a blur keeps the prior insertion effect, as eager set_transition does.
+    lz.set_transition(a, blur_tr)
+    eg.set_transition(a, blur_tr)
+    assert_equal(lz.presence_scales(a), eg.presence_scales(a))
+    assert_true(lz.presence_scales(a))
+
+    # Replacing a landed-identity node's transition keeps it resting without promoting.
+    lz.set_transition(b, scale_tr)
+    eg.set_transition(b, scale_tr)
+    assert_equal(lz.presence_scales(b), eg.presence_scales(b))
+    assert_true(not lz.presence_scales(b))
+    assert_equal(lz.resting_len(), 1)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

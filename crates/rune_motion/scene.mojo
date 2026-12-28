@@ -47,7 +47,8 @@ Deviations from upstream (all of them storage, none changes a presented value):
   (`present_parked_silently`), and `presented` / `is_presented` read as unpresented while the nearest active
   ancestor is unpresented (`resting_chain_presented`). Verified by an op-script golden against upstream
   (see the golden_park driver).
-- Not ported: compaction and `changed_snapshot_limit`. Every node is an active node, which is what upstream's
+- Not ported: compaction. `changed_snapshot_limit` is ported (step 58.4, 2026-12-28: `changed_limit`,
+  `changed_ids_`, `changed_truncated`, `push_changed`). Every node is an active node, which is what upstream's
   materialized nodes are; presented values are computed by the same `compute` arithmetic.
 - `present` always walks `order` with `dirty` / `paint_dirty` / `cascades` flags (upstream's `dirty_all`
   path) instead of the sparse `dirty_slots` path; both produce the same `changed` list.
@@ -474,6 +475,10 @@ struct Scene(Movable):
     var parked_resting_count: Int  # parked roots that were resting when parked
     var parked_clocks: Dict[UInt64, Float32]  # node id -> time scale saved when its clock was frozen
     var parked_exiting: List[NodeId]  # exiting nodes hidden from `exiting()` while parked
+    # changed_snapshot_limit (port 2026-12-28, step 58.4): None keeps every snapshot in `out`.
+    var changed_limit: Optional[Int]
+    var changed_ids_: List[NodeId]  # every emitted id while a limit is set or the frame was truncated
+    var changed_truncated: Bool  # a snapshot was omitted from `out` by the limit on this frame
 
     def __init__(out self):
         self.store = AnimationStore()
@@ -519,6 +524,9 @@ struct Scene(Movable):
         self.parked_resting_count = 0
         self.parked_clocks = Dict[UInt64, Float32]()
         self.parked_exiting = List[NodeId]()
+        self.changed_limit = Optional[Int]()
+        self.changed_ids_ = List[NodeId]()
+        self.changed_truncated = False
 
     # ------------------------------------------------------------------------------------------
     # external.rs: external slots (caller-owned dense indices bound to nodes)
@@ -2531,6 +2539,10 @@ struct Scene(Movable):
         var g = self.store.get(self.nodes[s.value()].id, prop)
         if g:
             return g
+        ref n = self.nodes[s.value()]
+        if n.res and n.pending_frame and prop.id == prop_FRAME().id:
+            # A queued instant frame on a resting node is what `get` reports until the next present.
+            return Optional[T](T.read_lanes(edges_lanes(n.pending_frame.value())))
         return self.base[T](s.value(), prop.id)
 
     def is_resting_at(self, id: NodeId, frame: Rect) -> Bool:
@@ -3587,6 +3599,8 @@ struct Scene(Movable):
         if self.order_dirty:
             self.rebuild_order()
         self.out.clear()
+        self.changed_ids_.clear()
+        self.changed_truncated = False
         self.paint_changed_.clear()
         self.origin_moved_.clear()
         # Written first, so this frame's own values for the same nodes win.
@@ -3615,8 +3629,36 @@ struct Scene(Movable):
             return
         for k in range(len(self.late)):
             self.paint_changed_.append(self.late[k].node)
-            self.out.append(self.late[k].copy())
+            self.push_changed(self.late[k].copy())
         self.late.clear()
+
+    def set_changed_snapshot_limit(mut self, limit: Optional[Int]):
+        # Port of upstream `set_changed_snapshot_limit` (control.rs), step 58.4.
+        if not limit:
+            if not self.changed_truncated:
+                self.changed_ids_.clear()
+        elif not self.changed_limit and not self.changed_truncated and len(self.out) > 0:
+            self.changed_ids_.clear()
+            for k in range(len(self.out)):
+                self.changed_ids_.append(self.out[k].node)
+        self.changed_limit = limit
+
+    def changed_snapshots_truncated(self) -> Bool:
+        return self.changed_truncated
+
+    def changed_ids(self) -> List[NodeId]:
+        return self.changed_ids_.copy()
+
+    def push_changed(mut self, var p: Presented):
+        # Port of upstream `push_changed_snapshot` (control.rs): with a limit and no trace, snapshots past
+        # the limit are dropped and flag the frame as truncated; every id is still recorded in `changed_ids_`.
+        if self.changed_limit or self.changed_truncated:
+            self.changed_ids_.append(p.node)
+        if self.changed_limit and not self.trace:
+            if len(self.out) >= self.changed_limit.value():
+                self.changed_truncated = True
+                return
+        self.out.append(p^)
 
     def present(mut self):
         """Presents what was set or animated since `frame`, without stepping time."""
@@ -3685,7 +3727,7 @@ struct Scene(Movable):
         if silent:
             # A freshly mounted resting node adopts its pose without emitting anything.
             return
-        self.out.append(p^)
+        self.push_changed(p^)
         if not unchanged:
             self.paint_changed_.append(id)
         if not self.nodes[i].res and self.nodes[i].first_child != NONE and self.resting_live > 0:

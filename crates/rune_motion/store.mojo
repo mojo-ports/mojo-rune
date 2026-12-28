@@ -14,6 +14,7 @@ from std.collections import Dict
 from std.hash import Hasher
 from std.math import isfinite, isnan, inf, nan, log
 from std.os import abort
+from std.sys import size_of
 from rune_motion.curve import Anim, Blend, Curve, Decay, Velocity, layer_start, sanitize_rest_within
 from rune_motion.easing import Easing
 from rune_motion.layer import Eps, Kind, Layer, proportional_tween
@@ -162,6 +163,26 @@ enum Mode(Copyable, ImplicitlyCopyable):
                 return True
             case _:
                 return False
+
+
+def _remap_track(remap: List[UInt32], old_len: Int, x: UInt32) -> UInt32:
+    """Old track index to its compacted index; NONE for NONE, out of range or a dead slot."""
+    if x == NONE or Int(x) >= old_len:
+        return NONE
+    return remap[Int(x)]
+
+
+def _remap_handles(
+    ids: List[TrackId], remap: List[UInt32], old_len: Int, old_meta: List[Meta], new_gen: UInt32
+) -> List[TrackId]:
+    """Track handles that still name a live track (index and generation match before compaction) moved to
+    their new slot and the new generation; stale or dead handles are dropped."""
+    var out = List[TrackId]()
+    for k in range(len(ids)):
+        var i = Int(ids[k].index)
+        if i < old_len and old_meta[i].is_alive() and old_meta[i].generation == ids[k].generation:
+            out.append(TrackId(remap[i], new_gen))
+    return out^
 
 
 def _decay_reaches(x: Float32, v: Float32, b: Float32, k: Float32, eps: Float32) -> Float64:
@@ -1091,6 +1112,176 @@ struct AnimationStore(Movable):
 
     def track_remove_gen(self) -> UInt64:
         return self._track_remove_gen
+
+    # --------------------------------------------------------------------------------------
+    # Storage size and idle track-slot compaction (upstream store.rs `estimated_bytes`,
+    # store/compact.rs `compact_with_remap`, idle branch only)
+
+    def estimated_bytes(self) -> Int:
+        """Heap bytes held by this store's lane, track, pool and map lists (capacity times element
+        size, Mojo layout). Rust's size_of values do not transfer; only the relative sizes matter."""
+        var total = 0
+        total += self.l_target.capacity() * size_of[Float32]()
+        total += self.l_origin.capacity() * size_of[Float32]()
+        total += self.l_value.capacity() * size_of[Float32]()
+        total += self.l_vel.capacity() * size_of[Float32]()
+        total += self.l_layer.capacity() * size_of[Layer]()
+        total += self.l_more.capacity() * size_of[UInt32]()
+        total += self.l_pending.capacity() * size_of[UInt32]()
+        total += self.l_curve.capacity() * size_of[Curve]()
+        total += self.lane_free.capacity() * size_of[List[UInt32]]()
+        for i in range(len(self.lane_free)):
+            total += self.lane_free[i].capacity() * size_of[UInt32]()
+        total += self.t_lane0.capacity() * size_of[UInt32]()
+        total += self.t_n.capacity() * size_of[UInt8]()
+        total += self.t_settle_at.capacity() * size_of[Float64]()
+        total += self.t_next_due.capacity() * size_of[Float64]()
+        total += self.t_slot.capacity() * size_of[UInt32]()
+        total += self.t_meta.capacity() * size_of[Meta]()
+        total += self.t_clock.capacity() * size_of[UInt32]()
+        total += self.t_held.capacity() * size_of[Bool]()
+        total += self.track_free.capacity() * size_of[UInt32]()
+        total += self.clocks.capacity() * size_of[SubClock]()
+        total += self.clock_free.capacity() * size_of[UInt32]()
+        total += self._active.capacity() * size_of[UInt32]()
+        total += self._touched.capacity() * size_of[TrackId]()
+        total += self.set_touched.capacity() * size_of[TrackId]()
+        total += self.touch_node.capacity() * size_of[NodeId]()
+        total += self.touch_prop.capacity() * size_of[PropId]()
+        total += self.starts.capacity() * size_of[TrackId]()
+        total += self.ticked_starts.capacity() * size_of[TrackId]()
+        total += self.extra.capacity() * size_of[Extra]()
+        total += self.pending.capacity() * size_of[Pending]()
+        total += self.events.items.capacity() * size_of[MotionEvent]()
+        # Hash maps: live entries times key plus value size, doubled for the open-addressing slack.
+        total += 2 * len(self.index) * (size_of[IndexKey]() + size_of[UInt32]())
+        total += 2 * len(self.node_head) * (size_of[UInt64]() + size_of[UInt32]())
+        total += 2 * len(self.node_clock) * (size_of[UInt64]() + size_of[UInt32]())
+        return total
+
+    def compact_idle_tracks(mut self) -> List[UInt32]:
+        """Drops dead track slots and renumbers live tracks densely while the store is idle: no
+        active track, no pending lane and no layered extra (queued set_touched and starts are remapped). Lane
+        arrays and the pools are rebuilt with exact capacity, so the old buffers are released.
+
+        Returns the old-to-new track index remap (NONE for dead slots), or an empty list when nothing
+        was compacted. Relocated tracks get a generation above every old one (and `min_generation`
+        moves past it), so stale handles stop matching. Settled events are remapped in place.
+        """
+        if len(self._active) > 0:
+            return List[UInt32]()
+        for l in range(len(self.l_pending)):
+            if self.l_pending[l] != NONE or self.l_more[l] != NONE:
+                return List[UInt32]()
+        var old_len = len(self.t_meta)
+        var remap = List[UInt32]()
+        var live = 0
+        var max_gen = self.min_generation
+        for t in range(old_len):
+            if self.t_meta[t].generation > max_gen:
+                max_gen = self.t_meta[t].generation
+            if self.t_meta[t].is_alive():
+                remap.append(UInt32(live))
+                live += 1
+            else:
+                remap.append(NONE)
+        if live == old_len:
+            return List[UInt32]()
+
+        var new_gen = next_generation(max_gen)
+        var nl_target = List[Float32]()
+        var nl_origin = List[Float32]()
+        var nl_value = List[Float32]()
+        var nl_vel = List[Float32]()
+        var nl_layer = List[Layer]()
+        var nl_more = List[UInt32]()
+        var nl_pending = List[UInt32]()
+        var nl_curve = List[Curve]()
+        var nt_lane0 = List[UInt32]()
+        var nt_n = List[UInt8]()
+        var nt_settle_at = List[Float64]()
+        var nt_next_due = List[Float64]()
+        var nt_slot = List[UInt32]()
+        var nt_meta = List[Meta]()
+        var nt_clock = List[UInt32]()
+        var nt_held = List[Bool]()
+        for t in range(old_len):
+            if not self.t_meta[t].is_alive():
+                continue
+            var l0 = Int(self.t_lane0[t])
+            var n = Int(self.t_n[t])
+            nt_lane0.append(UInt32(len(nl_target)))
+            for l in range(l0, l0 + n):
+                nl_target.append(self.l_target[l])
+                nl_origin.append(self.l_origin[l])
+                nl_value.append(self.l_value[l])
+                nl_vel.append(self.l_vel[l])
+                nl_layer.append(self.l_layer[l].copy())
+                nl_more.append(NONE)
+                nl_pending.append(NONE)
+                nl_curve.append(self.l_curve[l].copy())
+            nt_n.append(self.t_n[t])
+            nt_settle_at.append(self.t_settle_at[t])
+            nt_next_due.append(self.t_next_due[t])
+            nt_slot.append(NONE)
+            nt_clock.append(self.t_clock[t])
+            nt_held.append(self.t_held[t])
+            var m = self.t_meta[t].copy()
+            m.node_next = _remap_track(remap, old_len, m.node_next)
+            m.generation = new_gen
+            nt_meta.append(m^)
+
+        var new_touched = _remap_handles(self._touched, remap, old_len, self.t_meta, new_gen)
+        var new_starts = _remap_handles(self.starts, remap, old_len, self.t_meta, new_gen)
+        var new_ticked = _remap_handles(self.ticked_starts, remap, old_len, self.t_meta, new_gen)
+        var new_set = _remap_handles(self.set_touched, remap, old_len, self.t_meta, new_gen)
+        self._touched = new_touched^
+        self.starts = new_starts^
+        self.ticked_starts = new_ticked^
+        self.set_touched = new_set^
+        self.l_target = nl_target^
+        self.l_origin = nl_origin^
+        self.l_value = nl_value^
+        self.l_vel = nl_vel^
+        self.l_layer = nl_layer^
+        self.l_more = nl_more^
+        self.l_pending = nl_pending^
+        self.l_curve = nl_curve^
+        self.lane_free = List[List[UInt32]]()
+        for _ in range(MAX_LANES + 1):
+            self.lane_free.append(List[UInt32]())
+        self.t_lane0 = nt_lane0^
+        self.t_n = nt_n^
+        self.t_settle_at = nt_settle_at^
+        self.t_next_due = nt_next_due^
+        self.t_slot = nt_slot^
+        self.t_meta = nt_meta^
+        self.t_clock = nt_clock^
+        self.t_held = nt_held^
+        self.track_free = List[UInt32]()
+        self.min_generation = next_generation(new_gen)
+        self.extra = List[Extra]()
+        self.extra_free = NONE
+        self.pending = List[Pending]()
+        self.pending_free = NONE
+
+        var new_index = Dict[IndexKey, UInt32]()
+        for k in self.index.keys():
+            new_index[k] = _remap_track(remap, old_len, self.index.get(k).or_else(NONE))
+        self.index = new_index^
+        var new_heads = Dict[UInt64, UInt32]()
+        for k in self.node_head.keys():
+            new_heads[k] = _remap_track(remap, old_len, self.node_head.get(k).or_else(NONE))
+        self.node_head = new_heads^
+        for i in range(len(self.events.items)):
+            var ev = self.events.items[i].copy()
+            match ev:
+                case MotionEvent.Settled(tid, node, p):
+                    var ni = _remap_track(remap, old_len, tid.index)
+                    self.events.items[i] = MotionEvent.Settled(TrackId(ni, tid.generation), node, p)
+                case _:
+                    pass
+        return remap^
 
     # --------------------------------------------------------------------------------------
     # Raw core

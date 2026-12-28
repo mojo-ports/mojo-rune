@@ -1,0 +1,10 @@
+[package]
+name = "golden_compact_slot_ids"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune-motion = { path = "../../../../../upstream/src/crates/rune-motion" }
+
+[workspace]
