@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+from std.testing import TestSuite, assert_equal
+from rune_core.svg_limits import SvgLimits
+from rune_core.svg_structure import validate_svg_structure
+
+
+def _valid(raw: String) -> Bool:
+    var result = validate_svg_structure(raw, SvgLimits.default())
+    if result:
+        return False
+    return True
+
+
+def test_structure_accepts_geometry_and_metadata_text() raises:
+    assert_equal(_valid("<svg><title>A &amp; B</title><g><path d='M0 0'/></g></svg>"), True)
+
+
+def test_structure_rejects_unknown_nested_and_incomplete_documents() raises:
+    var script = validate_svg_structure("<svg><script/></svg>", SvgLimits.default())
+    assert_equal(script.value().display(), "disallowed element <script>")
+    var nested = validate_svg_structure("<svg><svg/></svg>", SvgLimits.default())
+    assert_equal(nested.value().display(), "nested <svg> is not allowed")
+    var shape_child = validate_svg_structure("<svg><path><g/></path></svg>", SvgLimits.default())
+    assert_equal(shape_child.value().display(), "nested element <g> inside shape tag")
+    var no_shapes = validate_svg_structure("<svg><title>text</title></svg>", SvgLimits.default())
+    assert_equal(no_shapes.value().display(), "SVG draws no geometry")
+    var mismatch = validate_svg_structure("<svg><g></svg>", SvgLimits.default())
+    assert_equal(mismatch.value().display(), "mismatched closing tag </svg> (expected </g>)")
+
+
+def test_structure_enforces_element_depth_and_shape_budgets() raises:
+    var defaults = SvgLimits.default()
+    var shallow = SvgLimits(
+        defaults.max_svg_bytes, defaults.max_output_bytes, 1, defaults.max_elements,
+        defaults.max_shapes, defaults.max_layers, defaults.max_animations,
+        defaults.max_attrs_per_tag, defaults.max_path_bytes, defaults.max_path_commands,
+        defaults.max_points_numbers, defaults.max_keyframes, defaults.max_dash_entries,
+        defaults.min_dash_sum, defaults.max_transform_ops, defaults.min_view_dim,
+        defaults.max_view_dim, defaults.min_dur_secs, defaults.max_clock_secs,
+        defaults.max_repeat_count, defaults.max_coord, defaults.max_stroke_width,
+        defaults.max_scale, defaults.max_skew_deg, defaults.min_spline_y, defaults.max_spline_y,
+    )
+    var depth = validate_svg_structure("<svg><g><path/></g></svg>", shallow)
+    assert_equal(depth.value().display(), "SVG exceeds nesting depth limit (1)")
+
+    var few_shapes = SvgLimits.default()
+    few_shapes.max_shapes = 1
+    var shapes = validate_svg_structure("<svg><path/><circle/></svg>", few_shapes)
+    assert_equal(shapes.value().display(), "SVG exceeds shape limit (1)")
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

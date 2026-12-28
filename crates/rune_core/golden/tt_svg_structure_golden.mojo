@@ -1,0 +1,19 @@
+from rune_core.svg_limits import SvgLimits
+from rune_core.svg_structure import validate_svg_structure
+
+
+def _emit(raw: String):
+    var error = validate_svg_structure(raw, SvgLimits.default())
+    if error:
+        print("error:" + error.value().display())
+    else:
+        print("ok")
+
+
+def main():
+    _emit("<svg><g><path/></g></svg>")
+    _emit("<svg><script/></svg>")
+    _emit("<svg><svg/></svg>")
+    _emit("<svg><path><g/></path></svg>")
+    _emit("<svg><g></svg>")
+    _emit("<svg><title>text</title></svg>")
