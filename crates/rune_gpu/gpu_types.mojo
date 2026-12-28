@@ -377,11 +377,13 @@ struct InternalCounter(Copyable):
 
     def add(mut self, val: Int):
         comptime if TEST_GPU_COUNTERS:
-            self.value = self.value &+ val
+            # Rust fetch_add/fetch_sub on isize wrap on overflow; Mojo `+`/`-` on Int wrap the
+            # same way (probed: Int.MAX + 1 == Int.MIN). Mojo 1.3 has no `&+`/`&-` operator.
+            self.value = self.value + val
 
     def sub(mut self, val: Int):
         comptime if TEST_GPU_COUNTERS:
-            self.value = self.value &- val
+            self.value = self.value - val
 
     def set(mut self, val: Int):
         comptime if TEST_GPU_COUNTERS:
