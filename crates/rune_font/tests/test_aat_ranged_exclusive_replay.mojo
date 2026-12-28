@@ -62,5 +62,35 @@ def test_adjacent_ranges_replay_exclusive_selectors_at_half_open_boundary() rais
     assert_true(plan.value().groups[2].subtables[1].eligible)
 
 
+def test_overlap_order_and_gap_restore_default_flags() raises:
+    var features = List[Feature]()
+    features.append(Feature.with_range(Tag.new("tnum"), 1, 10, 13))
+    features.append(Feature.with_range(Tag.new("pnum"), 1, 12, 14))
+    features.append(Feature.with_range(Tag.new("tnum"), 1, 16, 17))
+    var clusters = List[UInt32]()
+    for cluster in range(9, 18):
+        clusters.append(UInt32(cluster))
+    var chain = make_chain()
+    var feat = make_exclusive_feat()
+    var plan = aat_morx_plan_clusters(Span(chain), Span(features), Span(feat), Span(clusters), False)
+    assert_true(plan)
+    assert_equal(len(plan.value().groups), 6)
+    assert_equal(Int(plan.value().groups[1].glyph_start), 1)
+    assert_equal(Int(plan.value().groups[1].glyph_end), 3)
+    assert_equal(Int(plan.value().groups[1].active_flags), 3)
+    assert_equal(Int(plan.value().groups[2].glyph_start), 3)
+    assert_equal(Int(plan.value().groups[2].glyph_end), 5)
+    assert_equal(Int(plan.value().groups[2].first_cluster), 12)
+    assert_equal(Int(plan.value().groups[2].last_cluster), 13)
+    assert_equal(Int(plan.value().groups[2].active_flags), 5)
+    assert_false(plan.value().groups[2].subtables[0].eligible)
+    assert_true(plan.value().groups[2].subtables[1].eligible)
+    assert_equal(Int(plan.value().groups[3].first_cluster), 14)
+    assert_equal(Int(plan.value().groups[3].last_cluster), 15)
+    assert_equal(Int(plan.value().groups[3].active_flags), 1)
+    assert_equal(Int(plan.value().groups[4].active_flags), 3)
+    assert_equal(Int(plan.value().groups[5].active_flags), 1)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

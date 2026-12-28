@@ -13,7 +13,7 @@ include!(concat!(env!("AAT_RANGE_ORACLE_DIR"), "/resolve_chain_flags.rs"));
 fn u16(out: &mut Vec<u8>, value: u16) { out.extend(value.to_be_bytes()); }
 fn u32(out: &mut Vec<u8>, value: u32) { out.extend(value.to_be_bytes()); }
 
-fn fixtures() -> (Vec<u8>, Vec<u8>, Vec<Feature>, Vec<u32>) {
+fn fixtures() -> (Vec<u8>, Vec<u8>) {
     let mut chain = Vec::new();
     u32(&mut chain, 1); u32(&mut chain, 64); u32(&mut chain, 2); u32(&mut chain, 2);
     u16(&mut chain, 6); u16(&mut chain, 0); u32(&mut chain, 2); u32(&mut chain, 0xffff_fffd);
@@ -23,26 +23,21 @@ fn fixtures() -> (Vec<u8>, Vec<u8>, Vec<Feature>, Vec<u32>) {
     let mut feat = Vec::new();
     u32(&mut feat, 0x0001_0000); u16(&mut feat, 1); u16(&mut feat, 0); u32(&mut feat, 0);
     u16(&mut feat, 6); u16(&mut feat, 0); u32(&mut feat, 24); u16(&mut feat, 0x8000); u16(&mut feat, 0);
-    let features = vec![
-        Feature::with_range(Tag::new(*b"tnum"), 1, 10, 12),
-        Feature::with_range(Tag::new(*b"pnum"), 1, 12, 13),
-    ];
-    (chain, feat, features, vec![9, 10, 11, 12, 12])
+    (chain, feat)
 }
 
 #[derive(Clone, PartialEq, Eq)]
 struct Sub { kind: u8, coverage: u32, flags: u32, eligible: bool }
 struct Group { start: usize, end: usize, first: u32, last: u32, active: u32, subs: Vec<Sub> }
 
-fn main() {
-    let (chain, feat_bytes, features, clusters) = fixtures();
+fn emit(chain: &[u8], feat_bytes: &[u8], features: &[Feature], clusters: &[u32]) {
     let feat = Feat::parse(&feat_bytes).unwrap();
     let default = u32::from_be_bytes(chain[0..4].try_into().unwrap());
     let entries = &chain[16..40];
     let mut groups: Vec<Group> = Vec::new();
-    for (index, cluster) in clusters.into_iter().enumerate() {
+    for (index, cluster) in clusters.iter().copied().enumerate() {
         let mut active = default;
-        for ranged in &features {
+        for ranged in features {
             if ranged.start <= cluster as usize && (cluster as usize) < ranged.end {
                 let global = Feature::new(ranged.tag, ranged.value);
                 let mut selectors: Vec<FeatureSelector> = Vec::new();
@@ -70,4 +65,19 @@ fn main() {
         print!("]");
     }
     println!();
+}
+
+fn main() {
+    let (chain, feat_bytes) = fixtures();
+    let first_features = vec![
+        Feature::with_range(Tag::new(*b"tnum"), 1, 10, 12),
+        Feature::with_range(Tag::new(*b"pnum"), 1, 12, 13),
+    ];
+    emit(&chain, &feat_bytes, &first_features, &[9, 10, 11, 12, 12]);
+    let overlap_and_gap_features = vec![
+        Feature::with_range(Tag::new(*b"tnum"), 1, 10, 13),
+        Feature::with_range(Tag::new(*b"pnum"), 1, 12, 14),
+        Feature::with_range(Tag::new(*b"tnum"), 1, 16, 17),
+    ];
+    emit(&chain, &feat_bytes, &overlap_and_gap_features, &[9, 10, 11, 12, 13, 14, 15, 16, 17]);
 }

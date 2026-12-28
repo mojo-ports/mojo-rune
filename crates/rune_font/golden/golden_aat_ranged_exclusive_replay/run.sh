@@ -25,4 +25,4 @@ MODULAR_CACHE_DIR="$work_dir/mojo-cache" XDG_DATA_HOME="$work_dir/mojo-data" \
   crates/rune_font/golden/golden_aat_ranged_exclusive_replay/main.mojo -o "$work_dir/mojo"
 "$work_dir/mojo" > "$work_dir/mojo.txt"
 diff -u "$work_dir/rust.txt" "$work_dir/mojo.txt"
-printf 'Rust and Mojo matched the adjacent exclusive-selector range case.\n'
+printf 'Rust and Mojo matched both exclusive-selector range cases.\n'
