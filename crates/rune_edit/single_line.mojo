@@ -8,6 +8,7 @@ Text and selection indices use UTF-8 bytes, with indices clamped to scalar bound
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_unicode.lookup import lookup
 from rune_unicode.utf8 import cp_at, floor_boundary, prev_cp_start, utf8_len
+from rune_edit.budget import BudgetScope, EditOrigin, InputBudget, LengthUnit, chars, fit_prefix
 
 
 enum Key(Copyable, ImplicitlyCopyable):
@@ -81,11 +82,36 @@ struct TextEdit:
     var text: String
     var anchor: Int
     var focus: Int
+    var input_budget: Optional[InputBudget]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
         self.focus = self.anchor
         self.text = text^
+        self.input_budget = None
+
+    def set_input_budget(mut self, budget: Optional[InputBudget]):
+        self.input_budget = budget
+
+    def with_input_budget(var self, budget: InputBudget) -> Self:
+        self.input_budget = Optional[InputBudget](budget)
+        return self^
+
+    def get_input_budget(self) -> Optional[InputBudget]:
+        return self.input_budget
+
+    def set_max_len(mut self, max_len: Optional[Int]):
+        if max_len:
+            self.input_budget = Optional[InputBudget](chars(max_len.value()))
+        else:
+            self.input_budget = None
+
+    def max_len(self) -> Optional[Int]:
+        if self.input_budget:
+            var budget = self.input_budget.value()
+            if budget.unit == LengthUnit.Chars and budget.scope == BudgetScope.AllEdits:
+                return Optional[Int](budget.max())
+        return None
 
     def range(self) -> Tuple[Int, Int]:
         var bytes = self.text.as_bytes()
@@ -106,25 +132,35 @@ struct TextEdit:
         var bounds = self.range()
         return String(self.text[byte=bounds[0]:bounds[1]])
 
-    def _replace(mut self, start: Int, end: Int, text: String):
-        if self.text[byte=start:end] != text:
-            var replaced = String(self.text[byte=:start]) + text + self.text[byte=end:]
+    def _replace(mut self, start: Int, end: Int, text: String, origin: EditOrigin):
+        var accepted = text.copy()
+        if self.input_budget:
+            var budget = self.input_budget.value()
+            if budget.applies_to(origin):
+                var retained = String(self.text[byte=:start]) + self.text[byte=end:]
+                var used = budget.measure(retained)
+                var room = max(0, budget.max() - used)
+                accepted = fit_prefix(text, room, budget.unit)
+        if self.text[byte=start:end] != accepted:
+            var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^
-        self.anchor = start + text.byte_length()
+        self.anchor = start + accepted.byte_length()
         self.focus = self.anchor
 
     def insert(mut self, text: String):
         """Replace the selection with programmatic text."""
         var bounds = self.range()
-        self._replace(bounds[0], bounds[1], text)
+        self._replace(bounds[0], bounds[1], text, EditOrigin.Programmatic)
 
     def paste(mut self, text: String):
-        self.insert(sanitize_single_line(text))
+        var bounds = self.range()
+        self._replace(bounds[0], bounds[1], sanitize_single_line(text), EditOrigin.User)
 
     def commit_composed(mut self, text: String):
         var clean = sanitize_single_line(text)
         if clean.byte_length() != 0:
-            self.insert(clean)
+            var bounds = self.range()
+            self._replace(bounds[0], bounds[1], clean, EditOrigin.User)
 
     def key_text(mut self, text: String):
         var bytes = text.as_bytes()
@@ -184,14 +220,14 @@ struct TextEdit:
                 if start != bounds[1] or start > 0:
                     if start == bounds[1]:
                         start = prev_backspace(self.text, start)
-                    self._replace(start, bounds[1], "")
+                    self._replace(start, bounds[1], "", EditOrigin.User)
             case Key.Delete:
                 var bounds = self.range()
                 var end = bounds[1]
                 if bounds[0] != end or end < self.text.byte_length():
                     if bounds[0] == end:
                         end = next_grapheme_boundary(self.text, end)
-                    self._replace(bounds[0], end, "")
+                    self._replace(bounds[0], end, "", EditOrigin.User)
             case Key.Enter:
                 return EditOutcome(True, False)
             case Key.Escape:

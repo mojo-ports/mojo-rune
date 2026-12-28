@@ -1,6 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/input_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from rune_edit.budget import InputBudget, LengthUnit, BudgetScope, chars, utf16_user
 from rune_edit.single_line import Key, TextEdit
 
 
@@ -75,6 +76,37 @@ def test_enter_submits_and_escape_blurs() raises:
     assert_false(escape.submit)
     assert_true(escape.blur)
     assert_equal(edit.text, "text")
+
+
+def test_input_budget_limits_whole_graphemes_after_selection_replacement() raises:
+    var edit = TextEdit("ab").with_input_budget(chars(3))
+    edit.set_selection(0, 1)
+    edit.paste("é👩‍🔬x")
+    assert_equal(edit.text, "éb")
+    assert_equal(edit.focus, 2)
+
+    var room = TextEdit("a").with_input_budget(InputBudget(4, LengthUnit.Chars, BudgetScope.AllEdits))
+    room.paste("👩‍🔬x")
+    assert_equal(room.text, "a👩‍🔬")
+
+
+def test_user_only_budget_keeps_programmatic_insert_unrestricted() raises:
+    var edit = TextEdit("").with_input_budget(utf16_user(3))
+    edit.insert("👩")
+    assert_equal(edit.text, "👩")
+    edit.paste("a👩")
+    assert_equal(edit.text, "👩a")
+
+
+def test_legacy_max_len_sets_and_clears_scalar_budget() raises:
+    var edit = TextEdit("")
+    edit.set_max_len(Optional[Int](2))
+    edit.paste("aéx")
+    assert_equal(edit.text, "aé")
+    assert_equal(edit.max_len().value(), 2)
+    edit.set_input_budget(None)
+    edit.insert("x")
+    assert_equal(edit.text, "aéx")
 
 
 def main() raises:

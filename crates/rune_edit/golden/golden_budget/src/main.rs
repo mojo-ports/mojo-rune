@@ -1,5 +1,5 @@
 use rune_edit::BudgetScope;
-use rune_edit::{InputBudget, LengthUnit};
+use rune_edit::{InputBudget, LengthUnit, TextEdit};
 use rune_text_types::segmenter::grapheme_indices;
 
 fn hex(text: &str) -> String {
@@ -44,4 +44,19 @@ fn main() {
     let user = InputBudget::utf16_user(7);
     println!("scope {} {}", all.max(), usize::from(all.scope() == BudgetScope::AllEdits));
     println!("scope {} {}", user.max(), usize::from(user.scope() == BudgetScope::UserInputOnly));
+    let mut replaced = TextEdit::new("ab").with_input_budget(InputBudget::chars(3));
+    replaced.set_selection(0, 1);
+    replaced.paste("é👩‍🔬x");
+    println!("edit {} {} {}", hex(&replaced.text), replaced.anchor, replaced.focus);
+    let mut input_only = TextEdit::new("").with_input_budget(InputBudget::utf16_user(3));
+    input_only.insert("👩");
+    input_only.paste("a👩");
+    println!("edit {} {} {}", hex(&input_only.text), input_only.anchor, input_only.focus);
+    let mut legacy = TextEdit::new("");
+    legacy.set_max_len(Some(2));
+    legacy.paste("aéx");
+    println!("legacy {} {}", hex(&legacy.text), legacy.max_len().unwrap());
+    legacy.set_input_budget(None);
+    legacy.insert("x");
+    println!("legacy {}", hex(&legacy.text));
 }
