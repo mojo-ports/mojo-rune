@@ -74,10 +74,13 @@ def main():
     var large_text = String(capacity_bytes=600_000)
     for _ in range(600_000):
         large_text += "x"
-    var large = TextEdit(large_text^)
-    large.set_caret(600_000)
-    large.insert("a")
-    large.insert("b")
+    var other_text = String(capacity_bytes=600_000)
+    for _ in range(600_000):
+        other_text += "y"
+    var large = TextEdit("")
+    large.insert(large_text.copy())
+    large.set_selection(0, 600_000)
+    large.insert(other_text)
     emit_len("large", large)
     large.undo()
     emit_len("large-undo", large)

@@ -192,13 +192,14 @@ def test_history_byte_limit_keeps_newest_large_step() raises:
     var large = String(capacity_bytes=600_000)
     for _ in range(600_000):
         large += "x"
-    var edit = TextEdit(large^)
-    edit.set_caret(600_000)
-    edit.insert("a")
-    edit.insert("b")
-    assert_equal(edit.history_len(), (2, 0))
-    edit.undo()
-    assert_equal(edit.text.byte_length(), 600_001)
+    var other = String(capacity_bytes=600_000)
+    for _ in range(600_000):
+        other += "y"
+    var edit = TextEdit("")
+    edit.insert(large.copy())
+    edit.set_selection(0, 600_000)
+    edit.insert(other)
+    assert_equal(edit.history_len(), (1, 0))
     edit.undo()
     assert_equal(edit.text.byte_length(), 600_000)
 

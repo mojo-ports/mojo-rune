@@ -86,6 +86,31 @@ def prev_backspace(text: String, at: Int) -> Int:
     return start if zwj and pictographic else prev_cp_start(bytes, end)
 
 
+def changed_byte_cost(before: String, after: String) -> Int:
+    """Count the changed UTF-8 hunk, trimming common prefix and suffix like Rust history."""
+    var old = before.as_bytes()
+    var new = after.as_bytes()
+    var prefix = 0
+    while prefix < len(old) and prefix < len(new) and old[prefix] == new[prefix]:
+        prefix += 1
+    prefix = min(floor_boundary(old, prefix), floor_boundary(new, prefix))
+    var suffix = 0
+    while (
+        suffix < len(old) - prefix
+        and suffix < len(new) - prefix
+        and old[len(old) - suffix - 1] == new[len(new) - suffix - 1]
+    ):
+        suffix += 1
+    while suffix > 0 and (
+        floor_boundary(old, len(old) - suffix) != len(old) - suffix
+        or floor_boundary(new, len(new) - suffix) != len(new) - suffix
+    ):
+        suffix -= 1
+    var removed = len(old) - prefix - suffix
+    var inserted = len(new) - prefix - suffix
+    return max(1, removed + inserted)
+
+
 struct TextEdit:
     var text: String
     var anchor: Int
@@ -211,7 +236,8 @@ struct TextEdit:
                 history_kind == 2 and self.history_run == 2
             )
             if not joins_open_run:
-                var change_cost = max(1, end - start + accepted.byte_length())
+                var removed = String(self.text[byte=start:end])
+                var change_cost = changed_byte_cost(removed, accepted)
                 self.undo_stack.append(
                     EditSnapshot(self.text.copy(), self.anchor, self.focus, change_cost)
                 )

@@ -64,10 +64,11 @@ fn main() {
     emit("delete-type-undo", &deleted);
 
     let large_text = "x".repeat(600_000);
-    let mut large = TextEdit::new(&large_text);
-    large.set_caret(600_000);
-    large.insert("a");
-    large.insert("b");
+    let other_text = "y".repeat(600_000);
+    let mut large = TextEdit::new("");
+    large.insert(&large_text);
+    large.set_selection(0, 600_000);
+    large.insert(&other_text);
     emit_len("large", &large);
     large.undo();
     emit_len("large-undo", &large);
