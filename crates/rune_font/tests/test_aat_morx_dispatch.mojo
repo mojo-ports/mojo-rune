@@ -1,7 +1,11 @@
 """Ordered execution tests for compatible featureless morx subtables."""
 from std.testing import assert_equal, assert_true, TestSuite
 from rune_font.be import Tag
-from rune_font.aat_morx_dispatch import aat_morx_apply_dispatch, aat_morx_dispatch_supported
+from rune_font.aat_morx_dispatch import (
+    aat_morx_apply_dispatch, aat_morx_dispatch_supported,
+    aat_morx_apply_dispatch_with_selectors, aat_morx_dispatch_supported_with_selectors,
+)
+from rune_font.aat_chain_flags import AatFeatureSelection
 from rune_font.gpos import Direction
 from rune_font.otl import GlyphInfo
 from rune_font.sfnt import FontRef
@@ -23,7 +27,7 @@ def append(mut out: List[UInt8], data: List[UInt8]):
         out.append(byte)
 
 
-def mixed_type0_type4() -> List[UInt8]:
+def mixed_type0_type4(with_feature: Bool = False) -> List[UInt8]:
     # Type 0 rearranges [1, 2] to [2, 1]. Type 4 then maps 2 -> 3 and 1 -> 2.
     var body = List[UInt8]()
     pu32(body, 3); pu32(body, 16); pu32(body, 26); pu32(body, 38)
@@ -42,7 +46,12 @@ def mixed_type0_type4() -> List[UInt8]:
     pu32(type4, 12 + len(lookup)); pu32(type4, 4); pu32(type4, 1)
     append(type4, lookup)
     var chain = List[UInt8]()
-    pu32(chain, 1); pu32(chain, 16 + len(type0) + len(type4)); pu32(chain, 0); pu32(chain, 2)
+    var feature_count = 1 if with_feature else 0
+    pu32(chain, 0 if with_feature else 1)
+    pu32(chain, 16 + feature_count * 12 + len(type0) + len(type4))
+    pu32(chain, feature_count); pu32(chain, 2)
+    if with_feature:
+        pu16(chain, 1); pu16(chain, 2); pu32(chain, 1); pu32(chain, 0)
     append(chain, type0); append(chain, type4)
     var table = List[UInt8]()
     pu16(table, 2); pu16(table, 0); pu32(table, 1)
@@ -162,6 +171,22 @@ def test_dispatch_runs_type5_insertion_table() raises:
     assert_equal(len(glyphs), 4)
     assert_equal(Int(glyphs[1].gid), 8)
     assert_equal(Int(glyphs[3].gid), 9)
+
+
+def test_dispatch_resolves_global_morx_feature_selector() raises:
+    var table = mixed_type0_type4(True)
+    var no_selectors = List[AatFeatureSelection]()
+    assert_true(not aat_morx_dispatch_supported_with_selectors(Span(table), False, Span(no_selectors)))
+    var selectors = List[AatFeatureSelection]()
+    selectors.append(AatFeatureSelection(UInt16(1), UInt16(2), False))
+    assert_true(aat_morx_dispatch_supported_with_selectors(Span(table), False, Span(selectors)))
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(0)))
+    glyphs.append(GlyphInfo(UInt16(2), UInt32(1)))
+    var budget = UInt32(100)
+    assert_true(aat_morx_apply_dispatch_with_selectors(Span(table), False, Span(selectors), glyphs, budget))
+    assert_equal(Int(glyphs[0].gid), 3)
+    assert_equal(Int(glyphs[1].gid), 2)
 
 
 def main() raises:

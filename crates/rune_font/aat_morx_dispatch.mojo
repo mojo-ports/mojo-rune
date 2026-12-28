@@ -6,12 +6,13 @@ from rune_font.aat_morx_header import parse_aat_morx_header
 from rune_font.aat_morx_chain_header import parse_aat_morx_chain_header
 from rune_font.aat_morx_chain_subtable import aat_morx_chain_subtable
 from rune_font.aat_morx_coverage import aat_morx_coverage
-from rune_font.aat_morx_subtable_eligible import aat_morx_subtable_eligible
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_morx_apply_type0_table
 from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported, aat_morx_apply_type1_table
 from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported, aat_morx_apply_type2_table
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
 from rune_font.aat_morx_type5_table import aat_morx_type5_table_supported, aat_morx_apply_type5_table
+from rune_font.aat_chain_flags import AatFeatureSelection
+from rune_font.aat_morx_feature_decision import aat_morx_chain_feature_decision
 from rune_font.otl import GlyphInfo
 
 comptime MORX_DISPATCH_MAX_CHAINS = 64
@@ -79,7 +80,15 @@ def _morx_dispatch_one_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
 
 
 def aat_morx_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
-    """Accept featureless chains whose active subtables are supported types 0, 1, 2, or 4."""
+    """Accept featureless chains whose active subtables have supported execution bodies."""
+    var selectors = List[AatFeatureSelection]()
+    return aat_morx_dispatch_supported_with_selectors(data, is_rtl, Span(selectors))
+
+
+def aat_morx_dispatch_supported_with_selectors(
+    data: Span[UInt8, _], is_rtl: Bool, selectors: Span[AatFeatureSelection, _],
+) -> Bool:
+    """Preflight supported feature-selected chains; ranged selectors are not accepted here."""
     var header = parse_aat_morx_header(data)
     if not header or header.value().chain_count == 0 or header.value().chain_count > MORX_DISPATCH_MAX_CHAINS:
         return False
@@ -90,7 +99,7 @@ def aat_morx_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
         if not chain_header:
             return False
         var ch = chain_header.value()
-        if ch.feature_count != 0 or ch.subtable_count > MORX_DISPATCH_MAX_SUBTABLES:
+        if ch.subtable_count > MORX_DISPATCH_MAX_SUBTABLES:
             return False
         var chain_end = UInt64(chain_offset) + UInt64(ch.chain_length)
         if chain_end > UInt64(len(data)):
@@ -100,15 +109,19 @@ def aat_morx_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
             var sub = aat_morx_chain_subtable(chain, UInt32(index))
             if not sub:
                 return False
-            if not aat_morx_subtable_eligible(sub.value().coverage, sub.value().flags, ch.default_flags, False):
+            var decision = aat_morx_chain_feature_decision(
+                chain, selectors, sub.value().coverage, sub.value().flags, False, is_rtl,
+            )
+            if not decision:
+                return False
+            if not decision.value().subtable_eligible:
                 continue
-            var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
-            if coverage.skip_for_direction:
-                continue
+            if decision.value().reverse_glyphs:
+                return False
             var sub_start = Int(sub.value().offset)
             var sub_end = Int(sub.value().offset + sub.value().length)
             var singleton = _morx_dispatch_singleton(
-                header.value().version, ch.default_flags, chain[sub_start:sub_end],
+                header.value().version, decision.value().active_flags, chain[sub_start:sub_end],
             )
             if not _morx_dispatch_one_supported(Span(singleton), is_rtl):
                 return False
@@ -121,7 +134,18 @@ def aat_morx_apply_dispatch(
     data: Span[UInt8, _], is_rtl: Bool, mut glyphs: List[GlyphInfo], mut budget: UInt32,
 ) raises -> Bool:
     """Apply each eligible supported subtable in original chain order, atomically gated first."""
-    if len(glyphs) == 0 or budget == 0 or not aat_morx_dispatch_supported(data, is_rtl):
+    var selectors = List[AatFeatureSelection]()
+    return aat_morx_apply_dispatch_with_selectors(
+        data, is_rtl, Span(selectors), glyphs, budget,
+    )
+
+
+def aat_morx_apply_dispatch_with_selectors(
+    data: Span[UInt8, _], is_rtl: Bool, selectors: Span[AatFeatureSelection, _],
+    mut glyphs: List[GlyphInfo], mut budget: UInt32,
+) raises -> Bool:
+    """Apply active global-feature subtables in original chain order after complete preflight."""
+    if len(glyphs) == 0 or budget == 0 or not aat_morx_dispatch_supported_with_selectors(data, is_rtl, selectors):
         return False
     var header = parse_aat_morx_header(data)
     if not header:
@@ -138,15 +162,18 @@ def aat_morx_apply_dispatch(
             var sub = aat_morx_chain_subtable(chain, UInt32(index))
             if not sub:
                 return False
-            if not aat_morx_subtable_eligible(sub.value().coverage, sub.value().flags, ch.default_flags, False):
+            var decision = aat_morx_chain_feature_decision(
+                chain, selectors, sub.value().coverage, sub.value().flags, False, is_rtl,
+            )
+            if not decision:
+                return False
+            if not decision.value().subtable_eligible:
                 continue
             var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
-            if coverage.skip_for_direction:
-                continue
             var sub_start = Int(sub.value().offset)
             var sub_end = Int(sub.value().offset + sub.value().length)
             var singleton = _morx_dispatch_singleton(
-                header.value().version, ch.default_flags, chain[sub_start:sub_end],
+                header.value().version, decision.value().active_flags, chain[sub_start:sub_end],
             )
             if coverage.subtable_type == 0:
                 _ = aat_morx_apply_type0_table(Span(singleton), is_rtl, glyphs, budget)
