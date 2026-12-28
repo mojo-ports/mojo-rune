@@ -1,0 +1,12 @@
+[package]
+name = "heif_stub_golden"
+version = "0.0.0"
+edition = "2024"
+
+[features]
+default = ["runtime"]
+runtime = []
+heif = []
+avif = []
+
+[workspace]

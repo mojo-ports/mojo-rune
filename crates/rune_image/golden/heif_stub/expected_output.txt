@@ -1,0 +1,47 @@
+heif_available false
+heif_release false
+display HEIF/HEIC images need rune's `heif` feature
+image_error HEIF/HEIC images need rune's `heif` feature
+display HEIF/HEIC codec unavailable: no libheif
+image_error HEIF/HEIC codec unavailable: no libheif
+display HEIF/HEIC image exceeds pixel budget
+image_error HEIF/HEIC image exceeds pixel budget
+display HEIF/HEIC image 3×4 exceeds pixel budget
+image_error HEIF/HEIC image 3×4 exceeds pixel budget
+display HEIF/HEIC: bad box
+image_error HEIF/HEIC: bad box
+display HEIF/HEIC decode failed: no plugin
+image_error HEIF/HEIC decode failed: no plugin
+rgba err HEIF/HEIC images need rune's `heif` feature
+d50 3feedac000000000 3ff0000000000000 3fea65a000000000
+xy_to_xyz_d65 3fee6a228c5f3dc7 3ff0000000000000 3ff16cc7d1ef8103
+xy_to_xyz_zero_y none
+srgb_to_xyz_d50 3fdbe81ce1257ace 3fd8a5b5bcbf01b9 3fc24f5ac43706f5 3fcc7a61f6b7a6d1 3fe6f0e1cd6519b4 3faf085b4ecfc979 3f8c823cf20fd51e 3fb8d96c16ee1a0b 3fe6d8698959fd6d
+xyz_d50_to_srgb 400912cf606e8f32 bff9e01c3c4313df bfdf6784147cd8e2 bfef51eb5e54d29f 3ffea87c04e806ba 3fa11e373feb13e8 3fb26c3700a757d2 bfcd4fa849185ebd 3ff67ded6da2a82a
+display_p3_to_xyz_d50 3fe07bdc19971732 3fd2afc816178658 3fc41bff6d74968a 3fcedf4c6ea9f9a3 3fe626dba81d1dc0 3fb10a89e1c31eba bf5135e3ef61fd9e 3fa5712cf496769f 3fe9172822ae4997
+xyz_d50_to_display_p3 40033b5b12d8d6bc bfefad593ff2c15e bfd972f1e24e7e9d bfeaf38080dacc97 3ffcc81408fafcbd 3f906ba8a095ded1 3fa8ae656570deae bfb8ef9ca0539142 3ff46249c00f396b
+mat3_det 4032000000000000
+mat3_inv 3fe38e38e38e38e3 bfcc71c71c71c71c 3fac71c71c71c71c bfcc71c71c71c71c 3fdc71c71c71c71c bfbc71c71c71c71c 3fac71c71c71c71c bfbc71c71c71c71c 3fd1c71c71c71c72
+mat3_inv_singular none
+bradford_adapt_d65_d50 3ff0c4259c26e80a 3f97784063d6f97c bfa9b5d92be6d80a 3f9e4b10d740b4f7 3fefb20760db1760 bf917d0ddd5d4a00 bf82f28661738390 3f8ede22e56ae5c4 3fe80dca2d00ec20
+rgb_to_xyz_d50_srgb 3fdbe81ce1257ace 3fd8a5b5bcbf01b9 3fc24f5ac43706f5 3fcc7a61f6b7a6d1 3fe6f0e1cd6519b4 3faf085b4ecfc979 3f8c823cf20fd51e 3fb8d96c16ee1a0b 3fe6d8698959fd6d
+rgb_to_xyz_d50_bad none
+colorants_legacy 3fdbe7e78ede931e 3fd8a57b9e2323fc 3fc25039a5fc91cc 3fcc78d8e7c90228 3fe6f12e4098ae14 3faf09b857511634 3f8c7650373843b6 3fb8da055cff80ce 3fe6d88613832ed9
+colorants_d50 3fdbe90ff9724745 3fd8a57a786c2268 3fc25119ce075f70 3fcc7ae147ae147b 3fe6f0d844d013a9 3faf06f694467382 3f8c779a6b50b0f2 3fb8db8bac710cb3 3fe6d9e83e425aee
+colorants_chad 3fda64c2f837b4a2 3fd6e2eb1c432ca5 3fc71a9fbe76c8b4 3fcb367a0f9096bc 3fe6e2eb1c432ca5 3fb27bb2fec56d5d 3f93c36113404ea5 3fbe83e425aee632 3fee6a7ef9db22d1
+colorants_none none
+lab_to_xyz_d50 3e5ef853 3e3c9b63 3e9cf69c
+xyz_d50_to_lab 428af067 420531e6 409348c9
+xyz_d50_to_lab_low 3fe73e60 c06feef9 c023250a
+mat3_to_f32 3edf40e7 3ec52dae 3e127ad6 3e63d310 3f37870e 3d7842da 3c6411e8 3dc6cb61 3f36c34c
+eval_clut_3d bf8ccccd bf3ae148 beb851ec
+eval_clut_3d 411e3958 412424de 412a1062
+eval_clut_3d 41de147b 41e10a3d 41e40000
+eval_clut_3d 4168d0e5 416ebc6b 4174a7ef
+eval_clut_4d bf8ccccd bf3ae148 beb851ec
+eval_clut_4d 41bfe354 41c2d917 41c5ced9
+eval_clut_4d 42170001 42187ae2 4219f5c3
+eval_clut_1d bf8ccccd bf3ae148 beb851ec
+eval_clut_1d 3ebafb80 3f3c3613 3f8d7732
+eval_clut_1d 3f8f5c29 3fbeb853 3fee147b
+eval_clut_1d 4055c290 406d70a4 40828f5d
