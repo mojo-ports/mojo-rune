@@ -1,0 +1,9 @@
+[package]
+name = "runtime_window_requests_presentation_golden"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
