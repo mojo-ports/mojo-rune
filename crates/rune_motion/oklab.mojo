@@ -5,10 +5,10 @@
 The OKLab conversions and premultiplied lanes come from the motion port (`motion/value.mojo`,
 imported with `-I motion`); this file only adapts their signatures to the `(l, a, b)` calling
 style used here and keeps its own `srgb_decode` / `srgb_encode`. Motion's versions call the
-`Float32` `pow`, which differs from Rust's `powf` by up to 5 ulp (see the golden check); here
-`powf` evaluates in `Float64` and rounds once, which matches Rust bit-for-bit on the golden grid.
+host `powf` (the same C symbol Rust's `f32::powf` calls on macOS). The earlier Float64-then-round
+version differed from host powf on 24 of 4000 grid inputs, so it was replaced.
 """
-from std.math import pow
+from std.ffi import external_call
 import rune_motion.value as mv
 
 comptime V4 = SIMD[DType.float32, 4]
@@ -47,8 +47,8 @@ def unpremul_oklab_lanes(lanes: V4) -> Optional[V4]:
 
 
 def powf(x: Float32, y: Float32) -> Float32:
-    """f32 pow evaluated in f64 then rounded once (tracks libm powf, which is near correctly rounded)."""
-    return Float32(pow(x.cast[DType.float64](), y.cast[DType.float64]()))
+    """Host libm `powf`, as Rust's `f32::powf` on macOS."""
+    return external_call["powf", Float32](x, y)
 
 
 def srgb_decode(c: Float32) -> Float32:
