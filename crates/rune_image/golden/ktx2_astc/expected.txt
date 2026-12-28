@@ -1,0 +1,16 @@
+astc 4x4 srgb=0 blocks=64 fnv=14725e3f3d5724a2
+astc 4x4 srgb=1 blocks=64 fnv=ae0942cb36b1eaed
+astc 5x4 srgb=0 blocks=64 fnv=7be732228d0da65f
+astc 5x4 srgb=1 blocks=64 fnv=a5088ff358f86b25
+astc 6x6 srgb=0 blocks=64 fnv=5b75b0377fca9cc9
+astc 6x6 srgb=1 blocks=64 fnv=3fbfa77856b9e8ff
+astc 8x5 srgb=0 blocks=64 fnv=d579184956a78899
+astc 8x5 srgb=1 blocks=64 fnv=0ec7e10ad9d6fbfa
+astc 10x10 srgb=0 blocks=64 fnv=a0b885bf580b43e2
+astc 10x10 srgb=1 blocks=64 fnv=241b3d22162b4d2a
+astc 12x12 srgb=0 blocks=64 fnv=b2904bd5fe894f0d
+astc 12x12 srgb=1 blocks=64 fnv=0f08ea1256ba5d31
+astc 3x3 srgb=0 blocks=64 fnv=7d1a1fec34268c41
+astc 3x3 srgb=1 blocks=64 fnv=bb0e477b28535d25
+astc 12x10 srgb=0 blocks=64 fnv=34528f8ab6041182
+astc 12x10 srgb=1 blocks=64 fnv=8581d2bad2f44af2
