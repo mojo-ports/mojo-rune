@@ -7,7 +7,7 @@ from rune_font.aat_morx_chain_header import parse_aat_morx_chain_header
 from rune_font.aat_morx_chain_subtable import aat_morx_chain_subtable
 from rune_font.aat_morx_coverage import aat_morx_coverage
 from rune_font.aat_morx_subtable_eligible import aat_morx_subtable_eligible
-from rune_font.aat_non_contextual import aat_apply_non_contextual
+from rune_font.aat_non_contextual import aat_apply_non_contextual_glyphinfo
 from rune_font.otl import GlyphInfo
 
 comptime MORX_MAX_CHAINS = 64
@@ -81,15 +81,8 @@ def aat_morx_apply_type4_table(
             var body_start = Int(sub.value().offset) + 12
             var body_end = Int(sub.value().offset + sub.value().length)
             var body = chain[body_start:body_end]
-            var ids = List[UInt16]()
-            for glyph in glyphs:
-                ids.append(glyph.gid)
-            var result = aat_apply_non_contextual(Span(ids), Span(body), budget)
+            var result = aat_apply_non_contextual_glyphinfo(glyphs, Span(body), budget)
             budget = result.budget_left
-            for glyph_index in range(min(len(glyphs), len(ids))):
-                if glyphs[glyph_index].gid != ids[glyph_index]:
-                    glyphs[glyph_index].gid = ids[glyph_index]
-                    glyphs[glyph_index].substituted = True
         chain_offset = UInt32(chain_end)
     var kept = List[GlyphInfo]()
     for glyph in glyphs:

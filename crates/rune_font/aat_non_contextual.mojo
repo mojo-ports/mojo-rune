@@ -8,6 +8,7 @@ from rune_font.aat_lookup_format4 import aat_lookup_format4_u16
 from rune_font.aat_lookup_format6 import aat_lookup_format6_u16
 from rune_font.aat_lookup_format8 import aat_lookup_format8_u16
 from rune_font.aat_lookup_format10 import aat_lookup_format10_u16
+from rune_font.otl import GlyphInfo
 
 
 @fieldwise_init
@@ -47,5 +48,23 @@ def aat_apply_non_contextual(
         var replacement = _aat_substitution(lookup_table, glyphs[index])
         if replacement:
             glyphs[index] = replacement.value()
+            has_deleted = has_deleted or replacement.value() == 0xFFFF
+    return AatNonContextualResult(remaining, has_deleted)
+
+
+def aat_apply_non_contextual_glyphinfo(
+    mut glyphs: List[GlyphInfo], lookup_table: Span[UInt8, _], budget: UInt32,
+) -> AatNonContextualResult:
+    """Apply lookups while preserving the distinction between no mapping and identity mapping."""
+    var remaining = budget
+    var has_deleted = False
+    for index in range(len(glyphs)):
+        if remaining == 0:
+            break
+        remaining -= 1
+        var replacement = _aat_substitution(lookup_table, glyphs[index].gid)
+        if replacement:
+            glyphs[index].gid = replacement.value()
+            glyphs[index].substituted = True
             has_deleted = has_deleted or replacement.value() == 0xFFFF
     return AatNonContextualResult(remaining, has_deleted)

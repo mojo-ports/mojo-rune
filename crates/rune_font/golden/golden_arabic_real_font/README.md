@@ -18,17 +18,21 @@ Rust skipped `morx` entirely. `run_feature_diagnosis.sh` now reports parity for
 all nine isolated subtables, including type 1 subtable 2 (coverage
 `0x40000001`, feature flag `0x4`).
 
-The full corpus still has a later mismatch at sample 1608 in
-`mixed_digits_punctuation_controls`: `‏نص عربي [مدينة] كتاب: جديد`. All
-preceding glyphs match. At cluster 0 Rust emits missing glyph 0 with advance
-bits `1148715008`; Mojo emits glyph 3 with advance bits `0`. This is the
-remaining corpus discrepancy; it is separate from the type-1 contextual
-substitution path.
+The full corpus now matches exactly across all 2,000 strings. The former
+sample 1608 difference reduced to U+200F RIGHT-TO-LEFT MARK by itself. Geeza
+Pro's active type-4 morx subtable has a format-0 lookup mapping glyph 0 to
+glyph 0. Rust marks a glyph substituted whenever a lookup entry exists,
+including an identity mapping. Mojo previously marked substitution only when
+the gid changed, then hid the unmarked default-ignorable and emitted space
+glyph 3. The type-4 path now preserves lookup presence, matching Rust and
+keeping the RLM as gid 0 with its original advance. A focused ShapePlan test
+covers that identity mapping.
 
 `run_feature_diagnosis.sh` probes the subtable path on this font. Its cmap
 results match for the four input codepoints. Turning off each of `isol`, `fina`,
 `medi`, `init`, `rlig`, `rclt`, `calt`, `liga`, `clig`, `mark`, and `mkmk`
 individually leaves both engines' outputs unchanged. The AAT `morx` table has
 one chain and nine subtables. Reproducing each chain with only one subtable
-yields Rust/Mojo parity for all nine. The first discrepancy in the full corpus
-is now the cluster-0 missing-glyph case described above, not AAT type 1.
+yields Rust/Mojo parity for all nine. This isolates the corrected behavior to
+type-4 substitution-presence tracking rather than Arabic type-1 state
+execution.

@@ -1,7 +1,7 @@
 """Production ShapePlan exercise for a minimal complete morx type-4 chain."""
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 
-from rune_font.be import Tag
+from rune_font.be import Tag, round_f32_to_i32
 from rune_font.gpos import Direction
 from rune_font.sfnt import FontRef
 from rune_font.shaper import ShapePlan
@@ -70,14 +70,15 @@ def make_font(morx_kind: Int = 4, with_gsub: Bool = False) -> List[UInt8]:
     var head = List[UInt8](length=54, fill=0)
     head[18] = 3; head[19] = 232
     var hhea = List[UInt8](length=36, fill=0)
-    hhea[34] = 0; hhea[35] = 3
+    hhea[34] = 0; hhea[35] = 4
     var maxp = List[UInt8]()
-    pu32(maxp, 0x00010000); pu16(maxp, 3)
+    pu32(maxp, 0x00010000); pu16(maxp, 4)
     var hmtx = List[UInt8]()
-    for advance in [0, 500, 500]:
+    for advance in [300, 500, 500, 500]:
         pu16(hmtx, advance); pu16(hmtx, 0)
     var cmap_sub = List[UInt8]()
-    pu16(cmap_sub, 12); pu16(cmap_sub, 0); pu32(cmap_sub, 28); pu32(cmap_sub, 0); pu32(cmap_sub, 1)
+    pu16(cmap_sub, 12); pu16(cmap_sub, 0); pu32(cmap_sub, 40); pu32(cmap_sub, 0); pu32(cmap_sub, 2)
+    pu32(cmap_sub, 0x20); pu32(cmap_sub, 0x20); pu32(cmap_sub, 3)
     pu32(cmap_sub, 0x61); pu32(cmap_sub, 0x61); pu32(cmap_sub, 1)
     var cmap = List[UInt8]()
     pu16(cmap, 0); pu16(cmap, 1); pu16(cmap, 3); pu16(cmap, 10); pu32(cmap, 12)
@@ -124,6 +125,16 @@ def test_unsupported_morx_keeps_gsub_active() raises:
     var shaped = plan.shape(font, "a")
     assert_equal(len(shaped), 1)
     assert_equal(Int(shaped[0].gid), 2)
+
+
+def test_identity_non_contextual_mapping_marks_default_ignorable_substituted() raises:
+    var bytes = make_font()
+    var font = FontRef(bytes^)
+    var plan = ShapePlan(font, Tag.new("arab"), Direction.Rtl)
+    var shaped = plan.shape(font, "‏")
+    assert_equal(len(shaped), 1)
+    assert_equal(Int(shaped[0].gid), 0)
+    assert_equal(Int(round_f32_to_i32(shaped[0].x_advance)), 300)
 
 
 def main() raises:
