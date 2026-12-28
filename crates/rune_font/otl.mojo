@@ -5,6 +5,8 @@ from rune_font.be import *
 from rune_font.view import View
 from rune_font.hvar import ItemVariationStore
 from rune_font.indic_preprocess import IndicPreprocessGlyph
+from rune_font.mark_sort import CombiningMarkGlyph
+from rune_font.combining_class import hebrew_combining_class
 
 comptime LOOKUP_RIGHT_TO_LEFT: UInt16 = 0x0001
 comptime LOOKUP_IGNORE_BASE_GLYPHS: UInt16 = 0x0002
@@ -304,7 +306,7 @@ struct FeatureSetting(Copyable, ImplicitlyCopyable):
     var value: UInt32
 
 
-struct GlyphInfo(IndicPreprocessGlyph, Copyable, ImplicitlyCopyable):
+struct GlyphInfo(IndicPreprocessGlyph, CombiningMarkGlyph, Copyable, ImplicitlyCopyable):
     """Internal glyph slot carried through GSUB and GPOS passes (layout.rs `GlyphInfo`)."""
     var gid: UInt16
     var cluster: UInt32
@@ -368,6 +370,15 @@ struct GlyphInfo(IndicPreprocessGlyph, Copyable, ImplicitlyCopyable):
         self.syllable = syllable
         self.indic_cat = category
         self.indic_pos = position
+
+    def mark_class(self) -> UInt8:
+        return hebrew_combining_class(self.codepoint)
+
+    def mark_cluster(self) -> UInt32:
+        return self.cluster
+
+    def set_mark_cluster(mut self, cluster: UInt32):
+        self.cluster = cluster
 
 
 @fieldwise_init

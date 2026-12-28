@@ -4,6 +4,7 @@ from rune_font.cmap import Cmap
 from rune_font.gsub import merge_cluster_range
 from rune_unicode.normalize import canonical_combining_class, compose_canonical, decompose_canonical_one
 from rune_font.otl import GlyphInfo
+from rune_font.combining_class import hebrew_combining_class
 
 
 def is_default_ignorable(cp: UInt32) -> Bool:
@@ -54,7 +55,9 @@ def combining_class(cp: UInt32) -> UInt8:
     return ccc
 
 
-def normalize_missing_glyphs(cmap: Cmap, mut glyphs: List[GlyphInfo], merge: Bool) -> List[GlyphInfo]:
+def normalize_missing_glyphs(
+    cmap: Cmap, mut glyphs: List[GlyphInfo], merge: Bool, hebrew: Bool = False,
+) -> List[GlyphInfo]:
     var work = List[GlyphInfo](capacity=len(glyphs))
     var pieces = List[GlyphInfo](capacity=8)
     for glyph in glyphs:
@@ -64,10 +67,10 @@ def normalize_missing_glyphs(cmap: Cmap, mut glyphs: List[GlyphInfo], merge: Boo
         else:
             work.append(glyph)
     for i in range(1, len(work)):
-        var ccc = combining_class(work[i].codepoint)
+        var ccc = _normalization_class(work[i].codepoint, hebrew)
         if ccc != 0:
             var j = i
-            while j > 0 and combining_class(work[j - 1].codepoint) > ccc:
+            while j > 0 and _normalization_class(work[j - 1].codepoint, hebrew) > ccc:
                 j -= 1
             if j < i:
                 if merge:
@@ -82,7 +85,7 @@ def normalize_missing_glyphs(cmap: Cmap, mut glyphs: List[GlyphInfo], merge: Boo
     var output = List[GlyphInfo](capacity=len(work))
     for i in range(len(work)):
         var glyph = work[i]
-        var ccc = combining_class(glyph.codepoint)
+        var ccc = _normalization_class(glyph.codepoint, hebrew)
         if ccc != 0 and starter >= 0 and (last_ccc == 0 or last_ccc < ccc):
             var composed = compose_canonical(output[starter].codepoint, glyph.codepoint)
             if composed:
@@ -109,3 +112,7 @@ def normalize_missing_glyphs(cmap: Cmap, mut glyphs: List[GlyphInfo], merge: Boo
         last_ccc = ccc
         output.append(glyph)
     return output^
+
+
+def _normalization_class(cp: UInt32, hebrew: Bool) -> UInt8:
+    return hebrew_combining_class(cp) if hebrew else combining_class(cp)

@@ -43,6 +43,7 @@ from rune_font.use_reorder_layout import reorder_use_layout_slots_with_broken
 from rune_font.hangul_glyphinfo import preprocess_hangul_glyphinfo
 from rune_font.indic_layout import indic_script_for_tag, indic_is_v2_tag, indic_preprocess_layout, indic_initial_reorder, indic_final_reorder
 from rune_font.indic_stage import INDIC_RPHF_MASK, INDIC_FINAL_STAGE
+from rune_font.hebrew_marks import reorder_hebrew_marks
 from rune_font.aat_select_tables import aat_select_tables
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported
@@ -316,6 +317,9 @@ struct ShapePlan:
         self.kerx_data = font.table_data(AAT_KERX)
         self.ankr_data = font.table_data(AAT_ANKR)
         self.morx_data = font.table_data(AAT_MORX)
+        # Hebrew complex shaping has a mark-ordering preprocessing step. Keep AAT selection
+        # from bypassing that script-specific pipeline.
+        var skip_hebrew_aat = script.to_string() == "hebr"
         var valid_morx = False
         if self.morx_data:
             valid_morx = Bool(parse_aat_morx_header(Span(self.morx_data.value())))
@@ -323,13 +327,16 @@ struct ShapePlan:
             self.use_morx_type0 = aat_morx_type0_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type1 = aat_morx_type1_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type2 = aat_morx_type2_table_supported(Span(self.morx_data.value()), is_rtl)
-            self.use_morx_dispatch = not self.has_ranged_morx_features and aat_morx_dispatch_supported_with_selectors(
+            self.use_morx_dispatch = not skip_hebrew_aat and not self.has_ranged_morx_features and aat_morx_dispatch_supported_with_selectors(
                 Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors),
             )
         var valid_kerx = False
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
-        var selected_aat = aat_select_tables(valid_morx, valid_kerx, Bool(self.gsub), Bool(self.gpos))
+        var selected_aat = aat_select_tables(
+            valid_morx and not skip_hebrew_aat, valid_kerx and not skip_hebrew_aat,
+            Bool(self.gsub), Bool(self.gpos),
+        )
         self.use_kerx = selected_aat.use_kerx
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
@@ -387,9 +394,14 @@ struct ShapePlan:
         var flipped = flip_rtl_to_native_ltr(self.script, target_rtl, level, glyphs)
         var is_rtl = target_rtl and not flipped
         var input_monotone = not flipped and level.is_monotone() and is_non_decreasing_clusters(glyphs)
-        glyphs = normalize_missing_glyphs(self.cmap, glyphs, level.is_monotone())
+        glyphs = normalize_missing_glyphs(
+            self.cmap, glyphs, level.is_monotone(), self.script.to_string() == "hebr",
+        )
         var has_fraction = self.ranged.apply_masks(glyphs, features, target_rtl, is_rtl)
         var script_text = self.script.to_string()
+        if script_text == "hebr":
+            var hebrew_scratch = List[GlyphInfo]()
+            reorder_hebrew_marks[GlyphInfo](Span(glyphs), hebrew_scratch)
         var is_hangul = (script_text == "hang" or script_text == "jamo") and not self.use_morx_dispatch
         if is_hangul:
             var max_hangul_len = len(glyphs) * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
