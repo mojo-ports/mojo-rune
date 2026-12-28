@@ -18,6 +18,11 @@ def emit(label: String, edit: TextEdit):
     )
 
 
+def emit_len(label: String, edit: TextEdit):
+    var lengths = edit.history_len()
+    print(label + " " + String(edit.text.byte_length()) + " " + String(lengths[0]) + " " + String(lengths[1]))
+
+
 def main():
     var edit = TextEdit("ab")
     edit.set_caret(1)
@@ -65,3 +70,14 @@ def main():
     emit("delete-type", deleted)
     deleted.undo()
     emit("delete-type-undo", deleted)
+
+    var large_text = String(capacity_bytes=600_000)
+    for _ in range(600_000):
+        large_text += "x"
+    var large = TextEdit(large_text^)
+    large.set_caret(600_000)
+    large.insert("a")
+    large.insert("b")
+    emit_len("large", large)
+    large.undo()
+    emit_len("large-undo", large)

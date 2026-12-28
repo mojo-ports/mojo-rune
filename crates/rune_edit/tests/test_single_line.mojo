@@ -188,5 +188,20 @@ def test_adjacent_deletes_and_following_typing_join_one_undo_step() raises:
     assert_equal(edit.text, "abcd")
 
 
+def test_history_byte_limit_keeps_newest_large_step() raises:
+    var large = String(capacity_bytes=600_000)
+    for _ in range(600_000):
+        large += "x"
+    var edit = TextEdit(large^)
+    edit.set_caret(600_000)
+    edit.insert("a")
+    edit.insert("b")
+    assert_equal(edit.history_len(), (2, 0))
+    edit.undo()
+    assert_equal(edit.text.byte_length(), 600_001)
+    edit.undo()
+    assert_equal(edit.text.byte_length(), 600_000)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

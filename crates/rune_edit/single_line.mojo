@@ -28,6 +28,7 @@ struct EditSnapshot(Movable):
     var text: String
     var anchor: Int
     var focus: Int
+    var cost: Int
 
 
 @fieldwise_init
@@ -114,12 +115,22 @@ struct TextEdit:
     def history_capacity(self) -> Int:
         return 128
 
+    def _trim_history(mut self):
+        var bytes = 0
+        for i in range(len(self.undo_stack)):
+            bytes += self.undo_stack[i].cost
+        while bytes > 1_048_576 and len(self.undo_stack) > 1:
+            bytes -= self.undo_stack[0].cost
+            _ = self.undo_stack.pop(0)
+
     def undo(mut self):
         self.history_run = 0
         if len(self.undo_stack) == 0:
             return
         var snapshot = self.undo_stack.pop()
-        self.redo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+        self.redo_stack.append(
+            EditSnapshot(self.text.copy(), self.anchor, self.focus, snapshot.cost)
+        )
         self.text = snapshot.text.copy()
         self.anchor = snapshot.anchor
         self.focus = snapshot.focus
@@ -129,7 +140,9 @@ struct TextEdit:
         if len(self.redo_stack) == 0:
             return
         var snapshot = self.redo_stack.pop()
-        self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+        self.undo_stack.append(
+            EditSnapshot(self.text.copy(), self.anchor, self.focus, snapshot.cost)
+        )
         self.text = snapshot.text.copy()
         self.anchor = snapshot.anchor
         self.focus = snapshot.focus
@@ -198,9 +211,13 @@ struct TextEdit:
                 history_kind == 2 and self.history_run == 2
             )
             if not joins_open_run:
-                self.undo_stack.append(EditSnapshot(self.text.copy(), self.anchor, self.focus))
+                var change_cost = max(1, end - start + accepted.byte_length())
+                self.undo_stack.append(
+                    EditSnapshot(self.text.copy(), self.anchor, self.focus, change_cost)
+                )
                 if len(self.undo_stack) > 128:
                     _ = self.undo_stack.pop(0)
+                self._trim_history()
             self.redo_stack = List[EditSnapshot]()
             var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             self.text = replaced^

@@ -6,6 +6,11 @@ fn emit(label: &str, edit: &TextEdit) {
     println!("{label} {bytes} {} {} {undo} {redo}", edit.anchor, edit.focus);
 }
 
+fn emit_len(label: &str, edit: &TextEdit) {
+    let (undo, redo) = edit.history_len();
+    println!("{label} {} {undo} {redo}", edit.text.len());
+}
+
 fn main() {
     let mut edit = TextEdit::new("ab");
     edit.set_caret(1);
@@ -57,4 +62,13 @@ fn main() {
     emit("delete-type", &deleted);
     deleted.undo();
     emit("delete-type-undo", &deleted);
+
+    let large_text = "x".repeat(600_000);
+    let mut large = TextEdit::new(&large_text);
+    large.set_caret(600_000);
+    large.insert("a");
+    large.insert("b");
+    emit_len("large", &large);
+    large.undo();
+    emit_len("large-undo", &large);
 }
