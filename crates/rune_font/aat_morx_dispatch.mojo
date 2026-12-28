@@ -13,6 +13,9 @@ from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_m
 from rune_font.aat_morx_type5_table import aat_morx_type5_table_supported, aat_morx_apply_type5_table
 from rune_font.aat_chain_flags import AatFeatureSelection
 from rune_font.aat_morx_feature_decision import aat_morx_chain_feature_decision
+from rune_font.aat_morx_order import (
+    aat_morx_begin_subtable_order, aat_morx_restore_subtable_order,
+)
 from rune_font.otl import GlyphInfo
 
 comptime MORX_DISPATCH_MAX_CHAINS = 64
@@ -39,6 +42,7 @@ def _morx_dispatch_put_u32(mut out: List[UInt8], value: UInt32):
 
 def _morx_dispatch_singleton(
     version: UInt16, default_flags: UInt32, subtable: Span[UInt8, _],
+    normalized_coverage: UInt32,
 ) -> List[UInt8]:
     var out = List[UInt8]()
     _morx_dispatch_put_u16(out, version)
@@ -50,7 +54,20 @@ def _morx_dispatch_singleton(
     _morx_dispatch_put_u32(out, UInt32(1))
     for byte in subtable:
         out.append(byte)
+    # The caller reverses the glyph buffer for logical-order execution. Keep the
+    # synthetic one-subtable table in logical order to avoid a second reversal.
+    var coverage_at = len(out) - len(subtable) + 4
+    out[coverage_at] = UInt8(normalized_coverage >> 24)
+    out[coverage_at + 1] = UInt8((normalized_coverage >> 16) & UInt32(0xFF))
+    out[coverage_at + 2] = UInt8((normalized_coverage >> 8) & UInt32(0xFF))
+    out[coverage_at + 3] = UInt8(normalized_coverage & UInt32(0xFF))
     return out^
+
+
+def _morx_dispatch_logical_coverage(coverage: UInt32) -> UInt32:
+    # Logical-order coverage always computes reverse=false after the caller has
+    # applied the original coverage's order around the body.
+    return (coverage & ~UInt32(0x40000000)) | UInt32(0x10000000)
 
 
 def _morx_dispatch_one_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
@@ -64,7 +81,7 @@ def _morx_dispatch_one_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
     if not sub:
         return False
     var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
-    if coverage.skip_for_direction or coverage.reverse_glyphs:
+    if coverage.skip_for_direction:
         return False
     if coverage.subtable_type == 0:
         return aat_morx_type0_table_supported(data, is_rtl)
@@ -116,12 +133,11 @@ def aat_morx_dispatch_supported_with_selectors(
                 return False
             if not decision.value().subtable_eligible:
                 continue
-            if decision.value().reverse_glyphs:
-                return False
             var sub_start = Int(sub.value().offset)
             var sub_end = Int(sub.value().offset + sub.value().length)
             var singleton = _morx_dispatch_singleton(
                 header.value().version, decision.value().active_flags, chain[sub_start:sub_end],
+                _morx_dispatch_logical_coverage(sub.value().coverage),
             )
             if not _morx_dispatch_one_supported(Span(singleton), is_rtl):
                 return False
@@ -174,7 +190,12 @@ def aat_morx_apply_dispatch_with_selectors(
             var sub_end = Int(sub.value().offset + sub.value().length)
             var singleton = _morx_dispatch_singleton(
                 header.value().version, decision.value().active_flags, chain[sub_start:sub_end],
+                _morx_dispatch_logical_coverage(sub.value().coverage),
             )
+            var order = aat_morx_begin_subtable_order(glyphs, sub.value().coverage, is_rtl)
+            if not order.direction_eligible:
+                continue
+            var expansion_limit_exceeded = False
             if coverage.subtable_type == 0:
                 _ = aat_morx_apply_type0_table(Span(singleton), is_rtl, glyphs, budget)
             elif coverage.subtable_type == 1:
@@ -189,7 +210,9 @@ def aat_morx_apply_dispatch_with_selectors(
                     Span(singleton), is_rtl, glyphs, max_len, budget,
                 )
                 budget = applied.budget_left
-                if applied.expansion_limit_exceeded:
-                    raise Error("AAT morx insertion expansion limit exceeded")
+                expansion_limit_exceeded = applied.expansion_limit_exceeded
+            aat_morx_restore_subtable_order(glyphs, order)
+            if expansion_limit_exceeded:
+                raise Error("AAT morx insertion expansion limit exceeded")
         chain_offset = UInt32(chain_end)
     return True
