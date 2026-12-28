@@ -4,11 +4,13 @@ from rune_font.be import Tag
 from rune_font.aat_morx_dispatch import (
     aat_morx_apply_dispatch, aat_morx_dispatch_supported,
     aat_morx_apply_dispatch_with_selectors, aat_morx_dispatch_supported_with_selectors,
+    aat_morx_apply_dispatch_ranged, aat_morx_ranged_dispatch_supported,
 )
 from rune_font.aat_chain_flags import AatFeatureSelection
 from rune_font.aat_feature_settings import aat_feature_settings_to_aat_selectors
 from rune_font.gpos import Direction
 from rune_font.otl import FeatureSetting, GlyphInfo
+from rune_font.shape_ranged import Feature
 from rune_font.sfnt import FontRef
 from rune_font.shaper import ShapePlan
 
@@ -206,6 +208,25 @@ def test_dispatch_restores_coverage_reversed_glyph_order() raises:
     assert_true(aat_morx_apply_dispatch(Span(table), False, glyphs, budget))
     assert_equal(Int(glyphs[0].gid), 3)
     assert_equal(Int(glyphs[1].gid), 2)
+
+
+def test_ranged_dispatch_applies_feature_only_inside_cluster_range() raises:
+    var table = mixed_type0_type4(True)
+    assert_true(aat_morx_ranged_dispatch_supported(Span(table), False))
+    var features = List[Feature]()
+    features.append(Feature.with_range(Tag.new("liga"), UInt32(1), 10, 20))
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(5)))
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(10)))
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(20)))
+    var feat = List[UInt8]()
+    var budget = UInt32(100)
+    assert_true(aat_morx_apply_dispatch_ranged(
+        Span(table), False, Span(features), Span(feat), glyphs, budget,
+    ))
+    assert_equal(Int(glyphs[0].gid), 1)
+    assert_equal(Int(glyphs[1].gid), 2)
+    assert_equal(Int(glyphs[2].gid), 1)
 
 
 def test_shape_plan_applies_global_morx_feature_setting() raises:

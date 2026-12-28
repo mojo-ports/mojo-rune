@@ -51,6 +51,7 @@ from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported
 from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported
 from rune_font.aat_morx_dispatch import (
     aat_morx_dispatch_supported_with_selectors, aat_morx_apply_dispatch_with_selectors,
+    aat_morx_ranged_dispatch_supported, aat_morx_apply_dispatch_ranged,
 )
 
 comptime AAT_KERX = Tag.new("kerx")
@@ -232,6 +233,7 @@ struct ShapePlan:
     var kerx_data: Optional[List[UInt8]]
     var ankr_data: Optional[List[UInt8]]
     var morx_data: Optional[List[UInt8]]
+    var morx_feat_data: List[UInt8]
     var use_kerx: Bool
     var use_morx_type4: Bool
     var use_morx_type0: Bool
@@ -319,6 +321,7 @@ struct ShapePlan:
         self.kerx_data = font.table_data(AAT_KERX)
         self.ankr_data = font.table_data(AAT_ANKR)
         self.morx_data = font.table_data(AAT_MORX)
+        self.morx_feat_data = feat_bytes.copy()
         # Hebrew mark ordering is a script-specific preprocessing step that our AAT executor
         # does not run. Keep dispatch gated while preserving Rust's table selection below.
         var skip_hebrew_aat = script.to_string() == "hebr"
@@ -329,9 +332,14 @@ struct ShapePlan:
             self.use_morx_type0 = aat_morx_type0_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type1 = aat_morx_type1_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type2 = aat_morx_type2_table_supported(Span(self.morx_data.value()), is_rtl)
-            self.use_morx_dispatch = not skip_hebrew_aat and not self.has_ranged_morx_features and aat_morx_dispatch_supported_with_selectors(
-                Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors),
-            )
+            if self.has_ranged_morx_features:
+                self.use_morx_dispatch = not skip_hebrew_aat and aat_morx_ranged_dispatch_supported(
+                    Span(self.morx_data.value()), is_rtl,
+                )
+            else:
+                self.use_morx_dispatch = not skip_hebrew_aat and aat_morx_dispatch_supported_with_selectors(
+                    Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors),
+                )
         var valid_kerx = False
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
@@ -409,7 +417,23 @@ struct ShapePlan:
         if is_hangul:
             var max_hangul_len = len(glyphs) * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
             preprocess_hangul_glyphinfo(self.cmap, glyphs, max_hangul_len)
-        if self.use_morx_dispatch and self.morx_data:
+        if self.use_morx_dispatch and self.morx_data and self.has_ranged_morx_features:
+            var effective_features = List[Feature]()
+            for setting in self.global_features:
+                var found = False
+                for feature in features:
+                    if feature.is_global() and feature.tag == setting.tag:
+                        found = True
+                if not found:
+                    effective_features.append(Feature.from_setting(setting))
+            for feature in features:
+                effective_features.append(feature)
+            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
+            _ = aat_morx_apply_dispatch_ranged(
+                Span(self.morx_data.value()), is_rtl, Span(effective_features),
+                Span(self.morx_feat_data), glyphs, morx_budget,
+            )
+        elif self.use_morx_dispatch and self.morx_data:
             var morx_budget = UInt32(len(glyphs) * 64 + 4096)
             _ = aat_morx_apply_dispatch_with_selectors(
                 Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors), glyphs, morx_budget,

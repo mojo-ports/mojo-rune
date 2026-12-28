@@ -72,6 +72,7 @@ def aat_morx_type1_table_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
 
 def _morx1_apply_subtable(
     body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+    emit_eot: Bool = True,
 ):
     if len(glyphs) == 0 or not _morx1_valid(body):
         return
@@ -89,6 +90,8 @@ def _morx1_apply_subtable(
     while budget > 0:
         budget -= 1
         var is_eot = index >= UInt32(len(glyphs))
+        if is_eot and not emit_eot:
+            break
         var class_id = UInt16(0)
         if not is_eot:
             class_id = aat_class_of(class_table, classes.value(), glyphs[Int(index)].gid)
@@ -120,6 +123,18 @@ def _morx1_apply_subtable(
         state = next.state
         index = next.index
         eot_steps = next.eot_steps
+
+
+def aat_morx_type1_apply_subtable(
+    body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+    emit_eot: Bool,
+):
+    _morx1_apply_subtable(body, glyphs, budget, emit_eot)
+    var kept = List[GlyphInfo]()
+    for glyph in glyphs:
+        if glyph.gid != 0xFFFF:
+            kept.append(glyph)
+    glyphs = kept^
 
 
 def _morx1_u16(data: Span[UInt8, _], offset: Int) -> Optional[UInt16]:

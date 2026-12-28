@@ -16,6 +16,13 @@ from rune_font.aat_morx_feature_decision import aat_morx_chain_feature_decision
 from rune_font.aat_morx_order import (
     aat_morx_begin_subtable_order, aat_morx_restore_subtable_order,
 )
+from rune_font.aat_morx_cluster_plan import aat_morx_plan_clusters
+from rune_font.shape_ranged import Feature
+from rune_font.aat_morx_type0_table import aat_morx_type0_apply_subtable
+from rune_font.aat_morx_type1_table import aat_morx_type1_apply_subtable
+from rune_font.aat_morx_type2_table import aat_morx_type2_apply_subtable
+from rune_font.aat_morx_type4_table import aat_morx_type4_apply_subtable
+from rune_font.aat_morx_type5_apply import aat_morx_type5_apply
 from rune_font.otl import GlyphInfo
 
 comptime MORX_DISPATCH_MAX_CHAINS = 64
@@ -214,5 +221,124 @@ def aat_morx_apply_dispatch_with_selectors(
             aat_morx_restore_subtable_order(glyphs, order)
             if expansion_limit_exceeded:
                 raise Error("AAT morx insertion expansion limit exceeded")
+        chain_offset = UInt32(chain_end)
+    return True
+
+
+def aat_morx_ranged_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
+    """Preflight every direction-active subtable for per-cluster ranged execution."""
+    var header = parse_aat_morx_header(data)
+    if not header or header.value().chain_count == 0 or header.value().chain_count > MORX_DISPATCH_MAX_CHAINS:
+        return False
+    var chain_offset = UInt32(8)
+    var saw_active = False
+    for _ in range(Int(header.value().chain_count)):
+        var chain_header = parse_aat_morx_chain_header(data, chain_offset)
+        if not chain_header:
+            return False
+        var ch = chain_header.value()
+        if ch.subtable_count > MORX_DISPATCH_MAX_SUBTABLES:
+            return False
+        var chain_end = UInt64(chain_offset) + UInt64(ch.chain_length)
+        if chain_end > UInt64(len(data)):
+            return False
+        var chain = data[Int(chain_offset):Int(chain_end)]
+        for index in range(Int(ch.subtable_count)):
+            var sub = aat_morx_chain_subtable(chain, UInt32(index))
+            if not sub:
+                return False
+            var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
+            if coverage.skip_for_direction:
+                continue
+            var singleton = _morx_dispatch_singleton(
+                header.value().version, sub.value().flags, chain[Int(sub.value().offset):Int(sub.value().offset + sub.value().length)],
+                _morx_dispatch_logical_coverage(sub.value().coverage),
+            )
+            if not _morx_dispatch_one_supported(Span(singleton), is_rtl):
+                return False
+            saw_active = True
+        chain_offset = UInt32(chain_end)
+    return saw_active
+
+
+def aat_morx_apply_dispatch_ranged(
+    data: Span[UInt8, _], is_rtl: Bool, features: Span[Feature, _],
+    feat_data: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+) raises -> Bool:
+    """Apply supported subtables to per-cluster eligible runs in chain order."""
+    if (
+        len(glyphs) == 0 or budget == 0
+        or not aat_morx_ranged_dispatch_supported(data, is_rtl)
+    ):
+        return False
+    var header = parse_aat_morx_header(data)
+    if not header:
+        return False
+    var chain_offset = UInt32(8)
+    for _ in range(Int(header.value().chain_count)):
+        var chain_header = parse_aat_morx_chain_header(data, chain_offset)
+        if not chain_header:
+            return False
+        var ch = chain_header.value()
+        var chain_end = UInt64(chain_offset) + UInt64(ch.chain_length)
+        var chain = data[Int(chain_offset):Int(chain_end)]
+        for sub_index in range(Int(ch.subtable_count)):
+            var sub = aat_morx_chain_subtable(chain, UInt32(sub_index))
+            if not sub:
+                return False
+            var order = aat_morx_begin_subtable_order(glyphs, sub.value().coverage, is_rtl)
+            if not order.direction_eligible:
+                continue
+            var clusters = List[UInt32]()
+            for glyph in glyphs:
+                clusters.append(glyph.cluster)
+            var plan = aat_morx_plan_clusters(
+                chain, features, feat_data, Span(clusters), is_rtl,
+            )
+            if not plan:
+                aat_morx_restore_subtable_order(glyphs, order)
+                return False
+            var sub_start = Int(sub.value().offset)
+            var sub_end = Int(sub.value().offset + sub.value().length)
+            var body = chain[sub_start + 12:sub_end]
+            var updated = List[GlyphInfo]()
+            for group_index in range(len(plan.value().groups)):
+                var start = Int(plan.value().groups[group_index].glyph_start)
+                var end = Int(plan.value().groups[group_index].glyph_end)
+                if end > len(glyphs) or start > end:
+                    aat_morx_restore_subtable_order(glyphs, order)
+                    return False
+                if plan.value().groups[group_index].subtables[sub_index].eligible:
+                    var run = List[GlyphInfo]()
+                    for i in range(start, end):
+                        run.append(glyphs[i])
+                    var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
+                    var emit_eot = end == len(glyphs)
+                    if coverage.subtable_type == 0:
+                        aat_morx_type0_apply_subtable(body, run, budget, emit_eot)
+                    elif coverage.subtable_type == 1:
+                        aat_morx_type1_apply_subtable(body, run, budget, emit_eot)
+                    elif coverage.subtable_type == 2:
+                        aat_morx_type2_apply_subtable(body, run, budget, emit_eot)
+                    elif coverage.subtable_type == 4:
+                        aat_morx_type4_apply_subtable(body, run, budget)
+                    elif coverage.subtable_type == 5:
+                        var max_len = UInt32(len(glyphs) * 64 + 4096)
+                        var outside_len = len(updated) + len(glyphs) - end
+                        max_len = max_len - UInt32(outside_len)
+                        var applied = aat_morx_type5_apply(
+                            body, run, max_len, budget, emit_eot,
+                        )
+                        budget = applied.budget_left
+                        if applied.expansion_limit_exceeded:
+                            aat_morx_restore_subtable_order(glyphs, order)
+                            raise Error("AAT morx insertion expansion limit exceeded")
+                    for glyph in run:
+                        updated.append(glyph)
+                else:
+                    for i in range(start, end):
+                        updated.append(glyphs[i])
+            glyphs = updated^
+            aat_morx_restore_subtable_order(glyphs, order)
         chain_offset = UInt32(chain_end)
     return True

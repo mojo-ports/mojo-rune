@@ -61,6 +61,7 @@ def _morx5_insert(
 
 def aat_morx_type5_apply(
     body: Span[UInt8, _], mut glyphs: List[GlyphInfo], max_len: UInt32, mut budget: UInt32,
+    emit_eot: Bool = True,
 ) -> AatMorxType5Result:
     """Apply upstream type-5 mark/current insertions to one STX body."""
     if len(glyphs) == 0 or budget == 0 or len(body) < 20 or not aat_stx_valid(body, 8):
@@ -82,6 +83,8 @@ def aat_morx_type5_apply(
     while budget > 0:
         budget -= 1
         var is_eot = index >= UInt32(len(glyphs))
+        if is_eot and not emit_eot:
+            break
         var class_id = UInt16(0)
         if not is_eot:
             class_id = aat_class_of(class_table, classes.value(), glyphs[Int(index)].gid)

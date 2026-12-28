@@ -14,6 +14,18 @@ comptime MORX_MAX_CHAINS = 64
 comptime MORX_MAX_SUBTABLES = 256
 
 
+def aat_morx_type4_apply_subtable(
+    body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+):
+    var result = aat_apply_non_contextual_glyphinfo(glyphs, body, budget)
+    budget = result.budget_left
+    var kept = List[GlyphInfo]()
+    for glyph in glyphs:
+        if glyph.gid != 0xFFFF:
+            kept.append(glyph)
+    glyphs = kept^
+
+
 def aat_morx_type4_table_supported(data: Span[UInt8, _]) -> Bool:
     """True when every active subtable can be executed by the implemented type-4 pass."""
     var header = parse_aat_morx_header(data)

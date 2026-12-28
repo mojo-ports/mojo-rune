@@ -157,7 +157,10 @@ def _morx2_actions(
         stack.append(stored[restore])
 
 
-def _morx2_apply_subtable(body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32):
+def _morx2_apply_subtable(
+    body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+    emit_eot: Bool = True,
+):
     if len(glyphs) == 0 or not _morx2_valid(body):
         return
     var classes = _morx2_u32(body, 0)
@@ -175,6 +178,8 @@ def _morx2_apply_subtable(body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut
     while budget > 0:
         budget -= 1
         var is_eot = index >= UInt32(len(glyphs))
+        if is_eot and not emit_eot:
+            break
         var class_id = UInt16(0)
         if not is_eot:
             class_id = aat_class_of(class_table, classes.value(), glyphs[Int(index)].gid)
@@ -205,6 +210,18 @@ def _morx2_apply_subtable(body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut
         state = next.state
         index = next.index
         eot_steps = next.eot_steps
+
+
+def aat_morx_type2_apply_subtable(
+    body: Span[UInt8, _], mut glyphs: List[GlyphInfo], mut budget: UInt32,
+    emit_eot: Bool,
+):
+    _morx2_apply_subtable(body, glyphs, budget, emit_eot)
+    var kept = List[GlyphInfo]()
+    for glyph in glyphs:
+        if glyph.gid != 0xFFFF:
+            kept.append(glyph)
+    glyphs = kept^
 
 
 def aat_morx_apply_type2_table(
