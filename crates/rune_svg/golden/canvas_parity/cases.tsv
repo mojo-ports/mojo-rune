@@ -1,0 +1,192 @@
+rects@24/33	24	24	336699ff	1000	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+rects@48/ff	24	48	ff000080	1500	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+rects@16/00	24	16	00ff00ff	2000	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+rects@64/00	24	64	000000ff	2500	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+rects@24/ff	24	24	ffffffff	500	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+rects@32/12	24	32	12345678	1000	<rect x="2" y="2" width="20" height="20" fill="#ff0000"/><rect x="6" y="6" width="4" height="4" fill="#00ff00" stroke="#000" stroke-width="2"/>
+circle-ellipse@24/33	24	24	336699ff	1000	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+circle-ellipse@48/ff	24	48	ff000080	1500	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+circle-ellipse@16/00	24	16	00ff00ff	2000	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+circle-ellipse@64/00	24	64	000000ff	2500	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+circle-ellipse@24/ff	24	24	ffffffff	500	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+circle-ellipse@32/12	24	32	12345678	1000	<circle cx="12" cy="12" r="9" fill="currentColor"/><ellipse cx="12" cy="12" rx="4" ry="2" fill="none" stroke="currentColor"/>
+path-arcs@24/33	24	24	336699ff	1000	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-arcs@48/ff	24	48	ff000080	1500	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-arcs@16/00	24	16	00ff00ff	2000	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-arcs@64/00	24	64	000000ff	2500	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-arcs@24/ff	24	24	ffffffff	500	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-arcs@32/12	24	32	12345678	1000	<path d="M3 3 A8 8 0 1 1 3 21 Q12 12 21 3 Z" fill="currentColor" fill-rule="evenodd"/>
+path-smooth@24/33	24	24	336699ff	1000	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+path-smooth@48/ff	24	48	ff000080	1500	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+path-smooth@16/00	24	16	00ff00ff	2000	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+path-smooth@64/00	24	64	000000ff	2500	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+path-smooth@24/ff	24	24	ffffffff	500	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+path-smooth@32/12	24	32	12345678	1000	<path d="M2 20 C2 2 22 2 22 20 S2 38 2 20 T10 10 H14 V16 Z" fill="#abc"/>
+stroke-dash@24/33	24	24	336699ff	1000	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-dash@48/ff	24	48	ff000080	1500	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-dash@16/00	24	16	00ff00ff	2000	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-dash@64/00	24	64	000000ff	2500	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-dash@24/ff	24	24	ffffffff	500	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-dash@32/12	24	32	12345678	1000	<path d="M2 12 L22 12" stroke="#f00" stroke-width="3" stroke-dasharray="4 2 1" stroke-dashoffset="1.5" fill="none"/>
+stroke-caps@24/33	24	24	336699ff	1000	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-caps@48/ff	24	48	ff000080	1500	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-caps@16/00	24	16	00ff00ff	2000	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-caps@64/00	24	64	000000ff	2500	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-caps@24/ff	24	24	ffffffff	500	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-caps@32/12	24	32	12345678	1000	<path d="M4 4 L20 4" stroke="#0f0" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M4 12 L20 12" stroke="#00f" stroke-width="4" stroke-linecap="square" fill="none"/>
+stroke-joins@24/33	24	24	336699ff	1000	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+stroke-joins@48/ff	24	48	ff000080	1500	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+stroke-joins@16/00	24	16	00ff00ff	2000	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+stroke-joins@64/00	24	64	000000ff	2500	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+stroke-joins@24/ff	24	24	ffffffff	500	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+stroke-joins@32/12	24	32	12345678	1000	<path d="M3 20 L12 3 L21 20" stroke="#333" stroke-width="2" stroke-linejoin="bevel" stroke-miterlimit="2" fill="none"/><path d="M3 20 L12 3 L21 20" stroke="#999" stroke-width="2" stroke-linejoin="round" fill="none"/>
+linear-gradient@24/33	24	24	336699ff	1000	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+linear-gradient@48/ff	24	48	ff000080	1500	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+linear-gradient@16/00	24	16	00ff00ff	2000	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+linear-gradient@64/00	24	64	000000ff	2500	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+linear-gradient@24/ff	24	24	ffffffff	500	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+linear-gradient@32/12	24	32	12345678	1000	<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff0000"/><stop offset="0.5" stop-color="#00ff00" stop-opacity="0.5"/><stop offset="1" stop-color="#0000ff"/></linearGradient></defs><rect width="24" height="24" fill="url(#g)"/>
+radial-gradient@24/33	24	24	336699ff	1000	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+radial-gradient@48/ff	24	48	ff000080	1500	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+radial-gradient@16/00	24	16	00ff00ff	2000	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+radial-gradient@64/00	24	64	000000ff	2500	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+radial-gradient@24/ff	24	24	ffffffff	500	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+radial-gradient@32/12	24	32	12345678	1000	<defs><radialGradient id="r" cx="0.3" cy="0.3" r="0.6" fx="0.2" fy="0.2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#012"/></radialGradient></defs><circle cx="12" cy="12" r="10" fill="url(#r)" stroke="url(#r)" stroke-width="1"/>
+gradient-user-space@24/33	24	24	336699ff	1000	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+gradient-user-space@48/ff	24	48	ff000080	1500	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+gradient-user-space@16/00	24	16	00ff00ff	2000	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+gradient-user-space@64/00	24	64	000000ff	2500	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+gradient-user-space@24/ff	24	24	ffffffff	500	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+gradient-user-space@32/12	24	32	12345678	1000	<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="2" gradientTransform="rotate(30 12 12)"><stop offset="0.2" stop-color="#900"/><stop offset="0.8" stop-color="#090"/></linearGradient></defs><path d="M2 2H22V12H2Z" fill="url(#g)"/>
+group-opacity@24/33	24	24	336699ff	1000	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+group-opacity@48/ff	24	48	ff000080	1500	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+group-opacity@16/00	24	16	00ff00ff	2000	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+group-opacity@64/00	24	64	000000ff	2500	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+group-opacity@24/ff	24	24	ffffffff	500	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+group-opacity@32/12	24	32	12345678	1000	<g opacity="0.5"><rect x="0" y="0" width="12" height="24" fill="#f00"/><g opacity="0.5"><rect x="12" y="0" width="12" height="24" fill="#00f"/></g></g>
+clip-rect@24/33	24	24	336699ff	1000	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-rect@48/ff	24	48	ff000080	1500	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-rect@16/00	24	16	00ff00ff	2000	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-rect@64/00	24	64	000000ff	2500	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-rect@24/ff	24	24	ffffffff	500	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-rect@32/12	24	32	12345678	1000	<clipPath id="c"><rect x="4" y="4" width="10" height="10"/></clipPath><rect width="24" height="24" fill="#123" clip-path="url(#c)"/>
+clip-path-bbox@24/33	24	24	336699ff	1000	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+clip-path-bbox@48/ff	24	48	ff000080	1500	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+clip-path-bbox@16/00	24	16	00ff00ff	2000	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+clip-path-bbox@64/00	24	64	000000ff	2500	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+clip-path-bbox@24/ff	24	24	ffffffff	500	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+clip-path-bbox@32/12	24	32	12345678	1000	<clipPath id="c" clipPathUnits="objectBoundingBox"><circle cx="0.5" cy="0.5" r="0.5"/></clipPath><rect x="2" y="2" width="20" height="20" fill="#135" clip-path="url(#c)"/>
+mask-luminance@24/33	24	24	336699ff	1000	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-luminance@48/ff	24	48	ff000080	1500	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-luminance@16/00	24	16	00ff00ff	2000	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-luminance@64/00	24	64	000000ff	2500	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-luminance@24/ff	24	24	ffffffff	500	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-luminance@32/12	24	32	12345678	1000	<mask id="m"><rect width="24" height="12" fill="#fff"/><rect y="12" width="24" height="12" fill="#808080"/></mask><rect width="24" height="24" fill="#c00" mask="url(#m)"/>
+mask-alpha@24/33	24	24	336699ff	1000	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+mask-alpha@48/ff	24	48	ff000080	1500	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+mask-alpha@16/00	24	16	00ff00ff	2000	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+mask-alpha@64/00	24	64	000000ff	2500	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+mask-alpha@24/ff	24	24	ffffffff	500	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+mask-alpha@32/12	24	32	12345678	1000	<mask id="m" style="mask-type:alpha"><rect x="3" y="3" width="18" height="18" fill-opacity="0.25"/></mask><rect width="24" height="24" fill="#0a0" mask="url(#m)"/>
+use-transform@24/33	24	24	336699ff	1000	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+use-transform@48/ff	24	48	ff000080	1500	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+use-transform@16/00	24	16	00ff00ff	2000	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+use-transform@64/00	24	64	000000ff	2500	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+use-transform@24/ff	24	24	ffffffff	500	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+use-transform@32/12	24	32	12345678	1000	<defs><path id="p" d="M0 0h8v8H0z" fill="#765"/></defs><use href="#p" x="2" y="2"/><use href="#p" transform="translate(12 12) rotate(45 4 4) scale(1.5)"/>
+transforms@24/33	24	24	336699ff	1000	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+transforms@48/ff	24	48	ff000080	1500	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+transforms@16/00	24	16	00ff00ff	2000	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+transforms@64/00	24	64	000000ff	2500	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+transforms@24/ff	24	24	ffffffff	500	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+transforms@32/12	24	32	12345678	1000	<g transform="matrix(0.5 0.2 -0.2 0.5 6 6)"><rect width="10" height="10" fill="#4a4"/></g><g transform="skewX(20) translate(1 0)"><circle cx="16" cy="16" r="3" fill="#a4a"/></g>
+non-scaling-stroke@24/33	24	24	336699ff	1000	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+non-scaling-stroke@48/ff	24	48	ff000080	1500	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+non-scaling-stroke@16/00	24	16	00ff00ff	2000	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+non-scaling-stroke@64/00	24	64	000000ff	2500	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+non-scaling-stroke@24/ff	24	24	ffffffff	500	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+non-scaling-stroke@32/12	24	32	12345678	1000	<path d="M2 2 L22 22" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke" fill="none"/>
+hairline@24/33	24	24	336699ff	1000	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+hairline@48/ff	24	48	ff000080	1500	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+hairline@16/00	24	16	00ff00ff	2000	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+hairline@64/00	24	64	000000ff	2500	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+hairline@24/ff	24	24	ffffffff	500	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+hairline@32/12	24	32	12345678	1000	<path d="M0 6 H24 M0 12 H24 M0 18 H24" stroke="#000" stroke-width="0.5" fill="none"/>
+css-style@24/33	24	24	336699ff	1000	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+css-style@48/ff	24	48	ff000080	1500	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+css-style@16/00	24	16	00ff00ff	2000	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+css-style@64/00	24	64	000000ff	2500	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+css-style@24/ff	24	24	ffffffff	500	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+css-style@32/12	24	32	12345678	1000	<style>.a { fill: #c33 } #b { stroke: #33c; stroke-width: 2 } rect:not(.z) { fill-opacity: 0.8 }</style><rect class="a" width="12" height="12"/><circle id="b" cx="16" cy="16" r="6" fill="none"/>
+display-none@24/33	24	24	336699ff	1000	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+display-none@48/ff	24	48	ff000080	1500	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+display-none@16/00	24	16	00ff00ff	2000	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+display-none@64/00	24	64	000000ff	2500	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+display-none@24/ff	24	24	ffffffff	500	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+display-none@32/12	24	32	12345678	1000	<g display="none"><rect width="24" height="24"/></g><path d="M1 1h4v4H1z" fill="#00c" visibility="hidden"/><path d="M8 8h4v4H8z" fill="#c00"/>
+current-color-stroke@24/33	24	24	336699ff	1000	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+current-color-stroke@48/ff	24	48	ff000080	1500	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+current-color-stroke@16/00	24	16	00ff00ff	2000	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+current-color-stroke@64/00	24	64	000000ff	2500	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+current-color-stroke@24/ff	24	24	ffffffff	500	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+current-color-stroke@32/12	24	32	12345678	1000	<path d="M4 4 L20 20" stroke="currentColor" stroke-width="2" fill="none"/><rect x="0" y="0" width="3" height="3" fill="currentColor" fill-opacity="0.5"/>
+stroke-width-scale@24/33	24	24	336699ff	1000	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+stroke-width-scale@48/ff	24	48	ff000080	1500	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+stroke-width-scale@16/00	24	16	00ff00ff	2000	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+stroke-width-scale@64/00	24	64	000000ff	2500	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+stroke-width-scale@24/ff	24	24	ffffffff	500	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+stroke-width-scale@32/12	24	32	12345678	1000	<path d="M2 12 H22" stroke="#000" stroke-width="2" fill="none" stroke-dasharray="3"/>
+empty-body@24/33	24	24	336699ff	1000	
+empty-body@48/ff	24	48	ff000080	1500	
+empty-body@16/00	24	16	00ff00ff	2000	
+empty-body@64/00	24	64	000000ff	2500	
+empty-body@24/ff	24	24	ffffffff	500	
+empty-body@32/12	24	32	12345678	1000	
+unknown-element@24/33	24	24	336699ff	1000	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+unknown-element@48/ff	24	48	ff000080	1500	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+unknown-element@16/00	24	16	00ff00ff	2000	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+unknown-element@64/00	24	64	000000ff	2500	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+unknown-element@24/ff	24	24	ffffffff	500	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+unknown-element@32/12	24	32	12345678	1000	<blink><rect width="4" height="4"/></blink><polygon points="0,0 10,0 5,8" fill="#fa0"/>
+malformed-path@24/33	24	24	336699ff	1000	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+malformed-path@48/ff	24	48	ff000080	1500	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+malformed-path@16/00	24	16	00ff00ff	2000	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+malformed-path@64/00	24	64	000000ff	2500	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+malformed-path@24/ff	24	24	ffffffff	500	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+malformed-path@32/12	24	32	12345678	1000	<path d="M 0 0 L nan 5 Z" fill="#000"/>
+zero-size@24/33	24	24	336699ff	1000	<rect width="0" height="0" fill="#000"/>
+zero-size@48/ff	24	48	ff000080	1500	<rect width="0" height="0" fill="#000"/>
+zero-size@16/00	24	16	00ff00ff	2000	<rect width="0" height="0" fill="#000"/>
+zero-size@64/00	24	64	000000ff	2500	<rect width="0" height="0" fill="#000"/>
+zero-size@24/ff	24	24	ffffffff	500	<rect width="0" height="0" fill="#000"/>
+zero-size@32/12	24	32	12345678	1000	<rect width="0" height="0" fill="#000"/>
+stop-budget-nested@24/33	24	24	336699ff	1000	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+stop-budget-nested@48/ff	24	48	ff000080	1500	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+stop-budget-nested@16/00	24	16	00ff00ff	2000	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+stop-budget-nested@64/00	24	64	000000ff	2500	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+stop-budget-nested@24/ff	24	24	ffffffff	500	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+stop-budget-nested@32/12	24	32	12345678	1000	<g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><g opacity="0.9"><rect width="24" height="24" fill="#345"/></g></g></g></g></g></g></g></g></g></g></g></g>
+degenerate-arc@24/33	24	24	336699ff	1000	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+degenerate-arc@48/ff	24	48	ff000080	1500	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+degenerate-arc@16/00	24	16	00ff00ff	2000	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+degenerate-arc@64/00	24	64	000000ff	2500	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+degenerate-arc@24/ff	24	24	ffffffff	500	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+degenerate-arc@32/12	24	32	12345678	1000	<path d="M0 0 A0 0 0 0 0 5 5" stroke="#000" fill="none"/><path d="M2 2 A4 4 0 0 0 2 2" stroke="#000" fill="none"/>
+use-cycle@24/33	24	24	336699ff	1000	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+use-cycle@48/ff	24	48	ff000080	1500	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+use-cycle@16/00	24	16	00ff00ff	2000	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+use-cycle@64/00	24	64	000000ff	2500	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+use-cycle@24/ff	24	24	ffffffff	500	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+use-cycle@32/12	24	32	12345678	1000	<defs><g id="a"><use href="#a"/></g></defs><use href="#a"/><rect width="4" height="4"/>
+clip-nested@24/33	24	24	336699ff	1000	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+clip-nested@48/ff	24	48	ff000080	1500	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+clip-nested@16/00	24	16	00ff00ff	2000	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+clip-nested@64/00	24	64	000000ff	2500	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+clip-nested@24/ff	24	24	ffffffff	500	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+clip-nested@32/12	24	32	12345678	1000	<g clip-path="url(#c1)"><clipPath id="c1"><rect width="20" height="20"/></clipPath><clipPath id="c2"><circle cx="10" cy="10" r="8"/></clipPath><rect width="24" height="24" fill="#282" clip-path="url(#c2)"/></g>
+filter-blur@24/33	24	24	336699ff	1000	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
+filter-blur@48/ff	24	48	ff000080	1500	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
+filter-blur@16/00	24	16	00ff00ff	2000	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
+filter-blur@64/00	24	64	000000ff	2500	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
+filter-blur@24/ff	24	24	ffffffff	500	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
+filter-blur@32/12	24	32	12345678	1000	<defs><filter id="f"><feGaussianBlur stdDeviation="1"/></filter></defs><rect width="12" height="12" fill="#c00" filter="url(#f)"/>
