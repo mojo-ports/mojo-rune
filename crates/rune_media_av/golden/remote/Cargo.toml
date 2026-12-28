@@ -1,0 +1,10 @@
+[package]
+name = "remote_golden"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "remote_golden"
+path = "src/main.rs"
+
+[workspace]

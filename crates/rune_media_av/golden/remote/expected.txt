@@ -1,0 +1,57 @@
+range ok 1024 1535 1536 512 bytes=1024-1535
+range err invalid HTTP byte range: byte range length must be non-zero
+range err invalid HTTP byte range: byte range offset + len overflow
+new err invalid HTTP byte range: range start 10 exceeds end 5
+new err invalid HTTP byte range: range end u64::MAX would overflow byte length
+parse ok 1024 1535
+parse err invalid HTTP byte range: unsupported range unit 'items' (expected bytes)
+parse err invalid HTTP byte range: missing '-' in Range header 'bytes=10'
+parse err invalid HTTP byte range: invalid Range start 'a'
+CR ok bytes 0 1023 4096
+CR ok bytes 100 199 -
+CR ok unsat 4096
+CR err invalid HTTP byte range: empty Content-Range header
+CR err invalid HTTP byte range: unsupported Content-Range unit 'items'
+CR err invalid HTTP byte range: range start 10 exceeds end 5
+CR err invalid HTTP byte range: Content-Range 0-20 out of bounds for total 20
+CR err invalid HTTP byte range: Content-Range 0-10 out of bounds for total 0
+CR err invalid HTTP byte range: unexpected trailing tokens in Content-Range 'bytes 0-10/20 extra'
+CR err invalid HTTP byte range: invalid Content-Range start ''
+CR err invalid HTTP byte range: invalid Content-Range start 'abc'
+V etag="sha256-v1" strong=true ifrange="sha256-v1" accept=bytes
+merge ok
+merge err remote resource changed mid-stream (expected "sha256-v1", got "sha256-v2")
+V weak strong=false ifrange=Wed, 21 Oct 2025 07:28:00 GMT
+resp ok partial start=0 len=100 total=1000 trunc=false
+resp ok partial start=0 len=40 total=1000 trunc=true
+resp err invalid HTTP byte range: 206 body length 101 exceeds Content-Range length 100
+resp err invalid HTTP byte range: 206 Content-Range start 10 does not match requested start 0
+resp err remote stream size changed (expected 999 bytes, got 1000)
+resp ok full len=200
+resp err remote response too large (50000000 bytes exceeds 1024-byte limit)
+resp err HTTP byte ranges unsupported: server responded 200 OK instead of 206 Partial Content
+resp ok unsat total=512
+resp err remote resource changed mid-stream (expected precondition, got 412 Precondition Failed)
+resp err remote server returned HTTP 503
+retry 3
+retry 15
+retry -
+retry -
+retry 7
+retry -
+mime video/quicktime ext mov
+mime audio/mp4 ext m4a
+mime audio/ogg ext ogg
+mime video/mp4 ext mp4
+mime audio/x-wav ext wav
+ins Inserted
+ins Inserted
+get true
+ins Inserted
+ins Replaced
+ins TooLarge
+has true false true
+stats mem=128 chunks=2 hits=1 misses=0 evict=1 inval=0
+get miss true
+cleared false 1
+cfg err invalid remote stream configuration: chunk_size 32 must be within [64, 16777216]
