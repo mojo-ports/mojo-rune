@@ -29,6 +29,9 @@ from rune_font.value import resolve_attachments
 from rune_font.aat_kerx_glyphinfo import aat_kerx_apply_glyphinfo
 from rune_font.aat_kerx_header import parse_aat_kerx_header
 from rune_font.aat_morx_header import parse_aat_morx_header
+from rune_font.aat_chain_flags import AatFeatureSelection
+from rune_font.aat_feature_settings import aat_feature_settings_to_aat_selectors
+from rune_font.aat_ranged_feature_detect import aat_has_ranged_feature
 from rune_font.use_stage import is_use_script
 from rune_font.use_layout_preprocess import preprocess_use_layout_slots
 from rune_font.use_syllable import find_use_syllables
@@ -37,16 +40,20 @@ from rune_font.use_layout_stages import (
     record_use_rphf, record_use_pref, clear_use_syllables,
 )
 from rune_font.use_reorder_layout import reorder_use_layout_slots_with_broken
+from rune_font.hangul_glyphinfo import preprocess_hangul_glyphinfo
 from rune_font.aat_select_tables import aat_select_tables
-from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
-from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_morx_apply_type0_table
-from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported, aat_morx_apply_type1_table
-from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported, aat_morx_apply_type2_table
-from rune_font.aat_morx_dispatch import aat_morx_dispatch_supported, aat_morx_apply_dispatch
+from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported
+from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported
+from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported
+from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported
+from rune_font.aat_morx_dispatch import (
+    aat_morx_dispatch_supported_with_selectors, aat_morx_apply_dispatch_with_selectors,
+)
 
 comptime AAT_KERX = Tag.new("kerx")
 comptime AAT_ANKR = Tag.new("ankr")
 comptime AAT_MORX = Tag.new("morx")
+comptime AAT_FEAT = Tag.new("feat")
 
 
 @fieldwise_init
@@ -147,14 +154,18 @@ def build_outer_context(
 ) -> OuterContext:
     """Logical-order pre (nearest last) and post (nearest first) context glyph ids (`LazyContext`)."""
     var pre = List[UInt16]()
+    var pre_codepoints = List[UInt32]()
     var i = len(pre_rev) - 1
     while i >= 0:
         pre.append(map_ctx_gid(pre_rev[i], cmap, is_rtl, ascii_cmap))
+        pre_codepoints.append(pre_rev[i])
         i -= 1
     var post = List[UInt16]()
+    var post_codepoints = List[UInt32]()
     for cp in post_fwd:
         post.append(map_ctx_gid(cp, cmap, is_rtl, ascii_cmap))
-    return OuterContext(pre^, post^)
+        post_codepoints.append(cp)
+    return OuterContext(pre^, post^, pre_codepoints^, post_codepoints^)
 
 
 def populate_glyphs_chars(
@@ -224,6 +235,8 @@ struct ShapePlan:
     var use_morx_type1: Bool
     var use_morx_type2: Bool
     var use_morx_dispatch: Bool
+    var morx_selectors: List[AatFeatureSelection]
+    var has_ranged_morx_features: Bool
     var gsub_lookups: List[LookupEntry]
     var gpos_lookups: List[LookupEntry]
     var coords: List[Int16]
@@ -274,9 +287,24 @@ struct ShapePlan:
         self.use_morx_type1 = False
         self.use_morx_type2 = False
         self.use_morx_dispatch = False
+        self.morx_selectors = List[AatFeatureSelection]()
+        self.has_ranged_morx_features = False
         self.gsub_lookups = List[LookupEntry]()
         self.gpos_lookups = List[LookupEntry]()
         var is_rtl = direction == Direction.Rtl
+        var feat_bytes = List[UInt8]()
+        var feat_table = font.table_data(AAT_FEAT)
+        if feat_table:
+            feat_bytes = feat_table.value().copy()
+        self.morx_selectors = aat_feature_settings_to_aat_selectors(
+            Span(self.global_features), Span(feat_bytes),
+        )
+        var feature_tags = List[String]()
+        var feature_is_global = List[Bool]()
+        for feature in raw_features:
+            feature_tags.append(feature.tag.to_string())
+            feature_is_global.append(feature.is_global())
+        self.has_ranged_morx_features = aat_has_ranged_feature(feature_tags, feature_is_global)
         var gsub_bytes = font.table_data(GSUB)
         if gsub_bytes:
             self.gsub = Gsub(gsub_bytes.take())
@@ -293,7 +321,9 @@ struct ShapePlan:
             self.use_morx_type0 = aat_morx_type0_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type1 = aat_morx_type1_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type2 = aat_morx_type2_table_supported(Span(self.morx_data.value()), is_rtl)
-            self.use_morx_dispatch = aat_morx_dispatch_supported(Span(self.morx_data.value()), is_rtl)
+            self.use_morx_dispatch = not self.has_ranged_morx_features and aat_morx_dispatch_supported_with_selectors(
+                Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors),
+            )
         var valid_kerx = False
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
@@ -301,7 +331,7 @@ struct ShapePlan:
         self.use_kerx = selected_aat.use_kerx
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
-        if self.gsub and not self.use_morx_dispatch and not self.use_morx_type4 and not self.use_morx_type0 and not self.use_morx_type1 and not self.use_morx_type2:
+        if self.gsub and not self.use_morx_dispatch:
             _ = collect_lookups_ranged(
                 self.gsub.value().layout, self.script, languages, is_rtl, features, self.ranged,
                 False, None, coords, True, self.gsub_lookups,
@@ -357,29 +387,26 @@ struct ShapePlan:
         var input_monotone = not flipped and level.is_monotone() and is_non_decreasing_clusters(glyphs)
         glyphs = normalize_missing_glyphs(self.cmap, glyphs, level.is_monotone())
         var has_fraction = self.ranged.apply_masks(glyphs, features, target_rtl, is_rtl)
+        var script_text = self.script.to_string()
+        var is_hangul = (script_text == "hang" or script_text == "jamo") and not self.use_morx_dispatch
+        if is_hangul:
+            var max_hangul_len = len(glyphs) * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
+            preprocess_hangul_glyphinfo(self.cmap, glyphs, max_hangul_len)
         if self.use_morx_dispatch and self.morx_data:
             var morx_budget = UInt32(len(glyphs) * 64 + 4096)
-            _ = aat_morx_apply_dispatch(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
-        elif self.use_morx_type4 and self.morx_data:
-            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
-            _ = aat_morx_apply_type4_table(Span(self.morx_data.value()), glyphs, morx_budget)
-        elif self.use_morx_type0 and self.morx_data:
-            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
-            _ = aat_morx_apply_type0_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
-        elif self.use_morx_type1 and self.morx_data:
-            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
-            _ = aat_morx_apply_type1_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
-        elif self.use_morx_type2 and self.morx_data:
-            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
-            _ = aat_morx_apply_type2_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
+            _ = aat_morx_apply_dispatch_with_selectors(
+                Span(self.morx_data.value()), is_rtl, Span(self.morx_selectors), glyphs, morx_budget,
+            )
         var use_complex = is_use_script(self.script.to_string()) and not (
-            self.use_morx_dispatch or self.use_morx_type4 or self.use_morx_type0
-            or self.use_morx_type1 or self.use_morx_type2
+            self.use_morx_dispatch
         )
         if use_complex:
             var input_len = len(glyphs)
             var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
-            preprocess_use_layout_slots(self.script.to_string(), self.cmap, glyphs, max_len)
+            preprocess_use_layout_slots(
+                self.script.to_string(), self.cmap, glyphs, max_len,
+                outer.pre_codepoints.copy(), outer.post_codepoints.copy(),
+            )
             var env = SubEnv(
                 glyphs^, max_len, input_len * 1024 + MAX_LOOKUP_OPS,
             )
@@ -415,6 +442,21 @@ struct ShapePlan:
                 self.gsub.value().run_stage(stage, 5, 5, self.gdef, env)
                 self.gsub.value().run_stage(stage, 6, 255, self.gdef, env)
             glyphs = env.glyphs.copy()
+        elif is_hangul:
+            if self.gsub:
+                var input_len = len(glyphs)
+                var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
+                var env = SubEnv(glyphs^, max_len, input_len * 1024 + MAX_LOOKUP_OPS)
+                env.outer = outer.copy()
+                var stage = List[LookupEntry]()
+                for e in self.gsub_lookups:
+                    if (not has_fraction) and e.feat_mask != 0 and (e.feat_mask & ~MASK_FRAC_ALL) == 0:
+                        continue
+                    stage.append(e)
+                self.gsub.value().run_stage(stage, 0, 0, self.gdef, env)
+                self.gsub.value().run_stage(stage, 1, 1, self.gdef, env)
+                self.gsub.value().run_stage(stage, 2, 255, self.gdef, env)
+                glyphs = env.glyphs.copy()
         elif self.gsub and len(self.gsub_lookups) != 0:
             var input_len = len(glyphs)
             var env = SubEnv(

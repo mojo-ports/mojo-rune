@@ -61,7 +61,7 @@ def mixed_type0_type4(with_feature: Bool = False, reverse: Bool = False) -> List
     return table^
 
 
-def mixed_font() -> List[UInt8]:
+def mixed_font(with_feature: Bool = False) -> List[UInt8]:
     var head = List[UInt8](length=54, fill=0)
     head[18] = 3; head[19] = 232
     var hhea = List[UInt8](length=36, fill=0)
@@ -85,7 +85,7 @@ def mixed_font() -> List[UInt8]:
     tags.append(Tag.new("maxp")); blobs.append(maxp^)
     tags.append(Tag.new("hmtx")); blobs.append(hmtx^)
     tags.append(Tag.new("cmap")); blobs.append(cmap^)
-    tags.append(Tag.new("morx")); blobs.append(mixed_type0_type4())
+    tags.append(Tag.new("morx")); blobs.append(mixed_type0_type4(with_feature))
     for i in range(1, len(tags)):
         var j = i
         while j > 0 and tags[j].to_u32() < tags[j - 1].to_u32():
@@ -206,6 +206,32 @@ def test_dispatch_restores_coverage_reversed_glyph_order() raises:
     assert_true(aat_morx_apply_dispatch(Span(table), False, glyphs, budget))
     assert_equal(Int(glyphs[0].gid), 3)
     assert_equal(Int(glyphs[1].gid), 2)
+
+
+def test_shape_plan_applies_global_morx_feature_setting() raises:
+    var bytes = mixed_font(True)
+    var font = FontRef(bytes^)
+    var features = List[FeatureSetting]()
+    features.append(FeatureSetting(Tag.new("liga"), UInt32(1)))
+    var plan = ShapePlan(font, Tag.new("latn"), Direction.Ltr, features)
+    assert_true(plan.use_morx_dispatch)
+    var shaped = plan.shape(font, "ab")
+    assert_equal(len(shaped), 2)
+    assert_equal(Int(shaped[0].gid), 3)
+    assert_equal(Int(shaped[1].gid), 2)
+
+
+def test_shape_plan_skips_disabled_morx_feature_subtable() raises:
+    var bytes = mixed_font(True)
+    var font = FontRef(bytes^)
+    var features = List[FeatureSetting]()
+    features.append(FeatureSetting(Tag.new("liga"), UInt32(0)))
+    var plan = ShapePlan(font, Tag.new("latn"), Direction.Ltr, features)
+    assert_true(not plan.use_morx_dispatch)
+    var shaped = plan.shape(font, "ab")
+    assert_equal(len(shaped), 2)
+    assert_equal(Int(shaped[0].gid), 1)
+    assert_equal(Int(shaped[1].gid), 2)
 
 
 def main() raises:

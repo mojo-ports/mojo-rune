@@ -12,6 +12,7 @@ from rune_font.otl import (
     dedup_lookups, resolve_feature_value,
 )
 from rune_font.shape_features import MASK_FRAC, MASK_NUMR, MASK_DNOM, apply_fraction_masks
+from rune_font.hangul_stage import hangul_gsub_feature_stage
 from rune_font.use_stage import is_use_script, use_gsub_feature_stage
 
 comptime USIZE_MAX: Int = 0x7FFFFFFFFFFFFFFF
@@ -393,11 +394,15 @@ def collect_lookups_ranged(
     var has_kern = False
     var st = CollectState(MAX_COLLECT_LINKS, 4096)
     var staged_use = staged_use_gsub and is_use_script(script.to_string())
+    var script_text = script.to_string()
+    var staged_hangul = staged_use_gsub and (script_text == "hang" or script_text == "jamo")
 
     var req_idx = lang_sys.u16(table.data, 2).or_else(0xFFFF)
     if req_idx != 0xFFFF and Int(req_idx) < feature_count and not seen[Int(req_idx)]:
         seen[Int(req_idx)] = True
-        if _add_feature(table, req_idx, True, is_rtl, features, ranged, subst, st, out, staged_use):
+        if _add_feature(
+            table, req_idx, True, is_rtl, features, ranged, subst, st, out, staged_use, staged_hangul,
+        ):
             has_kern = True
     var feat_count = Int(lang_sys.u16(table.data, 4).or_else(0))
     var max_feats = (lang_sys.len() - 6) // 2 if lang_sys.len() > 6 else 0
@@ -407,7 +412,10 @@ def collect_lookups_ranged(
         var fi = lang_sys.u16(table.data, 6 + i * 2)
         if fi and Int(fi.value()) < feature_count and not seen[Int(fi.value())]:
             seen[Int(fi.value())] = True
-            if _add_feature(table, fi.value(), False, is_rtl, features, ranged, subst, st, out, staged_use):
+            if _add_feature(
+                table, fi.value(), False, is_rtl, features, ranged, subst, st, out,
+                staged_use, staged_hangul,
+            ):
                 has_kern = True
     dedup_lookups(out)
     return has_kern
@@ -424,6 +432,7 @@ def _add_feature(
     mut st: CollectState,
     mut out: List[LookupEntry],
     staged_use: Bool,
+    staged_hangul: Bool,
 ) -> Bool:
     var count = table.feature_list.u16(table.data, 0)
     if not count:
@@ -442,12 +451,18 @@ def _add_feature(
             return False
         stage = stage_info.value().stage
         mask = stage_info.value().mask
+    elif staged_hangul:
+        var stage_info = hangul_gsub_feature_stage(tag.to_string())
+        if not stage_info:
+            return False
+        stage = stage_info.value().stage
+        mask = stage_info.value().mask
     var feat = Optional[View]()
     var feat_loaded = False
     var added_any = False
     var rtlm = _tag("rtlm")
     var modes = ranged.modes(tag, required, is_rtl, features)
-    if staged_use and len(modes) == 0 and not ranged.is_ranged_tag(tag):
+    if (staged_use or staged_hangul) and len(modes) == 0 and not ranged.is_ranged_tag(tag):
         var explicitly_set = False
         for setting in features:
             if setting.tag == tag:
