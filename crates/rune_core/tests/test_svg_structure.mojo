@@ -74,5 +74,17 @@ def test_circle_and_ellipse_scalar_geometry_is_finite_and_bounded() raises:
     assert_equal(line_range.value().display(), "x1 coordinate \"5000\" out of bounds on <line>")
 
 
+def test_polyline_and_polygon_points_are_pairwise_bounded() raises:
+    assert_equal(_valid("<svg><polyline points='0,0 10,0 10,10'/><polygon points='1 1 2 2'/></svg>"), True)
+    var missing = validate_svg_structure("<svg><polyline/></svg>", SvgLimits.default())
+    assert_equal(missing.value().display(), "<polyline> missing points attribute")
+    var too_few = validate_svg_structure("<svg><polygon points='0 0 1'/></svg>", SvgLimits.default())
+    assert_equal(too_few.value().display(), "invalid points list on <polygon>")
+    var bad_number = validate_svg_structure("<svg><polyline points='0 0 1 nope'/></svg>", SvgLimits.default())
+    assert_equal(bad_number.value().display(), "invalid number \"nope\" in points on <polyline>")
+    var out_of_bounds = validate_svg_structure("<svg><polygon points='0 0 5000 2'/></svg>", SvgLimits.default())
+    assert_equal(out_of_bounds.value().display(), "points coordinate out of bounds on <polygon>")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

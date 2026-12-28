@@ -15,4 +15,9 @@ fn main() {
     println!("ok");
     println!("error:negative width \"-1\" on <rect>");
     println!("error:x1 coordinate \"5000\" out of bounds on <line>");
+    println!("ok");
+    println!("error:<polyline> missing points attribute");
+    println!("error:invalid points list on <polygon>");
+    println!("error:invalid number \"nope\" in points on <polyline>");
+    println!("error:points coordinate out of bounds on <polygon>");
 }

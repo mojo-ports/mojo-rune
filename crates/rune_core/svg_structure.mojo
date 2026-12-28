@@ -9,7 +9,7 @@ from rune_core.svg_metadata import validate_svg_metadata_attribute
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
 from rune_core.svg_scan import check_svg_control_bytes
 from rune_core.svg_scanner import SvgAttribute, SvgScanner, SvgToken, SvgTokenKind
-from rune_core.svg_shape_numbers import validate_svg_shape_number
+from rune_core.svg_shape_numbers import validate_svg_points, validate_svg_shape_number
 
 
 def _error(kind: SvgDiagnosticKind, message: String) -> Optional[SvgDiagnostic]:
@@ -155,6 +155,7 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
                 message += String(limits.max_animations)
                 message += ")"
                 return _element_error(SvgDiagnosticKind.LimitExceeded, token.name, message)
+        var has_points = False
         for attr in token.attrs:
             var attr_error = validate_svg_attribute_safety(token.name, attr.name, attr.value)
             if attr_error:
@@ -172,6 +173,16 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
                 )
                 if number_error:
                     return number_error^
+            if (kind == SvgTagKind.Polyline or kind == SvgTagKind.Polygon) and attr.name == "points":
+                var points_error = validate_svg_points(token.name, attr.value, limits)
+                if points_error:
+                    return points_error^
+                has_points = True
+        if (kind == SvgTagKind.Polyline or kind == SvgTagKind.Polygon) and not has_points:
+            var message = String("<")
+            message += token.name
+            message += "> missing points attribute"
+            return _element_error(SvgDiagnosticKind.InvalidValue, token.name, message)
         if not token.self_closing:
             stack_names.append(token.name.copy())
             stack_kinds.append(category)

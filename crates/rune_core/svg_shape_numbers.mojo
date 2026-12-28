@@ -149,3 +149,92 @@ def validate_svg_shape_number(
             SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, tag, attr, message)
         )
     return None
+
+
+def validate_svg_points(tag: String, raw: String, limits: SvgLimits) -> Optional[SvgDiagnostic]:
+    if raw.byte_length() > Int(limits.max_path_bytes):
+        var message = String("<")
+        message += tag
+        message += "> points exceed "
+        message += String(limits.max_path_bytes)
+        message += " byte limit"
+        return Optional[SvgDiagnostic](
+            SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, tag, "points", message)
+        )
+    var values = List[Float32]()
+    var bytes = raw.as_bytes()
+    var start = -1
+    var previous: UInt8 = 32
+    for i in range(len(bytes)):
+        var byte = bytes[i]
+        var sign_split = (byte == 45 or byte == 43) and previous != 101 and previous != 69
+        var separator = byte == 44 or byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
+        if (separator or sign_split) and start >= 0:
+            if len(values) >= Int(limits.max_points_numbers):
+                var message = String("too many numeric arguments in points on <")
+                message += tag
+                message += ">"
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, tag, "points", message)
+                )
+            var number_text = String(unsafe_from_utf8=bytes[start:i])
+            var parsed = _parse_number(number_text)
+            if not parsed.valid:
+                var message = String("invalid number \"")
+                message += number_text
+                message += "\" in points on <"
+                message += tag
+                message += ">"
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, tag, "points", message)
+                )
+            if not parsed.finite:
+                var message = String("non-finite number \"")
+                message += number_text
+                message += "\" in points on <"
+                message += tag
+                message += ">"
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, tag, "points", message)
+                )
+            values.append(parsed.value)
+            start = -1
+        if not separator and start < 0:
+            start = i
+        previous = byte
+    if start >= 0:
+        if len(values) >= Int(limits.max_points_numbers):
+            var message = String("too many numeric arguments in points on <")
+            message += tag
+            message += ">"
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, tag, "points", message)
+            )
+        var number_text = String(unsafe_from_utf8=bytes[start:])
+        var parsed = _parse_number(number_text)
+        if not parsed.valid or not parsed.finite:
+            var message = String("invalid number \"")
+            message += number_text
+            message += "\" in points on <"
+            message += tag
+            message += ">"
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, tag, "points", message)
+            )
+        values.append(parsed.value)
+    if len(values) < 4 or len(values) % 2 != 0:
+        var message = String("invalid points list on <")
+        message += tag
+        message += ">"
+        return Optional[SvgDiagnostic](
+            SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, tag, "points", message)
+        )
+    for value in values:
+        if value < -limits.max_coord or value > limits.max_coord:
+            var message = String("points coordinate out of bounds on <")
+            message += tag
+            message += ">"
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, tag, "points", message)
+            )
+    return None
