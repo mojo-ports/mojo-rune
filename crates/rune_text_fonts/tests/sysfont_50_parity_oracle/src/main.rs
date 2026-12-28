@@ -1,4 +1,5 @@
 use rune_text_fonts::fonts::system_fonts::{family_coverage, installed_families};
+use rune_text_fonts::fonts::FontState;
 
 fn main() {
     let chars = ['A', 'a', '0', '中', 'あ', '😀'];
@@ -23,6 +24,18 @@ fn main() {
             weights,
             coverage
         );
+    }
+    println!("    ]");
+    let mut state = FontState::empty();
+    state.load_installed(("", ""), "Helvetica");
+    state.has_unresolved_fallback = true;
+    state.fallbacks.record_unresolved_char('中');
+    state.load_cjk_fallback_maybe_async(vec!['中'], None, false);
+    state.note_sync_fallback_resolved();
+    println!("def system_state_dispatch_cases() -> List[String]:");
+    println!("    return [");
+    for name in state.fonts.family_names() {
+        println!("        {:?},", name);
     }
     println!("    ]");
 }

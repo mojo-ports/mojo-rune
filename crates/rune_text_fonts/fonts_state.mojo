@@ -5,13 +5,13 @@ per-family features, tracking / hidden-axis / extents caches, deferred PUA and o
 the pending invalidation effects. The `impl FontState` blocks of the listed upstream files are
 methods here, taking the process-wide registries as an explicit `mut g: FontGlobals`.
 
-Deviations: no gauges, heap-byte accounting or `Rc`; system font discovery (step 40) is absent, so
-`allows_system_fonts()` is always false and `load_installed`, `load_slot_fallbacks`, system mono
-and CJK loading do nothing (upstream does the same with `system_fonts = Some(false)`); the shared
-store (`shared_fonts.rs`) is a value (`SharedCollectionState`: mutation epochs and the bundled
-Inter mask) with no sibling-window sharing; `family_covers_cjk` is `sysfont_cjk_coverage.face_covers_cjk` (step 40, `text_sysfonts/`). `request_on_demand_fonts` takes the
+Deviations: no gauges, heap-byte accounting or `Rc`; the shared store (`shared_fonts.rs`) is a value
+(`SharedCollectionState`: mutation epochs and the bundled Inter mask) with no sibling-window
+sharing; `family_covers_cjk` is `sysfont_cjk_coverage.face_covers_cjk` (step 40, `text_sysfonts/`). `request_on_demand_fonts` takes the
 uncovered ranges of a `ShapedRuns` and `try_*` hooks that need threads are not ported."""
 from rune_core.tok import Family, TextStyle
+from std.os import getenv
+from std.sys.info import CompilationTarget
 from rune_text_types.tt_css import FontFamilyName
 from rune_text_types.tt_span import Span, SpanStyle
 from rune_text_fonts.fonts_inter_demand import EmbeddedInterDemand, layout_demands_embedded_inter
@@ -23,6 +23,8 @@ from rune_text_fonts.fallback import RouteRange
 from rune_text_fonts.collection import FamilyId, FontCollection, MatchedFace
 from rune_text_fonts.trak import Trak, Traks
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob, normalize_static_font
+from rune_text_fonts.sysfont_preload import SystemFontPreloader
+from rune_text_fonts.sysfont_blob_cache import PreloadedSystemFont
 from rune_text_fonts.fonts_aliases import FamilyAliases, with_lowercase
 from rune_text_fonts.fonts_weights import (
     FaceWeights,
@@ -242,7 +244,7 @@ def _ids_eq(a: List[FamilyId], b: List[FamilyId]) -> Bool:
     return True
 
 
-struct FontState(Copyable):
+struct FontState(Movable):
     var fonts: FontCollection
     var families: Tuple[String, String]
     var chosen: UInt64
@@ -303,6 +305,8 @@ struct FontState(Copyable):
     var active_ids: ActiveFamilyIdCache
     var invalidation_epoch: UInt64
     var pending_effects: FontEffects
+    var system_preloader: SystemFontPreloader[CompilationTarget.is_macos()]
+    var system_blob_ids: BlobIds
 
     def __init__(out self):
         self.fonts = FontCollection()
@@ -367,6 +371,8 @@ struct FontState(Copyable):
         self.active_ids = ActiveFamilyIdCache()
         self.invalidation_epoch = 0
         self.pending_effects = FontEffects(INV_NONE, False)
+        self.system_preloader = SystemFontPreloader[CompilationTarget.is_macos()]()
+        self.system_blob_ids = BlobIds()
 
     # ------------------------------------------------------------ state.rs
 
@@ -431,6 +437,11 @@ struct FontState(Copyable):
         self.pending_effects.sync_gauge = True
 
     def allows_system_fonts(self) -> Bool:
+        if self.system_fonts:
+            return self.system_fonts.value()
+        comptime if CompilationTarget.is_macos():
+            var value = String(getenv("RUNE_SYSTEM_FONTS").strip()).lower()
+            return value != "off" and value != "0" and value != "false" and value != "no"
         return False
 
     def mark_unresolved_fallback(mut self):
@@ -444,6 +455,8 @@ struct FontState(Copyable):
             and not self.fallbacks.unresolved_overflow
         ):
             return
+        if len(self.fallbacks.unresolved_chars) != 0 and self.allows_system_fonts():
+            _ = self.load_system_fallback_chars(self.fallbacks.unresolved_chars.copy(), None)
         var unknown = (
             self.fallbacks.unresolved_overflow
             or len(self.pending_installed) != 0
@@ -469,9 +482,76 @@ struct FontState(Copyable):
         if covered:
             self.fallbacks.bump_unresolved_resolved()
 
+    def load_system_fallback_chars(
+        mut self, chars: List[UInt32], locale: Optional[String]
+    ) -> Bool:
+        """Resolve and register CoreText fallback files for unresolved characters."""
+        if not self.allows_system_fonts() or len(chars) == 0:
+            return False
+        var entries = self.system_preloader.preload_fallback_entries(
+            chars, locale, self.system_blob_ids, UInt(16)
+        )
+        var added = self._register_system_entries(entries)
+        var changed = False
+        for id in added:
+            if not _has_id(self.fallbacks.system_cjk, id):
+                self.fallbacks.system_cjk.append(id)
+                changed = True
+        if changed:
+            self.sync_cjk_fallbacks((String(""), String("")))
+            self.drop_shaped_if_unresolved()
+        return len(added) != 0
+
+    def load_cjk_fallback_maybe_async(
+        mut self, chars: List[UInt32], locale: Optional[String], cjk_done: Bool = False
+    ) -> Bool:
+        """Synchronous single-threaded port of the native CJK system-fallback dispatch entry."""
+        _ = cjk_done
+        return self.load_system_fallback_chars(chars, locale)
+
     def load_installed(mut self, slot: Tuple[String, String], list: String):
-        """`load_installed_maybe_async`: returns at once when system fonts are not allowed."""
-        pass
+        """Load unresolved named families through the platform system-font preloader."""
+        if not self.allows_system_fonts() or list in self.installed_lists:
+            return
+        var changed = False
+        for parsed in self.parsed_lists.parse(list):
+            match parsed:
+                case FontFamilyName.Named(raw_name):
+                    var name = String(raw_name)
+                    if self.family_aliases.resolve_id(self.fonts, name):
+                        continue
+                    var lower = with_lowercase(name)
+                    if lower in self.installed:
+                        continue
+                    self.installed.append(lower^)
+                    var entries = self.system_preloader.preload_family_entries(
+                        [name.copy()], self.system_blob_ids
+                    )
+                    changed = len(self._register_system_entries(entries)) != 0 or changed
+                case _:
+                    pass
+        if len(self.installed_lists) < 512:
+            self.installed_lists.append(list.copy())
+        if changed:
+            self.sync_cjk_fallbacks(slot)
+            self.drop_shaped_if_unresolved()
+
+    def _register_system_entries(mut self, entries: List[PreloadedSystemFont]) -> List[FamilyId]:
+        var added = List[FamilyId]()
+        for entry in entries:
+            if self.font_files.contains_key(entry.path):
+                continue
+            var data = List[UInt8](entry.blob.as_bytes())
+            var registered = self.fonts.register_blob(entry.blob.id(), data.copy(), None)
+            self.family_aliases.record_faces(self.fonts, data, registered)
+            var ids = List[FamilyId]()
+            for group in registered:
+                if not _has_id(ids, group.family):
+                    ids.append(group.family)
+                if not _has_id(added, group.family):
+                    added.append(group.family)
+            self.font_files.record(entry.path.copy(), ids)
+        return added^
 
     def system_mono(mut self) -> List[String]:
         if not self.system_mono_list:
@@ -816,7 +896,19 @@ struct FontState(Copyable):
 
     def load_slot_fallbacks(mut self, slot: Tuple[String, String]):
         """Loads the system font a missing slot falls back to; nothing without system fonts."""
-        pass
+        if not self.allows_system_fonts():
+            return
+        if slot_resolves(self.fonts, self.family_aliases, slot[0]) and slot_resolves(
+            self.fonts, self.family_aliases, slot[1]
+        ):
+            return
+        comptime if CompilationTarget.is_macos():
+            var entries = self.system_preloader.preload_family_entries(
+                [String("System Font"), String(".SF NS"), String(".SF UI")],
+                self.system_blob_ids,
+            )
+            if len(self._register_system_entries(entries)) != 0:
+                self.drop_shaped_if_unresolved()
 
     # ------------------------------------------------------------ families.rs
 

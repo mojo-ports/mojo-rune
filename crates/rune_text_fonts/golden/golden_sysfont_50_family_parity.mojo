@@ -52,3 +52,25 @@ def system_font_50_cases() -> List[Tuple[String, Bool, List[UInt16], Optional[In
         ("Devanagari Sangam MN", False, List[UInt16]([UInt16(400), UInt16(700)]), Optional[Int](Int(3))),
         ("Didot", False, List[UInt16]([UInt16(400), UInt16(700)]), Optional[Int](Int(3))),
     ]
+def system_state_dispatch_cases() -> List[String]:
+    return [
+        "Helvetica",
+        ".PingFang UI SC",
+        ".PingFang UI TC",
+        ".PingFang UI HK",
+        ".PingFang UI MO",
+        ".PingFang UI JA",
+        ".PingFang UI Watch SC",
+        ".PingFang UI Watch TC",
+        ".PingFang UI Watch HK",
+        ".PingFang UI Watch MO",
+        ".PingFang UI Watch JA",
+        "PingFang SC",
+        "PingFang TC",
+        "PingFang HK",
+        "PingFang MO",
+        ".PingFang Watch SC",
+        ".PingFang Watch TC",
+        ".PingFang Watch HK",
+        ".PingFang Watch MO",
+    ]
