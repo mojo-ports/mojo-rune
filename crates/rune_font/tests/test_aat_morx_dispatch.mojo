@@ -94,6 +94,27 @@ def mixed_font() -> List[UInt8]:
     return out^
 
 
+def type5_table() -> List[UInt8]:
+    var body = List[UInt8]()
+    pu32(body, 3); pu32(body, 20); pu32(body, 30); pu32(body, 42); pu32(body, 66)
+    pu16(body, 8); pu16(body, 1); pu16(body, 2); pu16(body, 2); pu16(body, 2)
+    for index in [0, 0, 1, 0, 0, 2]:
+        pu16(body, index)
+    for value in [0, 0, 0xFFFF, 0xFFFF, 1, 0x8000, 0xFFFF, 0xFFFF, 1, 0x21, 1, 0]:
+        pu16(body, value)
+    pu16(body, 8); pu16(body, 9)
+    var sub = List[UInt8]()
+    pu32(sub, 12 + len(body)); pu32(sub, 5); pu32(sub, 1)
+    append(sub, body)
+    var chain = List[UInt8]()
+    pu32(chain, 1); pu32(chain, 16 + len(sub)); pu32(chain, 0); pu32(chain, 1)
+    append(chain, sub)
+    var table = List[UInt8]()
+    pu16(table, 2); pu16(table, 0); pu32(table, 1)
+    append(table, chain)
+    return table^
+
+
 def test_dispatch_runs_supported_mixed_subtables_in_chain_order() raises:
     var table = mixed_type0_type4()
     assert_true(aat_morx_dispatch_supported(Span(table), False))
@@ -128,6 +149,19 @@ def test_dispatch_rejects_unsupported_mixed_chain_before_mutating() raises:
     assert_true(not aat_morx_apply_dispatch(Span(table), False, glyphs, budget))
     assert_equal(Int(glyphs[0].gid), 1)
     assert_equal(Int(glyphs[1].gid), 2)
+
+
+def test_dispatch_runs_type5_insertion_table() raises:
+    var table = type5_table()
+    assert_true(aat_morx_dispatch_supported(Span(table), False))
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(UInt16(1), UInt32(10)))
+    glyphs.append(GlyphInfo(UInt16(2), UInt32(20)))
+    var budget = UInt32(100)
+    assert_true(aat_morx_apply_dispatch(Span(table), False, glyphs, budget))
+    assert_equal(len(glyphs), 4)
+    assert_equal(Int(glyphs[1].gid), 8)
+    assert_equal(Int(glyphs[3].gid), 9)
 
 
 def main() raises:

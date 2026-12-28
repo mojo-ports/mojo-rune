@@ -11,6 +11,7 @@ from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_m
 from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported, aat_morx_apply_type1_table
 from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported, aat_morx_apply_type2_table
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
+from rune_font.aat_morx_type5_table import aat_morx_type5_table_supported, aat_morx_apply_type5_table
 from rune_font.otl import GlyphInfo
 
 comptime MORX_DISPATCH_MAX_CHAINS = 64
@@ -72,6 +73,8 @@ def _morx_dispatch_one_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
         return aat_morx_type2_table_supported(data, is_rtl)
     if coverage.subtable_type == 4:
         return aat_morx_type4_table_supported(data)
+    if coverage.subtable_type == 5:
+        return aat_morx_type5_table_supported(data, is_rtl)
     return False
 
 
@@ -116,7 +119,7 @@ def aat_morx_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
 
 def aat_morx_apply_dispatch(
     data: Span[UInt8, _], is_rtl: Bool, mut glyphs: List[GlyphInfo], mut budget: UInt32,
-) -> Bool:
+) raises -> Bool:
     """Apply each eligible supported subtable in original chain order, atomically gated first."""
     if len(glyphs) == 0 or budget == 0 or not aat_morx_dispatch_supported(data, is_rtl):
         return False
@@ -153,5 +156,13 @@ def aat_morx_apply_dispatch(
                 _ = aat_morx_apply_type2_table(Span(singleton), is_rtl, glyphs, budget)
             elif coverage.subtable_type == 4:
                 _ = aat_morx_apply_type4_table(Span(singleton), glyphs, budget)
+            elif coverage.subtable_type == 5:
+                var max_len = UInt32(len(glyphs) * 64 + 4096)
+                var applied = aat_morx_apply_type5_table(
+                    Span(singleton), is_rtl, glyphs, max_len, budget,
+                )
+                budget = applied.budget_left
+                if applied.expansion_limit_exceeded:
+                    raise Error("AAT morx insertion expansion limit exceeded")
         chain_offset = UInt32(chain_end)
     return True
