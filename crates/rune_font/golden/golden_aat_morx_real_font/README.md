@@ -24,8 +24,8 @@ crates/rune_font/golden/golden_aat_morx_real_font/run.sh \
 The Rust run uses the feature setting in both modes. Mojo `ShapePlan` converts
 global settings through the font's `feat` table and passes the resulting AAT
 selectors to morx dispatch. The four selector runs below match the checked-in
-Rust outputs exactly (80 strings total), including the temporary exclusive
-`tnum` fixture.
+Rust outputs exactly (80 strings total), including feat-exclusive `tnum` on
+the unmodified installed font.
 
 ## Selector corpus
 
@@ -35,13 +35,9 @@ Rust outputs exactly (80 strings total), including the temporary exclusive
 each setting. Apple Chancery has AAT `feat` records for `liga` and `dlig`; it
 has no type-36 swash record, so `swsh=1` is deliberately a mapped no-op case.
 
-The installed Apple Chancery `feat` table has no mutually-exclusive feature
-flags, and the 379 font paths visible to Fontconfig had no such flags either.
-For `tnum=1` only, the corpus runner patches AAT `feat` type 6's exclusive bit
-in a temporary copy of the real font. Its `morx`, glyph data, and all other
-tables remain those of Apple Chancery. This exercises selector exclusivity
-against the real mixed-chain records without claiming the installed font had
-that bit set.
+Apple Chancery's AAT `feat` type-6 record stores `0x8000` in the field upstream
+reads as feature flags, so the unmodified font exercises feat-exclusive
+selector handling for `tnum=1`.
 
 Regenerate the Rust oracle files with:
 
@@ -59,5 +55,4 @@ crates/rune_font/golden/golden_aat_morx_real_font/run_selector_corpus.sh
 The earlier pre-wiring probes showed `liga=0` and `dlig=1` mismatches; they now
 match after selector dispatch was connected. Individual probes remain
 available through `run.sh` with `latn liga 0`, `latn dlig 1`, `latn swsh 1`, or
-`latn tnum 1`; the `tnum` command must receive the temporary font produced by
-`patch_feat_exclusive.py`.
+`latn tnum 1`.

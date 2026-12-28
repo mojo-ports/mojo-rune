@@ -2,7 +2,6 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/../../../.." && pwd)"
-fixture="$repo_root/crates/rune_font/golden/golden_aat_morx_real_font"
 font="${APPLE_CHANCERY_FONT:-/System/Library/Fonts/Supplemental/Apple Chancery.ttf}"
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
@@ -19,11 +18,7 @@ MODULAR_CACHE_DIR="$work_dir/mojo-cache" XDG_DATA_HOME="$work_dir/mojo-data" \
 for setting in "liga 0" "dlig 1" "swsh 1" "tnum 1"; do
     read -r feature value <<< "$setting"
     input_font="$font"
-    if [[ "$feature" == "tnum" ]]; then
-        input_font="$work_dir/apple_chancery_feat_type6_exclusive.ttf"
-        python3 "$fixture/patch_feat_exclusive.py" "$font" "$input_font"
-    fi
-    expected="$fixture/rust_${feature}_${value}.txt"
+    expected="$repo_root/crates/rune_font/golden/golden_aat_morx_real_font/rust_${feature}_${value}.txt"
     CARGO_TARGET_DIR="$work_dir/rust-target" cargo run --offline --quiet \
         --manifest-path crates/rune_font/golden/golden_aat_morx_real_font/Cargo.toml \
         -- "$input_font" latn "$feature" "$value" \
@@ -37,7 +32,7 @@ for setting in "liga 0" "dlig 1" "swsh 1" "tnum 1"; do
     fi
     if [[ "${SKIP_MOJO_COMPARE:-0}" == "1" ]]; then
         printf 'Rust golden verified: %s=%s (%s strings).\n' "$feature" "$value" \
-            "$(wc -l < "$fixture/latin_morx.txt" | tr -d ' ')"
+            "$(wc -l < "$repo_root/crates/rune_font/golden/golden_aat_morx_real_font/latin_morx.txt" | tr -d ' ')"
         continue
     fi
     "$work_dir/mojo" "$input_font" latn "$feature" "$value" \
@@ -54,5 +49,5 @@ PY
         exit 1
     fi
     printf 'Rust/Mojo matched: %s=%s (%s strings).\n' "$feature" "$value" \
-        "$(wc -l < "$fixture/latin_morx.txt" | tr -d ' ')"
+        "$(wc -l < "$repo_root/crates/rune_font/golden/golden_aat_morx_real_font/latin_morx.txt" | tr -d ' ')"
 done
