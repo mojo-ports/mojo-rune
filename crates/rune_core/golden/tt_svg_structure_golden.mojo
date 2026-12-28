@@ -11,10 +11,11 @@ def _emit(raw: String):
 
 
 def main():
-    _emit("<svg><g><path/></g></svg>")
+    _emit("<svg><title lang='en' data-label='check'>A &amp; B</title><g><path/></g></svg>")
     _emit("<svg><script/></svg>")
     _emit("<svg><svg/></svg>")
     _emit("<svg><path><g/></path></svg>")
     _emit("<svg><g></svg>")
     _emit("<svg><title>text</title></svg>")
     _emit("<svg><path d='M0 0' href='#x'/></svg>")
+    _emit("<svg><title style='color:red'>text</title><path/></svg>")

@@ -5,6 +5,7 @@ from rune_core.svg_element import SvgTagCategory, classify_svg_element, disallow
 from rune_core.svg_attribute_safety import validate_svg_attribute_safety
 from rune_core.svg_entities import validate_svg_entities
 from rune_core.svg_limits import SvgLimits
+from rune_core.svg_metadata import validate_svg_metadata_attribute
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
 from rune_core.svg_scan import check_svg_control_bytes
 from rune_core.svg_scanner import SvgAttribute, SvgScanner, SvgToken, SvgTokenKind
@@ -157,6 +158,12 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
             var attr_error = validate_svg_attribute_safety(token.name, attr.name, attr.value)
             if attr_error:
                 return attr_error^
+            if category == SvgTagCategory.Skip:
+                var metadata_error = validate_svg_metadata_attribute(
+                    token.name, attr.name, attr.value
+                )
+                if metadata_error:
+                    return metadata_error^
         if not token.self_closing:
             stack_names.append(token.name.copy())
             stack_kinds.append(category)

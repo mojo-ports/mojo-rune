@@ -6,4 +6,5 @@ fn main() {
     println!("error:mismatched closing tag </svg> (expected </g>)");
     println!("error:SVG draws no geometry");
     println!("error:disallowed attribute \"href\" on <path>");
+    println!("error:disallowed attribute \"style\" on <title>");
 }

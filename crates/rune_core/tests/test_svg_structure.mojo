@@ -12,7 +12,10 @@ def _valid(raw: String) -> Bool:
 
 
 def test_structure_accepts_geometry_and_metadata_text() raises:
-    assert_equal(_valid("<svg><title>A &amp; B</title><g><path d='M0 0'/></g></svg>"), True)
+    assert_equal(
+        _valid("<svg><title lang='en' data-label='check'>A &amp; B</title><g><path d='M0 0'/></g></svg>"),
+        True,
+    )
 
 
 def test_structure_rejects_unknown_nested_and_incomplete_documents() raises:
@@ -28,6 +31,8 @@ def test_structure_rejects_unknown_nested_and_incomplete_documents() raises:
     assert_equal(mismatch.value().display(), "mismatched closing tag </svg> (expected </g>)")
     var unsafe = validate_svg_structure("<svg><path d='M0 0' href='#x'/></svg>", SvgLimits.default())
     assert_equal(unsafe.value().display(), "disallowed attribute \"href\" on <path>")
+    var metadata_attr = validate_svg_structure("<svg><title style='color:red'>text</title><path/></svg>", SvgLimits.default())
+    assert_equal(metadata_attr.value().display(), "disallowed attribute \"style\" on <title>")
 
 
 def test_structure_enforces_element_depth_and_shape_budgets() raises:
