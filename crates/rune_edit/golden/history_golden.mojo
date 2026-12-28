@@ -1,6 +1,6 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/history.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-from rune_edit.single_line import TextEdit
+from rune_edit.single_line import Key, TextEdit
 
 
 def emit(label: String, edit: TextEdit):
@@ -51,3 +51,17 @@ def main():
     emit("typed", typed)
     typed.undo()
     emit("typed-undo", typed)
+
+    var deleted = TextEdit("abcd")
+    deleted.set_caret(4)
+    _ = deleted.key(Key.Backspace)
+    _ = deleted.key(Key.Backspace)
+    emit("deleted", deleted)
+    deleted.undo()
+    emit("deleted-undo", deleted)
+    deleted.set_caret(4)
+    _ = deleted.key(Key.Backspace)
+    deleted.commit_composed("x")
+    emit("delete-type", deleted)
+    deleted.undo()
+    emit("delete-type-undo", deleted)

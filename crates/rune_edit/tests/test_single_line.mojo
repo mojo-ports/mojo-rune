@@ -169,5 +169,24 @@ def test_adjacent_composed_text_joins_one_undo_step_until_selection_moves() rais
     assert_equal(edit.history_len(), (2, 0))
 
 
+def test_adjacent_deletes_and_following_typing_join_one_undo_step() raises:
+    var edit = TextEdit("abcd")
+    edit.set_caret(4)
+    _ = edit.key(Key.Backspace)
+    _ = edit.key(Key.Backspace)
+    assert_equal(edit.text, "ab")
+    assert_equal(edit.history_len(), (1, 0))
+    edit.undo()
+    assert_equal(edit.text, "abcd")
+
+    edit.set_caret(4)
+    _ = edit.key(Key.Backspace)
+    edit.commit_composed("x")
+    assert_equal(edit.text, "abcx")
+    assert_equal(edit.history_len(), (1, 0))
+    edit.undo()
+    assert_equal(edit.text, "abcd")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

@@ -42,4 +42,19 @@ fn main() {
     emit("typed", &typed);
     typed.undo();
     emit("typed-undo", &typed);
+
+    let mut deleted = TextEdit::new("abcd");
+    deleted.set_caret(4);
+    for _ in 0..2 {
+        deleted.key(&KeyEvent { key: Key::Backspace, mods: Mods::default() }, None);
+    }
+    emit("deleted", &deleted);
+    deleted.undo();
+    emit("deleted-undo", &deleted);
+    deleted.set_caret(4);
+    deleted.key(&KeyEvent { key: Key::Backspace, mods: Mods::default() }, None);
+    deleted.key(&KeyEvent { key: Key::Text("x".into()), mods: Mods::default() }, None);
+    emit("delete-type", &deleted);
+    deleted.undo();
+    emit("delete-type-undo", &deleted);
 }
