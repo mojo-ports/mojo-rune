@@ -69,9 +69,23 @@ fn hash(text: &str, span: Option<(u32,u32,u64,u32,u32)>, width: Option<f32>) -> 
     a=mix64(a.wrapping_add(STYLE_K2) ^ w2.wrapping_mul(STYLE_K2));
     h=H::from(a); if let Some(w)=width { h.u64(w.to_bits() as u64); } h.0
 }
+fn shape(key: u64, wrap: bool, pill: Option<(u32,u32,Option<f32>)>) -> u64 {
+    if !wrap && pill.is_none() { return key; }
+    let mut h=H::new(); h.u64(key); h.u64(wrap as u64);
+    if let Some((start,end,pad))=pill {
+        h.u64(start as u64); h.u64(end as u64); h.u64(0);
+        match pad { Some(v) => { h.u64(1); let bits=if v.is_finite() && v>0.0 {v.to_bits()} else {0}; h.u64(bits as u64); }, None => h.u64(0) }
+        h.u64(0); h.u64(0);
+    }
+    h.0
+}
 fn main() {
     println!("plain {}", hash("abc",None,None));
     println!("paint {}", hash("abc",None,None));
     println!("bold {}", hash("abc",Some((0,3,1<<4,600.0f32.to_bits(),0)),None));
     println!("width {}", hash("abc",None,Some(20.0)));
+    let base=hash("abc",None,None);
+    println!("shape {}", shape(base,false,None));
+    println!("wrap {}", shape(base,true,None));
+    println!("pill {}", shape(base,false,Some((0,3,Some(4.0)))));
 }

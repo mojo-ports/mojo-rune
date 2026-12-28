@@ -3,6 +3,7 @@
 """Layout-aware text/style hash, excluding paint-only span fields."""
 from std.memory import bitcast
 from rune_core.tok import Family, OpticalSize, TextStyle
+from rune_text_types.tt_pill import PillChip
 from rune_text_types.tt_run_hash import KeyHasher
 from rune_text_types.tt_span import Span as TextSpan
 
@@ -42,6 +43,40 @@ def _layout_span_hash(mut hasher: KeyHasher, span: TextSpan):
     hasher.write_u64(UInt64(span.start) | (UInt64(span.end) << 32))
     hasher.write_u64(flags | (UInt64(weight_bits) << 32))
     hasher.write_u64(UInt64(size_bits) | (UInt64(pad_bits) << 32))
+
+
+def _nonnegative_finite_bits(value: Float32) -> UInt32:
+    if (_float_bits(value) & UInt32(0x7F80_0000)) != UInt32(0x7F80_0000) and value > 0.0:
+        return _float_bits(value)
+    return 0
+
+
+def _finite_nonzero_bits(value: Float32) -> UInt32:
+    if (_float_bits(value) & UInt32(0x7F80_0000)) != UInt32(0x7F80_0000) and value != 0.0:
+        return _float_bits(value)
+    return 0
+
+
+def _hash_pill_layout[P: Copyable & Deinitable](mut hasher: KeyHasher, pill: PillChip[P]):
+    hasher.write_u64(UInt64(pill.start))
+    hasher.write_u64(UInt64(pill.end))
+    hasher.write_u64(UInt64(pill.has_lead_visual()))
+    hasher.write_u64(UInt64(Bool(pill.pad_x)))
+    if pill.pad_x:
+        hasher.write_u64(UInt64(_nonnegative_finite_bits(pill.pad_x.value())))
+    hasher.write_u64(UInt64(Bool(pill.margin_x)))
+    if pill.margin_x:
+        hasher.write_u64(UInt64(_nonnegative_finite_bits(pill.margin_x.value())))
+    hasher.write_u64(UInt64(Bool(pill.bare)))
+    if pill.bare:
+        hasher.write_u64(UInt64(_float_bits(pill.bare.value().size)))
+        hasher.write_u64(UInt64(_float_bits(pill.bare.value().gap)))
+        hasher.write_u64(UInt64(Bool(pill.bare.value().replace)))
+        if pill.bare.value().replace:
+            hasher.write_u64(UInt64(_finite_nonzero_bits(pill.bare.value().replace.value().width)))
+            hasher.write_u64(UInt64(_finite_nonzero_bits(pill.bare.value().replace.value().ascent)))
+            hasher.write_u64(UInt64(_finite_nonzero_bits(pill.bare.value().replace.value().descent)))
+            hasher.write_u64(UInt64(_finite_nonzero_bits(pill.bare.value().replace.value().rise)))
 
 
 def text_hash(
@@ -110,3 +145,23 @@ def text_hash(
     if has_features:
         key.write(style.features.as_bytes())
     return key.finish()
+
+
+def shape_key[P: Copyable & Deinitable](
+    text: StringSpan,
+    spans: Span[TextSpan, _],
+    style: TextStyle,
+    scale: Float32,
+    wrap_anywhere: Bool,
+    pills: Span[PillChip[P], _],
+) -> UInt64:
+    """Adds overflow-wrap and pill geometry to the text/style shaping key."""
+    var key = text_hash(text, spans, style, scale)
+    if not wrap_anywhere and len(pills) == 0:
+        return key
+    var hasher = KeyHasher()
+    hasher.write_u64(key)
+    hasher.write_u64(UInt64(wrap_anywhere))
+    for pill in pills:
+        _hash_pill_layout(hasher, pill)
+    return hasher.finish()
