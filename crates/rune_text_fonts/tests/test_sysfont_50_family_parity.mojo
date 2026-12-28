@@ -8,6 +8,13 @@ from rune_text_fonts.golden.golden_sysfont_50_family_parity import system_font_5
 from rune_text_fonts.system_fonts import SystemFonts
 
 
+def _fnv64(bytes: List[UInt8]) -> UInt64:
+    var hash: UInt64 = 0xcbf29ce484222325
+    for byte in bytes:
+        hash = (hash ^ UInt64(byte)) * UInt64(0x100000001b3)
+    return hash
+
+
 def test_core_text_first_50_family_metadata_and_default_face_coverage_match_rust() raises:
     comptime if CompilationTarget.is_macos():
         var system = SystemFonts()
@@ -21,10 +28,17 @@ def test_core_text_first_50_family_metadata_and_default_face_coverage_match_rust
             var monospace = cases[i][1]
             var weights = cases[i][2].copy()
             var coverage = cases[i][3]
+            var expected_face_index = cases[i][4]
+            var expected_face_hash = cases[i][5]
             assert_equal(actual[i].name, name)
             assert_equal(actual[i].monospace, monospace)
             assert_equal(actual[i].weights, weights)
             assert_equal(system.family_coverage(name, chars), coverage)
+            var face = system.default_face(name)
+            assert_true(Bool(face))
+            assert_equal(face.value().index, expected_face_index)
+            var data = open(face.value().path, "r").read_bytes()
+            assert_equal(_fnv64(data), expected_face_hash)
 
 
 def main() raises:

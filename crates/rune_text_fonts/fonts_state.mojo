@@ -439,9 +439,12 @@ struct FontState(Movable):
         self.pending_effects.sync_gauge = True
 
     def allows_system_fonts(self) -> Bool:
-        if self.system_fonts and not self.system_fonts.value():
-            return False
-        return not system_fonts_disabled_by_env(getenv("RUNE_SYSTEM_FONTS"))
+        if self.system_fonts:
+            var enabled = self.system_fonts.value()
+            if not enabled:
+                return False
+        var disabled_by_env = system_fonts_disabled_by_env(getenv("RUNE_SYSTEM_FONTS"))
+        return not disabled_by_env
 
     def mark_unresolved_fallback(mut self):
         self.has_unresolved_fallback = True

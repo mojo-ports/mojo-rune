@@ -13,10 +13,11 @@ def test_fontconfig_installed_family_registers_in_font_state() raises:
         var families = FontconfigSystem.load().raw_installed_families()
         assert_true(len(families) > 0)
         var requested = families[0].name.copy()
+        var family_list = String("'") + requested + String("'")
 
         var state = FontState()
         state.system_fonts = Optional[Bool](True)
-        state.load_installed(("sans-serif", "monospace"), requested)
+        state.load_installed(("sans-serif", "monospace"), family_list)
 
         assert_true(Bool(state.fonts.family_id(requested)))
         assert_true(state.font_files.len() > 0)
