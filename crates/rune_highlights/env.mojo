@@ -19,7 +19,7 @@ def _char_at(mem: List[UInt8], ptr: Int32, length: Int32) -> Optional[UInt32]:
     var end = at + n
     while i < end:
         var b0 = mem[i]
-        var cl = 1
+        var cl: Int
         var cp: UInt32 = UInt32(b0)
         if b0 < 0x80:
             cl = 1
