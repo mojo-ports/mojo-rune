@@ -7,26 +7,22 @@ from std.testing import TestSuite, assert_true
 from rune_text_fonts.collection import FontCollection
 from rune_text_fonts.fonts_blob import BlobIds
 from rune_text_fonts.sysfont_preload import SystemFontPreloader
+from rune_text_fonts.sysfont_preload_collection import preload_and_register_system_fallback
 
 
 def test_core_text_fallback_blobs_register_in_collection() raises:
     comptime if CompilationTarget.is_macos():
         var preloader = SystemFontPreloader[True]()
         var ids = BlobIds()
-        var entries = preloader.preload_fallback_entries([UInt32(0x4E2D)], None, ids)
-        assert_true(len(entries) > 0)
-
         var collection = FontCollection()
-        var registered = 0
+        var registered = preload_and_register_system_fallback(
+            preloader, collection, [UInt32(0x4E2D)], None, ids
+        )
         var maps_han = False
-        for entry in entries:
-            var bytes = List[UInt8](entry.blob.as_bytes())
-            var groups = collection.register_blob(entry.blob.id(), bytes^, None)
-            registered += len(groups)
-            for group in groups:
-                for face in group.faces:
-                    if collection.glyph_for(face, UInt32(0x4E2D)):
-                        maps_han = True
+        for family in collection.families:
+            for face in family.faces:
+                if collection.glyph_for(face, UInt32(0x4E2D)):
+                    maps_han = True
         assert_true(registered > 0)
         assert_true(collection.family_count() > 0)
         assert_true(maps_han)
