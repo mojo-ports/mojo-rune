@@ -1,9 +1,18 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-window/src/keyboard.rs and keyboard/scancode.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Layout-independent physical keys and platform hardware scancodes."""
+"""Layout-independent physical keys, platform scancodes, logical keys, modifiers and key events."""
+#
+# Deviations from Rust (recorded 2026-12-27):
+# - Flat layout: keyboard.mojo, not a keyboard/ folder (matches the existing port).
+# - The borrowed Key<&str> form is dropped; Key owns its text (SmolStr port in smol_str.mojo).
+# - CursorGrabMode::None is NoGrab (cursor.mojo).
 
+from std.hash import Hasher
 from std.sys.info import CompilationTarget
 from rune_core.key_code import KeyCode
+from rune_window.event_state import ElementState
+from rune_window.named_key import NamedKey
+from rune_window.smol_str import SmolStr
 
 
 union NativeKeyCode(Copyable, ImplicitlyCopyable, Equatable):
@@ -1765,3 +1774,370 @@ def _to_evdev(code: KeyCode) -> Optional[UInt32]:
             return UInt32(194)
         case _:
             return None
+
+
+union NativeKey(Copyable, Equatable):
+    case Unidentified()
+    case Android(UInt32)
+    case MacOS(UInt16)
+    case Windows(UInt16)
+    case Xkb(UInt32)
+    case Web(SmolStr)
+
+    def __eq__(self, other: Self) -> Bool:
+        match self:
+            case Self.Unidentified():
+                return other.is_unidentified()
+            case Self.Android(value):
+                match other:
+                    case Self.Android(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.MacOS(value):
+                match other:
+                    case Self.MacOS(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Windows(value):
+                match other:
+                    case Self.Windows(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Xkb(value):
+                match other:
+                    case Self.Xkb(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Web(value):
+                match other:
+                    case Self.Web(actual):
+                        return value == actual
+                    case _:
+                        return False
+
+    def is_unidentified(self) -> Bool:
+        match self:
+            case Self.Unidentified():
+                return True
+            case _:
+                return False
+
+    @staticmethod
+    def from_native_key_code(code: NativeKeyCode) -> Self:
+        match code:
+            case NativeKeyCode.Unidentified():
+                return Self.Unidentified()
+            case NativeKeyCode.Android(n):
+                return Self.Android(n)
+            case NativeKeyCode.MacOS(n):
+                return Self.MacOS(n)
+            case NativeKeyCode.Windows(n):
+                return Self.Windows(n)
+            case NativeKeyCode.Xkb(n):
+                return Self.Xkb(n)
+
+    def eq_native_key_code(self, other: NativeKeyCode) -> Bool:
+        match self:
+            case Self.Unidentified():
+                return other == NativeKeyCode.Unidentified()
+            case Self.Android(value):
+                return other == NativeKeyCode.Android(value)
+            case Self.MacOS(value):
+                return other == NativeKeyCode.MacOS(value)
+            case Self.Windows(value):
+                return other == NativeKeyCode.Windows(value)
+            case Self.Xkb(value):
+                return other == NativeKeyCode.Xkb(value)
+            case Self.Web(_):
+                return False
+
+
+union Key(Copyable, Equatable):
+    """Logical meaning of a key press after layout translation.
+
+    Upstream is `Key<Str = SmolStr>`. The borrowed `Key<&str>` form exists only for Rust lifetimes,
+    so the port has one form that owns its `SmolStr`.
+    """
+
+    case Named(NamedKey)
+    case Character(SmolStr)
+    case Unidentified(NativeKey)
+    case Dead(Optional[Codepoint])
+
+    def __eq__(self, other: Self) -> Bool:
+        match self:
+            case Self.Named(value):
+                match other:
+                    case Self.Named(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Character(value):
+                match other:
+                    case Self.Character(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Unidentified(value):
+                match other:
+                    case Self.Unidentified(actual):
+                        return value == actual
+                    case _:
+                        return False
+            case Self.Dead(value):
+                match other:
+                    case Self.Dead(actual):
+                        return value == actual
+                    case _:
+                        return False
+
+    @staticmethod
+    def character(s: String) -> Self:
+        return Self.Character(SmolStr.new(s))
+
+    def to_text(self) -> Optional[String]:
+        match self:
+            case Self.Character(value):
+                return value.as_str()
+            case Self.Named(named):
+                var text = named.to_text()
+                if text:
+                    return String(text.value())
+                return None
+            case _:
+                return None
+
+
+enum KeyLocation(Copyable, ImplicitlyCopyable, Equatable):
+    """Physical region of the keyboard where a key is located."""
+
+    case Standard
+    case Left
+    case Right
+    case Numpad
+
+
+struct ModifiersState(Copyable, Defaultable, Equatable, ImplicitlyCopyable, Writable):
+    """Active keyboard modifier and lock bits (upstream bitflags, 10 modifiers)."""
+
+    comptime SHIFT: UInt32 = 0b100
+    comptime CONTROL: UInt32 = 0b100 << 3
+    comptime ALT: UInt32 = 0b100 << 6
+    comptime SUPER: UInt32 = 0b100 << 9
+    comptime CAPS_LOCK: UInt32 = 0b100 << 12
+    comptime NUM_LOCK: UInt32 = 0b100 << 15
+    comptime SCROLL_LOCK: UInt32 = 0b100 << 18
+    comptime ALT_GRAPH: UInt32 = 0b100 << 21
+    comptime HYPER: UInt32 = 0b100 << 24
+    comptime XKB_META: UInt32 = 0b100 << 27
+
+    var bits: UInt32
+
+    def __init__(out self):
+        self.bits = 0
+
+    def __init__(out self, bits: UInt32):
+        self.bits = bits
+
+    def bits_value(self) -> UInt32:
+        return self.bits
+
+    def is_empty(self) -> Bool:
+        return self.bits == 0
+
+    def intersects(self, flags: UInt32) -> Bool:
+        return (self.bits & flags) != 0
+
+    def contains(self, flags: UInt32) -> Bool:
+        return (self.bits & flags) == flags
+
+    def __or__(self, other: Self) -> Self:
+        return Self(self.bits | other.bits)
+
+    def __and__(self, other: Self) -> Self:
+        return Self(self.bits & other.bits)
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.bits == other.bits
+
+    def shift_key(self) -> Bool:
+        return self.intersects(Self.SHIFT)
+
+    def control_key(self) -> Bool:
+        return self.intersects(Self.CONTROL)
+
+    def alt_key(self) -> Bool:
+        return self.intersects(Self.ALT)
+
+    def super_key(self) -> Bool:
+        return self.intersects(Self.SUPER)
+
+    def caps_lock(self) -> Bool:
+        return self.intersects(Self.CAPS_LOCK)
+
+    def num_lock(self) -> Bool:
+        return self.intersects(Self.NUM_LOCK)
+
+    def scroll_lock(self) -> Bool:
+        return self.intersects(Self.SCROLL_LOCK)
+
+    def alt_graph(self) -> Bool:
+        return self.intersects(Self.ALT_GRAPH)
+
+    def hyper_key(self) -> Bool:
+        return self.intersects(Self.HYPER)
+
+    def xkb_meta_key(self) -> Bool:
+        return self.intersects(Self.XKB_META)
+
+    def write_to[W: Writer](self, mut writer: W):
+        writer.write("ModifiersState(", self.bits, ")")
+
+
+enum ModifiersKeyState(Copyable, ImplicitlyCopyable, Equatable):
+    """Press state reported for an individual left/right modifier key."""
+
+    case Pressed
+    case Unknown
+
+
+struct ModifiersKeys(Copyable, Defaultable, Equatable, ImplicitlyCopyable):
+    """Sided modifier key press metadata carried by `Modifiers`."""
+
+    comptime LSHIFT: UInt8 = 1 << 0
+    comptime RSHIFT: UInt8 = 1 << 1
+    comptime LALT: UInt8 = 1 << 2
+    comptime RALT: UInt8 = 1 << 3
+    comptime LCONTROL: UInt8 = 1 << 4
+    comptime RCONTROL: UInt8 = 1 << 5
+    comptime LSUPER: UInt8 = 1 << 6
+    comptime RSUPER: UInt8 = 1 << 7
+
+    var bits: UInt8
+
+    def __init__(out self):
+        self.bits = 0
+
+    def __init__(out self, bits: UInt8):
+        self.bits = bits
+
+    def contains(self, flags: UInt8) -> Bool:
+        return (self.bits & flags) == flags
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.bits == other.bits
+
+
+struct Modifiers(Copyable, Defaultable, Equatable, ImplicitlyCopyable):
+    """Snapshot of modifier flags plus optional left/right modifier key states."""
+
+    var state: ModifiersState
+    var pressed_mods: ModifiersKeys
+
+    def __init__(out self):
+        self.state = ModifiersState()
+        self.pressed_mods = ModifiersKeys()
+
+    def __init__(out self, var state: ModifiersState, var pressed_mods: ModifiersKeys):
+        self.state = state^
+        self.pressed_mods = pressed_mods^
+
+    @staticmethod
+    def from_state(var state: ModifiersState) -> Self:
+        return Self(state^, ModifiersKeys())
+
+    def __eq__(self, other: Self) -> Bool:
+        return self.state == other.state and self.pressed_mods == other.pressed_mods
+
+    def mod_state(self, key: UInt8) -> ModifiersKeyState:
+        if self.pressed_mods.contains(key):
+            return ModifiersKeyState.Pressed
+        return ModifiersKeyState.Unknown
+
+    def lshift_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.LSHIFT)
+
+    def rshift_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.RSHIFT)
+
+    def lalt_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.LALT)
+
+    def ralt_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.RALT)
+
+    def lcontrol_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.LCONTROL)
+
+    def rcontrol_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.RCONTROL)
+
+    def lsuper_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.LSUPER)
+
+    def rsuper_state(self) -> ModifiersKeyState:
+        return self.mod_state(ModifiersKeys.RSUPER)
+
+
+struct KeyEvent(Copyable, Equatable):
+    """A keyboard press or release event targeting a window.
+
+    `text_with_all_modifiers` and `key_without_modifiers` are plain fields here. Upstream's
+    `KeyEventExtModifierSupplement` trait only exists to avoid a field/method name clash, which
+    Mojo fields do not have.
+    """
+
+    var physical_key: PhysicalKey
+    var logical_key: Key
+    var text: Optional[SmolStr]
+    var location: KeyLocation
+    var state: ElementState
+    var repeat: Bool
+    var text_with_all_modifiers: Optional[SmolStr]
+    var key_without_modifiers: Key
+
+    def __init__(
+        out self,
+        var physical_key: PhysicalKey,
+        var logical_key: Key,
+        var text: Optional[SmolStr],
+        var location: KeyLocation,
+        var state: ElementState,
+        var repeat: Bool,
+        var text_with_all_modifiers: Optional[SmolStr],
+        var key_without_modifiers: Key,
+    ):
+        self.physical_key = physical_key^
+        self.logical_key = logical_key^
+        self.text = text^
+        self.location = location
+        self.state = state
+        self.repeat = repeat
+        self.text_with_all_modifiers = text_with_all_modifiers^
+        self.key_without_modifiers = key_without_modifiers^
+
+    def __eq__(self, other: Self) -> Bool:
+        return (
+            self.physical_key == other.physical_key
+            and self.logical_key == other.logical_key
+            and self.text == other.text
+            and self.location == other.location
+            and self.state == other.state
+            and self.repeat == other.repeat
+            and self.text_with_all_modifiers == other.text_with_all_modifiers
+            and self.key_without_modifiers == other.key_without_modifiers
+        )
+
+
+def key_code_to_scancode(code: KeyCode) -> Optional[UInt32]:
+    """Upstream `PhysicalKeyExtScancode for KeyCode::to_scancode`."""
+    return PhysicalKey.Code(code).to_scancode()
+
+
+def key_code_from_scancode(scancode: UInt32) -> PhysicalKey:
+    """Upstream `PhysicalKeyExtScancode for KeyCode::from_scancode`."""
+    return PhysicalKey.from_scancode(scancode)

@@ -1,3 +1,5 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-window/src/dpi.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Logical-point and physical-pixel geometry."""
 
 from std.math import abs, floor, isnan
