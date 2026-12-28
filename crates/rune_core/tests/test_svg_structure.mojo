@@ -86,5 +86,17 @@ def test_polyline_and_polygon_points_are_pairwise_bounded() raises:
     assert_equal(out_of_bounds.value().display(), "points coordinate out of bounds on <polygon>")
 
 
+def test_root_view_box_has_four_finite_bounded_numbers() raises:
+    assert_equal(_valid("<svg viewBox='-10 2 20 10'><rect width='20' height='10'/></svg>"), True)
+    var arity = validate_svg_structure("<svg viewBox='0 0 10'/><path/>", SvgLimits.default())
+    assert_equal(arity.value().display(), "invalid viewBox \"0 0 10\" on <svg>")
+    var non_numeric = validate_svg_structure("<svg viewBox='a 0 10 10'><path/></svg>", SvgLimits.default())
+    assert_equal(non_numeric.value().display(), "invalid number \"a\" in viewBox on <svg>")
+    var zero = validate_svg_structure("<svg viewBox='0 0 0 10'><path/></svg>", SvgLimits.default())
+    assert_equal(zero.value().display(), "viewBox \"0 0 0 10\" out of bounds on <svg>")
+    var too_large = validate_svg_structure("<svg viewBox='0 0 5000 10'><path/></svg>", SvgLimits.default())
+    assert_equal(too_large.value().display(), "viewBox \"0 0 5000 10\" out of bounds on <svg>")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

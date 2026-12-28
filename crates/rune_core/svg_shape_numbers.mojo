@@ -238,3 +238,89 @@ def validate_svg_points(tag: String, raw: String, limits: SvgLimits) -> Optional
                 SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, tag, "points", message)
             )
     return None
+
+
+def validate_svg_view_box(raw: String, limits: SvgLimits) -> Optional[SvgDiagnostic]:
+    """Validate root viewBox arity and dimension/coordinate bounds."""
+    var values = List[Float32]()
+    var bytes = raw.as_bytes()
+    var start = -1
+    var previous: UInt8 = 32
+    for i in range(len(bytes)):
+        var byte = bytes[i]
+        var sign_split = (byte == 45 or byte == 43) and previous != 101 and previous != 69
+        var separator = byte == 44 or byte == 32 or byte == 9 or byte == 10 or byte == 12 or byte == 13
+        if (separator or sign_split) and start >= 0:
+            if len(values) >= 8:
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(
+                        SvgDiagnosticKind.LimitExceeded, "svg", "viewBox",
+                        "too many numeric arguments in viewBox on <svg>",
+                    )
+                )
+            var number_text = String(unsafe_from_utf8=bytes[start:i])
+            var parsed = _parse_number(number_text)
+            if not parsed.valid:
+                var message = String("invalid number \"")
+                message += number_text
+                message += "\" in viewBox on <svg>"
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, "svg", "viewBox", message)
+                )
+            if not parsed.finite:
+                var message = String("non-finite number \"")
+                message += number_text
+                message += "\" in viewBox on <svg>"
+                return Optional[SvgDiagnostic](
+                    SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, "svg", "viewBox", message)
+                )
+            values.append(parsed.value)
+            start = -1
+        if not separator and start < 0:
+            start = i
+        previous = byte
+    if start >= 0:
+        if len(values) >= 8:
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(
+                    SvgDiagnosticKind.LimitExceeded, "svg", "viewBox",
+                    "too many numeric arguments in viewBox on <svg>",
+                )
+            )
+        var number_text = String(unsafe_from_utf8=bytes[start:])
+        var parsed = _parse_number(number_text)
+        if not parsed.valid:
+            var message = String("invalid number \"")
+            message += number_text
+            message += "\" in viewBox on <svg>"
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, "svg", "viewBox", message)
+            )
+        if not parsed.finite:
+            var message = String("non-finite number \"")
+            message += number_text
+            message += "\" in viewBox on <svg>"
+            return Optional[SvgDiagnostic](
+                SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, "svg", "viewBox", message)
+            )
+        values.append(parsed.value)
+    if len(values) != 4:
+        var message = String("invalid viewBox \"")
+        message += raw
+        message += "\" on <svg>"
+        return Optional[SvgDiagnostic](
+            SvgDiagnostic.on_attribute(SvgDiagnosticKind.InvalidValue, "svg", "viewBox", message)
+        )
+    if (
+        values[0] < -limits.max_view_dim or values[0] > limits.max_view_dim
+        or values[1] < -limits.max_view_dim or values[1] > limits.max_view_dim
+        or values[2] < limits.min_view_dim or values[2] > limits.max_view_dim
+        or values[3] < limits.min_view_dim or values[3] > limits.max_view_dim
+    ):
+        var message = String("viewBox \"")
+        message += raw
+        message += "\" out of bounds on <svg>"
+        return Optional[SvgDiagnostic](
+            SvgDiagnostic.on_attribute(SvgDiagnosticKind.LimitExceeded, "svg", "viewBox", message)
+        )
+    return None

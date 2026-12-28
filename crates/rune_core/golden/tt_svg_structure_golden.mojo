@@ -32,3 +32,8 @@ def main():
     _emit("<svg><polygon points='0 0 1'/></svg>")
     _emit("<svg><polyline points='0 0 1 nope'/></svg>")
     _emit("<svg><polygon points='0 0 5000 2'/></svg>")
+    _emit("<svg viewBox='-10 2 20 10'><rect width='20' height='10'/></svg>")
+    _emit("<svg viewBox='0 0 10'/><path/>")
+    _emit("<svg viewBox='a 0 10 10'><path/></svg>")
+    _emit("<svg viewBox='0 0 0 10'><path/></svg>")
+    _emit("<svg viewBox='0 0 5000 10'><path/></svg>")

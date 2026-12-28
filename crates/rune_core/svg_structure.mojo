@@ -9,7 +9,9 @@ from rune_core.svg_metadata import validate_svg_metadata_attribute
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
 from rune_core.svg_scan import check_svg_control_bytes
 from rune_core.svg_scanner import SvgAttribute, SvgScanner, SvgToken, SvgTokenKind
-from rune_core.svg_shape_numbers import validate_svg_points, validate_svg_shape_number
+from rune_core.svg_shape_numbers import (
+    validate_svg_points, validate_svg_shape_number, validate_svg_view_box,
+)
 
 
 def _error(kind: SvgDiagnosticKind, message: String) -> Optional[SvgDiagnostic]:
@@ -178,6 +180,10 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
                 if points_error:
                     return points_error^
                 has_points = True
+            if kind == SvgTagKind.Svg and attr.name == "viewBox":
+                var view_box_error = validate_svg_view_box(attr.value, limits)
+                if view_box_error:
+                    return view_box_error^
         if (kind == SvgTagKind.Polyline or kind == SvgTagKind.Polygon) and not has_points:
             var message = String("<")
             message += token.name

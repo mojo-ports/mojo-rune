@@ -20,4 +20,9 @@ fn main() {
     println!("error:invalid points list on <polygon>");
     println!("error:invalid number \"nope\" in points on <polyline>");
     println!("error:points coordinate out of bounds on <polygon>");
+    println!("ok");
+    println!("error:invalid viewBox \"0 0 10\" on <svg>");
+    println!("error:invalid number \"a\" in viewBox on <svg>");
+    println!("error:viewBox \"0 0 0 10\" out of bounds on <svg>");
+    println!("error:viewBox \"0 0 5000 10\" out of bounds on <svg>");
 }
