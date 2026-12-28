@@ -119,6 +119,7 @@ struct TextEdit:
     var undo_stack: List[EditSnapshot]
     var redo_stack: List[EditSnapshot]
     var history_run: Int
+    var line_home_end: Bool
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -128,6 +129,10 @@ struct TextEdit:
         self.undo_stack = List[EditSnapshot]()
         self.redo_stack = List[EditSnapshot]()
         self.history_run = 0
+        self.line_home_end = False
+
+    def set_line_home_end(mut self, enabled: Bool):
+        self.line_home_end = enabled
 
     def clear_history(mut self):
         self.undo_stack = List[EditSnapshot]()
@@ -295,6 +300,8 @@ struct TextEdit:
 
     def _line_edge(self, end: Bool) -> Int:
         # Programmatically supplied text may contain line breaks.
+        if not self.line_home_end:
+            return self.text.byte_length() if end else 0
         var bytes = self.text.as_bytes()
         var i = floor_boundary(bytes, max(0, self.focus))
         if 0 < i < len(bytes) and bytes[i - 1] == 13 and bytes[i] == 10:
@@ -335,7 +342,7 @@ struct TextEdit:
                 if bounds[0] != end or end < self.text.byte_length():
                     if bounds[0] == end:
                         end = next_grapheme_boundary(self.text, end)
-                        self._replace(bounds[0], end, "", EditOrigin.User, 2)
+                    self._replace(bounds[0], end, "", EditOrigin.User, 2)
             case Key.Enter:
                 return EditOutcome(True, False)
             case Key.Escape:

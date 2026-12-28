@@ -35,6 +35,7 @@ struct MultiLineEdit:
         out self, var text: String, return_inserts_newline: Bool = False
     ):
         self.buffer = TextEdit(text^)
+        self.buffer.set_line_home_end(True)
         self.return_inserts_newline = return_inserts_newline
 
     def set_input_budget(mut self, budget: Optional[InputBudget]):
