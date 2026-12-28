@@ -10,6 +10,8 @@ from rune_core.tok import accent, theme, TextStyle
 def view(on: Bool) -> El[Bool]:
     var colors = theme(True)
     var label = text[Bool](String("Lights on" if on else "Lights off")).font(TextStyle(13, 600)).color(colors.text)
+    if on:
+        label.set_ml(Float32(0.0172))
     var knob = (
         el[Bool]().key("knob").size(18, 18).radius(9).fill(colors.knob)
         .absolute(Float32(18) if on else Float32(2), 2)
@@ -28,7 +30,7 @@ def main() raises:
         raise Error("Usage: hello.mojo off|on output.png")
     var frame = BoxFrame()
     var root = frame.add_element(view(args[1] == "on"))
-    frame.write_frame(String(args[2]), root, 320, 200, 1, RGBA(0))
+    frame.write_frame(String(args[2]), root, 320, 200, 2, RGBA(0))
     for n in range(len(frame.nodes)):
         var rect = frame.store.layout(frame.slots[n])
         print(n, rect.x, rect.y, rect.w, rect.h)

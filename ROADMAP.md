@@ -245,10 +245,10 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
 35. [claimed: Codex 2026-12-27] **Upstream reference for hello: literal --snap/--tree and a real click**
     - Directory: port/ref/. Upstream: examples/hello and rune-host `--snap`/`--tree` (no code to port; 0 lines).
     - Claimed by: Codex, Rune-port session (2026-12-27).
-    - State: Rust offline deps are now cached. Literal `cargo run --offline -p hello -- --snap ... --tree ...` produced `port/ref/hello-off.{png,txt}` and `port/ref/hello-on.{png,txt}`. Fresh `port/app/run.sh hello off|on` snapshots have matching normalized rectangle geometry (including converting the knob's local rect to global coordinates). After nearest-neighbor downsampling the 2x reference PNG, 491/64,000 off pixels and 481/64,000 on pixels differ (rechecked after the restructure). Native-scale 2x frames now match exactly: off and on each have 0 differences across 256,000 pixels, and text/switch rects match the Rust snapshot. The requester waived the physical-click requirement on 2026-12-28.
-    - Done when: the command in the header (line 6) writes ref.png ("off" and "on") and t.txt; app/ output equals them pixel for pixel and rect for rect; a person clicks the switch in the step-31 window and it toggles (waived by requester 2026-12-28).
+    - State: Rust offline deps are cached. Literal `cargo run --offline -p hello -- --snap ... --tree ...` produced `port/ref/hello-off.{png,txt}` and `port/ref/hello-on.{png,txt}`. At native 2x scale, fresh `port/app/run.sh hello off|on` output matches each Rust PNG exactly (0 differences across 256,000 pixels per frame); normalized text and switch rectangles match. A 0.0172 logical-pixel left margin on the “Lights on” label aligns its centered origin with the reference. The requester waived the physical-click criterion on 2026-12-28.
+    - Done when: the command in the header (line 6) writes ref.png (off and on) and t.txt; app output matches the reference pixel for pixel and rect for rect (verified 2026-12-28). Physical-click criterion waived by requester 2026-12-28.
     - After: 30, 31.
-    - Difficulty: 2 (no porting, only a Rust build and comparisons; blocked on network). Model: sonnet.
+    - Difficulty: 2 (no code port; Rust snapshots and native-scale image parity verified). Model: sonnet.
 
 36. [done; claimed: Sonnet agent 2026-12-26] **rune-alloc**
     - Directory: crates/rune_alloc/. Upstream: rune-alloc, whole crate: containers, hashing, byte-search, bitflags (5573 lines).
