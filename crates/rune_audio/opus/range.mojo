@@ -175,7 +175,12 @@ struct RangeDecoder(Copyable):
         return 1 if ret else 0
 
     def dec_icdf(mut self, icdf: List[UInt8], ftb: Int) -> Int:
-        if len(icdf) == 0 or ftb >= 32:
+        return self.dec_icdf_span(icdf, 0, len(icdf), ftb)
+
+    def dec_icdf_span(mut self, icdf: List[UInt8], start: Int, end: Int, ftb: Int) -> Int:
+        """`dec_icdf` over the slice `icdf[start:end]` (Rust sub-slices of a larger table)."""
+        var n = end - start
+        if n <= 0 or ftb >= 32:
             self.error = True
             return 0
         var s = self.rng
@@ -183,9 +188,9 @@ struct RangeDecoder(Copyable):
         var r = s >> UInt32(ftb)
         var t = s
         var ret = 0
-        for i in range(len(icdf)):
+        for i in range(n):
             t = s
-            s = r * UInt32(icdf[i])
+            s = r * UInt32(icdf[start + i])
             ret = i
             if d >= s:
                 break

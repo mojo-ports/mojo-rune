@@ -6,10 +6,11 @@ Routing (the simplest one that matches Rust): `decode_ogg` probes the stream (`o
 takes the first BOS packet of the chosen serial, and dispatches on the codec.
 - FLAC-in-Ogg: header packets are skipped with the BOS count (or scanned to the last metadata
   block), then each audio packet goes to `decode_flac_frame` (`flac/mod.mojo`).
-- Vorbis: `decode_ogg_vorbis` (ported). Opus: not ported yet; it raises until `opus/` lands.
+- Vorbis: `decode_ogg_vorbis` (ported). Opus: `decode_ogg_opus` (OpusHead, OpusTags, pre-skip and
+  end-granule trimming, skip-corrupt on InvalidData/UnexpectedEof).
 
-Trimming (`apply_trim`) only truncates the FLAC-in-Ogg tail by the last granule position; the
-Opus `pre_skip` and Vorbis end-granule rules come with their decoders.
+Trimming (`apply_trim`) truncates the tail by the last granule position (FLAC, Vorbis, Opus) and
+the Opus leading `pre_skip` is applied by the decoder.
 """
 
 from rune_audio.error import DecodeLimits
@@ -18,7 +19,13 @@ from rune_audio.probe import AudioFormat
 from rune_audio.flac.mod import decode_flac_frame
 from rune_audio.vorbis.mod import VorbisDecoder, parse_comment, vorbis_from_headers
 from rune_audio.ogg.mod import OggPacket, OggPacketReader
-from rune_audio.ogg.ident import OggCodec, parse_ogg_flac_head, probe_ogg_with_limits
+from rune_audio.ogg.ident import OggCodec, OpusHead, parse_ogg_flac_head, parse_opus_head, probe_ogg_with_limits
+from rune_audio.opus.decoder import (
+    is_skippable_opus_msg,
+    opus_decoder_from_head,
+    opus_packet_frames,
+    opus_scratch_bytes,
+)
 
 
 def _skippable_flac_packet_err(msg: String) -> Bool:
@@ -150,8 +157,131 @@ def decode_ogg(
     if probed.codec == OggCodec.Flac:
         return _decode_ogg_flac(reader, probed.serial, bos, bos_is_eos, limits, apply_trim, skip_corrupt, out)
     if probed.codec == OggCodec.Opus:
-        raise Error("not yet ported: Ogg Opus decode")
+        return decode_ogg_opus(reader, probed.serial, bos, bos_is_eos, limits, apply_trim, skip_corrupt, out)
     return decode_ogg_vorbis(reader, probed.serial, bos, bos_is_eos, limits, apply_trim, skip_corrupt, out)
+
+
+def _read_opus_tags(mut reader: OggPacketReader, serial: Int) raises -> Bool:
+    """Reads the OpusTags packet of `serial` and returns whether it was the last page packet."""
+    while True:
+        var maybe = reader.next_packet()
+        if not maybe:
+            raise Error("MissingData")
+        var pkt = maybe.value().copy()
+        if pkt.serial != serial:
+            continue
+        var is_tags = len(pkt.data) >= 8
+        if is_tags:
+            var tag = [79, 112, 117, 115, 84, 97, 103, 115]
+            for k in range(8):
+                if Int(pkt.data[k]) != tag[k]:
+                    is_tags = False
+                    break
+        if not is_tags:
+            raise Error("InvalidHeader")
+        return pkt.is_eos
+
+
+def decode_ogg_opus(
+    mut reader: OggPacketReader,
+    serial: Int,
+    bos: List[UInt8],
+    bos_is_eos: Bool,
+    limits: DecodeLimits,
+    apply_trim: Bool,
+    skip_corrupt: Bool,
+    mut out: List[Float32],
+) raises -> Tuple[AudioInfo, Int, Int]:
+    """`decode_ogg_opus`: OpusHead, then the OpusTags packet, then audio with granule trimming."""
+    var head = parse_opus_head(bos)
+    var ch = head.channels
+    limits.validate_stream(48000, ch)
+    var scratch_bytes = opus_scratch_bytes(ch)
+    limits.check_bytes(scratch_bytes)
+    var dec = opus_decoder_from_head(head)
+    if bos_is_eos:
+        raise Error("MissingData")
+    var max_samples = limits.max_bytes // 4
+    var by_frames = limits.max_frames * ch
+    if by_frames < max_samples:
+        max_samples = by_frames
+
+    var tags_eos = _read_opus_tags(reader, serial)
+
+    var decoded_frames = 0
+    var leading_trimmed = 0
+    var has_initial = False
+    var initial_off = 0
+    var has_last = False
+    var last_gran = UInt64(0)
+
+    if not tags_eos:
+        while True:
+            var maybe2 = reader.next_packet()
+            if not maybe2:
+                break
+            var pkt = maybe2.value().copy()
+            if pkt.serial != serial:
+                continue
+            var decoded_ok = False
+            try:
+                var pkt_frames = opus_packet_frames(pkt.data, dec.last_frame_size)
+                var next_decoded = decoded_frames + pkt_frames
+                if next_decoded > limits.max_frames:
+                    raise Error(
+                        "FramesExceeded { frames: " + String(next_decoded) + ", max: " + String(limits.max_frames) + " }"
+                    )
+                var write_frames = pkt_frames
+                if apply_trim:
+                    write_frames = pkt_frames - dec.skip_remaining
+                    if write_frames < 0:
+                        write_frames = 0
+                var add_samples = write_frames * ch
+                var needed = len(out) + add_samples
+                if needed > max_samples or needed * 4 + scratch_bytes > limits.max_bytes:
+                    raise Error("MemoryLimitExceeded { needed: None, max: " + String(limits.max_bytes) + " }")
+                var skipped = 0
+                if apply_trim:
+                    var r = dec.decode_packet_with_skip(pkt.data, out)
+                    skipped = r[1]
+                else:
+                    _ = dec.decode_packet(pkt.data, out)
+                decoded_ok = True
+                decoded_frames = next_decoded
+                leading_trimmed += skipped
+            except e:
+                var msg = String(e)
+                if not (skip_corrupt and is_skippable_opus_msg(msg)):
+                    raise Error(msg)
+            if pkt.has_granule:
+                if decoded_ok and not has_initial:
+                    # RFC 7845 4.5: account for streams starting at a nonzero granule offset.
+                    has_initial = True
+                    var g = Int(pkt.granule_position)
+                    initial_off = g - decoded_frames
+                    if initial_off < 0:
+                        initial_off = 0
+                has_last = True
+                last_gran = pkt.granule_position
+            if pkt.is_eos:
+                break
+
+    var trailing = 0
+    if apply_trim and has_last:
+        var start_offset = initial_off if has_initial else 0
+        var span = Int(last_gran) - start_offset
+        if span < 0:
+            span = 0
+        var keep = span - head.pre_skip
+        if keep < 0:
+            keep = 0
+        var kept = len(out) // ch
+        if keep < kept:
+            trailing = kept - keep
+            while len(out) > keep * ch:
+                _ = out.pop()
+    var info = AudioInfo(AudioFormat.Ogg, 48000, ch, -1, len(out) // ch)
+    return (info^, leading_trimmed, trailing)
 
 
 def _parse_vorbis_head(p: List[UInt8]) raises -> Tuple[Int, Int, Int, Int]:

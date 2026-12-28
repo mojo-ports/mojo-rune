@@ -340,6 +340,13 @@ struct Mp3Gapless(Copyable, ImplicitlyCopyable):
         var v = self.encoder_padding - self.decoder_delay
         return v if v > 0 else 0
 
+    def trimmed_frames(self) -> Optional[Int]:
+        """Frames left after trimming leading delay and trailing padding, when the total is known."""
+        if not self.has_total:
+            return None
+        var v = self.total_frames - self.effective_delay() - self.effective_padding()
+        return v if v > 0 else 0
+
 
 def default_gapless() -> Mp3Gapless:
     return Mp3Gapless(0, 0, False, 0, LAYER3_DECODER_DELAY)

@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Format-dispatching `probe_info` and `decode_into` for the ported decoders.
 
-Dispatch covers WAV, AIFF, native FLAC and Ogg (FLAC-in-Ogg decodes; Ogg Opus and Vorbis raise
-until their decoders land), MP3, ADTS AAC-LC, and MP4/M4A (AAC and FLAC; Opus raises). Other formats raise `Error("not yet ported")`; this is not the
+Dispatch covers WAV, AIFF, native FLAC, Ogg (FLAC-in-Ogg, Vorbis and Opus), MP3, ADTS AAC-LC, and
+MP4/M4A (AAC, FLAC and Opus). Other formats raise `Error("not yet ported")`; this is not the
 upstream behaviour for those formats.
 """
 
@@ -15,9 +15,9 @@ from rune_audio.aiff import decode_aiff_into
 from rune_audio.flac.mod import decode_flac_into, probe_flac
 from rune_audio.ogg.ident import probe_ogg
 from rune_audio.container.ogg import decode_ogg
-from rune_audio.mp3.mod import probe_mp3, decode_mp3_into
+from rune_audio.mp3.mod import Mp3Info, decode_all, probe_mp3, decode_mp3_into
 from rune_audio.container.aac import probe_aac_info, decode_aac_adts
-from rune_audio.container.mp4 import probe_mp4_info, decode_mp4
+from rune_audio.container.mp4 import probe_mp4_info, decode_mp4, trim_frame_range
 
 
 def probe_info(b: List[UInt8]) raises -> AudioInfo:
@@ -89,3 +89,49 @@ def decode_with_limits(b: List[UInt8], limits: DecodeLimits) raises -> DecodedAu
     var samples = List[Float32]()
     var info = decode_into(b, limits, samples)
     return DecodedAudio(info, samples^)
+
+
+def decode_mp3_trimmed(
+    b: List[UInt8], limits: DecodeLimits, apply_trim: Bool, skip_corrupt: Bool, mut out: List[Float32]
+) raises -> Tuple[AudioInfo, Int, Int]:
+    """`decode_mp3` (container.rs): full decode, then Xing/LAME gapless trimming when present."""
+    var probed = probe_mp3(b)
+    limits.validate_stream(probed.sample_rate, probed.channels)
+    var info = decode_all(b, limits, skip_corrupt, out)
+    var ch = info.channels
+    var leading = 0
+    var trailing = 0
+    if apply_trim and (info.gapless.encoder_delay > 0 or info.gapless.encoder_padding > 0):
+        var total = len(out) // ch
+        var delay = info.gapless.effective_delay()
+        var padding = info.gapless.effective_padding()
+        if delay + padding < total:
+            var t = trim_frame_range(out, ch, delay, total - padding)
+            leading = t[0]
+            trailing = t[1]
+    var out_info = AudioInfo(AudioFormat.Mp3, info.sample_rate, ch, -1, len(out) // ch)
+    return (out_info^, leading, trailing)
+
+
+def decode_trimmed_into(
+    b: List[UInt8], limits: DecodeLimits, mut out: List[Float32]
+) raises -> Tuple[AudioInfo, Int, Int]:
+    """`decode_trimmed_into` (lib.rs): container gapless trimming for Ogg, MP4 and MP3.
+
+    Other formats decode without trimming, returning zero leading and trailing frames.
+    """
+    var fmt = probe(b)
+    if fmt == AudioFormat.Ogg:
+        return decode_ogg(b, limits, True, False, out)
+    if fmt == AudioFormat.Mp4:
+        return decode_mp4(b, limits, True, False, out)
+    if fmt == AudioFormat.Mp3:
+        return decode_mp3_trimmed(b, limits, True, False, out)
+    return (decode_into(b, limits, out), 0, 0)
+
+
+def decode_trimmed(b: List[UInt8]) raises -> Tuple[DecodedAudio, Int, Int]:
+    """Decodes with default limits; returns the audio and the (leading, trailing) trimmed frames."""
+    var samples = List[Float32]()
+    var r = decode_trimmed_into(b, DecodeLimits.default(), samples)
+    return (DecodedAudio(r[0], samples^), r[1], r[2])

@@ -4,7 +4,7 @@
 `apply_mp4_trim`, `trim_frame_range`).
 
 Codecs: AAC (`mp4a`, raw AAC-LC through `AacDecoder.from_asc`) and FLAC (`fLaC`, `dfLa` packets).
-Opus (`Opus`) probes but does not decode yet: decoding raises `Error("not yet ported")`.
+Opus (`Opus`): packets go through `OpusDecoder` (dOps head) and the header `pre_skip` is trimmed.
 ALAC and other sample entries raise `UnsupportedFormat`.
 
 Deviations from upstream `container.rs`:
@@ -26,6 +26,12 @@ from rune_audio.mp4.mod import (
 )
 from rune_audio.flac.mod import decode_flac_frame, parse_metadata_blocks
 from rune_audio.aac.mod import AacDecoder, parse_asc, scratch_bytes
+from rune_audio.opus.decoder import (
+    is_skippable_opus_msg,
+    opus_decoder_from_dops,
+    opus_packet_frames,
+    opus_scratch_bytes,
+)
 
 comptime OPUS_SAMPLE_RATE_HZ: Int = 48000
 
@@ -216,8 +222,9 @@ def decode_mp4(
             + " }"
         )
     elif probed.codec.kind == CODEC_OPUS:
-        _ = parse_dops(probed.codec.payload)
-        raise Error("not yet ported")
+        var opus_head = parse_dops(probed.codec.payload)
+        codec_scratch = opus_scratch_bytes(opus_head.channels)
+        limits.check_bytes(codec_scratch)
 
     var rd: Tuple[Mp4AudioReader, Int]
     try:
@@ -264,6 +271,46 @@ def decode_mp4(
         sample_rate = dec.sample_rate()
         channels = dec.channels()
         bits_per_sample = -1
+    elif kind == CODEC_OPUS:
+        var dec_o = opus_decoder_from_dops(mp4_info.codec.payload)
+        var ch_o = dec_o.channels
+        var decoded_frames = 0
+        while True:
+            var sample_o: Mp4Sample
+            try:
+                sample_o = reader.next_sample(b)
+            except e:
+                raise map_mp4_err(e, limits)
+            if not sample_o.has:
+                break
+            var pkt_o = List[UInt8]()
+            for i in range(sample_o.lo, sample_o.hi):
+                pkt_o.append(b[i])
+            var pkt_frames: Int
+            try:
+                pkt_frames = opus_packet_frames(pkt_o, dec_o.last_frame_size)
+            except e:
+                if skip_corrupt and is_skippable_opus_msg(String(e)):
+                    continue
+                raise e^
+            var next_frames = decoded_frames + pkt_frames
+            if next_frames > limits.max_frames:
+                raise Error(
+                    "FramesExceeded { frames: " + String(next_frames) + ", max: " + String(limits.max_frames) + " }"
+                )
+            limits.check_bytes((len(out) + pkt_frames * ch_o) * 4 + overhead_bytes)
+            try:
+                _ = dec_o.decode_packet(pkt_o, out)
+                decoded_frames = next_frames
+            except e:
+                if skip_corrupt and is_skippable_opus_msg(String(e)):
+                    pass
+                else:
+                    raise e^
+        sample_rate = OPUS_SAMPLE_RATE_HZ
+        channels = ch_o
+        bits_per_sample = -1
+        opus_pre_skip = dec_o.pre_skip
     elif kind == CODEC_FLAC:
         var parsed = parse_metadata_blocks(mp4_info.codec.payload, 0)
         var flac_info = parsed[0]

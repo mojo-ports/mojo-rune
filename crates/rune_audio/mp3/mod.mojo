@@ -11,7 +11,7 @@ written to PCM. Errors are raised with the AudioError text the container would p
 Not ported: `Mp3Decoder::decode_frame` (single-frame API; the container path is `decode_all_into`).
 """
 
-from rune_audio.error import DecodeLimits
+from rune_audio.error import DEFAULT_MAX_CHANNELS, DEFAULT_MAX_SAMPLE_RATE, DecodeLimits
 from rune_audio.mp3.bits import BitReader, BitReservoir
 from rune_audio.mp3.header import (
     FrameHeader,
@@ -20,8 +20,10 @@ from rune_audio.mp3.header import (
     default_gapless,
     find_first_frame,
     find_next_frame,
+    parse_frame_header,
     parse_info_tag,
     read_side_info,
+    read_u32_be,
     strip_id3_tags,
 )
 from rune_audio.mp3.huffman import read_huffman_samples
@@ -239,6 +241,56 @@ struct Mp3Decoder(Copyable):
                 if n_ch == 2:
                     out.append(_sanitize(pcm1[i]))
         return add_frames
+
+    def reset(mut self):
+        """Returns to the initial phase: the next frame may be an Info/Xing tag again."""
+        self.active = False
+        self.decoded_frames = 0
+        self.reservoir = BitReservoir()
+        self.overlap = List[List[Float32]]()
+        self.overlap.append(_zeros_f(576))
+        self.overlap.append(_zeros_f(576))
+        self.synth = List[PolyphaseState]()
+        self.synth.append(new_polyphase_state())
+        self.synth.append(new_polyphase_state())
+
+    def decode_frame(mut self, frame: List[UInt8], mut out: List[Float32]) raises -> Int:
+        """Decodes one frame; an Info/Xing/VBRI tag in the initial phase returns 0 and sets the stream.
+
+        After the stream is active, a frame whose version, rate or channel count differs raises
+        `InvalidHeader`. Returns the samples per channel appended to `out`.
+        """
+        if len(frame) < HEADER_LEN:
+            raise Error("UnexpectedEof")
+        var header = parse_frame_header(read_u32_be(frame, 0))
+        if len(frame) < header.frame_len:
+            raise Error("UnexpectedEof")
+        var frame_bytes = _slice(frame, 0, header.frame_len)
+        if not self.active:
+            if parse_info_tag(frame_bytes, header):
+                self.active = True
+                self.version = header.version
+                self.sample_rate = header.sample_rate
+                self.channels = header.channels()
+                return 0
+        else:
+            if (
+                header.version != self.version
+                or header.sample_rate != self.sample_rate
+                or header.channels() != self.channels
+            ):
+                raise Error("InvalidHeader")
+        return self.decode_audio_frame(frame_bytes, header, out)
+
+    def decode_all_into(mut self, bytes: List[UInt8], mut out: List[Float32]) raises -> Mp3Info:
+        """Decodes a complete stream (`decode_mp3_into` with this decoder's limits)."""
+        var limits = DecodeLimits(self.max_frames, DEFAULT_MAX_CHANNELS, DEFAULT_MAX_SAMPLE_RATE, self.max_bytes)
+        return decode_all(bytes, limits, False, out)
+
+
+def new_mp3_decoder() -> Mp3Decoder:
+    """`Mp3Decoder::new()` with the default limits."""
+    return Mp3Decoder(DecodeLimits.default())
 
 
 def decode_all(
