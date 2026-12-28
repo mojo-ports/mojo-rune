@@ -25,10 +25,8 @@ def main():
                 edit.buffer.set_selection((state & 255) % limit, ((state >> 8) & 255) % limit)
             elif op == 1:
                 edit.paste(samples[sample])
-            elif op == 2:
+            elif op == 2 or op == 3:
                 edit.key_text(samples[sample])
-            elif op == 3:
-                edit.commit_composed(samples[sample])
             elif op == 4:
                 edit.buffer.insert(samples[sample])
             elif op == 5:

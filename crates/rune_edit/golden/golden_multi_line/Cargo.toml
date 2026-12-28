@@ -1,0 +1,7 @@
+[package]
+name = "golden-multi-line"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-edit = { path = "../../../../upstream/src/crates/rune-edit" }
