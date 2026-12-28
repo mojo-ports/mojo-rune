@@ -1,0 +1,13 @@
+[package]
+name = "mips_srgb_golden"
+version = "0.0.0"
+edition = "2024"
+
+[features]
+default = []
+icc = []
+
+[dependencies]
+rune-core = { path = "rune_core_shim" }
+
+[workspace]

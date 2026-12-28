@@ -6,11 +6,30 @@ Deviation: the Rust `LazyLock<Srgb>` static is built once in `srgb_table()` and 
 (the tables are small; callers hold the result for the duration of a loop).
 """
 
+from std.ffi import external_call
 from std.math import floor, inf
-from rune_motion.oklab import srgb_decode, srgb_encode
 from rune_motion.math import round_away
 
 comptime STEPS: Int = 4096
+
+
+def _powf(x: Float32, y: Float32) -> Float32:
+    """libm `powf`, the same call Rust's `f32::powf` makes, so table entries match bit for bit."""
+    return external_call["powf", Float32](x, y)
+
+
+def srgb_decode(c: Float32) -> Float32:
+    """Rune `srgb_decode` (rune-motion value.rs) with libm powf."""
+    if c <= Float32(0.04045):
+        return c / Float32(12.92)
+    return _powf((c + Float32(0.055)) / Float32(1.055), Float32(2.4))
+
+
+def srgb_encode(c: Float32) -> Float32:
+    """Rune `srgb_encode` (rune-motion value.rs) with libm powf."""
+    if c <= Float32(0.0031308):
+        return c * Float32(12.92)
+    return Float32(1.055) * _powf(c, Float32(1.0) / Float32(2.4)) - Float32(0.055)
 
 
 def byte_of(v: Float32) -> UInt8:

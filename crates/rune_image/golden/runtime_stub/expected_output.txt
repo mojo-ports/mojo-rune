@@ -1,0 +1,55 @@
+anim_default playing=true rate=3f800000 looping=true time=0000000000000000 frame=0
+anim_shared_pause b_playing=false
+anim_play a_playing=true
+anim_set_rate in=00000000 rate=3f800000
+anim_set_rate in=bf800000 rate=3f800000
+anim_set_rate in=7fc00000 rate=3f800000
+anim_set_rate in=7f800000 rate=3f800000
+anim_set_rate in=3a83126f rate=3c23d70a
+anim_set_rate in=3fc00000 rate=3fc00000
+anim_set_rate in=42c80000 rate=42800000
+anim_looping looping=false
+anim_seek playing=true frame=0
+anim_step playing=false
+astc 4 4 valid=true dims=4 4 astc=true bc7=false bytes=16 lvl=240
+astc 5 4 valid=true dims=5 4 astc=true bc7=false bytes=16 lvl=192
+astc 5 5 valid=true dims=5 5 astc=true bc7=false bytes=16 lvl=128
+astc 6 5 valid=true dims=6 5 astc=true bc7=false bytes=16 lvl=96
+astc 6 6 valid=true dims=6 6 astc=true bc7=false bytes=16 lvl=96
+astc 8 5 valid=true dims=8 5 astc=true bc7=false bytes=16 lvl=96
+astc 8 6 valid=true dims=8 6 astc=true bc7=false bytes=16 lvl=96
+astc 8 8 valid=true dims=8 8 astc=true bc7=false bytes=16 lvl=96
+astc 10 5 valid=true dims=10 5 astc=true bc7=false bytes=16 lvl=64
+astc 10 6 valid=true dims=10 6 astc=true bc7=false bytes=16 lvl=64
+astc 10 8 valid=true dims=10 8 astc=true bc7=false bytes=16 lvl=64
+astc 10 10 valid=true dims=10 10 astc=true bc7=false bytes=16 lvl=32
+astc 12 10 valid=true dims=12 10 astc=true bc7=false bytes=16 lvl=32
+astc 12 12 valid=true dims=12 12 astc=true bc7=false bytes=16 lvl=32
+astc 3 3 valid=false dims=3 3 astc=true bc7=false bytes=16 lvl=none
+astc 13 13 valid=false dims=13 13 astc=true bc7=false bytes=16 lvl=none
+astc 0 4 valid=false dims=0 4 astc=true bc7=false bytes=16 lvl=none
+astc 4 0 valid=false dims=4 0 astc=true bc7=false bytes=16 lvl=none
+bc7 valid=true dims=4 4 astc=false bc7=true bytes=16 lvl_1x1=16 lvl_17x9=240 lvl_0x5=none
+astc_bad_lvl=none
+mip_chain 0 5 = 0
+mip_chain 1 1 = 4
+mip_chain 2 2 = 20
+mip_chain 5 3 = 72
+mip_chain 4 4 = 84
+mip_chain 100000 3 = 1599976
+mip_chain 70000 70000 = 26133312152
+scaled 100 50 40 = 40 20
+scaled 50 100 40 = 20 40
+scaled 10 10 0 = 10 10
+scaled 10 10 20 = 10 10
+scaled 3 1 2 = 2 1
+scaled 1 7 3 = 1 3
+scaled 8192 4096 1024 = 1024 512
+scaled 7 7 7 = 7 7
+downsample err image runtime requires rune-image's `runtime` feature
+contain err image runtime requires rune-image's `runtime` feature
+cover err image runtime requires rune-image's `runtime` feature
+probe err image runtime requires rune-image's `runtime` feature
+probe_fmt err image runtime requires rune-image's `runtime` feature
+themed err image runtime requires rune-image's `runtime` feature
+app_icon err image runtime requires rune-image's `runtime` feature

@@ -1,0 +1,9 @@
+[package]
+name = "runtime_stub_golden"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rune-image = { path = "upstream/src/crates/rune-image", default-features = false }
+
+[workspace]
