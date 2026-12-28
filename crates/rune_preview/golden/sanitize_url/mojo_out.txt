@@ -1,0 +1,86 @@
+is_url_attr|href|true
+is_url_attr|HREF|true
+is_url_attr|xlink:href|true
+is_url_attr|data-x|false
+is_url_attr|Src|true
+is_url_attr|cite|true
+is_url_attr|srcset|false
+is_url_attr||false
+is_dangerous_url|javascript:alert(1)|true
+is_dangerous_url| JaVaScRiPt:x|true
+is_dangerous_url|java\tscript:x|true
+is_dangerous_url|java\nscript:x|true
+is_dangerous_url|java&#9;script:x|true
+is_dangerous_url|&#106avascript:x|true
+is_dangerous_url|&#x6A;avascript:x|true
+is_dangerous_url|&#X6a;avascript:x|true
+is_dangerous_url|jav&colon;x|false
+is_dangerous_url|jav&Colon;x|false
+is_dangerous_url|javascript&colon;x|true
+is_dangerous_url|a&#0000000106vascript:x|false
+is_dangerous_url|&#x110000;javascript:|false
+is_dangerous_url|&#xD800;javascript:|false
+is_dangerous_url|vbscript:msgbox|true
+is_dangerous_url|data:text/html,x|true
+is_dangerous_url|DATA:image/png|true
+is_dangerous_url|https://example.com/a?b=c|false
+is_dangerous_url|&amp;javascript:x|false
+is_dangerous_url|&quot;javascript:x|false
+is_dangerous_url|é:javascript:|false
+is_dangerous_url|javascripté:x|false
+is_dangerous_url|javascript:x|true
+is_dangerous_url|&#133;javascript:x|true
+is_dangerous_url|&#x1F600;javascript:x|false
+is_dangerous_url|&#;javascript:x|false
+is_dangerous_url|&#x;javascript:x|false
+is_dangerous_url|&#+106;avascript:x|true
+is_dangerous_url||false
+is_dangerous_url|   |false
+has_dangerous_css|color: red|false
+sanitize_inline_style|color: red|color: red
+has_dangerous_css|background: url(x)|true
+sanitize_inline_style|background: url(x)|
+has_dangerous_css|width:expression(1)|true
+sanitize_inline_style|width:expression(1)|
+has_dangerous_css|co\lor: red|false
+sanitize_inline_style|co\lor: red|co\lor: red
+has_dangerous_css|a: u r l(x)|true
+sanitize_inline_style|a: u r l(x)|
+has_dangerous_css|u\rl(x)|true
+sanitize_inline_style|u\rl(x)|
+has_dangerous_css|/* x */|true
+sanitize_inline_style|/* x */|
+has_dangerous_css|behavior : x|true
+sanitize_inline_style|behavior : x|
+has_dangerous_css|-moz-binding:x|true
+sanitize_inline_style|-moz-binding:x|
+has_dangerous_css|color:é; x:1|false
+sanitize_inline_style|color:é; x:1|color:é;x:1
+has_dangerous_css| ; |false
+sanitize_inline_style| ; |
+has_dangerous_css|font: 12px; @import x|true
+sanitize_inline_style|font: 12px; @import x|font: 12px
+has_dangerous_css|color:red;;background:url(y);margin:0|true
+sanitize_inline_style|color:red;;background:url(y);margin:0|color:red;margin:0
+has_dangerous_css|color: red ;  margin : 0 ;|false
+sanitize_inline_style|color: red ;  margin : 0 ;|color: red;margin : 0
+has_dangerous_css| color: red |false
+sanitize_inline_style| color: red |color: red
+has_dangerous_css|x:1 ;  y:2 |false
+sanitize_inline_style|x:1 ;  y:2 |x:1;y:2
+has_dangerous_css|color:red|false
+sanitize_inline_style|color:red|color:red
+has_dangerous_css|url(x)|true
+sanitize_inline_style|url(x)|
+has_dangerous_css|&#117;rl(x)|true
+sanitize_inline_style|&#117;rl(x)|&#117;rl(x)
+has_dangerous_css|text-decoration: none|false
+sanitize_inline_style|text-decoration: none|text-decoration: none
+has_dangerous_css||false
+sanitize_inline_style||
+has_dangerous_css|;;;|false
+sanitize_inline_style|;;;|
+has_dangerous_css|vbscript:x|true
+sanitize_inline_style|vbscript:x|
+has_dangerous_css|x:javascript:y|true
+sanitize_inline_style|x:javascript:y|
