@@ -30,5 +30,3 @@ def main() raises:
     var user = utf16_user(7)
     print("scope", all.max(), Int(all.applies_to(EditOrigin.Programmatic)))
     print("scope", user.max(), Int(user.applies_to(EditOrigin.User)))
-
-
