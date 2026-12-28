@@ -34,6 +34,14 @@ struct EditSnapshot(Movable):
 
 
 @fieldwise_init
+struct ImePreeditState(Movable):
+    var text: String
+    var cursor_start: Int
+    var cursor_end: Int
+    var has_cursor: Bool
+
+
+@fieldwise_init
 struct EditOutcome(Copyable, ImplicitlyCopyable):
     var submit: Bool
     var blur: Bool
@@ -122,6 +130,7 @@ struct TextEdit:
     var redo_stack: List[EditSnapshot]
     var history_run: Int
     var line_home_end: Bool
+    var composition: Optional[ImePreeditState]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -132,6 +141,7 @@ struct TextEdit:
         self.redo_stack = List[EditSnapshot]()
         self.history_run = 0
         self.line_home_end = False
+        self.composition = None
 
     def set_line_home_end(mut self, enabled: Bool):
         self.line_home_end = enabled
@@ -142,6 +152,48 @@ struct TextEdit:
         self.anchor = self.text.byte_length()
         self.focus = self.anchor
         self.clear_history()
+        self.composition = None
+
+    def preedit_text(self) -> Optional[String]:
+        if self.composition:
+            return Optional[String](self.composition.value().text.copy())
+        return None
+
+    def preedit_cursor(self) -> Optional[Tuple[Int, Int]]:
+        if self.composition and self.composition.value().has_cursor:
+            ref state = self.composition.value()
+            return Optional[Tuple[Int, Int]]((state.cursor_start, state.cursor_end))
+        return None
+
+    def ime_preedit(
+        mut self, text: String, cursor: Optional[Tuple[Int, Int]] = None
+    ):
+        if text.byte_length() == 0:
+            self.composition = None
+            return
+        var start = 0
+        var end = 0
+        var has_cursor = False
+        if cursor:
+            var bytes = text.as_bytes()
+            var raw = cursor.value()
+            start = floor_boundary(bytes, min(max(0, raw[0]), len(bytes)))
+            end = floor_boundary(bytes, min(max(0, raw[1]), len(bytes)))
+            if end < start:
+                var swap = start
+                start = end
+                end = swap
+            has_cursor = True
+        self.composition = Optional[ImePreeditState](
+            ImePreeditState(text.copy(), start, end, has_cursor)
+        )
+
+    def cancel_composition(mut self):
+        self.composition = None
+
+    def ime_commit(mut self, text: String):
+        self.composition = None
+        self.commit_composed(text)
 
     def clear_history(mut self):
         self.undo_stack = List[EditSnapshot]()
@@ -167,6 +219,9 @@ struct TextEdit:
 
     def undo(mut self):
         self.history_run = 0
+        if self.composition:
+            self.composition = None
+            return
         if len(self.undo_stack) == 0:
             return
         var snapshot = self.undo_stack.pop()
@@ -182,6 +237,9 @@ struct TextEdit:
 
     def redo(mut self):
         self.history_run = 0
+        if self.composition:
+            self.composition = None
+            return
         if len(self.redo_stack) == 0:
             return
         var snapshot = self.redo_stack.pop()
@@ -249,6 +307,7 @@ struct TextEdit:
         origin: EditOrigin,
         history_kind: Int = 0,
     ):
+        self.composition = None
         if history_kind == 0:
             self.history_run = 0
         var accepted = text.copy()

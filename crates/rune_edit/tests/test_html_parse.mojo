@@ -8,10 +8,11 @@
 # Part 46.6 test file. Not ported, with reasons:
 # - swar_non_print, swar_eq, swar_pre_bulk_and_rawtext_100kb_match_ref: SWAR word helpers are a Rust
 #   performance detail with no Mojo counterpart; the byte behaviour is covered by the golden (1000 cases).
-# - known_tag_classifies_all_variants_and_rejects_near_misses, find_tag_end_matches_reference...,
-#   flow_text_matches_reference...: they call Rust-private helpers (KnownTag, find_tag_end,
-#   append_flow_text). Mojo keeps those private (`_` prefix), so only public from_html output is tested
-#   here; the behaviour is covered by the golden.
+# - known_tag_classifies_all_variants_and_rejects_near_misses is ported against _known_tag, _is_void,
+#   _is_block_child and _rawtext_end. find_tag_end_matches_reference... is ported
+#   (test_find_tag_end_matches_reference_across_quotes_and_unclosed_values) against the private
+#   `_find_tag_end`. flow_text_matches_reference...: calls the Rust-private append_flow_text, which
+#   has no Mojo counterpart; the behaviour is covered by the golden.
 # - *_match_ref / assert_parity tests (pre_5000..., inline_marks_eight_slots...): compare against a
 #   test-only Rust reference parser (ref_parse_html, about 200 lines) that is not ported. The golden
 #   (rich_html_parse_golden, 1000 cases) is the Mojo parity check.
@@ -24,7 +25,22 @@
 #   threads or unwinding; the scratch arenas are plain Lists owned by the parser.
 from std.testing import TestSuite, assert_equal, assert_true
 from rune_edit.html_export import Block, BlockKind
-from rune_edit.html_parse import HtmlImageImport, MAX_DEPTH, from_html, from_html_with_color, from_html_with_images, parse_html_fragment
+from rune_edit.html_parse import (
+    HtmlImageImport,
+    K_NONE,
+    KNOWN_TAG_COUNT,
+    MAX_DEPTH,
+    _bytes,
+    _find_tag_end,
+    _is_block_child,
+    _is_void,
+    _known_tag,
+    _rawtext_end,
+    from_html,
+    from_html_with_color,
+    from_html_with_images,
+    parse_html_fragment,
+)
 from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_PILL, MARK_STRIKE, MARK_UNDERLINE
 from rune_edit.rich_document import RichEdit
 
@@ -358,6 +374,118 @@ def test_pre_newlines_interblock_whitespace_and_deferred_br() raises:
     assert_equal(br_ctrl.text, "A\n")
     expect_soft(br_ctrl, want_soft_1)
     assert_equal(from_html("<p>A</p>B").text, "A\nB")
+
+
+def _ref_find_tag_end(s: String) -> Int:
+    """Straight reference for find_tag_end (-1 when neither a closing '>' nor a fallback exists)."""
+    var bytes = _bytes(s)
+    var quote = -1
+    var expect_val = False
+    var fallback = -1
+    for idx in range(len(bytes)):
+        var b = bytes[idx]
+        if quote >= 0:
+            if b == quote:
+                quote = -1
+                expect_val = False
+                fallback = -1
+            elif b == 62 and fallback < 0:
+                fallback = idx
+        elif b == 62:
+            return idx
+        elif b == 61:
+            expect_val = True
+        elif (b == 34 or b == 39) and expect_val:
+            quote = b
+            expect_val = False
+        elif not (b == 32 or b == 9 or b == 10 or b == 12 or b == 13):
+            expect_val = False
+    return fallback
+
+
+def test_find_tag_end_matches_reference_across_quotes_and_unclosed_values() raises:
+    var fixed: List[String] = [
+        String(""),
+        String(">"),
+        String("p>"),
+        String("p"),
+        String("div data\"a>b\""),
+        String("a href = \"x>y\" >"),
+        String("a title=\"it's>fine\">"),
+        String("a title='unclosed>first>second"),
+        String("a title=\"unclosed_no_gt"),
+        String("a title=\"a>b>c\" id='d>e' >tail"),
+        String("a title=\"a>b>c\" id='d>e>f"),
+        String("a href=   'x'>y"),
+    ]
+    for i in range(len(fixed)):
+        assert_equal(_find_tag_end(_bytes(fixed[i]), 0), _ref_find_tag_end(fixed[i]))
+    for pad_len in range(25):
+        var pad = repeat_str(String("x"), pad_len)
+        for q in range(2):
+            var quote = String("\"") if q == 0 else String("'")
+            var cases: List[String] = [
+                String("a k=") + quote + pad + quote + String(">"),
+                String("a k=") + quote + pad + String(">mid") + quote + String(">"),
+                String("a k=") + quote + pad + String(">one>two") + pad + quote + String(">"),
+                String("a k=") + quote + pad + String(">one>two") + pad,
+                String("a k=") + quote + pad,
+            ]
+            for c in range(len(cases)):
+                assert_equal(_find_tag_end(_bytes(cases[c]), 0), _ref_find_tag_end(cases[c]))
+
+
+def _alt_case(name: String) -> String:
+    var out = String()
+    var i = 0
+    for b in name.as_bytes():
+        var c = Int(b)
+        if i % 2 == 0 and 97 <= c <= 122:
+            c -= 32
+        out += String(chr(c))
+        i += 1
+    return out^
+
+
+def test_known_tag_classifies_all_variants_and_rejects_near_misses() raises:
+    var names: List[String] = [
+        "p", "div", "span", "br", "img", "hr", "ul", "ol", "li", "blockquote", "pre",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+        "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "a", "code", "font",
+        "script", "style", "head",
+        "area", "base", "col", "embed", "input", "link", "meta", "source", "track", "wbr",
+    ]
+    assert_equal(KNOWN_TAG_COUNT, len(names))
+    var seen = List[Bool]()
+    for _ in range(KNOWN_TAG_COUNT):
+        seen.append(False)
+    var void_count = 0
+    var block_child_count = 0
+    var rawtext_count = 0
+    for name in names:
+        var lower = _known_tag(name)
+        assert_true(lower != K_NONE)
+        assert_equal(lower, _known_tag(name.upper()))
+        assert_equal(lower, _known_tag(_alt_case(name)))
+        assert_true(not seen[lower])
+        seen[lower] = True
+        if _is_void(lower):
+            void_count += 1
+        if _is_block_child(lower):
+            block_child_count += 1
+        if _rawtext_end(lower) != "":
+            rawtext_count += 1
+    for s in seen:
+        assert_true(s)
+    assert_equal(void_count, 12)
+    assert_equal(block_child_count, 14)
+    assert_equal(rawtext_count, 3)
+    var bad: List[String] = [
+        "", "p1", "pp", "h0", "h7", "scripture", "stylex", "header",
+        "blockquote2", "section", "x-custom-element-over-16",
+    ]
+    for b in bad:
+        assert_equal(_known_tag(b), K_NONE)
 
 
 def main() raises:

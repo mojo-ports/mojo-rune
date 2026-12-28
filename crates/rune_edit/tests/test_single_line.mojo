@@ -216,5 +216,39 @@ def test_replace_text_moves_caret_and_discards_history() raises:
     assert_equal(edit.text, "new")
 
 
+def test_ime_preedit_does_not_mutate_text_and_commit_replaces_selection() raises:
+    var edit = TextEdit("aé")
+    edit.set_selection(1, 3)
+    edit.ime_preedit("か", Optional[Tuple[Int, Int]]((99, 0)))
+    assert_equal(edit.text, "aé")
+    assert_equal(edit.selected(), "é")
+    assert_equal(edit.preedit_text().value(), "か")
+    assert_equal(edit.preedit_cursor().value(), (0, 3))
+
+    edit.ime_commit("文")
+    assert_equal(edit.text, "a文")
+    assert_equal(edit.preedit_text(), None)
+    edit.undo()
+    assert_equal(edit.text, "aé")
+    assert_equal(edit.selected(), "é")
+
+
+def test_ime_cancel_and_undo_cancel_preedit_without_editing_text() raises:
+    var edit = TextEdit("a")
+    edit.set_caret(1)
+    edit.insert("b")
+    edit.ime_preedit("x")
+    edit.undo()
+    assert_equal(edit.text, "ab")
+    assert_equal(edit.preedit_text(), None)
+    edit.undo()
+    assert_equal(edit.text, "a")
+
+    edit.ime_preedit("y")
+    edit.cancel_composition()
+    assert_equal(edit.text, "a")
+    assert_equal(edit.preedit_text(), None)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
