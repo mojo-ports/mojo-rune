@@ -1,7 +1,7 @@
 // Rust reference for golden/blake3: compiles upstream rune-preview's blake3.rs unchanged via #[path].
 // Build: rustc -O --edition 2021 blake3_ref.rs -o scratch/blake3_ref
 #![allow(dead_code)]
-#[path = "upstream/src/crates/rune-preview/src/blake3.rs"]
+#[path = "../../../../upstream/src/crates/rune-preview/src/blake3.rs"]
 mod blake3;
 
 struct Lcg(u64);

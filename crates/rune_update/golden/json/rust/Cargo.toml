@@ -4,6 +4,6 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-rune-json = { path = "upstream/src/crates/rune-json" }
+rune-json = { path = "../../../../../upstream/src/crates/rune-json" }
 
 [workspace]

@@ -13,9 +13,9 @@ pub struct ImageError(pub String);
 #[derive(Clone, Copy, Debug)]
 pub struct ImageLimits;
 
-#[path = "upstream/src/crates/rune-image/src/heif/stub.rs"]
+#[path = "../../../../../../upstream/src/crates/rune-image/src/heif/stub.rs"]
 mod heif_stub;
-#[path = "upstream/src/crates/rune-image/src/icc/math.rs"]
+#[path = "../../../../../../upstream/src/crates/rune-image/src/icc/math.rs"]
 mod icc_math;
 
 use heif_stub::HeifError;

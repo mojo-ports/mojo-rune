@@ -7,4 +7,4 @@ publish = false
 [workspace]
 
 [dependencies]
-rune-embed = { path = "upstream/src/crates/rune-embed" }
+rune-embed = { path = "../../../../../upstream/src/crates/rune-embed" }

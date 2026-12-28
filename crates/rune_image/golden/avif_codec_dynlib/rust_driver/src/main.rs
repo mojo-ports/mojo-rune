@@ -11,9 +11,9 @@ mod decode {
 #[derive(Debug)]
 pub struct ImageError(pub String);
 
-#[path = "upstream/src/crates/rune-image/src/avif/orientation.rs"]
+#[path = "../../../../../../upstream/src/crates/rune-image/src/avif/orientation.rs"]
 mod avif_orientation;
-#[path = "upstream/src/crates/rune-image/src/avif/codec/dynlib.rs"]
+#[path = "../../../../../../upstream/src/crates/rune-image/src/avif/codec/dynlib.rs"]
 mod avif_dynlib;
 
 use std::ffi::CString;
