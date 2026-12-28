@@ -33,6 +33,7 @@ from rune_font.aat_select_tables import aat_select_tables
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_morx_apply_type0_table
 from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported, aat_morx_apply_type1_table
+from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported, aat_morx_apply_type2_table
 
 comptime AAT_KERX = Tag.new("kerx")
 comptime AAT_ANKR = Tag.new("ankr")
@@ -212,6 +213,7 @@ struct ShapePlan:
     var use_morx_type4: Bool
     var use_morx_type0: Bool
     var use_morx_type1: Bool
+    var use_morx_type2: Bool
     var gsub_lookups: List[LookupEntry]
     var gpos_lookups: List[LookupEntry]
     var coords: List[Int16]
@@ -260,6 +262,7 @@ struct ShapePlan:
         self.use_morx_type4 = False
         self.use_morx_type0 = False
         self.use_morx_type1 = False
+        self.use_morx_type2 = False
         self.gsub_lookups = List[LookupEntry]()
         self.gpos_lookups = List[LookupEntry]()
         var is_rtl = direction == Direction.Rtl
@@ -278,6 +281,7 @@ struct ShapePlan:
             self.use_morx_type4 = aat_morx_type4_table_supported(Span(self.morx_data.value()))
             self.use_morx_type0 = aat_morx_type0_table_supported(Span(self.morx_data.value()), is_rtl)
             self.use_morx_type1 = aat_morx_type1_table_supported(Span(self.morx_data.value()), is_rtl)
+            self.use_morx_type2 = aat_morx_type2_table_supported(Span(self.morx_data.value()), is_rtl)
         var valid_kerx = False
         if self.kerx_data:
             valid_kerx = Bool(parse_aat_kerx_header(Span(self.kerx_data.value())))
@@ -285,7 +289,7 @@ struct ShapePlan:
         self.use_kerx = selected_aat.use_kerx
         self.script = resolve_script_tag(self.gsub, self.gpos, script)
         self.ranged = RangedPlan(raw_features, is_rtl, enable_auto_fraction(features))
-        if self.gsub and not self.use_morx_type4 and not self.use_morx_type0 and not self.use_morx_type1:
+        if self.gsub and not self.use_morx_type4 and not self.use_morx_type0 and not self.use_morx_type1 and not self.use_morx_type2:
             _ = collect_lookups_ranged(
                 self.gsub.value().layout, self.script, languages, is_rtl, features, self.ranged,
                 False, None, coords, self.gsub_lookups,
@@ -350,6 +354,9 @@ struct ShapePlan:
         elif self.use_morx_type1 and self.morx_data:
             var morx_budget = UInt32(len(glyphs) * 64 + 4096)
             _ = aat_morx_apply_type1_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
+        elif self.use_morx_type2 and self.morx_data:
+            var morx_budget = UInt32(len(glyphs) * 64 + 4096)
+            _ = aat_morx_apply_type2_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
         if self.gsub and len(self.gsub_lookups) != 0:
             var input_len = len(glyphs)
             var env = SubEnv(
