@@ -1,0 +1,12 @@
+# Rust-backed cases from windows_fast_path/state.rs::SegoeState::clear_pending.
+
+def segoe_clear_pending_cases() -> List[Tuple[UInt8, UInt16, UInt16, Bool, Bool, UInt16, Bool, Tuple[UInt8, UInt16, UInt16, Bool, Bool]]]:
+    return [
+        (UInt8(0), UInt16(0), UInt16(0), False, False, UInt16(1), False, (UInt8(0), UInt16(0), UInt16(0), False, False)),
+        (UInt8(1), UInt16(1), UInt16(6), True, True, UInt16(2), False, (UInt8(1), UInt16(1), UInt16(4), True, True)),
+        (UInt8(1), UInt16(0), UInt16(1), False, False, UInt16(1), False, (UInt8(0), UInt16(0), UInt16(0), False, False)),
+        (UInt8(1), UInt16(4), UInt16(2), True, True, UInt16(2), True, (UInt8(2), UInt16(4), UInt16(0), False, False)),
+        (UInt8(1), UInt16(1), UInt16(2), True, False, UInt16(0), True, (UInt8(1), UInt16(1), UInt16(2), False, False)),
+        (UInt8(1), UInt16(1), UInt16(0), True, True, UInt16(0), True, (UInt8(2), UInt16(1), UInt16(0), False, False)),
+        (UInt8(2), UInt16(3), UInt16(0), False, False, UInt16(1), True, (UInt8(2), UInt16(3), UInt16(0), False, False)),
+    ]
