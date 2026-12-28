@@ -10,17 +10,40 @@ comptime U32_MAX: Int = 0xFFFFFFFF
 
 
 struct OuterContext(Copyable):
-    """Glyph ids immediately before (`pre`, nearest last) and after (`post`, nearest first) the run."""
+    """Glyph ids and logical codepoints immediately around the run.
+
+    `pre` and `pre_codepoints` are ordered farthest-to-nearest; `post` and
+    `post_codepoints` are ordered nearest-to-farthest. The two-argument
+    constructor remains available for callers that only have mapped glyphs.
+    """
     var pre: List[UInt16]
     var post: List[UInt16]
+    var pre_codepoints: List[UInt32]
+    var post_codepoints: List[UInt32]
 
     def __init__(out self):
         self.pre = List[UInt16]()
         self.post = List[UInt16]()
+        self.pre_codepoints = List[UInt32]()
+        self.post_codepoints = List[UInt32]()
 
     def __init__(out self, var pre: List[UInt16], var post: List[UInt16]):
         self.pre = pre^
         self.post = post^
+        self.pre_codepoints = List[UInt32]()
+        self.post_codepoints = List[UInt32]()
+
+    def __init__(
+        out self,
+        var pre: List[UInt16],
+        var post: List[UInt16],
+        var pre_codepoints: List[UInt32],
+        var post_codepoints: List[UInt32],
+    ):
+        self.pre = pre^
+        self.post = post^
+        self.pre_codepoints = pre_codepoints^
+        self.post_codepoints = post_codepoints^
 
 
 @fieldwise_init
