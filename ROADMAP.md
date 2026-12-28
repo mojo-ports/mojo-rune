@@ -325,7 +325,7 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
 45. [claimed: Codex 2026-12-28] **rune-edit: single-line and multi-line editing**
     - Directory: crates/rune_edit/. Upstream: rune-edit except html, blocks, rich, document, marks, display, substitutions: input, commands, history, caret_motion, multi_caret, ime, secure, secret, amend, drag, replace, budget (22979 lines).
     - Claimed by: Codex, Rune-port session (2026-12-28).
-    - State: open.
+    - State: single_line.mojo and multi_line.mojo provide initial layout-free input APIs. budget.mojo now measures scalar/UTF-16 lengths and fits whole grapheme prefixes with a focused Rust golden (3 tests). InputBudget enforcement is not wired into TextEdit; command/history/caret/multi-caret/IME/secure/secret/amend/drag/replace and the 5k random replay remain open.
     - Done when: ported upstream tests pass; 5k random key/IME sequences give the same text, selection and undo stack as Rust.
     - After: 44.
     - Difficulty: 3 (state machines with many edge cases but a clear Rust twin). Model: sonnet.
