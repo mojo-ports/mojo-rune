@@ -1,0 +1,77 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/multi_caret_tests.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from rune_edit.multi_caret import Caret, MultiCaretEdit
+
+
+def test_carets_clamp_sort_and_merge_overlapping_selections() raises:
+    var edit = MultiCaretEdit("abcdef")
+    edit.set_carets(
+        List[Caret](
+            [Caret(5, 2), Caret(1, 3), Caret.at(6), Caret.at(6), Caret.at(99)]
+        )
+    )
+    var carets = edit.carets()
+    assert_true(carets[0] == Caret(5, 1))
+    assert_true(carets[1] == Caret.at(6))
+    assert_equal(len(carets), 2)
+    assert_true(edit.has_extra_carets())
+    assert_equal(edit.selected_all(), "bcde")
+
+
+def test_abutting_selection_stays_disjoint_after_primary_merge() raises:
+    var edit = MultiCaretEdit("abcdefghij")
+    var carets = List[Caret]()
+    carets.append(Caret(4, 4))
+    carets.append(Caret(0, 2))
+    carets.append(Caret(2, 4))
+    edit.set_carets(carets)
+    assert_equal(edit.primary.range(), (2, 4))
+    assert_equal(len(edit.secondary), 1)
+    assert_true(edit.secondary[0] == Caret(0, 2))
+
+
+def test_insert_all_replaces_each_selection_in_one_undo_step() raises:
+    var edit = MultiCaretEdit("alpha beta")
+    edit.set_carets(List[Caret]([Caret(6, 10), Caret(0, 5)]))
+    assert_equal(edit.selected_all(), "alpha\nbeta")
+    edit.insert_all("x")
+    assert_equal(edit.text, "x x")
+    assert_true(edit.primary == Caret.at(3))
+    assert_true(edit.carets()[1] == Caret.at(1))
+    assert_equal(edit.history_len(), (1, 0))
+
+    edit.undo()
+    assert_equal(edit.text, "alpha beta")
+    assert_true(edit.primary == Caret(6, 10))
+    assert_equal(edit.history_len(), (0, 1))
+    edit.redo()
+    assert_equal(edit.text, "x x")
+    assert_true(edit.primary == Caret.at(3))
+
+
+def test_multiple_carets_delete_extended_graphemes_and_merge() raises:
+    var edit = MultiCaretEdit("a👨‍👩‍👧‍👦b")
+    edit.set_carets(
+        List[Caret]([Caret.at(edit.text.byte_length()), Caret.at(26)])
+    )
+    edit.backspace_all()
+    assert_equal(edit.text, "a")
+    assert_equal(len(edit.carets()), 1)
+    assert_true(edit.primary == Caret.at(1))
+
+
+def test_horizontal_motion_moves_or_extends_all_carets() raises:
+    var edit = MultiCaretEdit("ab cd")
+    edit.set_carets(List[Caret]([Caret.at(1), Caret.at(4)]))
+    edit.move_horizontal(True, True)
+    assert_true(edit.primary == Caret(1, 2))
+    assert_true(edit.carets()[1] == Caret(4, 5))
+    edit.move_horizontal(False)
+    assert_true(edit.primary == Caret.at(1))
+    assert_true(edit.carets()[1] == Caret.at(4))
+    assert_false(edit.add_caret(4))
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()

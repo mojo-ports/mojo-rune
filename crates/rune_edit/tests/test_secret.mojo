@@ -1,0 +1,44 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/secret_tests.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from rune_edit.secret import SecretString
+
+
+def test_secret_string_borrows_utf8_and_redacts_repr() raises:
+    var secret = SecretString("pássword🔐")
+    assert_true(secret.expose_secret() == "pássword🔐")
+    assert_equal(secret.byte_length(), 13)
+    assert_equal(secret.char_count(), 9)
+    var debug = secret.__repr__()
+    assert_false("pássword" in debug)
+    assert_equal(debug, "SecretString(***)")
+
+
+def test_secret_equality_replace_and_truncate() raises:
+    var left = SecretString("token")
+    var same = SecretString("token")
+    var other = SecretString("taken")
+    assert_true(left.ct_eq(same))
+    assert_true(left.ct_eq_str("token"))
+    assert_false(left.ct_eq(other))
+
+    left.replace("new key")
+    assert_true(left.expose_secret() == "new key")
+    assert_true(left.truncate(3))
+    assert_true(left.expose_secret() == "new")
+    left.replace("aö")
+    assert_false(left.truncate(2))
+
+
+def test_replace_range_uses_utf8_boundaries_and_clear_wipes() raises:
+    var secret = SecretString("aé🔐z")
+    assert_false(secret.replace_range(2, 3, "x"))
+    assert_true(secret.replace_range(1, 3, "ö"))
+    assert_true(secret.expose_secret() == "aö🔐z")
+    secret.clear()
+    assert_true(secret.is_empty())
+    assert_equal(secret.byte_length(), 0)
+
+
+def main() raises:
+    TestSuite.discover_tests[__functions_in_module()]().run()
