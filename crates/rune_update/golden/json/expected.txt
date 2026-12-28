@@ -1,0 +1,118 @@
+CASE legacy
+{
+  "pid": 1,
+  "wait_pid": 0,
+  "version": "1.0.0",
+  "relaunch": false,
+  "ok": false,
+  "error": "boom",
+  "swapped_via": null,
+  "launched_via": null,
+  "entered_realtime_us": 42,
+  "marks_realtime_us": {},
+  "marks_delta_us": {}
+}
+CASE default_extra
+{
+  "pid": 1,
+  "wait_pid": 0,
+  "version": "1.0.0",
+  "relaunch": false,
+  "ok": false,
+  "error": "boom",
+  "swapped_via": null,
+  "launched_via": null,
+  "entered_realtime_us": 42,
+  "click_epoch_us": null,
+  "verify_quick_us": null,
+  "full_hashes": null,
+  "full_dll_hashes": null,
+  "tx_mode": null,
+  "helper_age_us": null,
+  "exit_wait_us": null,
+  "identify_staged_us": null,
+  "identify_prior_us": null,
+  "place_us": null,
+  "spawn_us": null,
+  "ready_wait_us": null,
+  "ready_source": null,
+  "apply_done_epoch_us": null,
+  "marks_realtime_us": {},
+  "marks_delta_us": {}
+}
+CASE full
+{
+  "pid": 10,
+  "wait_pid": 9,
+  "version": "2.0.0",
+  "relaunch": true,
+  "ok": true,
+  "error": null,
+  "swapped_via": "transacted",
+  "launched_via": "ready_receipt",
+  "entered_realtime_us": 1700000000125000,
+  "click_epoch_us": 1700000000123456,
+  "verify_quick_us": 420,
+  "full_hashes": 0,
+  "full_dll_hashes": 0,
+  "tx_mode": "transacted",
+  "helper_age_us": 1500,
+  "exit_wait_us": 300,
+  "identify_staged_us": 50,
+  "identify_prior_us": 60,
+  "place_us": 900,
+  "spawn_us": 250,
+  "ready_wait_us": 12000,
+  "ready_source": "presented",
+  "apply_done_epoch_us": 1700000000140000,
+  "pre_wait_us": 330,
+  "warm_us": 110,
+  "lock_us": 220,
+  "marks_realtime_us": {
+    "a.x": 5,
+    "apply.done": 1700000000141000,
+    "helper.entered": 1700000000125000
+  },
+  "marks_delta_us": {
+    "a.x": 1,
+    "apply.done": 16000,
+    "helper.entered": 0
+  }
+}
+CASE partial
+{
+  "pid": 3,
+  "wait_pid": 2,
+  "version": "v",
+  "relaunch": false,
+  "ok": true,
+  "error": null,
+  "swapped_via": null,
+  "launched_via": null,
+  "entered_realtime_us": 9,
+  "click_epoch_us": null,
+  "verify_quick_us": null,
+  "full_hashes": null,
+  "full_dll_hashes": null,
+  "tx_mode": "x\"y",
+  "helper_age_us": null,
+  "exit_wait_us": null,
+  "identify_staged_us": null,
+  "identify_prior_us": null,
+  "place_us": null,
+  "spawn_us": null,
+  "ready_wait_us": null,
+  "ready_source": null,
+  "apply_done_epoch_us": null,
+  "pre_wait_us": 7,
+  "marks_realtime_us": {
+    "apply.done": 1700000000140000,
+    "helper.entered": 1700000000125000
+  },
+  "marks_delta_us": {
+    "apply.done": 15000,
+    "helper.entered": 0
+  }
+}
+CASE dedup
+{"a":{"x":"new"},"arr":[{"k":2}],"z":3}
