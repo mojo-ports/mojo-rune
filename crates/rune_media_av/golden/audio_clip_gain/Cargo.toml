@@ -1,0 +1,10 @@
+[package]
+name = "audio_clip_gain_golden"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "audio_clip_gain_golden"
+path = "src/main.rs"
+
+[workspace]
