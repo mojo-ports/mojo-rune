@@ -1,0 +1,157 @@
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-font/src/ot/aat/morx.rs
+# Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+"""Bounded ordered dispatch for featureless morx chains with supported subtables."""
+
+from rune_font.aat_morx_header import parse_aat_morx_header
+from rune_font.aat_morx_chain_header import parse_aat_morx_chain_header
+from rune_font.aat_morx_chain_subtable import aat_morx_chain_subtable
+from rune_font.aat_morx_coverage import aat_morx_coverage
+from rune_font.aat_morx_subtable_eligible import aat_morx_subtable_eligible
+from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_morx_apply_type0_table
+from rune_font.aat_morx_type1_table import aat_morx_type1_table_supported, aat_morx_apply_type1_table
+from rune_font.aat_morx_type2_table import aat_morx_type2_table_supported, aat_morx_apply_type2_table
+from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
+from rune_font.otl import GlyphInfo
+
+comptime MORX_DISPATCH_MAX_CHAINS = 64
+comptime MORX_DISPATCH_MAX_SUBTABLES = 256
+
+
+def _morx_dispatch_u32(data: Span[UInt8, _], offset: Int) -> Optional[UInt32]:
+    if offset < 0 or offset + 4 > len(data):
+        return Optional[UInt32]()
+    return (UInt32(data[offset]) << 24) | (UInt32(data[offset + 1]) << 16) | (UInt32(data[offset + 2]) << 8) | UInt32(data[offset + 3])
+
+
+def _morx_dispatch_put_u16(mut out: List[UInt8], value: UInt16):
+    out.append(UInt8(value >> 8))
+    out.append(UInt8(value & UInt16(0xFF)))
+
+
+def _morx_dispatch_put_u32(mut out: List[UInt8], value: UInt32):
+    out.append(UInt8(value >> 24))
+    out.append(UInt8((value >> 16) & UInt32(0xFF)))
+    out.append(UInt8((value >> 8) & UInt32(0xFF)))
+    out.append(UInt8(value & UInt32(0xFF)))
+
+
+def _morx_dispatch_singleton(
+    version: UInt16, default_flags: UInt32, subtable: Span[UInt8, _],
+) -> List[UInt8]:
+    var out = List[UInt8]()
+    _morx_dispatch_put_u16(out, version)
+    _morx_dispatch_put_u16(out, UInt16(0))
+    _morx_dispatch_put_u32(out, UInt32(1))
+    _morx_dispatch_put_u32(out, default_flags)
+    _morx_dispatch_put_u32(out, UInt32(16 + len(subtable)))
+    _morx_dispatch_put_u32(out, UInt32(0))
+    _morx_dispatch_put_u32(out, UInt32(1))
+    for byte in subtable:
+        out.append(byte)
+    return out^
+
+
+def _morx_dispatch_one_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
+    var header = parse_aat_morx_header(data)
+    if not header or header.value().chain_count != 1:
+        return False
+    var chain = parse_aat_morx_chain_header(data, UInt32(8))
+    if not chain or chain.value().feature_count != 0 or chain.value().subtable_count != 1:
+        return False
+    var sub = aat_morx_chain_subtable(data[8:], UInt32(0))
+    if not sub:
+        return False
+    var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
+    if coverage.skip_for_direction or coverage.reverse_glyphs:
+        return False
+    if coverage.subtable_type == 0:
+        return aat_morx_type0_table_supported(data, is_rtl)
+    if coverage.subtable_type == 1:
+        return aat_morx_type1_table_supported(data, is_rtl)
+    if coverage.subtable_type == 2:
+        return aat_morx_type2_table_supported(data, is_rtl)
+    if coverage.subtable_type == 4:
+        return aat_morx_type4_table_supported(data)
+    return False
+
+
+def aat_morx_dispatch_supported(data: Span[UInt8, _], is_rtl: Bool) -> Bool:
+    """Accept featureless chains whose active subtables are supported types 0, 1, 2, or 4."""
+    var header = parse_aat_morx_header(data)
+    if not header or header.value().chain_count == 0 or header.value().chain_count > MORX_DISPATCH_MAX_CHAINS:
+        return False
+    var chain_offset = UInt32(8)
+    var saw_active = False
+    for _ in range(Int(header.value().chain_count)):
+        var chain_header = parse_aat_morx_chain_header(data, chain_offset)
+        if not chain_header:
+            return False
+        var ch = chain_header.value()
+        if ch.feature_count != 0 or ch.subtable_count > MORX_DISPATCH_MAX_SUBTABLES:
+            return False
+        var chain_end = UInt64(chain_offset) + UInt64(ch.chain_length)
+        if chain_end > UInt64(len(data)):
+            return False
+        var chain = data[Int(chain_offset):Int(chain_end)]
+        for index in range(Int(ch.subtable_count)):
+            var sub = aat_morx_chain_subtable(chain, UInt32(index))
+            if not sub:
+                return False
+            if not aat_morx_subtable_eligible(sub.value().coverage, sub.value().flags, ch.default_flags, False):
+                continue
+            var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
+            if coverage.skip_for_direction:
+                continue
+            var sub_start = Int(sub.value().offset)
+            var sub_end = Int(sub.value().offset + sub.value().length)
+            var singleton = _morx_dispatch_singleton(
+                header.value().version, ch.default_flags, chain[sub_start:sub_end],
+            )
+            if not _morx_dispatch_one_supported(Span(singleton), is_rtl):
+                return False
+            saw_active = True
+        chain_offset = UInt32(chain_end)
+    return saw_active
+
+
+def aat_morx_apply_dispatch(
+    data: Span[UInt8, _], is_rtl: Bool, mut glyphs: List[GlyphInfo], mut budget: UInt32,
+) -> Bool:
+    """Apply each eligible supported subtable in original chain order, atomically gated first."""
+    if len(glyphs) == 0 or budget == 0 or not aat_morx_dispatch_supported(data, is_rtl):
+        return False
+    var header = parse_aat_morx_header(data)
+    if not header:
+        return False
+    var chain_offset = UInt32(8)
+    for _ in range(Int(header.value().chain_count)):
+        var chain_header = parse_aat_morx_chain_header(data, chain_offset)
+        if not chain_header:
+            return False
+        var ch = chain_header.value()
+        var chain_end = UInt64(chain_offset) + UInt64(ch.chain_length)
+        var chain = data[Int(chain_offset):Int(chain_end)]
+        for index in range(Int(ch.subtable_count)):
+            var sub = aat_morx_chain_subtable(chain, UInt32(index))
+            if not sub:
+                return False
+            if not aat_morx_subtable_eligible(sub.value().coverage, sub.value().flags, ch.default_flags, False):
+                continue
+            var coverage = aat_morx_coverage(sub.value().coverage, is_rtl)
+            if coverage.skip_for_direction:
+                continue
+            var sub_start = Int(sub.value().offset)
+            var sub_end = Int(sub.value().offset + sub.value().length)
+            var singleton = _morx_dispatch_singleton(
+                header.value().version, ch.default_flags, chain[sub_start:sub_end],
+            )
+            if coverage.subtable_type == 0:
+                _ = aat_morx_apply_type0_table(Span(singleton), is_rtl, glyphs, budget)
+            elif coverage.subtable_type == 1:
+                _ = aat_morx_apply_type1_table(Span(singleton), is_rtl, glyphs, budget)
+            elif coverage.subtable_type == 2:
+                _ = aat_morx_apply_type2_table(Span(singleton), is_rtl, glyphs, budget)
+            elif coverage.subtable_type == 4:
+                _ = aat_morx_apply_type4_table(Span(singleton), glyphs, budget)
+        chain_offset = UInt32(chain_end)
+    return True
