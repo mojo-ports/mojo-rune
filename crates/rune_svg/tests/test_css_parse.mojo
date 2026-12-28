@@ -1,7 +1,9 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/css/parse_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Not ported (no Mojo counterpart, or only Rust allocation/pointer detail):
-#   eq_byte_is_carry_free_across_all_bytes_and_lanes (SWAR word helpers; Mojo scans bytes directly),
+#   eq_byte_is_carry_free_across_all_bytes_and_lanes is ported as
+#   test_find_any_matches_every_byte_value_at_every_lane (the scanner's public-behaviour analogue;
+#   the SWAR word helper itself has no Mojo counterpart because Mojo scans bytes directly),
 #   the Cow::Borrowed pointer checks in comment_free_and_quoted_only_inputs_borrow_without_allocating,
 #   strip_css_comments_into buffer-reuse checks, and the Vec capacity checks in
 #   single_and_last_selector_move_declarations_without_cloning.
@@ -232,6 +234,21 @@ def test_comments_and_splits_hold_across_alignments_and_utf8() raises:
         _expect_stripped(with_comment, spaces + "rect   { fill: blue; }")
         var first = spaces + "αβγ"
         _expect_split(first + ",\"日本語,🎨\",é(1,2),ω", 44, [first, "\"日本語,🎨\"", "é(1,2)", "ω"])
+
+
+def test_find_any_matches_every_byte_value_at_every_lane() raises:
+    for v in range(256):
+        var target = UInt8(v)
+        for pos in range(25):
+            var fill = UInt8(0x42) if v != 0x42 and v != 0xFE else UInt8(0x43)
+            var buf = List[UInt8](length=25 + 8, fill=fill)
+            buf[pos] = target
+            if pos > 0 and target != 0x80 and target != 0xFE:
+                buf[pos - 1] = 0x80
+            if pos + 1 < len(buf) and target != 0x01 and target != 0xFE:
+                buf[pos + 1] = 0x01
+            assert_equal(_find2(Span(buf), 0, target, target), pos)
+            assert_equal(_find2(Span(buf), 0, 0xFE, target), pos)
 
 
 def main() raises:

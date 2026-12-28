@@ -4,11 +4,13 @@
 compiled document and icon plan.
 
 Rust Box/Vec trees become arenas: ClipPlan, MaskPlan, PatternPlan and GradientDef values live in
-`Arena` lists and refer to each other by index (-1 for None). DrawCmd::DrawImage is not produced
-(raster decoding is not ported) and filters are refused at compile time (step 69).
+`Arena` lists and refer to each other by index (-1 for None). DrawCmd::DrawImage is produced only
+when SvgOptions.decode_rasters is set (Rust raster_decode callback); filters are refused at compile
+time (step 69).
 """
 
 from rune_svg.aaa_stub import RULE_NONZERO
+from rune_svg.blit.pixmap import Pixmap
 from rune_svg.blit_stub import BM_NORMAL
 from rune_svg.compile_defs import GradientDef
 from rune_svg.geom import CAP_BUTT, JOIN_MITER, Transform
@@ -28,6 +30,7 @@ comptime PK_PATTERN: Int = 3
 comptime CMD_PUSH_LAYER: Int = 0
 comptime CMD_POP_LAYER: Int = 1
 comptime CMD_DRAW_PATH: Int = 2
+comptime CMD_DRAW_IMAGE: Int = 3
 
 
 @fieldwise_init
@@ -133,6 +136,10 @@ struct DrawCmd(Copyable, Movable):
     var stroke_first: Bool
     var crisp_edges: Bool
     var object_bbox: SIMD[DType.float32, 4]
+    # CMD_DRAW_IMAGE (uses ctm and opacity above)
+    var image: Optional[Pixmap]
+    var image_dst: SIMD[DType.float32, 4]
+    var image_par: PreserveAspectRatio
 
 
 def empty_cmd(kind: Int) -> DrawCmd:
@@ -168,6 +175,9 @@ def empty_cmd(kind: Int) -> DrawCmd:
         False,
         False,
         SIMD[DType.float32, 4](0.0),
+        Optional[Pixmap](),
+        SIMD[DType.float32, 4](0.0),
+        PreserveAspectRatio.default(),
     )
 
 

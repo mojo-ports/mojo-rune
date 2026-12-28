@@ -1,8 +1,10 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/css/color_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+# Ported as an invariant: front_coded_stream_round_trips_all_entries_and_block_headers becomes
+# test_named_table_is_sorted_unique_and_complete (148 entries, strictly sorted, every entry resolves).
 # Not ported (the Mojo port keeps the named-color table as a plain list, not the Rust front-coded
-# suffix stream, so these internals do not exist): front_coded_stream_round_trips_all_entries_and_block_headers,
-# shared_prefix_len_clamps_to_four_bits, pack_and_decode_exercise_escape_byte_and_shared_prefix_clamp.
+# suffix stream, so these internals do not exist): shared_prefix_len_clamps_to_four_bits,
+# pack_and_decode_exercise_escape_byte_and_shared_prefix_clamp.
 from std.testing import TestSuite, assert_equal, assert_true
 
 from rune_svg.css_color import _named_table, _parse_named_color, parse_color
@@ -100,6 +102,14 @@ def test_parse_named_color_handles_boundaries_and_near_misses() raises:
     _expect_rgba(parse_color("yellowgreen", cc), 154, 205, 50, 255)
     _expect_rgba(parse_color("transparent", cc), 0, 0, 0, 0)
     _expect_rgba(parse_color("currentColor", cc), 1, 2, 3, 4)
+
+
+def test_named_table_is_sorted_unique_and_complete() raises:
+    var t = _named_table()
+    assert_equal(len(t), 148)
+    for i in range(1, len(t)):
+        assert_true(t[i - 1].name < t[i].name)
+        assert_true(_parse_named_color(t[i].name)[] == (t[i].r, t[i].g, t[i].b))
 
 
 def main() raises:

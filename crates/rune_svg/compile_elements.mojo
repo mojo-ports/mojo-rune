@@ -5,6 +5,7 @@ compile engine. Filter and feImage paths are refused (step 69); text emission is
 the `text` feature is not ported (the text subtree budgets are still charged as in Rust).
 """
 
+from rune_svg.blit.pixmap import Pixmap
 from rune_svg.blit_stub import BM_NORMAL
 from rune_svg.compile_defs import ancestor_chain
 from rune_svg.compile_engine import (
@@ -27,8 +28,9 @@ from rune_svg.compile_engine import (
     push_sink,
     switch_context,
 )
-from rune_svg.compile_image import IMG_SKIPPED_RASTER, IMG_SUB_SVG, resolve_image_href
+from rune_svg.compile_image import IMG_RASTER, IMG_SKIPPED_RASTER, IMG_SUB_SVG, resolve_image_href
 from rune_svg.compile_ir import (
+    CMD_DRAW_IMAGE,
     CMD_DRAW_PATH,
     CMD_POP_LAYER,
     CMD_PUSH_LAYER,
@@ -378,7 +380,21 @@ def enter_element(
                     if par_str:
                         par = PreserveAspectRatio.parse(par_str.value())
                     var img = resolved.value().copy()
-                    if img.kind == IMG_SUB_SVG:
+                    if img.kind == IMG_RASTER:
+                        var pm = img.pixmap.value().copy()
+                        var iw = iw_opt.value() if iw_opt else Float32(pm.width)
+                        var ih = ih_opt.value() if ih_opt else Float32(pm.height)
+                        if _is_finite_rect(ix, iy, iw, ih):
+                            var sink_idx = len(eng.sinks) - 1
+                            record_bbox(eng.sinks[sink_idx].layer_stack, ctm, SIMD[DType.float32, 4](ix, iy, ix + iw, iy + ih))
+                            var cmd = empty_cmd(CMD_DRAW_IMAGE)
+                            cmd.ctm = ctm
+                            cmd.opacity = 1.0
+                            cmd.image = Optional[Pixmap](pm^)
+                            cmd.image_dst = SIMD[DType.float32, 4](ix, iy, iw, ih)
+                            cmd.image_par = par
+                            eng.sinks[sink_idx].cmds.append(cmd^)
+                    elif img.kind == IMG_SUB_SVG:
                         var sub = parse_sub_svg(eng, img.bytes, budget)
                         var sub_doc = sub[0].copy()
                         var sw = sub[1][0]
@@ -421,7 +437,7 @@ def enter_element(
                                 eng.tasks.append(pc^)
                                 enqueue_doc_root_children(eng, new_doc_idx, sub_ctm, sub_vp, t.sub_depth + 1, options, budget)
                         # Rust drops the parsed sub-document (not part of the output) when the rect is not finite.
-                    # IMG_SKIPPED_RASTER draws nothing (raster decoding is not ported).
+                    # IMG_SKIPPED_RASTER draws nothing (raster decode disabled by default, as in Rust).
 
     elif tag == TAG_TEXT or tag == TAG_FOREIGN_OBJECT:
         charge_text_subtree_budgets(eng.docs[doc_idx].doc, eng.docs[doc_idx].defs, node, t.sub_depth, budget)

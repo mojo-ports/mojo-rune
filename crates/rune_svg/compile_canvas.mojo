@@ -11,6 +11,7 @@ from rune_svg.aaa_stub import RULE_EVENODD, RULE_NONZERO
 from rune_svg.compile_defs import GRAD_LINEAR, GRAD_RADIAL, UNITS_OBJECT_BBOX, bbox_to_user_tf
 from rune_svg.compile_ir import (
     Arena,
+    CMD_DRAW_IMAGE,
     CMD_DRAW_PATH,
     CMD_POP_LAYER,
     CMD_PUSH_LAYER,
@@ -874,6 +875,9 @@ def _build_inner(plan: IconPlan, root_tf: Transform) raises -> Optional[CanvasIc
                 while len(clips) > prev.clips_len:
                     _ = clips.pop()
                 suppressed = prev.suppressed
+        elif cmd.kind == CMD_DRAW_IMAGE:
+            # Rust canvas.rs: DrawImage has no Canvas 2D plan, so the whole export is None.
+            return None
         elif cmd.kind == CMD_DRAW_PATH:
             if suppressed:
                 continue

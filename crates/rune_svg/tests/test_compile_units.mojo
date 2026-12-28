@@ -5,10 +5,12 @@
 # clip_path_breaks_use_cycles_and_charges_expanded_node_budget, deep_512_nested_groups (compile half,
 # no 512 KiB thread stack), to_canvas_ops_caps_cumulative_expanded_gradient_stops.
 # Also ported: pow10_table_exactness_bounds (shapes_fast_tests.rs).
-# Not ported here (render, filter, image or text dependent): the render/pixel halves of the tests
-# above, the filter and feImage tests, the JPEG/WebP probe test, text_tspan_*, and the Arc-sharing
-# test gradient_stops_share_arc_across_shapes_and_deduplicate_estimated_bytes (Rust Arc pointer
-# identity and estimated_bytes have no Mojo counterpart).
+# Not ported here, with owners: the render/pixel halves of the tests above, the filter and feImage
+# tests, and text_tspan_* (step 69: SVG filter, text and rasterizer); the JPEG/WebP probe test and
+# the embedded-raster canvas path (step 73: image decoders, step 72: image cache); the 512 KiB
+# thread-stack variants (step 158: threads and stack). Not ported, no Mojo counterpart (Rust Arc
+# pointer identity and the estimated_bytes accessor): gradient_stops_share_arc_across_shapes_and_
+# deduplicate_estimated_bytes; no owning step exists in the plan, so this is an open [U] decision.
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 
 from rune_svg.compile_canvas import build_canvas_icon_plan

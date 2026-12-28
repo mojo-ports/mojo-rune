@@ -6,6 +6,7 @@
 #   pooled-vs-fresh bit comparisons and the scratch cleanliness checks inside that test,
 #   warm_pointer_key_and_spare_doc_reuse, tls_caps_trim_rest_and_single_hook_registration,
 #   epoch_fencing_reentrancy_and_contention, unwind_discards_scratch, thread_isolation.
+# Owners: the TLS, pool, epoch, unwind and thread items are step 158 (threads, TLS, unwinding).
 # Excluded fixture: the feImage/filter fixture (filters are step 69 and are refused by the port).
 from std.testing import TestSuite, assert_equal, assert_true
 

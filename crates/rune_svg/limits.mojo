@@ -341,16 +341,22 @@ def _sat_sub(a: Int, b: Int) -> Int:
 struct SvgOptions(Copyable, ImplicitlyCopyable, Movable):
     """Options controlling SVG compilation and rasterization.
 
-    Raster decode callbacks and the text font set are not carried yet (steps 69 and text).
+    The text font set is not carried yet (text step). Raster decode is a flag (see decode_rasters).
     """
 
     var budget: CompileBudget
     var current_color: SIMD[DType.uint8, 4]
     var stroke_scale: Float32
+    # Rust raster_decode: when False (default, Rust None) validated rasters are skipped and emit no DrawImage.
+    var decode_rasters: Bool
 
     @staticmethod
     def default() -> SvgOptions:
-        return SvgOptions(CompileBudget.root(), SIMD[DType.uint8, 4](0, 0, 0, 255), 1.0)
+        return SvgOptions(CompileBudget.root(), SIMD[DType.uint8, 4](0, 0, 0, 255), 1.0, False)
+
+    @staticmethod
+    def with_raster_decode() -> SvgOptions:
+        return SvgOptions(CompileBudget.root(), SIMD[DType.uint8, 4](0, 0, 0, 255), 1.0, True)
 
 
 def decompress_svgz(bytes: List[UInt8], max_bytes: Int) raises -> List[UInt8]:

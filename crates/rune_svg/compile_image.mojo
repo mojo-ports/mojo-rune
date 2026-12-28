@@ -8,10 +8,14 @@ Security policy (as in Rust):
 - `data:text/plain` sniffs PNG/JPEG/GIF/WebP magic bytes only and refuses SVG fall-through.
 - `data:image/svg+xml` enforces MAX_SUB_SVG_DEPTH, MAX_SUB_SVG_COUNT and MAX_SUB_SVG_BYTES.
 
-Deviation: no raster decode callback exists in this port (the rasterizer is step 69), so a
-validated raster yields IMG_SKIPPED_RASTER exactly as Rust does when `raster_decode` is unset.
+Deviation: the Rust `raster_decode` callback is the `SvgOptions.decode_rasters` flag. When set, the
+bridge calls rune_image's still decoders (PNG, JPEG, WebP, first GIF frame; Rust uses the GIF decoder
+directly). When unset (default, as Rust None), a validated raster yields IMG_SKIPPED_RASTER.
 """
 
+from rune_image.decode.raster import decode_still_raster
+from rune_image.limits import limits_new
+from rune_svg.blit.pixmap import Pixmap
 from rune_svg.limits import (
     CompileBudget,
     MAX_SUB_SVG_BYTES,
@@ -23,14 +27,16 @@ from rune_svg.svg_bytes import eq_ignore_ascii_case, trim
 
 comptime IMG_SUB_SVG: Int = 1
 comptime IMG_SKIPPED_RASTER: Int = 2
+comptime IMG_RASTER: Int = 3
 
 
 @fieldwise_init
 struct ResolvedImage(Copyable, Movable):
-    """kind is IMG_SUB_SVG (bytes hold the embedded SVG) or IMG_SKIPPED_RASTER."""
+    """kind is IMG_SUB_SVG (bytes hold the embedded SVG), IMG_SKIPPED_RASTER, or IMG_RASTER (pixmap set)."""
 
     var kind: Int
     var bytes: List[UInt8]
+    var pixmap: Optional[Pixmap]
 
 
 def _ascii_ci_eq(bytes: List[UInt8], start: Int, pat: String) -> Bool:
@@ -134,7 +140,7 @@ def resolve_image_href(
             raise Error("SVG exceeds maximum embedded SVG count of " + String(cap))
         if len(bytes) > MAX_SUB_SVG_BYTES:
             raise Error("SVG is too large")
-        return Optional(ResolvedImage(IMG_SUB_SVG, bytes^))
+        return Optional(ResolvedImage(IMG_SUB_SVG, bytes^, Optional[Pixmap]()))
 
     var effective: String
     if eq_ignore_ascii_case(mime, "image/png"):
@@ -164,8 +170,23 @@ def resolve_image_href(
     var rh = dims[1]
     if rw > budget.max_side or rh > budget.max_side:
         raise Error("SVG embedded image is too large")
-    _ = budget.charge_pixmap(rw, rh)
-    return Optional(ResolvedImage(IMG_SKIPPED_RASTER, List[UInt8]()))
+    var probed_bytes = budget.charge_pixmap(rw, rh)
+    if options.decode_rasters:
+        # Rust decode_svg_embedded_raster; a decoder error maps to None (Rust `Ok(None)`), i.e. skipped.
+        try:
+            var dec = decode_still_raster(bytes, limits_new())
+            if not budget.fits_surface(UInt32(dec.width), UInt32(dec.height)):
+                raise Error("SVG exceeds decoded pixel budget")
+            var decoded_bytes = UInt64(dec.width) * UInt64(dec.height) * 4
+            if decoded_bytes > probed_bytes:
+                budget.charge_bytes(decoded_bytes - probed_bytes)
+            var pm = Pixmap.from_straight_rgba(UInt32(dec.width), UInt32(dec.height), dec.rgba)
+            if pm:
+                return Optional(ResolvedImage(IMG_RASTER, List[UInt8](), pm^))
+        except err:
+            if "decoded pixel budget" in String(err):
+                raise err^
+    return Optional(ResolvedImage(IMG_SKIPPED_RASTER, List[UInt8](), Optional[Pixmap]()))
 
 
 def _be32(b: List[UInt8], i: Int) -> UInt32:
