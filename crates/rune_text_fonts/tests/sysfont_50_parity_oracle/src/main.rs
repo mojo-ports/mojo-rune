@@ -38,4 +38,10 @@ fn main() {
         println!("        {:?},", name);
     }
     println!("    ]");
+    println!("def rust_linux_symbol_families() -> List[String]:");
+    println!("    return [");
+    for name in rune_text_fonts::fonts::system_fonts::LINUX_SYMBOL_FAMILIES {
+        println!("        {:?},", name);
+    }
+    println!("    ]");
 }

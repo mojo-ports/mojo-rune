@@ -26,6 +26,7 @@ from rune_text_fonts.fonts_blob import BlobIds, FontBlob, normalize_static_font
 from rune_text_fonts.sysfont_preload import SystemFontPreloader
 from rune_text_fonts.sysfont_blob_cache import PreloadedSystemFont
 from rune_text_fonts.sysfont_switch_env import system_fonts_disabled_by_env
+from rune_text_fonts.sysfont_linux_symbol_families import linux_symbol_family_names
 from rune_text_fonts.fonts_aliases import FamilyAliases, with_lowercase
 from rune_text_fonts.fonts_weights import (
     FaceWeights,
@@ -906,6 +907,21 @@ struct FontState(Movable):
                 self.system_blob_ids,
             )
             if len(self._register_system_entries(entries)) != 0:
+                self.drop_shaped_if_unresolved()
+        elif CompilationTarget.is_linux():
+            var names = linux_symbol_family_names()
+            var entries = self.system_preloader.preload_family_entries(names, self.system_blob_ids)
+            var added = self._register_system_entries(entries)
+            var present = List[String]()
+            var emoji = Optional[String]()
+            for name in names:
+                if self.family_aliases.resolve_id(self.fonts, name):
+                    present.append(name.copy())
+                    if "Emoji" in name:
+                        emoji = name.copy()
+            self.symbol_families = present^
+            self.emoji = emoji^
+            if len(added) != 0:
                 self.drop_shaped_if_unresolved()
 
     # ------------------------------------------------------------ families.rs

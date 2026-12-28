@@ -74,3 +74,13 @@ def system_state_dispatch_cases() -> List[String]:
         ".PingFang Watch HK",
         ".PingFang Watch MO",
     ]
+def rust_linux_symbol_families() -> List[String]:
+    return [
+        "DejaVu Sans",
+        "Noto Sans",
+        "Noto Sans Symbols 2",
+        "Noto Sans Symbols2",
+        "Noto Sans Symbols",
+        "DejaVu Sans Mono",
+        "Noto Color Emoji",
+    ]

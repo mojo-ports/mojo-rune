@@ -20,6 +20,9 @@ def test_fontconfig_installed_family_registers_in_font_state() raises:
 
         assert_true(Bool(state.fonts.family_id(requested)))
         assert_true(state.font_files.len() > 0)
+        state.load_slot_fallbacks(("Missing sans", "Missing mono"))
+        for name in state.symbol_families:
+            assert_true(Bool(state.fonts.family_id(name)))
 
 
 def test_fontconfig_script_fallback_registers_in_font_state() raises:
