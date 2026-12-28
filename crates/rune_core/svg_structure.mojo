@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Restricted element, nesting, and document-level SVG validation."""
 from rune_core.svg_element import SvgTagCategory, classify_svg_element, disallowed_svg_element
+from rune_core.svg_attribute_safety import validate_svg_attribute_safety
 from rune_core.svg_entities import validate_svg_entities
 from rune_core.svg_limits import SvgLimits
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
@@ -152,6 +153,10 @@ def validate_svg_structure(raw: String, limits: SvgLimits) -> Optional[SvgDiagno
                 message += String(limits.max_animations)
                 message += ")"
                 return _element_error(SvgDiagnosticKind.LimitExceeded, token.name, message)
+        for attr in token.attrs:
+            var attr_error = validate_svg_attribute_safety(token.name, attr.name, attr.value)
+            if attr_error:
+                return attr_error^
         if not token.self_closing:
             stack_names.append(token.name.copy())
             stack_kinds.append(category)

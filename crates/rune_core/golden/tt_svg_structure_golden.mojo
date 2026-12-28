@@ -17,3 +17,4 @@ def main():
     _emit("<svg><path><g/></path></svg>")
     _emit("<svg><g></svg>")
     _emit("<svg><title>text</title></svg>")
+    _emit("<svg><path d='M0 0' href='#x'/></svg>")

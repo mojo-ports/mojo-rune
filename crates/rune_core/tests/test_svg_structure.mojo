@@ -26,6 +26,8 @@ def test_structure_rejects_unknown_nested_and_incomplete_documents() raises:
     assert_equal(no_shapes.value().display(), "SVG draws no geometry")
     var mismatch = validate_svg_structure("<svg><g></svg>", SvgLimits.default())
     assert_equal(mismatch.value().display(), "mismatched closing tag </svg> (expected </g>)")
+    var unsafe = validate_svg_structure("<svg><path d='M0 0' href='#x'/></svg>", SvgLimits.default())
+    assert_equal(unsafe.value().display(), "disallowed attribute \"href\" on <path>")
 
 
 def test_structure_enforces_element_depth_and_shape_budgets() raises:
