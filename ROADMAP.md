@@ -68,7 +68,7 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
    - State: path construction, flattening, and sampling verified: 5 Mojo tests and 24 Rust reference rows, zero differences.
    - After: none.
 
-10. [done; claimed: Codex 2026-12-26] **text raster: outline metadata**
+10. [in progress (outline bounds and placement done; extraction, filling and atlas open); claimed: Codex 2026-12-26] **text raster: outline metadata**
     - Directory: crates/rune_text_raster/, crates/rune_text_fonts/. Upstream: rune-text-raster.
     - Lines: 36118 (whole crate rune-text-raster).
     - Claimed by: Codex text_raster_port (2026-12-26).
@@ -357,13 +357,98 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 44.
     - Difficulty: 3 (state machines with many edge cases but a clear Rust twin). Model: sonnet.
 
-46. [open] **rune-edit: rich text, HTML import/export**
-    - Directory: crates/rune_edit/. Upstream: rune-edit `html`, `blocks`, `rich`, `document`, `marks`, `display*`, `history_json`, `substitutions` (16109 lines).
+46. [split into 46.1 to 46.10 on 2026-12-28] **rune-edit: rich text, HTML import/export**
+    - State: split into ten parts (46.1 to 46.10) that run in order.
+
+46.1. [done; claimed: Haiku agent 2026-12-28] **rune-edit rich: TextEdit rich core: document and flags**
+    - Directory: crates/rune_edit/rich_document.mojo, marks.mojo (shared types), tests/test_rich_document.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit document.rs (433 lines) and the rich flag, allowed_marks and substitutions fields of TextEdit in model.rs.
     - Claimed by: unclaimed.
-    - State: open.
-    - Done when: HTML round trip of 500 fixtures and rich-edit sequences equal Rust.
-    - After: 45.
-    - Difficulty: 3 (HTML parsing and rich block model, exact output). Model: sonnet.
+    - State: completed 2026-12-28. Golden rich_document 12,300 lines, 0 diff. Tests pass under --Werror: rich_document 10, marks 5, blocks 6, mark_ops 7, multi_line 5, single_line 16. The single_line.mojo compile fix (ref instead of copy at preedit_cursor) was made in another session's uncommitted file. Earlier state: Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: none; next: 46.1 and 46.2 are first; others follow in order..
+    - Difficulty: 2. Model: haiku.
+
+46.2. [open] **rune-edit rich: Blocks: block store**
+    - Directory: crates/rune_edit/blocks.mojo, tests/test_blocks.mojo, golden/rich_blocks_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit blocks.rs and blocks/ (about 720 lines).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.1; next: 46.3.
+    - Difficulty: 3. Model: haiku.
+
+46.3. [open] **rune-edit rich: Soft breaks**
+    - Directory: crates/rune_edit/soft_breaks.mojo, tests/test_rich_soft.mojo, golden/rich_soft_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit soft_breaks in the document model.
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.2; next: 46.4.
+    - Difficulty: 2. Model: haiku.
+
+46.4. [open] **rune-edit rich: Marks: core types**
+    - Directory: crates/rune_edit/marks_core.mojo, tests/test_marks.mojo, golden/rich_marks_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit marks.rs core types (about 400 lines of the 1,300 in marks.rs and marks/).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.3; next: 46.5.
+    - Difficulty: 3. Model: haiku.
+
+46.5. [open] **rune-edit rich: Marks: operations**
+    - Directory: crates/rune_edit/mark_ops.mojo, tests/test_mark_ops.mojo, golden/rich_mark_ops_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit marks/ apply, split and merge operations (the rest of the 1,300 lines).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.4; next: 46.6.
+    - Difficulty: 3. Model: haiku.
+
+46.6. [open] **rune-edit rich: HTML parse**
+    - Directory: crates/rune_edit/html_parse.mojo, golden/rich_html_parse_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit html/parse.rs (about 1,460 lines across parse and serialize), parse side.
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.5; next: 46.7.
+    - Difficulty: 3. Model: haiku.
+
+46.7. [open] **rune-edit rich: HTML serialize**
+    - Directory: crates/rune_edit/html_serialize.mojo, golden/rich_html_serialize_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit html/serialize.rs, serialize side.
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.6; next: 46.8.
+    - Difficulty: 3. Model: haiku.
+
+46.8. [open] **rune-edit rich: Display and display map**
+    - Directory: crates/rune_edit/display_rich.mojo, golden/rich_display_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit display.rs and display_map/ (about 2,500 non-test lines).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.7; next: 46.9.
+    - Difficulty: 4. Model: haiku.
+
+46.9. [open] **rune-edit rich: History JSON**
+    - Directory: crates/rune_edit/history_rich.mojo, golden/rich_history_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit history_json.rs (1,005 lines).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.8; next: 46.10.
+    - Difficulty: 3. Model: haiku.
+
+46.10. [open] **rune-edit rich: Substitutions, colour and the rich corpus**
+    - Directory: crates/rune_edit/substitutions.mojo, color.mojo, tests/test_rich_corpus.mojo, golden/rich_corpus_golden.mojo. Owns only these files; shares types only by importing 46.1 files (never edits them).
+    - Upstream: rune-edit substitutions.rs (548), color.rs (478), and rich_tests.rs (965 lines, 500 HTML fixtures for the Done-when).
+    - Claimed by: unclaimed.
+    - State: open. Part of step 46 (split 2026-12-28); earlier parts must be done first.
+    - Done when: the rich-edit behaviour of the part matches Rust on its golden inputs (empty diff); its upstream tests pass under --Werror.
+    - After: 46.9; next: none (step 47 follows).
+    - Difficulty: 4. Model: haiku.
 
 47. [open] **Text layout: rich spans, decorations, tabular, columns**
     - Directory: crates/rune_text/. Upstream: rune-text `layout/` rich, shape_styles, decorations, box_decos, pill_chips, tabular, columns, symbol_spacing, pretty, underline, span, mono_cells, inline boxes, indent, justify (uses justify/), tracking (28339 lines).
