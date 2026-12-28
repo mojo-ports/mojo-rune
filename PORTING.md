@@ -16,6 +16,9 @@ Tests: `std.testing` + `TestSuite.discover_tests[__functions_in_module()]().run(
 - Mojo 1.3 facts: stdlib imports need `std.` prefix (`from std.math import ...`); no `@parameter` closures, pass state explicitly;
   `def` does not imply raises, mark test functions `raises`; `@fieldwise_init` for plain structs; macOS `sed -i ''`.
 - No compile-time data-race checks in Mojo: keep code single-threaded.
+- Mojo 1.3 has no wrapping operators: `a &+ b`, `a &- b`, `a &* b` do NOT mean wrapping arithmetic. They parse as `a & +b` etc.
+  and give wrong values silently (seen: `(x & LO7) &+ LO7` returned the left operand). Write wrapping add by hand or use plain `+`
+  only where the value cannot overflow. `UInt64.MAX` does not exist: use a hex literal.
 - Data layout: arena of parallel `List`s indexed by `UInt32` handles (like upstream LayoutStore), not pointer trees.
 - Keep upstream names (snake_case) so the port stays diffable. Port upstream's own tests too.
 
