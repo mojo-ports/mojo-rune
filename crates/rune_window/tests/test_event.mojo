@@ -12,7 +12,7 @@ from std.testing import assert_equal, assert_false, assert_true, TestSuite
 from rune_core.key_code import KeyCode
 from rune_window.dpi import PhysicalPosition
 from rune_window.event import DeviceEvent, Force, MouseButton, RawKeyEvent, Touch, TouchPhase, WindowEvent
-from rune_core.marks import now_ns
+from rune_core.marks.mod import now_ns
 from rune_core.pacing_time import DURATION_MAX, from_millis
 from rune_window.dpi import PhysicalSize
 from rune_window.event import DeviceId, Event, InnerSizeCell, InnerSizeWriter, StartCause

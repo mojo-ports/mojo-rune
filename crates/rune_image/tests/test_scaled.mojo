@@ -21,7 +21,7 @@ from rune_codecs.codecs_png_encode import EncodeOptions, encode_rgba8_with_optio
 from rune_image.contain import raster_rgba_contain
 from rune_image.decode.orient import Orientation
 from rune_image.limits import limits_new
-from rune_image.mips.area import AxisSpan, AxisWeights, downsample_rgba
+from rune_image.mips.area.mod import AxisSpan, AxisWeights, downsample_rgba
 from rune_image.mips.resize import resize_max_square
 from rune_image.png_encode import encode_png_rgba8
 from rune_image.scaled import (

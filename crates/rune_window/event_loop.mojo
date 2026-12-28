@@ -12,7 +12,7 @@ Not ported yet (they need an OS backend, step 115 and later): `EventLoop`, `Acti
 # - `NotSupportedError.reason` is an Optional String (Rust uses a static str).
 # - `EventLoopClosed[T]` holds the value in a field named `value` (Rust tuple field `.0`).
 
-from rune_core.marks import now_ns
+from rune_core.marks.mod import now_ns
 from rune_core.pacing_time import checked_add
 
 

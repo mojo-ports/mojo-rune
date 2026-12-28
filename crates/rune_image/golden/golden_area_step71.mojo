@@ -5,7 +5,7 @@
 Must match `step71_area` (Rust) line for line. Inputs come from the same LCG as the Rust driver.
 """
 
-from rune_image.mips.area import downsample_rgba
+from rune_image.mips.area.mod import downsample_rgba
 
 
 @fieldwise_init

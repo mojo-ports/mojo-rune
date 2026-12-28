@@ -12,7 +12,7 @@ from rune_image.lib import ColorGamut, ImageError
 from rune_image.limits import ImageLimits, fits, for_source_decode, max_source_side
 from rune_image.decode.raster import decode_still_raster
 from rune_image.decode.still import over_budget
-from rune_image.mips.area import downsample_rgba_to_with_max_source
+from rune_image.mips.area.mod import downsample_rgba_to_with_max_source
 from rune_image.mips.convert import convert_rgba_gamut_to_srgb_in_place
 from rune_image.mips.srgb import Srgb, srgb_table, byte_of
 

@@ -1,7 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/marks_tests.rs and marks/spans_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import assert_true, assert_equal, TestSuite
-from rune_core.marks import *
+from rune_core.marks.mod import *
 
 
 def count(m: Marks, name: String) -> Int:

@@ -13,7 +13,7 @@ from rune_image.limits import ImageLimits
 from rune_image.contain import raster_rgba_contain
 from rune_image.limits import fits, for_source_decode
 from rune_image.mips.dims import scaled_dimensions
-from rune_image.mips.area import downsample_rgba
+from rune_image.mips.area.mod import downsample_rgba
 from rune_image.png_encode import encode_png_rgba8
 from rune_image.lib import not_ported
 from rune_image.probe import probe_raster

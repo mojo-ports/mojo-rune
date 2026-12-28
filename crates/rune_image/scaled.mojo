@@ -28,7 +28,7 @@ from rune_image.header.mod import read_riff_chunk
 from rune_image.icc.mod import cicp_gamut, classify_untagged
 from rune_image.lib import ColorGamut, MAX_SIDE
 from rune_image.limits import ImageLimits, fits, max_source_alloc, max_source_pixels, max_source_side, source_fits_dimensions
-from rune_image.mips.area import AxisSpan, AxisWeights, axis_weights_new, emit_opaque_row, emit_rgba_row
+from rune_image.mips.area.mod import AxisSpan, AxisWeights, axis_weights_new, emit_opaque_row, emit_rgba_row
 from rune_image.mips.dims import scaled_dimensions
 from rune_image.mips.resize import ResizeTarget, resize_dimensions, resize_for_sensor_orientation
 from rune_image.probe import web_upright_dimensions

@@ -9,7 +9,7 @@ ICNS branches belong to steps 73/79 and are not dispatched here.
 
 from std.math import floor
 from rune_image.lib import ColorGamut, ImageError, not_ported
-from rune_image.mips.area import downsample_rgba_to_with_max_source
+from rune_image.mips.area.mod import downsample_rgba_to_with_max_source
 from rune_image.limits import ImageLimits, fits, for_source_decode, max_source_side
 from rune_image.decode.raster import decode_still_raster
 from rune_image.decode.still import over_budget
