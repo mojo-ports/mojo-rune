@@ -242,7 +242,7 @@ Mojo 1.3 has no trait objects, closures or threads, so steps that touch callback
     - After: 2.
     - Difficulty: 2 (about 5k lines of growth and locale code with no unsafe, threads or callbacks; routine port with Rust tests). Model: sonnet.
 
-35. [claimed: Codex 2026-12-27] **Upstream reference for hello: literal --snap/--tree and a real click**
+35. [done; claimed: Codex 2026-12-27] **Upstream reference for hello: literal --snap/--tree and a real click**
     - Directory: port/ref/. Upstream: examples/hello and rune-host `--snap`/`--tree` (no code to port; 0 lines).
     - Claimed by: Codex, Rune-port session (2026-12-27).
     - State: Rust offline deps are cached. Literal `cargo run --offline -p hello -- --snap ... --tree ...` produced `port/ref/hello-off.{png,txt}` and `port/ref/hello-on.{png,txt}`. At native 2x scale, fresh `port/app/run.sh hello off|on` output matches each Rust PNG exactly (0 differences across 256,000 pixels per frame); normalized text and switch rectangles match. A 0.0172 logical-pixel left margin on the “Lights on” label aligns its centered origin with the reference. The requester waived the physical-click criterion on 2026-12-28.
