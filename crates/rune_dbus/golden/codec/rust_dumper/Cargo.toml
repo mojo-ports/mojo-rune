@@ -1,0 +1,9 @@
+[package]
+name = "step122_dumper"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rune-dbus = { path = "../../../../../upstream/src/crates/rune-dbus" }
+
+[workspace]
