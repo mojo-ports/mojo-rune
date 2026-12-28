@@ -91,6 +91,76 @@ def make_font() -> List[UInt8]:
     return out^
 
 
+def make_bengali_font() -> List[UInt8]:
+    var head = List[UInt8](length=54, fill=0)
+    head[18] = 3
+    head[19] = 232
+    var hhea = List[UInt8](length=36, fill=0)
+    hhea[34] = 0
+    hhea[35] = 4
+    var maxp = List[UInt8]()
+    pu32(maxp, 0x00010000)
+    pu16(maxp, 4)
+    var hmtx = List[UInt8]()
+    for advance in [0, 500, 500, 500]:
+        pu16(hmtx, advance)
+        pu16(hmtx, 0)
+    var cmap_sub = List[UInt8]()
+    pu16(cmap_sub, 12)
+    pu16(cmap_sub, 0)
+    pu32(cmap_sub, 52)
+    pu32(cmap_sub, 0)
+    pu32(cmap_sub, 3)
+    for pair in [(0x0985, 1), (0x09BE, 2), (0x25CC, 3)]:
+        pu32(cmap_sub, pair[0])
+        pu32(cmap_sub, pair[0])
+        pu32(cmap_sub, pair[1])
+    var cmap = List[UInt8]()
+    pu16(cmap, 0)
+    pu16(cmap, 1)
+    pu16(cmap, 3)
+    pu16(cmap, 10)
+    pu32(cmap, 12)
+    for byte in cmap_sub:
+        cmap.append(byte)
+    var tags: List[Tag] = [Tag.new("head"), Tag.new("hhea"), Tag.new("maxp"), Tag.new("hmtx"), Tag.new("cmap")]
+    var blobs = List[List[UInt8]]()
+    blobs.append(head^)
+    blobs.append(hhea^)
+    blobs.append(maxp^)
+    blobs.append(hmtx^)
+    blobs.append(cmap^)
+    for i in range(1, len(tags)):
+        var j = i
+        while j > 0 and tags[j].to_u32() < tags[j - 1].to_u32():
+            var tag = tags[j]
+            tags[j] = tags[j - 1]
+            tags[j - 1] = tag
+            var blob = blobs[j].copy()
+            blobs[j] = blobs[j - 1].copy()
+            blobs[j - 1] = blob^
+            j -= 1
+    var out = List[UInt8]()
+    pu32(out, 0x00010000)
+    pu16(out, len(tags))
+    pu16(out, 0)
+    pu16(out, 0)
+    pu16(out, 0)
+    var offset = 12 + len(tags) * 16
+    for i in range(len(tags)):
+        pu32(out, Int(tags[i].to_u32()))
+        pu32(out, 0)
+        pu32(out, offset)
+        pu32(out, len(blobs[i]))
+        offset += (len(blobs[i]) + 3) & ~3
+    for blob in blobs:
+        for byte in blob:
+            out.append(byte)
+        while len(out) % 4 != 0:
+            out.append(0)
+    return out^
+
+
 def test_reorder_on_real_plan_slots_then_finish_shape_plan_flow() raises:
     var bytes = make_font()
     var font = FontRef(bytes^)
@@ -116,6 +186,32 @@ def test_reorder_on_real_plan_slots_then_finish_shape_plan_flow() raises:
     assert_equal(Int(shaped[0].cluster), 7)
     assert_equal(Int(shaped[1].gid), 1)
     assert_equal(Int(shaped[1].cluster), 7)
+
+
+def test_bengali_use_vowel_constraint_runs_through_shape_plan() raises:
+    var bytes = make_bengali_font()
+    var font = FontRef(bytes^)
+    var plan = ShapePlan(font, Tag.new("bng3"), Direction.Ltr)
+    var shaped = plan.shape(font, "অা")
+    assert_equal(len(shaped), 3)
+    assert_equal(Int(shaped[0].gid), 1)
+    assert_equal(Int(shaped[1].gid), 3)
+    assert_equal(Int(shaped[2].gid), 2)
+    assert_equal(Int(shaped[0].cluster), 0)
+    assert_equal(Int(shaped[1].cluster), 3)
+    assert_equal(Int(shaped[2].cluster), 3)
+    var single = plan.shape(font, "অ")
+    assert_equal(len(single), 1)
+    assert_equal(Int(single[0].gid), 1)
+    var mark = plan.shape(font, "া")
+    assert_equal(len(mark), 2)
+    assert_equal(Int(mark[0].gid), 3)
+    assert_equal(Int(mark[1].gid), 2)
+    var reordered = plan.shape(font, "াঅ")
+    assert_equal(len(reordered), 3)
+    assert_equal(Int(reordered[0].gid), 3)
+    assert_equal(Int(reordered[1].gid), 2)
+    assert_equal(Int(reordered[2].gid), 1)
 
 
 def main() raises:

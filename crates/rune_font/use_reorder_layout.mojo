@@ -3,6 +3,7 @@
 """Adapter from production OpenType layout slots to the generic USE reorder pipeline."""
 
 from rune_font.otl import GlyphInfo
+from rune_font.cmap import Cmap
 from rune_font.use_reorder import UseReorderGlyph, reorder_use_syllables
 
 
@@ -51,3 +52,55 @@ def reorder_use_layout_slots(mut glyphs: List[GlyphInfo]):
     glyphs.clear()
     for glyph in adapted:
         glyphs.append(glyph.slot.copy())
+
+
+def reorder_use_layout_slots_with_broken(
+    mut glyphs: List[GlyphInfo], cmap: Cmap, has_broken: Bool, max_len: Int,
+) raises:
+    """Insert mapped dotted circles for broken USE clusters, then reorder all syllables."""
+    if has_broken:
+        var dotted_gid = cmap.map_codepoint(0x25CC).or_else(0)
+        if dotted_gid != 0:
+            var inserts = 0
+            var start = 0
+            while start < len(glyphs):
+                var tag = glyphs[start].syllable
+                var end = start + 1
+                while end < len(glyphs) and glyphs[end].syllable == tag:
+                    end += 1
+                if (tag & 0x0F) == 8 and glyphs[start].codepoint != 0x25CC:
+                    inserts += 1
+                start = end
+            if inserts > 0:
+                if len(glyphs) > max_len or inserts > max_len - len(glyphs):
+                    raise Error("USE dotted-circle expansion limit exceeded")
+                var expanded = List[GlyphInfo](capacity=len(glyphs) + inserts)
+                start = 0
+                while start < len(glyphs):
+                    var tag = glyphs[start].syllable
+                    var end = start + 1
+                    while end < len(glyphs) and glyphs[end].syllable == tag:
+                        end += 1
+                    if (tag & 0x0F) == 8 and glyphs[start].codepoint != 0x25CC:
+                        var i = start
+                        while i < end and glyphs[i].indic_cat == 18:
+                            expanded.append(glyphs[i].copy())
+                            i += 1
+                        var first = glyphs[start]
+                        var dotted = GlyphInfo(dotted_gid, first.cluster)
+                        dotted.codepoint = 0x25CC
+                        dotted.mask = first.mask
+                        dotted.syllable = first.syllable
+                        dotted.indic_cat = 1
+                        expanded.append(dotted)
+                        while i < end:
+                            expanded.append(glyphs[i].copy())
+                            i += 1
+                    else:
+                        for i in range(start, end):
+                            expanded.append(glyphs[i].copy())
+                    start = end
+                glyphs.clear()
+                for glyph in expanded:
+                    glyphs.append(glyph.copy())
+    reorder_use_layout_slots(glyphs)

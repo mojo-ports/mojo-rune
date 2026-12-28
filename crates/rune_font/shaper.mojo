@@ -29,6 +29,14 @@ from rune_font.value import resolve_attachments
 from rune_font.aat_kerx_glyphinfo import aat_kerx_apply_glyphinfo
 from rune_font.aat_kerx_header import parse_aat_kerx_header
 from rune_font.aat_morx_header import parse_aat_morx_header
+from rune_font.use_stage import is_use_script
+from rune_font.use_layout_preprocess import preprocess_use_layout_slots
+from rune_font.use_syllable import find_use_syllables
+from rune_font.use_layout_stages import (
+    setup_use_rphf_layout, setup_use_topographical_layout, clear_use_substitution_flags,
+    record_use_rphf, record_use_pref, clear_use_syllables,
+)
+from rune_font.use_reorder_layout import reorder_use_layout_slots_with_broken
 from rune_font.aat_select_tables import aat_select_tables
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported, aat_morx_apply_type4_table
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported, aat_morx_apply_type0_table
@@ -364,7 +372,50 @@ struct ShapePlan:
         elif self.use_morx_type2 and self.morx_data:
             var morx_budget = UInt32(len(glyphs) * 64 + 4096)
             _ = aat_morx_apply_type2_table(Span(self.morx_data.value()), is_rtl, glyphs, morx_budget)
-        if self.gsub and len(self.gsub_lookups) != 0:
+        var use_complex = is_use_script(self.script.to_string()) and not (
+            self.use_morx_dispatch or self.use_morx_type4 or self.use_morx_type0
+            or self.use_morx_type1 or self.use_morx_type2
+        )
+        if use_complex:
+            var input_len = len(glyphs)
+            var max_len = input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE
+            preprocess_use_layout_slots(self.script.to_string(), self.cmap, glyphs, max_len)
+            var env = SubEnv(
+                glyphs^, max_len, input_len * 1024 + MAX_LOOKUP_OPS,
+            )
+            env.outer = outer.copy()
+            var stage = List[LookupEntry]()
+            var has_rphf = False
+            var topo_masks = UInt32(0)
+            for e in self.gsub_lookups:
+                if e.stage == 2:
+                    has_rphf = True
+                if e.stage == 5:
+                    topo_masks |= e.mask & ((1 << 0) | (1 << 1) | (1 << 4) | (1 << 6))
+                if (not has_fraction) and e.feat_mask != 0 and (e.feat_mask & ~MASK_FRAC_ALL) == 0:
+                    continue
+                stage.append(e)
+            if self.gsub:
+                self.gsub.value().run_stage(stage, 0, 0, self.gdef, env)
+            var has_broken = find_use_syllables(Span(env.glyphs))
+            setup_use_rphf_layout(env.glyphs, has_rphf)
+            setup_use_topographical_layout(env.glyphs, topo_masks)
+            if self.gsub:
+                self.gsub.value().run_stage(stage, 1, 1, self.gdef, env)
+                clear_use_substitution_flags(env.glyphs)
+                self.gsub.value().run_stage(stage, 2, 2, self.gdef, env)
+                record_use_rphf(env.glyphs, has_rphf)
+                clear_use_substitution_flags(env.glyphs)
+                self.gsub.value().run_stage(stage, 3, 3, self.gdef, env)
+                record_use_pref(env.glyphs)
+                self.gsub.value().run_stage(stage, 4, 4, self.gdef, env)
+            reorder_use_layout_slots_with_broken(env.glyphs, self.cmap, has_broken, max_len)
+            clear_use_syllables(env.glyphs)
+            if self.gsub:
+                self.gsub.value().run_stage(stage, 5, 5, self.gdef, env)
+                self.gsub.value().run_stage(stage, 6, 255, self.gdef, env)
+            glyphs = env.glyphs.copy()
+        elif self.gsub and len(self.gsub_lookups) != 0:
             var input_len = len(glyphs)
             var env = SubEnv(
                 glyphs^, input_len * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE,
