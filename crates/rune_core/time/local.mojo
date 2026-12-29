@@ -3,9 +3,8 @@
 # Ported: LocalTime and LocalTime.at_offset (the calendar split, Hinnant civil_from_days).
 # Ported: localtime_stat_at (upstream LocaltimeStat, stat(2) through FFI, follows symlinks like
 # fs::metadata). The stat struct offsets are for macOS arm64 only (Mojo 1.3 has no other target here).
-# Not ported: LocalTime.at, which reads the OS time zone (localtime_r on Unix, the dynamic zone on
-# Windows, Date on the web). It needs OS FFI for the offset, which this part does not add. Also not
-# ported: the /etc/localtime snapshot and the offset_at platform blocks, for the same reason.
+# LocalTime.at uses POSIX tzset/localtime_r on the supported Unix targets. The host call is
+# single-threaded in this port; Windows and web timezone implementations are not ported.
 """An instant as a wall clock shows it, split into fields with a given offset from UTC."""
 
 from std.ffi import external_call
@@ -26,6 +25,25 @@ def _floor_mod(a: Int, b: Int) -> Int:
     if r < 0:
         r += b
     return r
+
+
+def _local_offset_at(epoch_ms: Int) -> Int:
+    """Current POSIX time-zone offset east of UTC, or zero if localtime_r rejects the instant."""
+    var seconds = List[Int64]()
+    seconds.append(Int64(_floor_div(epoch_ms, 1000)))
+    var tm = List[UInt8](length=56, fill=UInt8(0))
+    # POSIX permits localtime_r to use the process zone state without refreshing it after TZ
+    # changes. Refresh immediately before conversion; this port has no concurrent callers.
+    _ = external_call["tzset", Int32]()
+    var rc = external_call["localtime_r", Int, Int, Int](
+        Int(seconds.unsafe_ptr()), Int(tm.unsafe_ptr())
+    )
+    _ = seconds.byte_length()
+    _ = tm.byte_length()
+    if rc == 0:
+        return 0
+    # Darwin and supported 64-bit Unix struct tm: tm_gmtoff is an i64 at byte offset 40.
+    return Int(Pointer[Int64, MutAnyOrigin](unsafe_from_address=Int(tm.unsafe_ptr()) + 40)[])
 
 
 struct LocalTime(Copyable, ImplicitlyCopyable):
@@ -54,6 +72,11 @@ struct LocalTime(Copyable, ImplicitlyCopyable):
         self.minute = minute
         self.second = second
         self.offset = offset
+
+    @staticmethod
+    def at(epoch_ms: Int) -> LocalTime:
+        """Split an instant in the current OS time zone, including that date's DST offset."""
+        return LocalTime.at_offset(epoch_ms, _local_offset_at(epoch_ms))
 
     @staticmethod
     def at_offset(epoch_ms: Int, offset: Int) -> LocalTime:
