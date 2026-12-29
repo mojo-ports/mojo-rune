@@ -231,8 +231,23 @@ struct LayoutCache(Movable):
     def clear_final(mut self, i: Int):
         self.nodes[i].f_valid = False
 
+    def invalidate_for_style_restore(mut self, i: Int):
+        """`CompactCache::invalidate_for_style_restore` (`cache/mod.rs` line 425): keeps only the m0 bucket's
+        measure entry, releases the overflow block, and zeroes the final entry's parent key so it misses."""
+        var n = self.nodes[i]
+        n.mask = n.mask & (UInt32(1) << UInt32(n.m0_bucket))
+        if n.block != NO_BLOCK:
+            self.free_blocks.append(n.block)
+            n.block = NO_BLOCK
+        n.f_parent = 0
+        self.nodes[i] = n
+
     def is_final_valid(self, i: Int) -> Bool:
         return self.nodes[i].f_valid
+
+    def is_empty(self, i: Int) -> Bool:
+        """`CompactCache::is_empty`: no valid final entry and no valid measure bucket."""
+        return (not self.nodes[i].f_valid) and self.nodes[i].mask == 0
 
     def final_overflow_rect(self, i: Int) -> Rc:
         if not self.nodes[i].f_valid:

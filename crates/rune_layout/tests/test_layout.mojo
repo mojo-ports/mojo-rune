@@ -1,7 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/src/layout_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Layout tests: block, flex and store lifecycle (values cross-checked against upstream via golden.mojo)."""
-from std.testing import assert_equal, assert_true, TestSuite
+from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_layout.geom import ASz, AvailableSpace
 from rune_layout.types import BoxLayout
 from rune_layout.length import Len
@@ -12,7 +12,7 @@ from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, px, add_node, add_leaf, kids as kid_list, layout_max
 from rune_layout.length import GridTrack, GridPlacement
 from rune_layout.geom import Line
-from rune_layout.types import GridAutoFlow, AlignItems, AlignItemsKeyword, Overflow
+from rune_layout.types import GridAutoFlow, AlignItems, AlignItemsKeyword, Overflow, DetailedGridInfo
 
 
 def _near(a: Float32, b: Float32) -> Bool:
@@ -420,6 +420,211 @@ def test_scroll_row_auto_width_clamps_to_available() raises:
     _run(store, r, 120, 250)
     assert_true(_near(store.box_layout(r).w, 120))
     assert_true(_near(store.content_size(r).width, 124))
+
+
+def test_has_cached_layout_after_compute_and_mark_dirty() raises:
+    var store = LayoutStore()
+    store.begin_commit()
+    var a = _leaf(store, 1, _sized(30, 20))
+    var b = _leaf(store, 2, _sized(40, 10))
+    var kids = List[SlotId]()
+    kids.append(a)
+    kids.append(b)
+    var r = _root(store, kids, LayoutStyle.rune_base(FlexDirection.Row))
+    assert_false(store.has_cached_layout(r))
+    _run(store, r, 200, 100)
+    assert_true(store.has_cached_layout(r))
+    store.mark_dirty_and_ancestors(b)
+    assert_false(store.has_cached_layout(r))
+
+
+def _dgi_box(mut store: LayoutStore, key: UInt64, kids: List[SlotId], var st: LayoutStyle) -> SlotId:
+    var m = store.begin_children()
+    for k in kids:
+        store.push_child(k)
+    return store.sync_node(key, UInt32(key), st^, False, UInt64(0), False, m, False).slot
+
+
+def _dgi_info(store: LayoutStore, id: SlotId) raises -> DetailedGridInfo:
+    var o = store.detailed_grid_info(id)
+    assert_true(Bool(o))
+    return o.value().copy()
+
+
+def _dgi_mark_all_dirty(mut store: LayoutStore):
+    """Stands in for upstream `mark_all_dirty`: drops every cache entry and dirties every slot."""
+    store.clear_all_caches()
+    for i in range(len(store.dirty)):
+        store.dirty[i] = True
+
+
+def _assert_collapsed(got: List[Tuple[Int, Int]], first: Int, count: Int) raises:
+    """Every collapsed range is one track: `(first + i, first + i + 1)`."""
+    assert_equal(len(got), count)
+    for i in range(count):
+        assert_equal(got[i][0], first + i)
+        assert_equal(got[i][1], first + i + 1)
+
+
+def test_detailed_grid_info_reuses_allocations_and_clears_stale_fields() raises:
+    """Port of `layout_tests.rs::detailed_grid_info_reuses_allocations_and_clears_stale_fields`, passes 1 to 3.
+
+    Pass 4 (upgrading a `DetailedLayoutInfo::None` entry) is not ported: the port has no `None` arm.
+    Pointer-identity checks (`as_ptr`) are dropped: they test Rust allocation reuse, not the values."""
+    var store = LayoutStore()
+    store.set_retain_grid_info(True)
+
+    # Pass 1: negative + explicit (auto-fit with collapsed tracks) + positive implicit tracks.
+    store.begin_commit()
+    var s0 = LayoutStyle.rune_base(FlexDirection.Row)
+    s0.set_grid_column(Line[GridPlacement](GridPlacement.span(1), GridPlacement.line(1)))
+    s0.set_grid_row(Line[GridPlacement](GridPlacement.span(1), GridPlacement.line(1)))
+    var c0 = _leaf(store, 10, s0^)
+
+    var s1 = LayoutStyle.rune_base(FlexDirection.Row)
+    s1.set_grid_column(Line[GridPlacement](GridPlacement.line(1), GridPlacement.auto()))
+    s1.set_grid_row(Line[GridPlacement](GridPlacement.line(1), GridPlacement.auto()))
+    var c1 = _leaf(store, 11, s1^)
+
+    var s2 = LayoutStyle.rune_base(FlexDirection.Row)
+    s2.set_grid_column(Line[GridPlacement](GridPlacement.line(8), GridPlacement.auto()))
+    s2.set_grid_row(Line[GridPlacement](GridPlacement.line(7), GridPlacement.auto()))
+    var c2 = _leaf(store, 12, s2^)
+
+    var s3 = LayoutStyle.rune_base(FlexDirection.Row)
+    s3.set_grid_column(Line[GridPlacement](GridPlacement.line(2), GridPlacement.auto()))
+    s3.set_grid_row(Line[GridPlacement](GridPlacement.line(2), GridPlacement.auto()))
+    var c3 = _leaf(store, 13, s3^)
+
+    var gs1 = LayoutStyle.rune_base(FlexDirection.Row)
+    gs1.set_size(Len.length(600), Len.length(500))
+    gs1.set_auto_fit_columns(100)
+    gs1.set_auto_fit_rows(100)
+    var auto_cols = List[GridTrack]()
+    auto_cols.append(GridTrack.fixed(50))
+    gs1.set_grid_auto_columns(auto_cols)
+    var auto_rows = List[GridTrack]()
+    auto_rows.append(GridTrack.fixed(25))
+    gs1.set_grid_auto_rows(auto_rows)
+    var kids1 = List[SlotId]()
+    kids1.append(c0)
+    kids1.append(c1)
+    kids1.append(c2)
+    kids1.append(c3)
+    var root = _dgi_box(store, 1, kids1, gs1^)
+    store.finish_flatten()
+    compute_layout(store, root, ASz(AvailableSpace.max_content(), AvailableSpace.max_content()))
+
+    var first = _dgi_info(store, root)
+    assert_equal(Int(first.columns.negative_implicit_tracks), 1)
+    assert_equal(Int(first.columns.explicit_tracks), 6)
+    assert_equal(Int(first.columns.positive_implicit_tracks), 2)
+    assert_equal(len(first.columns.positions), 9)
+    _assert_collapsed(first.columns.collapsed_tracks, 3, 4)
+    assert_equal(Int(first.rows.negative_implicit_tracks), 1)
+    assert_equal(Int(first.rows.explicit_tracks), 5)
+    assert_equal(Int(first.rows.positive_implicit_tracks), 2)
+    assert_equal(len(first.rows.positions), 8)
+    _assert_collapsed(first.rows.collapsed_tracks, 3, 3)
+    assert_equal(len(first.items), 4)
+
+    # Pass 2: dirty re-solve with identical shape gives identical values.
+    _dgi_mark_all_dirty(store)
+    compute_layout(store, root, ASz(AvailableSpace.max_content(), AvailableSpace.max_content()))
+    var second = _dgi_info(store, root)
+    assert_equal(Int(second.columns.explicit_tracks), Int(first.columns.explicit_tracks))
+    assert_equal(len(second.columns.positions), len(first.columns.positions))
+    for i in range(len(first.columns.positions)):
+        approx(second.columns.positions[i].start, first.columns.positions[i].start)
+        approx(second.columns.positions[i].end, first.columns.positions[i].end)
+    assert_equal(len(second.rows.positions), len(first.rows.positions))
+    assert_equal(len(second.items), len(first.items))
+
+    # Pass 3: shrink the grid; stale negative, positive, collapsed and item fields must be cleared.
+    store.begin_commit()
+    var c_small = _leaf(store, 10, LayoutStyle.rune_base(FlexDirection.Row))
+    var gs2 = LayoutStyle.rune_base(FlexDirection.Row)
+    gs2.set_width(Len.length(100))
+    var cols2 = List[Tuple[Float32, Float32]]()
+    cols2.append((Float32(40), Float32(0)))
+    cols2.append((Float32(60), Float32(0)))
+    gs2.set_grid_columns(cols2)
+    var rows2 = List[Tuple[Float32, Float32]]()
+    rows2.append((Float32(30), Float32(0)))
+    gs2.set_grid_rows(rows2)
+    var kids2 = List[SlotId]()
+    kids2.append(c_small)
+    var root2 = _dgi_box(store, 1, kids2, gs2^)
+    assert_equal(root2.id, root.id)
+    store.finish_flatten()
+    compute_layout(store, root, ASz(AvailableSpace.max_content(), AvailableSpace.max_content()))
+
+    var shrunk = _dgi_info(store, root)
+    assert_equal(Int(shrunk.columns.negative_implicit_tracks), 0)
+    assert_equal(Int(shrunk.columns.explicit_tracks), 2)
+    assert_equal(Int(shrunk.columns.positive_implicit_tracks), 0)
+    assert_equal(len(shrunk.columns.positions), 2)
+    approx(shrunk.columns.positions[0].start, 0)
+    approx(shrunk.columns.positions[0].end, 40)
+    approx(shrunk.columns.positions[1].start, 40)
+    approx(shrunk.columns.positions[1].end, 100)
+    assert_equal(len(shrunk.columns.collapsed_tracks), 0)
+    assert_equal(Int(shrunk.rows.negative_implicit_tracks), 0)
+    assert_equal(Int(shrunk.rows.explicit_tracks), 1)
+    assert_equal(Int(shrunk.rows.positive_implicit_tracks), 0)
+    assert_equal(len(shrunk.rows.positions), 1)
+    approx(shrunk.rows.positions[0].start, 0)
+    approx(shrunk.rows.positions[0].end, 30)
+    assert_equal(len(shrunk.rows.collapsed_tracks), 0)
+    assert_equal(len(shrunk.items), 1)
+    assert_equal(Int(shrunk.items[0].row_start), 1)
+    assert_equal(Int(shrunk.items[0].row_end), 2)
+    assert_equal(Int(shrunk.items[0].column_start), 1)
+    assert_equal(Int(shrunk.items[0].column_end), 2)
+
+
+def test_restore_style_after_subtree_keeps_parent_cache_and_drops_grid_info() raises:
+    # A restored child keeps its parent's cache, while `set_style_and_mark_ancestors` clears it.
+    var store = LayoutStore()
+    store.begin_commit()
+    var a = _leaf(store, 1, _sized(30, 20))
+    var kids = List[SlotId]()
+    kids.append(a)
+    var r = _root(store, kids, LayoutStyle.rune_base(FlexDirection.Row))
+    _run(store, r, 200, 100)
+    assert_true(store.has_cached_layout(r))
+    store.restore_style_after_subtree(a, _sized(30, 20))
+    assert_true(store.has_cached_layout(r))
+
+    var store2 = LayoutStore()
+    store2.begin_commit()
+    var a2 = _leaf(store2, 1, _sized(30, 20))
+    var kids2 = List[SlotId]()
+    kids2.append(a2)
+    var r2 = _root(store2, kids2, LayoutStyle.rune_base(FlexDirection.Row))
+    _run(store2, r2, 200, 100)
+    assert_true(store2.has_cached_layout(r2))
+    store2.set_style_and_mark_ancestors(a2, _sized(31, 20))
+    assert_false(store2.has_cached_layout(r2))
+
+    # A grid slot restored to a flex style loses its detailed grid info.
+    var store3 = LayoutStore()
+    store3.set_retain_grid_info(True)
+    store3.begin_commit()
+    var gc = _leaf(store3, 2, _sized(10, 10))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_size(Len.length(300), Len.length(100))
+    var gcols = List[Tuple[Float32, Float32]]()
+    gcols.append((Float32(100), Float32(0)))
+    gcols.append((Float32(100), Float32(0)))
+    gs.set_grid_columns(gcols)
+    var gk = List[SlotId]()
+    gk.append(gc)
+    var g = _dgi_box(store3, 1, gk, gs^)
+    _run(store3, g, 300, 100)
+    assert_true(Bool(store3.detailed_grid_info(g)))
+    store3.restore_style_after_subtree(g, LayoutStyle.rune_base(FlexDirection.Row))
+    assert_false(Bool(store3.detailed_grid_info(g)))
 
 
 def main() raises:

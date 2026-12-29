@@ -420,3 +420,48 @@ struct BoxLayout(Copyable, ImplicitlyCopyable):
     @staticmethod
     def zero() -> BoxLayout:
         return BoxLayout(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+
+struct DetailedGridTracksInfo(Copyable):
+    """Resolved grid track geometry along one axis. `collapsed_tracks` holds (start, end) pairs, end exclusive."""
+
+    var negative_implicit_tracks: UInt16
+    var explicit_tracks: UInt16
+    var positive_implicit_tracks: UInt16
+    var positions: List[Line[Float32]]
+    var collapsed_tracks: List[Tuple[Int, Int]]
+
+    def __init__(out self):
+        self.negative_implicit_tracks = 0
+        self.explicit_tracks = 0
+        self.positive_implicit_tracks = 0
+        self.positions = List[Line[Float32]]()
+        self.collapsed_tracks = List[Tuple[Int, Int]]()
+
+
+struct DetailedGridItemsInfo(Copyable, ImplicitlyCopyable):
+    """Resolved grid item placement range."""
+
+    var row_start: UInt16
+    var row_end: UInt16
+    var column_start: UInt16
+    var column_end: UInt16
+
+    def __init__(out self):
+        self.row_start = 0
+        self.row_end = 0
+        self.column_start = 0
+        self.column_end = 0
+
+
+struct DetailedGridInfo(Copyable):
+    """Detailed resolved grid state for OOF positioning and inspection."""
+
+    var rows: DetailedGridTracksInfo
+    var columns: DetailedGridTracksInfo
+    var items: List[DetailedGridItemsInfo]
+
+    def __init__(out self):
+        self.rows = DetailedGridTracksInfo()
+        self.columns = DetailedGridTracksInfo()
+        self.items = List[DetailedGridItemsInfo]()

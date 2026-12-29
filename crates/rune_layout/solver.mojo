@@ -107,6 +107,9 @@ from rune_layout.types import (
     AxisStaticPosition,
     AxisStaticAlign,
     AxisStaticEdge,
+    DetailedGridInfo,
+    DetailedGridTracksInfo,
+    DetailedGridItemsInfo,
 )
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, NO_SLOT, ScrollCullResult
@@ -6146,6 +6149,47 @@ def try_enter_uniform_grid(mut store: LayoutStore, slot: SlotId, inputs: LayoutI
     return out^
 
 
+def _fill_detailed_grid_tracks(
+    mut out: DetailedGridTracksInfo, ts: List[GridTrackState], neg: Int, exp: Int, total: Int
+):
+    """One axis of `place::fill_detailed_grid_info`: counts, then one (start, end) per content track."""
+    out.negative_implicit_tracks = UInt16(min(neg, 65535))
+    out.explicit_tracks = UInt16(min(exp, 65535))
+    out.positive_implicit_tracks = UInt16(min(max(total - neg - exp, 0), 65535))
+    out.positions = List[Line[Float32]]()
+    out.collapsed_tracks = List[Tuple[Int, Int]]()
+    for c in range(total):
+        var t = ts[2 * c + 1]
+        out.positions.append(Line[Float32](t.offset, t.offset + t.base_size))
+        if t.is_collapsed:
+            out.collapsed_tracks.append((c, c + 1))
+
+
+def _fill_detailed_grid_info(
+    mut dst: DetailedGridInfo,
+    cols: List[GridTrackState],
+    rows: List[GridTrackState],
+    items: List[GridItemState],
+    col_neg: Int,
+    col_exp: Int,
+    col_count: Int,
+    row_neg: Int,
+    row_exp: Int,
+    row_count: Int,
+):
+    """Port of `grid/place.rs::fill_detailed_grid_info`. Item lines are 1-based, as in CSS."""
+    _fill_detailed_grid_tracks(dst.columns, cols, col_neg, col_exp, col_count)
+    _fill_detailed_grid_tracks(dst.rows, rows, row_neg, row_exp, row_count)
+    dst.items = List[DetailedGridItemsInfo]()
+    for it in items:
+        var e = DetailedGridItemsInfo()
+        e.row_start = UInt16(min(it.row_start + 1, 65535))
+        e.row_end = UInt16(min(it.row_end + 1, 65535))
+        e.column_start = UInt16(min(it.col_start + 1, 65535))
+        e.column_end = UInt16(min(it.col_end + 1, 65535))
+        dst.items.append(e)
+
+
 def compute_grid(mut store: LayoutStore, slot: SlotId, inputs: LayoutInput) -> LayoutOutput:
     var idx = slot.idx()
     ref st = Pointer(to=store.styles[idx]).unsafe_origin_cast[MutAnyOrigin]()[]
@@ -6469,6 +6513,14 @@ def compute_grid(mut store: LayoutStore, slot: SlotId, inputs: LayoutInput) -> L
     out.pos_area_size = abs_area
     out.pos_area_x = abs_off_x
     out.pos_area_y = abs_off_y
+    if store.retain_grid_info or len(out.oof_candidates) > 0:
+        var dgi = DetailedGridInfo()
+        _fill_detailed_grid_info(
+            dgi, cols, rows, items, col_neg, col_explicit, placed.col_count, row_neg, row_explicit, row_count
+        )
+        store.grid_infos[UInt64(slot.id)] = dgi^
+    elif len(store.grid_infos) > 0:
+        var _ = store.grid_infos.pop(UInt64(slot.id), DetailedGridInfo())
     if len(out.oof_candidates) > 0:
         out.has_grid_info = True
         for c_ in range(placed.col_count):

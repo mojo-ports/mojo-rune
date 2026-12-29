@@ -118,8 +118,9 @@ def test_grid_intrinsic_auto_min_max_fit_content_and_multi_span() raises:
     approx(st.box_layout(root).h, 30)
 
 
-def test_grid_oof_child_in_grid_lines() raises:
+def test_grid_oof_child_and_detailed_grid_info() raises:
     var st = LayoutStore()
+    st.set_retain_grid_info(True)
     st.begin_commit()
     var oof = _grid()
     oof.set_absolute_inset(LenRect(px(0), px(0), px(0), px(0)))
@@ -143,6 +144,11 @@ def test_grid_oof_child_in_grid_lines() raises:
     approx(al.w, 200)
     approx(al.y, 0)
     approx(al.h, 50)
+    # `U/tests/grid.rs`: the retained grid info records the explicit track counts.
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    assert_equal(Int(info.value().columns.explicit_tracks), 3)
+    assert_equal(Int(info.value().rows.explicit_tracks), 2)
 
 
 def test_grid_column_flow_auto_rows_negative_lines() raises:

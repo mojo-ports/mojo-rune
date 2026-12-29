@@ -8,7 +8,7 @@ compact cache, cull caches and prev-box restore (see the crate README in the por
 """
 from rune_layout.geom import Opt, Rc, Sz
 from rune_layout.style import LayoutStyle
-from rune_layout.types import BoxLayout
+from rune_layout.types import BoxLayout, DetailedGridInfo, Display
 from rune_layout.cache import LayoutCache
 
 comptime NO_SLOT: UInt32 = 0xFFFFFFFF
@@ -145,6 +145,8 @@ struct LayoutStore(Movable):
     var cache_flags: List[UInt8]
     var height_mono: List[UInt8]
     var scroll_cull_targets: List[ScrollCullTarget]
+    var grid_infos: Dict[UInt64, DetailedGridInfo]  # key = slot id
+    var retain_grid_info: Bool
 
     def __init__(out self):
         self.styles = List[LayoutStyle]()
@@ -176,6 +178,8 @@ struct LayoutStore(Movable):
         self.cache_flags = List[UInt8]()
         self.height_mono = List[UInt8]()
         self.scroll_cull_targets = List[ScrollCullTarget]()
+        self.grid_infos = Dict[UInt64, DetailedGridInfo]()
+        self.retain_grid_info = False
 
     def clear_all_caches(mut self):
         for i in range(len(self.styles)):
@@ -242,6 +246,8 @@ struct LayoutStore(Movable):
         self.cache_flags.clear()
         self.height_mono.clear()
         self.scroll_cull_targets.clear()
+        self.grid_infos = Dict[UInt64, DetailedGridInfo]()
+        self.retain_grid_info = False
         self.curr_children.clear()
         self.child_scratch.clear()
         self.dead_children = 0
@@ -296,6 +302,8 @@ struct LayoutStore(Movable):
         self.styles[i] = LayoutStyle()
         self.cache.clear(i)
         self.cache_flags[i] = 255
+        if len(self.grid_infos) > 0:
+            var _ = self.grid_infos.pop(UInt64(id), DetailedGridInfo())
         self.free_slots.append(id)
         self.live -= 1
 
@@ -454,10 +462,50 @@ struct LayoutStore(Movable):
     def first_baseline(self, id: SlotId) -> Opt:
         return self.cache.final_first_baseline(id.idx())
 
+    def has_cached_layout(self, id: SlotId) -> Bool:
+        """`LayoutStore::has_cached_layout` (query.rs): false when out of range, else not `is_empty`."""
+        var i = id.idx()
+        if i < 0 or i >= len(self.cache.nodes):
+            return False
+        return not self.cache.is_empty(i)
+
+    def set_retain_grid_info(mut self, retain: Bool):
+        """Turning retention on invalidates every cache and dirties every slot, so grid info is rebuilt on the next layout."""
+        if retain and not self.retain_grid_info:
+            self.clear_all_caches()
+            for i in range(len(self.dirty)):
+                self.dirty[i] = True
+        self.retain_grid_info = retain
+
+    def get_retain_grid_info(self) -> Bool:
+        return self.retain_grid_info
+
+    def detailed_grid_info(self, id: SlotId) -> Optional[DetailedGridInfo]:
+        """Copy of the stored grid info for `id`, or None when the slot has none."""
+        var r = self.grid_infos.get(UInt64(id.id))
+        if r:
+            return r.value().copy()
+        return None
+
     def set_style_and_mark_ancestors(mut self, id: SlotId, var style: LayoutStyle):
         self.styles[id.idx()] = style^
         self.cache_flags[id.idx()] = 255
         self.mark_dirty_and_ancestors(id)
+
+    def restore_style_after_subtree(mut self, id: SlotId, var style: LayoutStyle):
+        """Like `set_style_and_mark_ancestors` for a style that is being restored, not changed: the ancestors keep their cache.
+
+        Ported subset of `store/query.rs` line 386."""
+        # TODO(S16): full-commit undo journal (needs S6/S13)
+        # TODO(S16): uniform-grid removal (needs S8)
+        # TODO(S16): invalidate_cull_column_slot (needs S10)
+        # TODO(S16): clear_hidden_cleared (needs S15)
+        var i = id.idx()
+        self.styles[i] = style^
+        self.cache_flags[i] = 255
+        if len(self.grid_infos) > 0 and self.styles[i].display() != Display.Grid:
+            var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
+        self.cache.invalidate_for_style_restore(i)
 
     def mark_dirty_and_ancestors(mut self, id: SlotId):
         var cur = id.id

@@ -6,7 +6,7 @@ Mojo 1.3 has no `pub use`, so this module only imports the names that exist in t
 them from the module that defines them (`rune_layout.geom`, `rune_layout.length`, `rune_layout.types`,
 `rune_layout.store`, `rune_layout.style`). Not yet ported, so not listed: NodeId, Style, Layout, LayoutEngine,
 AbsoluteAxis, AbstractAxis, MaybeMath, MaybeResolve, ResolveOrZero, Lp, Lpa, ParkedSlotLayout, CoreStyle and
-the per-display style traits and structs, ClearState, BoxGenerationMode, Detailed*Info, and the Taffy-named
+the per-display style traits and structs, ClearState, BoxGenerationMode, DetailedLayoutInfo, and the Taffy-named
 length aliases (`auto`, `length`, `percent`, ... are functions or `Len` constructors in the port)."""
 from rune_layout.geom import Opt, Size, Rect, Line, Point, AvailableSpace, ASz, OSz, Sz, Rc, BSz
 from rune_layout.length import (
@@ -46,6 +46,9 @@ from rune_layout.types import (
     BoxSizing,
     CollapsibleMarginSet,
     Contain,
+    DetailedGridInfo,
+    DetailedGridItemsInfo,
+    DetailedGridTracksInfo,
     Direction,
     Display,
     FlexDirection,
