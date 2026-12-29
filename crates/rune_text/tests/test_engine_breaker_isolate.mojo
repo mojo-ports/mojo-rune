@@ -155,6 +155,42 @@ def test_isolate_visits_are_linear_across_wrapped_lines() raises:
     assert_true(sink.isolate_cursor.visits <= len(shaped.isolate_events))
 
 
+def test_isolate_cursor_non_monotonic_backward_and_empty_queries() raises:
+    var events: List[Tuple[UInt32, Int8]] = [
+        (UInt32(1), Int8(-1)),
+        (UInt32(2), Int8(-1)),
+        (UInt32(4), Int8(1)),
+        (UInt32(7), Int8(1)),
+        (UInt32(10), Int8(-1)),
+        (UInt32(14), Int8(-1)),
+        (UInt32(18), Int8(1)),
+    ]
+    var cursor = IsolateCursor()
+    var probe = List[PendingItem]()
+    probe.append(PendingItem.Text(0, 0, 10, BidiLevel(0)))
+    assert_true(not cursor.has_unclosed(List[Tuple[UInt32, Int8]](), probe))
+    assert_equal(cursor.visits, 0)
+
+    var ends: List[Int] = [3, 5, 7, 8, 15, 12, 11, 2, 19, 4]
+    var expected: List[Bool] = [False, True, True, True, False, True, True, False, True, False]
+    for step in range(len(ends)):
+        if step == 2:
+            var saved_next = cursor.next_event
+            var saved_depth = cursor.depth
+            var saved_visits = cursor.visits
+            var empty_items = List[PendingItem]()
+            var box_items = List[PendingItem]()
+            box_items.append(PendingItem.Box(0, 0, BidiLevel(0), 24.0))
+            assert_true(not cursor.has_unclosed(events, empty_items))
+            assert_true(not cursor.has_unclosed(events, box_items))
+            assert_equal(cursor.next_event, saved_next)
+            assert_equal(cursor.depth, saved_depth)
+            assert_equal(cursor.visits, saved_visits)
+        var items = List[PendingItem]()
+        items.append(PendingItem.Text(0, 0, UInt32(ends[step]), BidiLevel(0)))
+        assert_equal(cursor.has_unclosed(events, items), expected[step])
+
+
 def test_char_cap_keeps_intact_ligature_atom_advance() raises:
     var shaped = ShapedParagraph(3, BidiLevel(0), False)
     shaped.clusters.append(

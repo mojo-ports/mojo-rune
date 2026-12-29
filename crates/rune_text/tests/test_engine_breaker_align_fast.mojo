@@ -71,6 +71,16 @@ def test_plan_total_fit_reuses_scratch_across_hard_breaks_and_empty_paragraphs()
         assert_equal(second[idx][0][1], first[idx][0][1])
         assert_equal(second[idx][1].cap.to_bits(), first[idx][1].cap.to_bits())
         assert_equal(second[idx][1].width.to_bits(), first[idx][1].width.to_bits())
+    scratch.clear()
+    var after_clear = plan_total_fit_vec(
+        shaped, text, cfg, Optional[Float32](20.0), 0.0, 0.0, scratch
+    )
+    assert_equal(len(after_clear), len(first))
+    for idx in range(len(first)):
+        assert_equal(after_clear[idx][0][0], first[idx][0][0])
+        assert_equal(after_clear[idx][0][1], first[idx][0][1])
+        assert_equal(after_clear[idx][1].cap.to_bits(), first[idx][1].cap.to_bits())
+        assert_equal(after_clear[idx][1].width.to_bits(), first[idx][1].width.to_bits())
 
 
 def test_total_fit_without_width_uses_single_line_fallback() raises:

@@ -223,9 +223,9 @@ def test_color_history_len_ignores_invalid_changes_and_undo_restores_marks() rai
 
 
 # Port of marks/has_mark_tests.rs: has_mark_matches_reference_across_boundaries_crlf_utf8_blocks_and_directions
-# and has_mark_bold_heading_plus_4096_lines_single_and_per_line_marks. The normalize_marks fuzz and
-# the thread-local scratch test are not ported here: they need the thread-local scratch stats and
-# rest/trim hooks (no threads in Mojo 1.3), and the normalize edge-case test is in test_marks.mojo.
+# and has_mark_bold_heading_plus_4096_lines_single_and_per_line_marks. The normalize_marks fuzz
+# oracle and edge-case tests are ported below. Only the Rust thread-local scratch instrumentation
+# is omitted: this port has no thread-local pool or rest/trim hooks.
 # Collapsed-caret read and pending-style cases are covered in
 # test_collapsed_caret_inherits_and_applies_pending_style below.
 
