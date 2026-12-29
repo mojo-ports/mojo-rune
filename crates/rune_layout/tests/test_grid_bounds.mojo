@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """CSS Grid bounds and uniform-grid bail-out tests.
 
-Step 60.5 (upstream grid_bounds.rs, 4 tests). Ported: 2 of 4.
+Step 60.5 (upstream grid_bounds.rs, 4 tests). Ported: 3 of 4.
   - uniform_grid_compute_size_bails_out_on_spanning_and_hidden_children: case (c) and the warm-cache steps that use
     the uniform 4-cell grid, on a store reused across commits. Left out of that test: the full-column-span header and
     hidden-cell cases (solver mismatches, see the test body).
@@ -12,7 +12,6 @@ Step 60.5 (upstream grid_bounds.rs, 4 tests). Ported: 2 of 4.
 Not ported:
   - grid_fr_tracks_handle_non_finite_constraints_and_min_gt_max (block-layout feature; needs per-call leaf measure
     closures for the non-finite constraint cases, which Mojo 1.3 cannot express).
-  - dense_full_span_items_scan_remaining_boundary_minor_tracks: not yet ported (retained grid info is available now).
 """
 from std.math import isfinite
 from std.testing import TestSuite, assert_equal, assert_true
@@ -266,6 +265,77 @@ def test_extreme_grid_lines_and_u16_max_spans_do_not_panic_or_oom() raises:
     _check_dense_locked(GridAutoFlow.ColumnDense, False, full, one, auto_l, one, auto_l, auto_l)
     _check_dense_locked(GridAutoFlow.Row, True, full, one, auto_l, one, auto_l, one)
     _check_dense_locked(GridAutoFlow.Column, False, one, full, one, auto_l, one, auto_l)
+
+
+def test_dense_full_span_items_scan_remaining_boundary_minor_tracks() raises:
+    var auto_line = Line[GridPlacement](GridPlacement.auto(), GridPlacement.auto())
+    var full_span = Line[GridPlacement](GridPlacement.auto(), GridPlacement.span(4096))
+
+    # RowDense: two 4,096-row-spanning items in a 2-column grid land in col 0 and col 1.
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var kids = List[SlotId]()
+    for i in range(2):
+        var s = LayoutStyle.rune_base(FlexDirection.Row)
+        s.set_grid_column(auto_line)
+        s.set_grid_row(full_span)
+        kids.append(add_leaf(st, UInt64(i + 2), s^))
+    var g = LayoutStyle.rune_base(FlexDirection.Row)
+    g.set_grid_auto_flow(GridAutoFlow.RowDense)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(50), Float32(0)))
+    cols.append((Float32(50), Float32(0)))
+    g.set_grid_columns(cols)
+    var auto_rows = List[GridTrack]()
+    auto_rows.append(GridTrack.fixed(1))
+    g.set_grid_auto_rows(auto_rows)
+    var root = add_node(st, 1, g^, kids.copy())
+    layout_max(st, root)
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    assert_equal(len(info.value().columns.positions), 2)
+    assert_equal(len(info.value().rows.positions), _MAX_TRACKS)
+    assert_equal(len(info.value().items), 2)
+    assert_equal(Int(info.value().items[0].column_start), 1)
+    assert_equal(Int(info.value().items[0].column_end), 2)
+    assert_equal(Int(info.value().items[1].column_start), 2)
+    assert_equal(Int(info.value().items[1].column_end), 3)
+    approx(st.box_layout(kids[0]).x, 0)
+    approx(st.box_layout(kids[1]).x, 50)
+
+    # ColumnDense: two 4,096-column-spanning items in a 2-row grid land in row 0 and row 1.
+    var st_col = LayoutStore()
+    st_col.set_retain_grid_info(True)
+    st_col.begin_commit()
+    var col_kids = List[SlotId]()
+    for i in range(2):
+        var s = LayoutStyle.rune_base(FlexDirection.Row)
+        s.set_grid_column(full_span)
+        s.set_grid_row(auto_line)
+        col_kids.append(add_leaf(st_col, UInt64(i + 2), s^))
+    var gc = LayoutStyle.rune_base(FlexDirection.Row)
+    gc.set_grid_auto_flow(GridAutoFlow.ColumnDense)
+    var rows2 = List[Tuple[Float32, Float32]]()
+    rows2.append((Float32(50), Float32(0)))
+    rows2.append((Float32(50), Float32(0)))
+    gc.set_grid_rows(rows2)
+    var auto_cols = List[GridTrack]()
+    auto_cols.append(GridTrack.fixed(1))
+    gc.set_grid_auto_columns(auto_cols)
+    var root_col = add_node(st_col, 1, gc^, col_kids.copy())
+    layout_max(st_col, root_col)
+    var info_col = st_col.detailed_grid_info(root_col)
+    assert_true(Bool(info_col))
+    assert_equal(len(info_col.value().columns.positions), _MAX_TRACKS)
+    assert_equal(len(info_col.value().rows.positions), 2)
+    assert_equal(len(info_col.value().items), 2)
+    assert_equal(Int(info_col.value().items[0].row_start), 1)
+    assert_equal(Int(info_col.value().items[0].row_end), 2)
+    assert_equal(Int(info_col.value().items[1].row_start), 2)
+    assert_equal(Int(info_col.value().items[1].row_end), 3)
+    approx(st_col.box_layout(col_kids[0]).y, 0)
+    approx(st_col.box_layout(col_kids[1]).y, 50)
 
 
 def main() raises:
