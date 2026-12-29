@@ -2,28 +2,26 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Column flex clamp regressions: scroll-container min-content sizing, max-height clamps, nested scroll min-heights.
 
-Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 6 of 13 (the 5 fixed-size tests plus the scroll
-min-content part of `short_bubble_shrink_wraps_and_scroll_min_content_respects_insets`).
-Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_bubble`, `measure_tall`
+Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 9 of 13. The measured-bubble tests use the
+store's erased `LeafMeasure` (ctx = PARA_IDX), set once per store; `measure_bubble(false)` and `(true)` are the
+`measure_bubble_full` and `measure_bubble_short` defs.
+Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_tall`
 or a probe-counting or ctx-keyed measure. Mojo 1.3 has no closures, and `solver.measure_leaf_size` reads only a
 fixed measure table (`set_measure_size`), so a measured leaf cannot vary with the available space here):
-  - scroll_x_in_clamped_column_bubble_keeps_wrapped_height (measure_bubble)
-  - unbreakable_wide_child_in_clamped_column_bubble_remeasures_height (measure_bubble)
-  - short_bubble_shrink_wraps_..., bubble part only (measure_bubble(short)); the scroll part is ported
-  - remeasured_column_preserves_zero_basis_sibling_content_height (measure_bubble)
   - no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width (probe counting on a measure closure)
   - remeasured_column_updates_unstretched_aspect_ratio_sibling_width (measure closure, aspect ratio)
   - remeasured_shrinkable_child_keeps_new_content_minimum_height (measure closures, RunMode/deferred min)
   - auto_height_column_clamps_content_basis_preferred_height_and_margin_floor (measure_tall, Dimension::content)
 """
 from std.testing import assert_true, TestSuite
-from rune_layout.geom import ASz, AvailableSpace, asz_max_content, asz_min_content
+from std.math import ceil
+from rune_layout.geom import ASz, AvailableSpace, Sz, asz_max_content, asz_min_content
 from rune_layout.length import Len
 from rune_layout.types import FlexDirection, AlignItems, AlignItemsKeyword, Overflow, BoxSizing
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
+from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure
 from rune_layout.solver import compute_layout
-from rune_layout.testkit import approx, px, auto_, fixed_style, add_node, add_leaf, kids
+from rune_layout.testkit import approx, px, pct, auto_, fixed_style, add_node, add_leaf, kids
 
 
 def avail_of(which: Int, w: Float32, h: Float32) -> ASz:
@@ -266,6 +264,197 @@ def test_scroll_container_explicit_min_row_max_content_content_box_and_min_over_
     var cl = col_run(False, 0.0, 0.0, 100.0, 40.0)
     approx(cl[0], 100.0)
     approx(cl[1], 100.0)
+
+
+comptime PARA_IDX: UInt64 = 10
+
+
+def measure_bubble_full(a: MeasureArgs) -> Sz:
+    """Paragraph leaf (ctx PARA_IDX) for measure_bubble(false): width follows known/avail, height 10000 / width."""
+    if a.ctx != PARA_IDX:
+        return Sz(0.0, 0.0)
+    var w: Float32 = 500.0
+    if a.known.width.is_some():
+        w = a.known.width.v
+    elif a.avail.width.is_min_content():
+        w = 40.0
+    elif a.avail.width.is_definite():
+        w = min(max(a.avail.width.v, 40.0), 500.0)
+    var h: Float32 = ceil(10000.0 / max(w, 40.0))
+    if a.known.height.is_some():
+        h = a.known.height.v
+    return Sz(w, h)
+
+
+def measure_bubble_short(a: MeasureArgs) -> Sz:
+    """Paragraph leaf (ctx PARA_IDX) for measure_bubble(true): a fixed 60 x 20 line."""
+    if a.ctx != PARA_IDX:
+        return Sz(0.0, 0.0)
+    return Sz(60.0, 20.0)
+
+
+def build_bubble(
+    mut st: LayoutStore, kind: Int, with_max_w: Bool, wrap_in_outer: Bool
+) -> Tuple[SlotId, SlotId, SlotId, SlotId, SlotId, SlotId, SlotId]:
+    """Upstream build_bubble. `kind`: 0 = scroll-x wide child, 1 = unbreakable wide child, 2 = short only.
+    Returns (root, lane, face, md, para, scroll_x, wide_inner); scroll_x and wide_inner are only meaningful
+    for kinds 0 and 1 (for kind 1 scroll_x is the wide leaf itself)."""
+    var para = add_node(st, 10, LayoutStyle.rune_base(FlexDirection.Row), List[SlotId](), PARA_IDX)
+    var sx = SlotId(id=0)
+    var wide = SlotId(id=0)
+    var body_kids = List[SlotId]()
+    body_kids.append(para)
+    if kind == 0:
+        var inner = add_node(st, 12, fixed_style(600.0, 40.0), List[SlotId]())
+        var sx_s = LayoutStyle.rune_base(FlexDirection.Column)
+        sx_s.set_width(pct(1.0))
+        sx_s.set_overflow(Overflow.Scroll, Overflow.Hidden)
+        sx = add_node(st, 11, sx_s^, kids(inner))
+        body_kids.append(sx)
+        wide = inner
+    elif kind == 1:
+        wide = add_node(st, 12, fixed_style(600.0, 40.0), List[SlotId]())
+        sx = wide
+        body_kids.append(wide)
+    var body_s = LayoutStyle.rune_base(FlexDirection.Column)
+    body_s.set_width(pct(1.0))
+    body_s.set_flex_shrink(1.0)
+    body_s.set_min_width(px(0.0))
+    var item_body = add_node(st, 9, body_s^, body_kids)
+    var marker = add_leaf(st, 8, fixed_style(20.0, 16.0))
+    var row_s = LayoutStyle.rune_base(FlexDirection.Row)
+    row_s.set_width(pct(1.0))
+    var row = add_node(st, 7, row_s^, kids(marker, item_body))
+    var md_s = LayoutStyle.rune_base(FlexDirection.Column)
+    md_s.set_width(pct(1.0))
+    var md = add_node(st, 6, md_s^, kids(row))
+    var face_s = LayoutStyle.rune_base(FlexDirection.Column)
+    if with_max_w:
+        face_s.set_max_width(pct(1.0))
+    face_s.set_pad_left(12.0)
+    face_s.set_pad_right(12.0)
+    face_s.set_pad_top(8.0)
+    face_s.set_pad_bottom(8.0)
+    var face = add_node(st, 5, face_s^, kids(md))
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_width(px(295.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 4, lane_s^, kids(face))
+    var root = lane
+    if wrap_in_outer:
+        var root_s = LayoutStyle.rune_base(FlexDirection.Column)
+        root_s.set_size(px(295.0), px(600.0))
+        root = add_node(st, 1, root_s^, kids(lane))
+    return (root, lane, face, md, para, sx, wide)
+
+
+def test_scroll_x_in_clamped_column_bubble_keeps_wrapped_height() raises:
+    var cases = List[Tuple[Bool, Bool]]()
+    cases.append((True, False))
+    cases.append((True, True))
+    cases.append((False, False))
+    for c in cases:
+        var st = LayoutStore()
+        st.begin_commit()
+        var n = build_bubble(st, 0, c[0], c[1])
+        st.finish_flatten()
+        st.set_leaf_measure(LeafMeasure(measure_bubble_full))
+        compute_layout(st, n[0], asz_max_content())
+        var lane = st.box_layout(n[1])
+        var face = st.box_layout(n[2])
+        var md = st.box_layout(n[3])
+        var para = st.box_layout(n[4])
+        var sx = st.box_layout(n[5])
+        var inner = st.box_layout(n[6])
+        assert_true(face.w <= 295.0)
+        approx(face.w, 295.0)
+        approx(para.w, 251.0)
+        approx(para.h, 40.0)
+        assert_true(face.h >= md.h + 16.0)
+        approx(face.h, 96.0)
+        approx(lane.h, 96.0)
+        approx(sx.w, 251.0)
+        approx(inner.w, 600.0)
+
+
+def test_unbreakable_wide_child_in_clamped_column_bubble_remeasures_height() raises:
+    var wraps = List[Bool]()
+    wraps.append(False)
+    wraps.append(True)
+    for wrap_in_outer in wraps:
+        var st = LayoutStore()
+        st.begin_commit()
+        var n = build_bubble(st, 1, True, wrap_in_outer)
+        st.finish_flatten()
+        st.set_leaf_measure(LeafMeasure(measure_bubble_full))
+        compute_layout(st, n[0], asz_max_content())
+        var lane = st.box_layout(n[1])
+        var face = st.box_layout(n[2])
+        var md = st.box_layout(n[3])
+        var para = st.box_layout(n[4])
+        assert_true(face.w <= 295.0)
+        approx(face.w, 295.0)
+        approx(para.w, 251.0)
+        approx(para.h, 40.0)
+        assert_true(face.h >= md.h + 16.0)
+        approx(face.h, 96.0)
+        approx(lane.h, 96.0)
+
+
+def test_short_bubble_shrink_wraps_in_clamped_column() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var n = build_bubble(st, 2, True, False)
+    st.finish_flatten()
+    st.set_leaf_measure(LeafMeasure(measure_bubble_short))
+    compute_layout(st, n[0], asz_max_content())
+    var face = st.box_layout(n[2])
+    approx(face.w, 104.0)
+    approx(face.h, 36.0)
+    approx(face.x, 191.0)
+
+
+def test_remeasured_column_preserves_zero_basis_sibling_content_height() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var para = add_node(st, 10, LayoutStyle.rune_base(FlexDirection.Row), List[SlotId](), PARA_IDX)
+    var wide = add_node(st, 12, fixed_style(600.0, 40.0), List[SlotId]())
+    var body_s = LayoutStyle.rune_base(FlexDirection.Column)
+    body_s.set_width(pct(1.0))
+    body_s.set_flex_shrink(1.0)
+    body_s.set_min_width(px(0.0))
+    var body = add_node(st, 9, body_s^, kids(para, wide))
+    var marker = add_leaf(st, 8, fixed_style(20.0, 16.0))
+    var row_s = LayoutStyle.rune_base(FlexDirection.Row)
+    row_s.set_width(pct(1.0))
+    var row = add_node(st, 7, row_s^, kids(marker, body))
+    var md_s = LayoutStyle.rune_base(FlexDirection.Column)
+    md_s.set_width(pct(1.0))
+    var md = add_node(st, 6, md_s^, kids(row))
+    var face_s = LayoutStyle.rune_base(FlexDirection.Column)
+    face_s.set_max_width(pct(1.0))
+    face_s.set_pad_left(12.0)
+    face_s.set_pad_right(12.0)
+    face_s.set_pad_top(8.0)
+    face_s.set_pad_bottom(8.0)
+    var face = add_node(st, 5, face_s^, kids(md))
+    var sib_leaf = add_leaf(st, 21, fixed_style(50.0, 20.0))
+    var sib_s = LayoutStyle.rune_base(FlexDirection.Column)
+    sib_s.set_flex_basis(px(0.0))
+    sib_s.set_flex_grow(1.0)
+    sib_s.set_flex_shrink(1.0)
+    sib_s.set_min_height(px(0.0))
+    var sib = add_node(st, 20, sib_s^, kids(sib_leaf))
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_width(px(295.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 4, lane_s^, kids(face, sib))
+    st.finish_flatten()
+    st.set_leaf_measure(LeafMeasure(measure_bubble_full))
+    compute_layout(st, lane, asz_max_content())
+    approx(st.box_layout(face).h, 96.0)
+    approx(st.box_layout(sib).h, 20.0)
+    approx(st.box_layout(lane).h, 116.0)
 
 
 def main() raises:
