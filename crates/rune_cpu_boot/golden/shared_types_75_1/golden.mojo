@@ -5,7 +5,7 @@ identical. Run by run.sh in this directory."""
 
 from rune_cpu_boot.shared_types_75_1 import (
     TILE_W, TILE_H, TOP, DEFAULT_CACHE_BUDGET, MAX_INLINE_CUTOUT_HOLES, I4, Show, Layer, CacheKey, CacheRef,
-    LayerCache, Bins, Pool, InlineCutoutSpec, detect_inline_cutouts, layer_counts,
+    LayerCache, Bins, Pool, InlineCutoutSpec, CacheEntry, detect_inline_cutouts, layer_counts,
 )
 from rune_paint.types import V4
 from rune_paint.instance import Instance
@@ -108,3 +108,21 @@ def main() raises:
     var out2 = List[InlineCutoutSpec]()
     detect_inline_cutouts(three, none, out2)
     print("detect_none", len(out2), show_name(none[0].show))
+    var t = Turn(
+        SIMD[DType.float32, 2](0, 1), SIMD[DType.float32, 2](5, 6), I4(0, 0, 64, 32),
+        SIMD[DType.float32, 2](2.5, -2.0), True,
+    )
+    print("turn_cs", Int(t.cs[0]), Int(t.cs[1]))
+    print("turn_pivot", Int(t.pivot[0]), Int(t.pivot[1]))
+    print("turn_target", Int(t.target[0]), Int(t.target[1]), Int(t.target[2]), Int(t.target[3]))
+    print("turn_offset", Int(t.offset[0]), Int(t.offset[1]))
+    print("turn_unrotated", Int(t.unrotated))
+
+    var e = CacheEntry(CacheKey(7, 9), 3, 16, 8, List[UInt8](), True, False, 0, 5)
+    print("entry_key", e.key.node_id, e.key.signature)
+    print("entry_generation", e.generation)
+    print("entry_size", e.width, e.height)
+    print("entry_opaque", Int(e.opaque))
+    print("entry_has_glyphs", Int(e.has_glyphs))
+    print("entry_last_used", e.last_used)
+    print("entry_bytes", e.bytes())

@@ -8,8 +8,8 @@
 
 use rune_core::BlendMode;
 use rune_cpu_boot::bin::cutout::{detect_inline_cutouts, MAX_INLINE_CUTOUT_HOLES};
-use rune_cpu_boot::bin::{layer_counts, Bins, Layer, Show, TILE_H, TILE_W, TOP};
-use rune_cpu_boot::cache::{CacheKey, CacheRef, LayerCache, DEFAULT_CACHE_BUDGET};
+use rune_cpu_boot::bin::{layer_counts, Bins, Layer, Show, Turn, TILE_H, TILE_W, TOP};
+use rune_cpu_boot::cache::{CacheEntry, CacheKey, CacheRef, LayerCache, DEFAULT_CACHE_BUDGET};
 use rune_cpu_boot::Pool;
 use rune_paint::Instance;
 
@@ -134,4 +134,26 @@ fn main() {
     let mut out = Vec::new();
     detect_inline_cutouts(&instances, &mut layers, &mut out);
     println!("detect_none {} {}", out.len(), show_name(layers[0].show));
+
+    let t = Turn {
+        cs: [0.0, 1.0],
+        pivot: [5.0, 6.0],
+        target: [0, 0, 64, 32],
+        offset: [2.5, -2.0],
+        unrotated: true,
+    };
+    println!("turn_cs {} {}", t.cs[0] as i64, t.cs[1] as i64);
+    println!("turn_pivot {} {}", t.pivot[0] as i64, t.pivot[1] as i64);
+    println!("turn_target {} {} {} {}", t.target[0], t.target[1], t.target[2], t.target[3]);
+    println!("turn_offset {} {}", t.offset[0] as i64, t.offset[1] as i64);
+    println!("turn_unrotated {}", t.unrotated as u8);
+
+    let e = CacheEntry::sample();
+    println!("entry_key {} {}", e.key.0, e.key.1);
+    println!("entry_generation {}", e.generation);
+    println!("entry_size {} {}", e.width, e.height);
+    println!("entry_opaque {}", e.opaque as u8);
+    println!("entry_has_glyphs {}", e.has_glyphs as u8);
+    println!("entry_last_used {}", e.last_used);
+    println!("entry_bytes {}", e.bytes());
 }
