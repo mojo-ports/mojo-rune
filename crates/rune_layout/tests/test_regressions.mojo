@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
 
-Ported: 11 of 16: p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+Ported: 12 of 16: p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
 fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
 nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
 p1_08 (scroll cull bails out on conflicting flex-basis and relative inset; nested list_top), p1_09 (block content-box
@@ -13,7 +13,6 @@ Deviation: p1_08 leaves use the testkit `add_node` convention (sync index = key)
 
 Not ported (reason):
   - p1_01_hide_show_clears_descendant_caches...: needs `has_cached_layout` (the cache API is added by 60.11 to 60.16).
-  - p2_03: uniform-grid incremental path needs the store's uniform-grid cache (60.11).
   - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
   - p2_04_detailed_grid_info_...: needs `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
   - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
@@ -22,7 +21,7 @@ Not ported (reason):
 from std.testing import assert_false, assert_true, TestSuite
 from rune_layout.geom import Line, asz_max_content
 from rune_layout.length import GridTrack, GridPlacement
-from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow
+from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow, AlignItems, AlignItemsKeyword
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
 from rune_layout.solver import compute_layout
@@ -331,6 +330,52 @@ def test_p1_08_scroll_cull_rejects_unsupported_and_computes_list_top() raises:
     compute_layout(st3, vp, asz_max_content())
     assert_true(st3.scroll_cull_targets[0].has_result)
     approx(st3.scroll_cull_targets[0].result.list_top, 30)
+
+
+def _build_shrink_scene(mut st: LayoutStore, big: Bool) raises -> SlotId:
+    """Rebuilds the p2_03 scene on the same store: a 2x1 scroll grid whose first cell is big or small."""
+    st.begin_commit()
+    var m = st.begin_children()
+    var w0 = Float32(250.0) if big else Float32(40.0)
+    var h0 = Float32(180.0) if big else Float32(20.0)
+    var s0 = fixed_style(w0, h0)
+    s0.set_align_self(AlignItems.new(AlignItemsKeyword.Start))
+    s0.set_justify_self(AlignItems.new(AlignItemsKeyword.Start))
+    var r0 = st.sync_node(2, 1, s0^, False, 0, False, m, False)
+    var m2 = st.begin_children()
+    var s1 = fixed_style(30, 15)
+    s1.set_align_self(AlignItems.new(AlignItemsKeyword.Start))
+    s1.set_justify_self(AlignItems.new(AlignItemsKeyword.Start))
+    var r1 = st.sync_node(3, 2, s1^, False, 0, False, m2, False)
+    var rm = st.begin_children()
+    st.push_child(r0.slot)
+    st.push_child(r1.slot)
+    var gs = fixed_style(200, 100)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(100.0), Float32(0.0)))
+    cols.append((Float32(100.0), Float32(0.0)))
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(50.0), Float32(0.0)))
+    gs.set_grid_columns(cols)
+    gs.set_grid_rows(rows)
+    gs.set_overflow(Overflow.Scroll, Overflow.Scroll)
+    var root = st.sync_node(1, 0, gs^, False, 0, False, rm, r0.changed or r1.changed).slot
+    st.finish_flatten()
+    return root
+
+
+def test_p2_03_uniform_grid_shrink_recomputes_overflow_bounds() raises:
+    var st = LayoutStore()
+    var root = _build_shrink_scene(st, True)
+    compute_layout(st, root, asz_max_content())
+    approx(st.content_size(root).width, 250)
+    approx(st.content_size(root).height, 180)
+
+    var root2 = _build_shrink_scene(st, False)
+    compute_layout(st, root2, asz_max_content())
+    # Cell 1 is at x=100..130, y=0..15; cell 0 is at x=0..40, y=0..20.
+    approx(st.content_size(root2).width, 130)
+    approx(st.content_size(root2).height, 20)
 
 
 def main() raises:
