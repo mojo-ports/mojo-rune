@@ -1,0 +1,12 @@
+[package]
+name = "lottie-zip-driver"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone root: this driver is not a member of the upstream workspace.
+[workspace]
+
+[dependencies]
+# Relative path from this directory to the upstream crate (five levels up to the port root).
+rune-vector = { path = "../../../../../upstream/src/crates/rune-vector" }

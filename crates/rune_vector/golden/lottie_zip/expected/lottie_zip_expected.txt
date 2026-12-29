@@ -1,0 +1,49 @@
+file bad_manifest.lottie
+open ERR
+file good_deflate.lottie
+open ok
+ids a,b
+default a
+entries 4
+entry manifest.json
+entry animations/a.json
+entry animations/b.json
+entry images/pixel.png
+anim a len 19368 hash 463365956
+anim b len 15866 hash 158454259
+image images/pixel.png len 86 hash 344882775
+file good_stored.lottie
+open ok
+ids a,b
+default a
+entries 4
+entry manifest.json
+entry animations/a.json
+entry animations/b.json
+entry images/pixel.png
+anim a len 19368 hash 463365956
+anim b len 15866 hash 158454259
+image images/pixel.png len 86 hash 344882775
+file missing_animation.lottie
+open ok
+ids zz
+default zz
+entries 2
+entry manifest.json
+entry animations/a.json
+anim zz ERR
+file no_initial.lottie
+open ok
+ids a,b
+default a
+entries 3
+entry manifest.json
+entry animations/a.json
+entry animations/b.json
+anim a len 19368 hash 463365956
+anim b len 15866 hash 158454259
+file not_zip.lottie
+open ERR
+file traversal.lottie
+open ERR
+total files=7

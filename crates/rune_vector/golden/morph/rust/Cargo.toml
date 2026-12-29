@@ -1,0 +1,15 @@
+[package]
+name = "morph_golden"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-core = { path = "../../../../../upstream/src/crates/rune-core" }
+rune-motion = { path = "../../../../../upstream/src/crates/rune-motion" }
+rune-shape = { path = "../../../../../upstream/src/crates/rune-shape" }
+
+[features]
+default = []
+json = []
+
+[workspace]
