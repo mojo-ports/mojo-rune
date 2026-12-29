@@ -6,7 +6,7 @@ from std.pathlib import Path
 from std.memory import bitcast
 from rune_mermaid.canvas.cut import Point, Rect
 from rune_mermaid.layout.layered import GCluster, GEdge, Graph, LoopSlot, Spacing
-from rune_mermaid.layout.layered.mod import layout
+from rune_mermaid.layout.layered.mod import PlaceResult, layout, place
 from rune_mermaid.layout.route.curve import (
     anchor_slopes, along, curve_with_slopes, sample_points, seg_dist, straddles,
 )
@@ -58,6 +58,39 @@ def _pt(a: String, b: String) -> Point:
     return Point(_parse_hex(a), _parse_hex(b))
 
 
+def _emit_pass(tag: String, idx: Int, res: PlaceResult, mut out: String):
+    """Prints one layout pass: the header line `tag idx`, then its placement or NONE."""
+    out += tag + " " + String(idx) + "\n"
+    if not res.ok:
+        out += "NONE\n"
+        return
+    var placed = res.placed.copy()
+    out += "C"
+    for c in placed.centers:
+        out += " " + _hex8(c[0]) + " " + _hex8(c[1])
+    out += "\n"
+    for i in range(len(placed.paths)):
+        var path = placed.paths[i].copy()
+        out += "P " + String(i) + " " + String(len(path))
+        for q in path:
+            out += " " + _hex8(q[0]) + " " + _hex8(q[1])
+        out += "\n"
+    for i in range(len(placed.labels)):
+        if placed.labels[i]:
+            var q = placed.labels[i].value()
+            out += "L " + String(i) + " 1 " + _hex8(q[0]) + " " + _hex8(q[1]) + "\n"
+        else:
+            out += "L " + String(i) + " 0\n"
+    for i in range(len(placed.loops)):
+        if placed.loops[i]:
+            out += "O " + String(i) + " 1 " + String(placed.loops[i].value().side) + " " + _hex8(placed.loops[i].value().offset) + " " + _hex8(placed.loops[i].value().rail) + "\n"
+        else:
+            out += "O " + String(i) + " 0\n"
+    for i in range(len(placed.clusters)):
+        var b = placed.clusters[i]
+        out += "B " + String(i) + " " + _hex8(b[0]) + " " + _hex8(b[1]) + " " + _hex8(b[2]) + " " + _hex8(b[3]) + "\n"
+
+
 def main() raises:
     var args = argv()
     var text = Path(String(args[1])).read_text()
@@ -102,36 +135,10 @@ def main() raises:
                 var on1 = _parse_int(tok[p]) != 0; p += 1
                 edges.append(GEdge(src, dst, has_label, label, minlen, invisible, on0, on1))
             var g = Graph(sizes^, edges^, node_cluster^, clusters^, across, flip, turned)
-            out += "G " + String(idx) + "\n"
-            var res = layout(g, sp)
-            if not res.ok:
-                out += "NONE\n"
-                continue
-            var placed = res.placed.copy()
-            out += "C"
-            for c in placed.centers:
-                out += " " + _hex8(c[0]) + " " + _hex8(c[1])
-            out += "\n"
-            for i in range(len(placed.paths)):
-                var path = placed.paths[i].copy()
-                out += "P " + String(i) + " " + String(len(path))
-                for q in path:
-                    out += " " + _hex8(q[0]) + " " + _hex8(q[1])
-                out += "\n"
-            for i in range(len(placed.labels)):
-                if placed.labels[i]:
-                    var q = placed.labels[i].value()
-                    out += "L " + String(i) + " 1 " + _hex8(q[0]) + " " + _hex8(q[1]) + "\n"
-                else:
-                    out += "L " + String(i) + " 0\n"
-            for i in range(len(placed.loops)):
-                if placed.loops[i]:
-                    out += "O " + String(i) + " 1 " + String(placed.loops[i].value().side) + " " + _hex8(placed.loops[i].value().offset) + " " + _hex8(placed.loops[i].value().rail) + "\n"
-                else:
-                    out += "O " + String(i) + " 0\n"
-            for i in range(len(placed.clusters)):
-                var b = placed.clusters[i]
-                out += "B " + String(i) + " " + _hex8(b[0]) + " " + _hex8(b[1]) + " " + _hex8(b[2]) + " " + _hex8(b[3]) + "\n"
+            var first = layout(g, sp)
+            _emit_pass("G", idx, first, out)
+            if first.ok:
+                _emit_pass("H", idx, place(g, sp, True, first.memo), out)
         elif tok[0] == "C":
             var k = _parse_int(tok[p]); p += 1
             var anchors = List[Point]()

@@ -2,8 +2,9 @@
 // Golden printer for layout::layered (public `layout`) and layout::route::curve.
 // Build: rustc -O -o <bin> rust_driver_main.rs  (see run.sh). Run: <bin> <corpus>.
 // The upstream files are compiled in place through #[path]. Two stand-ins replace code this
-// part does not own: `steady` (no streaming build is active, so `layout` places with no held
-// memo and records nothing) and `canvas` (the three helpers curve.rs imports, copied verbatim).
+// part does not own: `steady` (a pass with no held memo, then a pass holding to the first pass's
+// memo, which is what a streaming build does) and `canvas` (the three helpers curve.rs imports,
+// copied verbatim).
 extern crate alloc;
 
 #[path = "../../../../upstream/src/crates/rune-alloc/src/sort.rs"]
@@ -32,8 +33,20 @@ mod layout {
             pub along: Vec<Option<f32>>,
             pub depth: Vec<f32>,
         }
+        // The driver sets HELD before a second pass, and LAST keeps the memo the placer made.
+        thread_local! {
+            pub(crate) static HELD: std::cell::RefCell<Option<Memo>> = const { std::cell::RefCell::new(None) };
+            pub(crate) static LAST: std::cell::RefCell<Option<Memo>> = const { std::cell::RefCell::new(None) };
+        }
         pub(crate) fn layout<T>(_ids: &[String], f: impl FnOnce(Option<&Memo>) -> Option<(T, Memo)>) -> Option<T> {
-            f(None).map(|(t, _)| t)
+            let held = HELD.with(|h| h.borrow().clone());
+            match f(held.as_ref()) {
+                Some((t, m)) => {
+                    LAST.with(|l| *l.borrow_mut() = Some(m));
+                    Some(t)
+                }
+                None => None,
+            }
         }
     }
     #[path = "../../../../upstream/src/crates/rune-mermaid/src/layout/order.rs"]
@@ -46,6 +59,7 @@ mod layout {
 mod curve;
 
 use layout::layered::{self, Graph, GCluster, GEdge, Spacing, LoopSide};
+use layout::steady;
 
 fn hx(v: f32) -> String {
     format!("{:08x}", v.to_bits())
@@ -121,8 +135,19 @@ fn main() {
                 flip,
                 turned,
             };
-            out.push_str(&format!("G {idx}\n"));
-            match layered::layout(&g, &sp) {
+            // Pass 1 places with no held memo; pass 2 holds to pass 1's memo (a streaming build
+            // of the same source). Pass 2 is skipped when pass 1 places nothing.
+            let mut passes = Vec::new();
+            steady::LAST.with(|l| *l.borrow_mut() = None);
+            passes.push(("G", layered::layout(&g, &sp)));
+            if let Some(m) = steady::LAST.with(|l| l.borrow_mut().take()) {
+                steady::HELD.with(|h| *h.borrow_mut() = Some(m));
+                passes.push(("H", layered::layout(&g, &sp)));
+                steady::HELD.with(|h| *h.borrow_mut() = None);
+            }
+            for (tag, res) in passes {
+            out.push_str(&format!("{tag} {idx}\n"));
+            match res {
                 None => out.push_str("NONE\n"),
                 Some(p) => {
                     out.push_str("C");
@@ -161,6 +186,7 @@ fn main() {
                         out.push_str(&format!("B {i} {} {} {} {}\n", hx(b[0]), hx(b[1]), hx(b[2]), hx(b[3])));
                     }
                 }
+            }
             }
         } else if kind == "C" {
             let k = num(next()) as usize;
