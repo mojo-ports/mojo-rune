@@ -25,13 +25,14 @@ def parse_hex(s: StringSpan) -> UInt32:
     return v
 
 
-def parse_scene(text: String) raises -> Tuple[Int, Int, V4, List[Instance], Bool, List[List[UInt8]]]:
+def parse_scene(text: String) raises -> Tuple[Int, Int, V4, List[Instance], Bool, List[List[UInt8]], Bool]:
     var lines = text.split("\n")
     var head = lines[0].split(" ")
     var w = Int(head[0])
     var h = Int(head[1])
     var clear = V4(Float32(Float64(String(head[2]))), Float32(Float64(String(head[3]))), Float32(Float64(String(head[4]))), Float32(Float64(String(head[5]))))
     var dither = len(head) > 6 and (Int(head[6]) & 1) != 0
+    var lcd = len(head) > 6 and (Int(head[6]) & 2) != 0
     var insts = List[Instance]()
     var pages = List[List[UInt8]]()
     for n in range(1, len(lines)):
@@ -60,7 +61,7 @@ def parse_scene(text: String) raises -> Tuple[Int, Int, V4, List[Instance], Bool
             V4(f[0], f[1], f[2], f[3]), V4(f[4], f[5], f[6], f[7]), V4(f[8], f[9], f[10], f[11]), V4(f[12], f[13], f[14], f[15]),
             V4(f[16], f[17], f[18], f[19]), V4(f[20], f[21], f[22], f[23]), V4(f[24], f[25], f[26], f[27]), u,
         ))
-    return (w, h, clear, insts^, dither, pages^)
+    return (w, h, clear, insts^, dither, pages^, lcd)
 
 
 def main() raises:
@@ -69,7 +70,7 @@ def main() raises:
     with open(String(args[1]), "r") as fh:
         text = fh.read()
     var scene = parse_scene(text)
-    var buf = paint(scene[3], scene[0], scene[1], scene[2], scene[4], glyph_pages=scene[5])
+    var buf = paint(scene[3], scene[0], scene[1], scene[2], scene[4], glyph_pages=scene[5], lcd=scene[6])
     write_bytes(String(args[2]), buf)
     if len(args) > 3:
         write_png_bgra(String(args[3]), buf, scene[0], scene[1])

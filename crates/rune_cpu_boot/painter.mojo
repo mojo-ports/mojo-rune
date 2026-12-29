@@ -14,12 +14,12 @@ spatial nodes, tile binning/threads, scroll/damage/caches.
 """
 from std.math import floor, isfinite, isnan
 from rune_paint.types import V4
-from rune_cpu_boot.glyph_fill import ATLAS_SIZE, Pow, atlas_coord
+from rune_cpu_boot.glyph_fill import ATLAS_SIZE, LCD_MEAN_EPSILON, Pow, atlas_coord
 from rune_paint.shader_consts import FLAG_ON_THRESHOLD
 from rune_paint.instance import Instance, Kind
 from rune_cpu_boot.shade import boxes_dithered
 from rune_cpu_boot.clip import Clip
-from rune_cpu_boot.blend import q, clear_pixel, over_rgba
+from rune_cpu_boot.blend import q, clear_pixel, over_rgba, over_lcd
 from rune_cpu_boot.solid import Span, interior, clip_span, clip_row_span, centres, intersect
 from rune_cpu_boot.fp16 import f16x4, sanitize_layer_rgba, unit_opacity
 from rune_cpu_boot.layers import plan_layers, LayerPlan, I4, HIDDEN, FLAT, RENDER
@@ -88,6 +88,10 @@ struct Canvas(Movable):
         var at = y * self.w + x
         var d = self.layers[self.depth - 1][at]
         self.layers[self.depth - 1][at] = f16x4(sanitize_layer_rgba(mode.blend_premul_f32(cc, d)))
+
+    def blend_lcd(mut self, x: Int, y: Int, c: V4, k: V4):
+        """A subpixel glyph pixel blended by channel into the Bgra8 target (depth 0 only)."""
+        over_lcd(self.buf, (y * self.w + x) * 4, c, k)
 
     def blend_bgra(mut self, x: Int, y: Int, c: V4, mode: BlendMode):
         var at = (y * self.w + x) * 4
@@ -205,10 +209,12 @@ def _close_layer(mut cv: Canvas, plan: LayerPlan, begin: Instance, rin: I4):
 def paint(
     instances: List[Instance], width: Int, height: Int, clear: V4, dither: Bool = False,
     srgb_blend: Bool = True, glyph_pages: List[List[UInt8]] = List[List[UInt8]](),
+    lcd: Bool = False,
 ) -> List[UInt8]:
     """Paints `instances` into a fresh `width x height` target cleared to the premultiplied RGBA
     `clear`; returns B, G, R, A bytes (row 0 at the top, tightly packed). Glyph pages contain
-    row-major coverage bytes with a stride of `ATLAS_SIZE`, indexed by `params[2]`."""
+    row-major coverage bytes with a stride of `ATLAS_SIZE`, indexed by `params[2]`. `lcd` is the
+    frame's `Scene::lcd` (subpixel text blends by channel at depth 0)."""
     var cv = Canvas(width, height)
     var px = clear_pixel(clear)
     for k in range(width * height):
@@ -250,7 +256,8 @@ def paint(
         if r[2] <= r[0] or r[3] <= r[1]:
             continue
         if kind == Kind.Glyph:
-            if i.params[0] != 0.0 or i.uv[2] > 0.0 or i.radii[0] > FLAG_ON_THRESHOLD or i.radii[3] > 0.0:
+            # Filtered (turned or scaled) glyphs are not ported yet.
+            if i.params[0] != 0.0 or i.uv[2] > 0.0 or i.radii[3] > 0.0:
                 continue
             var page = i.params[2]
             if isnan(page) or page < 0.0:
@@ -259,7 +266,11 @@ def paint(
                 continue
             ref mask = glyph_pages[Int(page)]
             var table = gamma.index(i.params[3])
-            _draw_glyph(cv, i, r, mask, gamma.tables[table].channel)
+            if i.radii[0] > FLAG_ON_THRESHOLD:
+                gamma.ensure_lcd(table, i.params[3])
+                _draw_glyph_lcd(cv, i, r, mask, gamma.tables[table].channel, gamma.tables[table].lcd_mean, lcd)
+            else:
+                _draw_glyph(cv, i, r, mask, gamma.tables[table].channel)
         else:
             _draw(cv, i, kind, r, dither and cv.depth == 0, srgb_blend)
     return cv.buf.copy()
@@ -305,6 +316,62 @@ def _draw_glyph(mut cv: Canvas, i: Instance, r: I4, mask: List[UInt8], gamma: Li
                 var px = Float32(x) + 0.5
                 var alpha = row_alpha if px >= whole.a and px <= whole.b else clip.alpha(px, py)
                 cv.put(x, y, i.fill * cov * alpha)
+
+
+def _lcd_texel(mask: List[UInt8], rows: Int, x: Int, y: Int) -> Int:
+    """A mask byte, or 0 outside the atlas (glyph.rs `load`)."""
+    if x < 0 or y < 0 or x >= ATLAS_SIZE or y >= rows:
+        return 0
+    return Int(mask[y * ATLAS_SIZE + x])
+
+
+def _draw_glyph_lcd(
+    mut cv: Canvas, i: Instance, r: I4, mask: List[UInt8], channel: List[Float32],
+    lcd_mean: List[Float32], subpixel: Bool,
+):
+    """An unfiltered glyph from its LCD subpixel mask (glyph.rs `glyph_lcd_px`): three texels a
+    pixel. At depth 0 of a subpixel frame each channel blends with its own coverage; elsewhere the
+    pixel takes the mean coverage in grayscale."""
+    var clip = Clip.of(i)
+    var uv0 = atlas_coord(i.uv[0])
+    var rows = len(mask) // ATLAS_SIZE
+    var by_channel = subpixel and cv.depth == 0
+    for y in range(Int(r[1]), Int(r[3])):
+        var py = Float32(y) + 0.5
+        var ty = atlas_coord(i.uv[1]) + atlas_coord(floor(py - i.rect[1]))
+        if ty < 0 or ty >= rows:
+            continue
+        var whole = clip_span(clip, py)
+        var row_alpha = Float32(1.0)
+        if whole.is_empty():
+            var rs = clip_row_span(clip, py)
+            whole = rs.span
+            if not whole.is_empty():
+                row_alpha = rs.row_alpha
+        if row_alpha <= 0.0:
+            continue
+        for x in range(Int(r[0]), Int(r[2])):
+            var px = Float32(x) + 0.5
+            var tx = uv0 + atlas_coord(floor(px - i.rect[0])) * 3
+            var c0 = _lcd_texel(mask, rows, tx, ty)
+            var c1 = _lcd_texel(mask, rows, tx + 1, ty)
+            var c2 = _lcd_texel(mask, rows, tx + 2, ty)
+            if c0 == 0 and c1 == 0 and c2 == 0:
+                continue
+            var a = row_alpha if (px >= whole.a and px <= whole.b) else clip.alpha(px, py)
+            var mean = lcd_mean[c0 + c1 + c2]
+            var kc = V4(channel[c0], channel[c1], channel[c2], 0.0)
+            if by_channel:
+                if not (mean >= LCD_MEAN_EPSILON):
+                    continue
+                var f = i.fill * a
+                cv.blend_lcd(
+                    x, y,
+                    V4(f[0] * kc[0], f[1] * kc[1], f[2] * kc[2], f[3] * mean),
+                    V4(f[3] * kc[0], f[3] * kc[1], f[3] * kc[2], 0.0),
+                )
+            else:
+                cv.put(x, y, i.fill * mean * a)
 
 
 def _draw(mut cv: Canvas, i: Instance, kind: Kind, r: I4, dither: Bool, srgb_blend: Bool):

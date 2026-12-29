@@ -350,7 +350,7 @@ def glyph(rect, uv=(0, 0), fill=(1, 1, 1, 1), exponent=1, page=0, clip=NO_CLIP, 
     return inst(rect, fill=fill, params=(0, GLYPH, page, exponent), uv=(*uv, 0, 0), clip=clip, fade=fade)
 
 
-def glyph_scenes():
+def glyph_masks():
     # Sparse and dense coverage mixtures, including the quantization endpoints.
     masks = [
         (page, 0, y, [0 if (x + y) % 7 == 0 else (x * 13 + y * 23 + page * 91) % 256
@@ -359,6 +359,77 @@ def glyph_scenes():
     ]
     masks.extend((0, 2043, y, [0, 64, 128, 220, 255]) for y in range(20))
     masks.extend((1, 0, y, [255, 128, 32, 255] * 4) for y in range(2044, 2048))
+    return masks
+
+
+# Header flag bit 1 turns dithering on; bit 2 draws LCD subpixel text (`Scene::lcd`).
+FLAG_LCD = 2
+
+
+def lcd_glyph(rect, uv=(0, 0), fill=(1, 1, 1, 1), exponent=1, page=0, clip=NO_CLIP, fade=(0, 0, 0, 0)):
+    """An unfiltered subpixel glyph: radii.x is the LCD flag, the mask holds three texels a pixel."""
+    return inst(rect, radii=(1, 0, 0, 0), fill=fill, params=(0, GLYPH, page, exponent), uv=(*uv, 0, 0), clip=clip, fade=fade)
+
+
+def lcd_glyph_scenes():
+    masks = glyph_masks()
+    faint = premul(0.8, 0.38, 0.14, 0.53)
+    ink = premul(0.17, 0.74, 0.91, 0.87)
+    clip = [26.25, 23.75, 59.5, 39.25]
+    origin = [20, 20, 64, 44]
+    yield "lcd_rest", [lcd_glyph((13, 11, 13, 20))], masks, FLAG_LCD
+    yield "lcd_fractional", [
+        lcd_glyph((19.75, 11.25, 8.9, 16.5), (3, 2), fill=faint),
+        lcd_glyph((39.125, 21.875, 6.75, 16.5), (5, 1), page=1, fill=ink),
+    ], masks, FLAG_LCD
+    yield "lcd_gamma", [
+        lcd_glyph((2 + k * 10, 2 + j * 9, 8, 8), (k, j), fill=ink, exponent=e)
+        for j in range(3) for k, e in enumerate([0.25, 0.69, 1.0, 1.45, 2.2, 4.0, 0.0, -0.25])
+    ], masks, FLAG_LCD
+    yield "lcd_gamma_cache", [
+        lcd_glyph((3 + (k % 7) * 12, 2 + (k // 7) * 8, 9, 8), (7, 6), fill=faint, exponent=e, page=k % 2)
+        for k, e in enumerate([0.4 + n / 10 for n in range(23)] + [0.4, 0.5, 1.0, 1.3, 2.2])
+    ], masks, FLAG_LCD
+    yield "lcd_clip", [
+        lcd_glyph((20, 20, 13, 24), fill=faint, exponent=0.69, clip=clip,
+                  fade=fade_word((5, 8, -7, 6), origin, clip, 7)),
+        lcd_glyph((12.5, 22, 13, 24), fill=ink, exponent=1.55,
+                  clip=[14.75, 24.25, 35.75, 44.25]),
+    ], masks, FLAG_LCD
+    yield "lcd_vertical_fade", [
+        lcd_glyph((3, 2, 13, 20), fill=ink, exponent=0.72,
+                  clip=[0, 3.75, 55, 21.25],
+                  fade=fade_word((0, -7.125, 0, 5.75), (0, 1, 55, 24), [0, 3.75, 55, 21.25])),
+    ], masks, FLAG_LCD
+    yield "lcd_translucent", [
+        inst((11, 10, 47, 35), radii=(5, 5, 5, 5), fill=faint),
+        lcd_glyph((14, 15, 13, 20), fill=ink, exponent=0.81),
+        lcd_glyph((19, 18, 13, 20), fill=faint, exponent=1.29, page=1),
+        lcd_glyph((15, 15, 13, 20), fill=faint, exponent=2.7),
+    ], masks, FLAG_LCD | 1
+    yield "lcd_layer", [
+        layer((8, 8, 63, 35), 0.65),
+        lcd_glyph((10, 10, 13, 20), fill=ink, exponent=1.67),
+        lcd_glyph((19, 15, 13, 20), fill=faint, exponent=0.72, page=1),
+        end_layer(),
+    ], masks, FLAG_LCD
+    yield "lcd_additive", [
+        layer((8, 8, 63, 35), 0.62, additive=True),
+        lcd_glyph((12, 11, 13, 20), fill=ink, exponent=0.73),
+        lcd_glyph((16, 12, 13, 20), fill=ink, exponent=1.21, page=1),
+        lcd_glyph((20, 14, 13, 20), fill=faint, exponent=1.33),
+        end_layer(),
+    ], masks, FLAG_LCD
+    yield "lcd_atlas_edges", [
+        lcd_glyph((-3.5, 7, 8, 22), (-5, -5), fill=ink),
+        lcd_glyph((28.25, 11, 9, 17), (2043, 2), fill=faint),
+        lcd_glyph((55, 20, 7, 20), (-1, 2044), page=1),
+        lcd_glyph((5, 35, 12, 15), (58, 60), page=1),
+    ], masks, FLAG_LCD
+
+
+def glyph_scenes():
+    masks = glyph_masks()
     faint = premul(0.8, 0.38, 0.14, 0.53)
     ink = premul(0.17, 0.74, 0.91, 0.87)
     clip = [26.25, 23.75, 59.5, 39.25]
@@ -432,5 +503,5 @@ if __name__ == "__main__":
     scenes["dither_layers"] = scene_layers()
     for name, (w, h, clear, insts) in scenes.items():
         write("%s/%s.scene" % (d, name), w, h, clear, insts, flags.get(name, 0))
-    for name, insts, masks, flag in glyph_scenes():
+    for name, insts, masks, flag in [*glyph_scenes(), *lcd_glyph_scenes()]:
         write("%s/%s.scene" % (d, name), 90, 52, [0.12, 0.08, 0.175, 0.6], insts, flag, masks)

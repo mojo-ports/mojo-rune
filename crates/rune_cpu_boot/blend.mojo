@@ -50,3 +50,21 @@ def over_rgba(mut buf: List[UInt8], at: Int, c: V4):
     buf[at + 1] = q(g + Float32(buf[at + 1]) * keep)
     buf[at + 2] = q(r + Float32(buf[at + 2]) * keep)
     buf[at + 3] = q(a + Float32(buf[at + 3]) * keep)
+
+
+def over_lcd(mut buf: List[UInt8], at: Int, c: V4, k: V4):
+    """Blends a subpixel source over the B, G, R, A pixel at byte offset `at` (blend.rs
+    `over_lcd_px`): `c` is premultiplied R, G, B, A (0..=1) and `k` the per-channel coverage R, G, B
+    (`k[3]` unused), so each colour channel keeps `1 - k` of what is under it."""
+    var s0 = steps(c[2])
+    var s1 = steps(c[1])
+    var s2 = steps(c[0])
+    var s3 = steps(c[3])
+    var keep0 = 1.0 - steps(k[2]) / 255.0
+    var keep1 = 1.0 - steps(k[1]) / 255.0
+    var keep2 = 1.0 - steps(k[0]) / 255.0
+    var keep3 = 1.0 - s3 / 255.0
+    buf[at] = q(s0 + Float32(buf[at]) * keep0)
+    buf[at + 1] = q(s1 + Float32(buf[at + 1]) * keep1)
+    buf[at + 2] = q(s2 + Float32(buf[at + 2]) * keep2)
+    buf[at + 3] = q(s3 + Float32(buf[at + 3]) * keep3)
