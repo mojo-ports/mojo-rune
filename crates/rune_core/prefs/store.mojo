@@ -5,11 +5,17 @@
 Mojo 1.3 cannot hold an upstream Box<dyn StringStore>, so this port uses a concrete, copyable
 StringStore value. Passing it into Prefs transfers an owned snapshot; callers can take a snapshot
 back from Prefs, modify it, and install that value in another Prefs handle.
+
+The two error classifiers `classify_js_storage_error` and `classify_storage_message` (string-only, over
+`prefs/web_storage.mojo`) map storage failures to `PrefsError`. `LocalStorage` (wasm32 only) has no native
+equivalent and is not ported.
 """
 
 from std.collections import Optional
 from rune_core.dirs import sanitize
 from rune_core.prefs.value import PrefsEntries, parse_map_str
+from rune_core.prefs.mod import PrefsError, ERR_QUOTA, ERR_BLOCKED, ERR_IO
+from rune_core.prefs.web_storage import StorageErrorKind, classify_js_storage_kind, classify_storage_message_kind
 
 
 def key(app_id: String) -> String:
@@ -123,3 +129,23 @@ struct Keyed(Copyable, Movable):
 
     def replace_store(mut self, var store: StringStore):
         self.store = store^
+
+
+def _kind_to_prefs_error(kind: StorageErrorKind, detail: String) -> PrefsError:
+    if kind == StorageErrorKind.QuotaExceeded:
+        return PrefsError(ERR_QUOTA, detail)
+    if kind == StorageErrorKind.Blocked:
+        return PrefsError(ERR_BLOCKED, detail)
+    # Upstream wraps the detail in io::Error::other; the port keeps the text as the message.
+    return PrefsError(ERR_IO, detail)
+
+
+def classify_js_storage_error(name: Optional[String], code: Optional[UInt32], detail: String) -> PrefsError:
+    """Classifies a web `Storage` exception (JS `DOMException` name, legacy code, detail text)
+    into a `PrefsError` of kind ERR_QUOTA, ERR_BLOCKED or ERR_IO."""
+    return _kind_to_prefs_error(classify_js_storage_kind(name, code, detail), detail)
+
+
+def classify_storage_message(detail: String) -> PrefsError:
+    """Classifies a string-only storage failure into a `PrefsError`."""
+    return _kind_to_prefs_error(classify_storage_message_kind(detail), detail)

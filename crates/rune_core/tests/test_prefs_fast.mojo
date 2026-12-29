@@ -3,6 +3,9 @@
 # Ports entry sorting, parse/write, scalar and container conversion cases from prefs_fast_tests.rs.
 # Store mutation/reload is covered by test_prefs_store.mojo. Arbitrary custom Rust conversion-trait
 # implementations remain explicit adapters because Mojo 1.3 cannot attach those traits to builtins.
+# Also ports parse_map_str_and_maps_handle_large_shuffled_duplicates (PrefsEntries half only, as
+# test_from_entries_large_shuffled_duplicates_match_last_write_reference; the BTreeMap/HashMap decode half is not ported).
+from std.collections import Dict
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_core.prefs.value import (
     PrefsEntries,
@@ -21,6 +24,7 @@ from rune_core.prefs.value import (
     encode_strings,
     encode_f64,
     encode_i64,
+    parse_map_bytes,
     parse_map_str,
     write_map_compact,
     write_map_pretty,
@@ -295,6 +299,54 @@ def test_option_u32_and_pref_api_round_trip() raises:
     assert_true(placement_error)
     assert_equal(placement_error.value().kind, ERR_SERIALIZE)
     assert_false(prefs.contains("bad_placement"))
+
+
+def test_from_entries_large_shuffled_duplicates_match_last_write_reference() raises:
+    var keys = List[String]()
+    var vals = List[Value]()
+    var expected = Dict[String, Int64]()
+    for step in range(36):
+        var idx = (step * 7 + 3) % 12
+        var key = "key_" + ("0" if idx < 10 else "") + String(idx)
+        keys.append(key)
+        if step < 24 and step % 3 == 0:
+            vals.append(Value.string("superseded"))
+            _ = expected.pop(key, Int64(0))
+        else:
+            var v = Int64(step + 100)
+            vals.append(encode_i64(v))
+            expected[key] = v
+    assert_equal(len(expected), 12)
+    var e = PrefsEntries.from_entries(keys, vals)
+    assert_equal(len(e.keys), 12)
+    for i in range(len(e.keys) - 1):
+        assert_true(e.keys[i] < e.keys[i + 1])
+    for k in e.keys:
+        assert_equal(e.get(k).value().as_i64().value(), expected[k])
+
+
+def test_write_map_pretty_and_parse_map_bytes_match_reference() raises:
+    var empty_parsed = parse_map_str(String("{}"))
+    var empty = empty_parsed.take()
+    assert_equal(write_map_pretty(empty), "{}")
+    var parsed_opt = parse_map_str(String('{"z":2,"a":1,"m":[true,false,null],"a":9}'))
+    var parsed = parsed_opt.take()
+    assert_equal(len(parsed.keys), 3)
+    assert_equal(parsed.keys[0], "a")
+    assert_equal(parsed.keys[1], "m")
+    assert_equal(parsed.keys[2], "z")
+    assert_equal(parsed.get("a").value().as_i64().value(), 9)
+    var pretty = write_map_pretty(parsed)
+    var back_opt = parse_map_str(pretty)
+    var back = back_opt.take()
+    assert_equal(len(back.keys), 3)
+    assert_equal(back.get("z").value().as_i64().value(), 2)
+    assert_equal(back.get("a").value().as_i64().value(), 9)
+    var bad = List[UInt8]()
+    bad.append(UInt8(255))
+    bad.append(UInt8(254))
+    assert_true(not parse_map_bytes(bad))
+    assert_true(not parse_map_str("[1,2]"))
 
 
 def main() raises:

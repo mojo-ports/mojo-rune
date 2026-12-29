@@ -93,6 +93,23 @@ struct PrefsError(Copyable, ImplicitlyCopyable, Movable):
         self.message = message
 
 
+# macOS errno values (upstream reads libc::ENOSPC and libc::EDQUOT).
+comptime _ENOSPC: Int32 = 28
+comptime _EDQUOT: Int32 = 69
+
+
+def classify_io_error(storage_full: Bool, raw_os: Optional[Int32], message: String) -> PrefsError:
+    """Upstream `classify_io_error`: a full disk (ErrorKind::StorageFull, or raw ENOSPC/EDQUOT)
+    is ERR_QUOTA; every other I/O error is ERR_IO. Takes the parts of `io::Error` it reads."""
+    if storage_full:
+        return PrefsError(ERR_QUOTA, message)
+    if raw_os:
+        var code = raw_os.value()
+        if code == _ENOSPC or code == _EDQUOT:
+            return PrefsError(ERR_QUOTA, message)
+    return PrefsError(ERR_IO, message)
+
+
 def _cstr(s: String) -> List[UInt8]:
     var b = List[UInt8]()
     for c in s.as_bytes():
