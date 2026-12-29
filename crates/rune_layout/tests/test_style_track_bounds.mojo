@@ -11,8 +11,11 @@ Not ported, with reasons:
   `from_style_ref_caps_...`, `zero_min_auto_repeat_...`, `grid_auto_track_setters_...`): the Mojo port has
   no `Style` struct or `from_style`, and no `grid_style()` accessor (read `style.grid` fields instead).
 - `take_box_placement_...`: the Mojo port has no `take_box_placement`.
-- `multi_span_4096_...`, `grid_measure_sanitizes_...`, `zero_min_auto_repeat_...`: need
-  `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
+- `multi_span_4096_...`: ported only its sparse-span part (`test_multi_span_4096_sparse_spans_...`). The
+  fit-content part needs a width-dependent leaf measure (`MaxContent` gives 4096 * 16, definite gives 0), which
+  needs a closure, so it is left out.
+- `grid_measure_sanitizes_...`, `zero_min_auto_repeat_...`: not ported yet (closure-based measure and
+  `from_style` inputs respectively).
 - `grid_negative_baseline_...`: needs a per-context baseline measure closure (Mojo 1.3 has no closures).
 - Auto-track setter caps in the track-builders test (`set_grid_auto_columns/rows` with more than
   `MAX_GRID_TRACKS` entries): the Mojo setters copy the list without clamping (style.mojo is not owned by
@@ -21,10 +24,10 @@ Not ported, with reasons:
 """
 from std.testing import assert_equal, assert_true, TestSuite
 from rune_layout.length import GridTrack, GridPlacement, GridPlacementKind, Line, MAX_GRID_TRACKS, evenly_sized_tracks
-from rune_layout.types import FlexDirection
+from rune_layout.types import FlexDirection, Display
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId
-from rune_layout.testkit import approx, add_node, add_leaf, layout_max
+from rune_layout.testkit import approx, add_node, add_leaf, layout_max, kids, px
 
 
 def _place_eq(a: Line[GridPlacement], line_idx: Int, span_n: Int) -> Bool:
@@ -112,6 +115,38 @@ def test_track_builders_and_repeat_count_cap_at_max_grid_tracks_without_oom() ra
     layout_max(st, root)
     approx(st.box_layout(root).h, Float32(count) * 2.0)
     approx(st.box_layout(last).y, Float32(count - 1) * 2.0)
+
+
+def test_multi_span_4096_sparse_spans_skip_empty_intermediate_spans() raises:
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var s0 = LayoutStyle.rune_base(FlexDirection.Row)
+    s0.set_grid_place(0, 1, 0, 1)
+    s0.set_size(px(10.0), px(10.0))
+    var c0 = add_leaf(st, 2, s0^)
+    var s1 = LayoutStyle.rune_base(FlexDirection.Row)
+    s1.set_grid_column(Line[GridPlacement](GridPlacement.line(1), GridPlacement.span(Int32(MAX_GRID_TRACKS))))
+    s1.set_grid_row(Line[GridPlacement](GridPlacement.line(2), GridPlacement.span(1)))
+    s1.set_size(px(4106.0), px(10.0))
+    var c1 = add_leaf(st, 3, s1^)
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_display(Display.Grid)
+    var auto_one = List[GridTrack]()
+    auto_one.append(GridTrack.auto())
+    gs.set_grid_auto_columns(auto_one.copy())
+    gs.set_grid_auto_rows(auto_one)
+    var root = add_node(st, 1, gs^, kids(c0, c1))
+    layout_max(st, root)
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    var pos = info.value().columns.positions.copy()
+    assert_equal(len(pos), MAX_GRID_TRACKS)
+    approx(pos[0].end - pos[0].start, 11.0)
+    approx(pos[1].end - pos[1].start, 1.0)
+    approx(pos[MAX_GRID_TRACKS - 1].end - pos[MAX_GRID_TRACKS - 1].start, 1.0)
+    approx(st.box_layout(root).w, 4106.0)
+    approx(st.box_layout(c1).w, 4106.0)
 
 
 def main() raises:
