@@ -1,10 +1,15 @@
-# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/handoff.rs (pure helpers)
+# Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/handoff.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Update-handoff helpers that need no threads, libc, or process environment.
+"""Portable update-handoff helpers and native POSIX atomic readiness receipts.
 
 Ported: env_key, parse_handoff_fd, without_relaunch_drops, strip_pca_compat_layers,
-is_inside_install_dir (POSIX paths only), ReadyReceipt JSON and file name.
+is_inside_install_dir (POSIX paths only), ReadyReceipt JSON, file name and atomic file writes.
+Startup environment scrubbing and the descriptor handshake remain outside this value-level port;
+browser and Windows filesystem receipt paths are not implemented here.
 """
+from std.ffi import external_call
+from std.os import getenv
+from rune_core.fs import write_atomic_nosync
 from rune_core.strutil import split_any, to_ascii_lower
 
 
@@ -26,26 +31,47 @@ def relaunch_drops() -> List[String]:
     return out^
 
 
-def _is_ws_char(b: UInt8) -> Bool:
-    return b == 32 or (b >= 9 and b <= 13)
+def _is_whitespace(cp: Int) -> Bool:
+    return (
+        cp == 0x20
+        or (cp >= 0x09 and cp <= 0x0D)
+        or cp == 0x85
+        or cp == 0xA0
+        or cp == 0x1680
+        or (cp >= 0x2000 and cp <= 0x200A)
+        or cp == 0x2028
+        or cp == 0x2029
+        or cp == 0x202F
+        or cp == 0x205F
+        or cp == 0x3000
+    )
+
+
+def _utf8_width(cp: Int) -> Int:
+    if cp <= 0x7F:
+        return 1
+    if cp <= 0x7FF:
+        return 2
+    if cp <= 0xFFFF:
+        return 3
+    return 4
 
 
 def split_whitespace(s: String) -> List[String]:
-    """Rust `split_whitespace`: non-empty runs of ASCII whitespace separated pieces."""
+    """Rust `split_whitespace`, preserving each original UTF-8 byte sequence."""
     var out = List[String]()
-    var cur = String("")
-    var has = False
-    for b in s.as_bytes():
-        if _is_ws_char(b):
-            if has:
-                out.append(cur)
-                cur = String("")
-                has = False
-        else:
-            cur += chr(Int(b))
-            has = True
-    if has:
-        out.append(cur)
+    var start = 0
+    var offset = 0
+    for c in s.codepoints():
+        var cp = Int(c.to_u32())
+        var width = _utf8_width(cp)
+        if _is_whitespace(cp):
+            if offset > start:
+                out.append(String(s[byte=start:offset]))
+            start = offset + width
+        offset += width
+    if offset > start:
+        out.append(String(s[byte=start:offset]))
     return out^
 
 
@@ -54,10 +80,7 @@ def _trim_end_underscores(s: String) -> String:
     var hi = len(bs)
     while hi > 0 and bs[hi - 1] == 95:
         hi -= 1
-    var out = String("")
-    for i in range(hi):
-        out += chr(Int(bs[i]))
-    return out
+    return String(s[byte=0:hi])
 
 
 def env_key(prefix: String, suffix: String) -> String:
@@ -208,27 +231,36 @@ def _hex4(b: UInt8) -> String:
 
 
 def write_json_str(s: String) -> String:
-    """`s` as an RFC 8259 JSON string literal, quotes included."""
+    """`s` as an RFC 8259 JSON string literal, preserving all unescaped UTF-8 bytes."""
     var out = String("\"")
-    for b in s.as_bytes():
+    var bs = s.as_bytes()
+    var start = 0
+    for i in range(len(bs)):
+        var b = bs[i]
+        var escaped = String("")
         if b == 34:
-            out += "\\\""
+            escaped = "\\\""
         elif b == 92:
-            out += "\\\\"
+            escaped = "\\\\"
         elif b == 8:
-            out += "\\b"
+            escaped = "\\b"
         elif b == 12:
-            out += "\\f"
+            escaped = "\\f"
         elif b == 10:
-            out += "\\n"
+            escaped = "\\n"
         elif b == 13:
-            out += "\\r"
+            escaped = "\\r"
         elif b == 9:
-            out += "\\t"
+            escaped = "\\t"
         elif b < 32:
-            out += _hex4(b)
-        else:
-            out += chr(Int(b))
+            escaped = _hex4(b)
+        if escaped != "":
+            if start < i:
+                out += String(s[byte=start:i])
+            out += escaped
+            start = i + 1
+    if start < len(bs):
+        out += String(s[byte=start:len(bs)])
     out += "\""
     return out
 
@@ -260,15 +292,81 @@ struct ReadyReceipt(Copyable, Movable):
     def file_name(self) -> String:
         """`<bundle_id>.<pid>` with `/` and `\\` in the bundle id replaced by `_`."""
         var safe = String("")
-        for b in self.bundle_id.as_bytes():
+        var bs = self.bundle_id.as_bytes()
+        var start = 0
+        for i in range(len(bs)):
+            var b = bs[i]
             if b == 47 or b == 92:
+                if start < i:
+                    safe += String(self.bundle_id[byte=start:i])
                 safe += "_"
-            else:
-                safe += chr(Int(b))
+                start = i + 1
+        if start < len(bs):
+            safe += String(self.bundle_id[byte=start:len(bs)])
         return safe + "." + String(self.pid)
 
+    def write_in(self, dir: Optional[String]) raises -> Optional[String]:
+        """Atomically writes this receipt to `<dir>/<bundle_id>.<pid>`, or None for no directory."""
+        return self.write_in_with_source(dir, None)
 
-# Deferred (needs libc fds, atomics, env scrub, and fs writes): enter_main,
+    def write_in_with_source(self, dir: Optional[String], source: Optional[String]) raises -> Optional[String]:
+        """Like `write_in`, adding the optional source field to the JSON object."""
+        if not dir or dir.value() == "":
+            return None
+        var root = dir.value()
+        for b in root.as_bytes():
+            if b == 0:
+                raise Error("readiness directory contains NUL")
+        _create_ready_dir_all(root)
+        var path = root
+        if not path.endswith("/"):
+            path += "/"
+        path += self.file_name()
+        for b in path.as_bytes():
+            if b == 0:
+                raise Error("readiness path contains NUL")
+        var json = self.to_json(source) + "\n"
+        var bytes = List[UInt8]()
+        for b in json.as_bytes():
+            bytes.append(b)
+        write_atomic_nosync(path, bytes)
+        return Optional[String](path)
+
+    def write_from_env(self) raises -> Optional[String]:
+        """Writes under `RUNE_READY_DIR` read at call time; None if it is unset or empty."""
+        var dir = getenv(ready_dir_env(), "")
+        if dir == "":
+            return None
+        return self.write_in(Optional[String](dir))
+
+
+def _create_ready_dir_all(path: String):
+    """Creates missing receipt directories with the upstream 0700 mode."""
+    var bs = path.as_bytes()
+    var prefix = String("")
+    var start = 0
+    if len(bs) > 0 and bs[0] == 47:
+        prefix = "/"
+        start = 1
+    var i = start
+    while i <= len(bs):
+        if i == len(bs) or bs[i] == 47:
+            if i > start:
+                var component = String(path[byte=start:i])
+                if prefix == "" or prefix.endswith("/"):
+                    prefix += component
+                else:
+                    prefix += "/" + component
+                var c_path = prefix + String("\0")
+                _ = external_call["mkdir", Int32, Int, Int32](
+                    Int(c_path.unsafe_ptr()), Int32(0o700)
+                )
+                _ = c_path.byte_length()
+            start = i + 1
+        i += 1
+
+
+# Deferred (needs process globals, libc fds, atomics and env scrubbing): enter_main,
 # enter_if_not_yet(_with_legacy), signal_ready, is_update_warmed, take/peek_prev_pid,
 # ready_dir_cached/resolve_ready_dir, secure_handoff_fds, read_go_token, write_ready_byte,
-# ReadyReceipt.write_in / write_in_with_source / write_from_env (atomic write), Windows image-base warm.
+# Windows image-base warm.
