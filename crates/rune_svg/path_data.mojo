@@ -256,6 +256,19 @@ struct SegmentsIter(Copyable, Movable):
 
 
 @fieldwise_init
+struct PathBuilderCheckpoint(Copyable, ImplicitlyCopyable, Movable):
+    """Snapshot of PathBuilder lengths and contour state (Rust PathBuilderCheckpoint)."""
+
+    var verbs_len: Int
+    var points_len: Int
+    var weights_len: Int
+    var last_move_to_index: Int
+    var move_to_required: Bool
+    var has_trailing_move: Bool
+    var trailing_move: Point
+
+
+@fieldwise_init
 struct PathBuilder(Copyable, Movable):
     """Reusable builder for PathBuf (Skia-matched conic approximation)."""
 
@@ -447,6 +460,36 @@ struct PathBuilder(Copyable, Movable):
             self.points.append(p)
         for w in other.weights:
             self.weights.append(w)
+
+    def checkpoint(self) -> PathBuilderCheckpoint:
+        """Records lengths and contour state, and the trailing Move point if the last verb is a Move."""
+        var n = len(self.verbs)
+        var trailing = n > 0 and self.verbs[n - 1] == VERB_MOVE and len(self.points) > 0
+        var pt = Point(0.0, 0.0)
+        if trailing:
+            pt = self.points[len(self.points) - 1]
+        return PathBuilderCheckpoint(
+            n,
+            len(self.points),
+            len(self.weights),
+            self.last_move_to_index,
+            self.move_to_required,
+            trailing,
+            pt,
+        )
+
+    def restore(mut self, cp: PathBuilderCheckpoint):
+        """Rewinds to cp (capacity kept). Overwrites the trailing Move point recorded by checkpoint."""
+        while len(self.verbs) > cp.verbs_len:
+            _ = self.verbs.pop()
+        while len(self.points) > cp.points_len:
+            _ = self.points.pop()
+        while len(self.weights) > cp.weights_len:
+            _ = self.weights.pop()
+        self.last_move_to_index = cp.last_move_to_index
+        self.move_to_required = cp.move_to_required
+        if cp.has_trailing_move and len(self.points) > 0:
+            self.points[len(self.points) - 1] = cp.trailing_move
 
     def finish(var self) -> Optional[PathBuf]:
         """Consumes the builder. None when it has at most one verb or non-finite bounds."""
