@@ -469,32 +469,58 @@ def _add_feature(
     var tag = Tag(raw_tag.value())
     var stage = UInt8(0)
     var mask = UInt32(0)
+    # Upstream `add_staged_feature`: a user value of 0 drops a non-ranged feature.
+    var staged = staged_use or staged_hangul or staged_indic or staged_arabic
+    var has_user_val = False
+    var user_val = UInt32(0)
+    for setting in features:
+        if setting.tag == tag:
+            has_user_val = True
+            user_val = setting.value
+    if staged and not ranged.is_ranged_tag(tag) and has_user_val and user_val == 0:
+        return False
+    var no_spec = False
     if staged_indic and tag.to_string() == "rvrn":
         stage = 0
     elif staged_use:
         var stage_info = use_gsub_feature_stage(tag.to_string(), is_rtl)
-        if not stage_info:
-            return False
-        stage = stage_info.value().stage
-        mask = stage_info.value().mask
+        if stage_info:
+            stage = stage_info.value().stage
+            mask = stage_info.value().mask
+        else:
+            no_spec = True
     elif staged_hangul:
         var stage_info = hangul_gsub_feature_stage(tag.to_string())
-        if not stage_info:
-            return False
-        stage = stage_info.value().stage
-        mask = stage_info.value().mask
+        if stage_info:
+            stage = stage_info.value().stage
+            mask = stage_info.value().mask
+        else:
+            no_spec = True
     elif staged_arabic:
         var stage_info = arabic_gsub_feature_stage(tag.to_string(), arabic_syriac, is_rtl)
-        if not stage_info:
-            return False
-        stage = stage_info.value().stage
-        mask = stage_info.value().mask
+        if stage_info:
+            stage = stage_info.value().stage
+            mask = stage_info.value().mask
+        else:
+            no_spec = True
     elif staged_indic:
         var stage_info = indic_gsub_feature_stage(tag.to_string())
-        if not stage_info:
+        if stage_info:
+            stage = stage_info.value().stage
+            mask = stage_info.value().mask
+        else:
+            no_spec = True
+    if no_spec:
+        # Features without a script stage: user-set or ranged ones run after the script stages
+        # (stage 20), a required one at stage 0, auto-fraction ones at stage 20; others are skipped.
+        if has_user_val or ranged.is_ranged_tag(tag):
+            stage = 20
+        elif required:
+            stage = 0
+        elif ranged.auto_frac_mask(tag) != 0:
+            stage = 20
+        else:
             return False
-        stage = stage_info.value().stage
-        mask = stage_info.value().mask
     var feat = Optional[View]()
     var feat_loaded = False
     var added_any = False
