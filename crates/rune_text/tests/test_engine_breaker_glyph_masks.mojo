@@ -30,11 +30,25 @@ from rune_text.engine.breaker.mod import (
     PendingItem,
     VisualItem,
 )
-from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph, ShapedRun
+from rune_text.engine.breaker.step import KeepPrevCursor
+from rune_text.engine.shaped.mod import (
+    LogicalItem,
+    ShapedCluster,
+    ShapedInlineBox,
+    ShapedParagraph,
+    ShapedRare,
+    ShapedRun,
+)
 from rune_text.engine.spans import SpanStyleMetrics
 from rune_text_raster.atlas.mod import AtlasGlyph, ColorGlyph
 from rune_text.engine.unicode import Whitespace
-from rune_text_types.engine_types import Alignment, AlignmentOptions, BidiLevel, BreakReason
+from rune_text_types.engine_types import (
+    Alignment,
+    AlignmentOptions,
+    BidiLevel,
+    BreakReason,
+    InlineBox,
+)
 
 
 def test_packed_mask_roundtrips_atlas_empty_color_and_rejects_oversized() raises:
@@ -216,6 +230,65 @@ def test_rebreak_into_wraps_at_soft_break_and_preserves_slices() raises:
     assert_true(broken.lines[0].break_reason() == BreakReason.Regular)
     assert_true(broken.lines[1].break_reason() == BreakReason.NoBreak)
     assert_equal(broken.width, 1.75)
+
+
+def test_transparent_overlays_resolve_to_cluster_edges_and_keep_prev() raises:
+    var shaped = ShapedParagraph(2, BidiLevel(0), False)
+    shaped.clusters.append(
+        ShapedCluster.new(0, 1, 2.0, 0, 1, True, Whitespace.Space, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(1, 1, 3.0, 1, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.runs.append(
+        ShapedRun(0, 2, 0, 2, 0, 2, 0, 0, 12.0, 5.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0)
+    )
+    shaped.run_style_indices.append(0)
+    var keep_prev_box = InlineBox.new(1, 1, 0.0, 10.0)
+    keep_prev_box.transparent_break = True
+    keep_prev_box.keep_with_prev = True
+    shaped.inline_boxes.append(ShapedInlineBox(keep_prev_box, BidiLevel(0), 0, 8.0, 2.0, 0.0))
+    var end_box = InlineBox.new(2, 2, 0.0, 10.0)
+    end_box.transparent_break = True
+    shaped.inline_boxes.append(ShapedInlineBox(end_box, BidiLevel(0), 0, 8.0, 2.0, 0.0))
+    var rare = ShapedRare()
+    rare.logical_items.append(LogicalItem.TextRun(0))
+    shaped.rare = Optional[ShapedRare](rare^)
+
+    var keep_prev = KeepPrevCursor(shaped)
+    assert_true(keep_prev.at(shaped, 0, 0))
+
+    var sink = LineSink(0.0)
+    var cur = BreakerCursor()
+    cur.item_idx = 1
+    cur.cluster_idx = 2
+    cur.x = 5.0
+    cur.flags = 1
+    cur.max_over = 8.0
+    cur.max_under = 2.0
+    cur.content_over = 8.0
+    cur.content_under = 2.0
+    var start_item = UInt32(0)
+    var start_cluster = UInt32(0)
+    var scratch = BreakerScratch()
+    sink.commit(
+        shaped,
+        cur,
+        start_item,
+        start_cluster,
+        BreakReason.NoBreak,
+        0.0,
+        100.0,
+        0.0,
+        None,
+        scratch,
+        List[Tuple[Int, Float64]](),
+    )
+    assert_equal(len(sink.items), 3)
+    assert_true(sink.items[1].is_inline_box())
+    assert_true(sink.items[2].is_inline_box())
+    assert_equal(sink.items[1].x, 2.0)
+    assert_equal(sink.items[2].x, 5.0)
 
 
 def main() raises:

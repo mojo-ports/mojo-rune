@@ -16,6 +16,158 @@ from rune_text.engine.unicode import Whitespace
 from rune_text_types.engine_types import BreakReason, InlineBoxKind
 
 
+def _is_horizontal_ws(ws: Whitespace) -> Bool:
+    return (
+        ws == Whitespace.Space or ws == Whitespace.NoBreakSpace
+        or ws == Whitespace.IdeographicSpace or ws == Whitespace.OtherSpaceSeparator
+        or ws == Whitespace.Tab
+    )
+
+
+def _has_zero_keep_next_in(shaped: ShapedParagraph, start: Int, end: Int) -> Bool:
+    for shaped_box in shaped.inline_boxes:
+        var box = shaped_box.inline_box
+        if box.index >= start and box.index < end and box.is_transparent_overlay() and box.keep_with_next:
+            return True
+    return False
+
+
+def _has_zero_keep_prev_at(shaped: ShapedParagraph, byte: Int) -> Bool:
+    for shaped_box in shaped.inline_boxes:
+        var box = shaped_box.inline_box
+        if box.index == byte and box.is_transparent_overlay() and box.keep_with_prev:
+            return True
+    return False
+
+
+struct KeepPrevCursor(Movable):
+    var enabled: Bool
+    var has_zero_keep_prev: Bool
+    var start_item: UInt32
+    var start_cluster: UInt32
+    var end_item: UInt32
+    var end_cluster: UInt32
+    var result: Bool
+
+    def __init__(out self, shaped: ShapedParagraph):
+        self.enabled = False
+        self.has_zero_keep_prev = False
+        self.start_item = UInt32(0xFFFF_FFFF)
+        self.start_cluster = UInt32(0xFFFF_FFFF)
+        self.end_item = 0
+        self.end_cluster = 0
+        self.result = False
+        for shaped_box in shaped.inline_boxes:
+            var box = shaped_box.inline_box
+            if box.kind != InlineBoxKind.OutOfFlow and box.keep_with_prev:
+                self.enabled = True
+                if box.is_transparent_overlay():
+                    self.has_zero_keep_prev = True
+
+    def at(mut self, shaped: ShapedParagraph, item_idx: UInt32, cluster_idx: UInt32) -> Bool:
+        if not self.enabled:
+            return False
+        var after_start = item_idx > self.start_item or (
+            item_idx == self.start_item and cluster_idx >= self.start_cluster
+        )
+        var before_end = item_idx < self.end_item or (
+            item_idx == self.end_item and cluster_idx < self.end_cluster
+        )
+        if after_start and before_end:
+            return self.result
+        return self.scan(shaped, item_idx, cluster_idx)
+
+    def scan(mut self, shaped: ShapedParagraph, item_idx: UInt32, cluster_idx: UInt32) -> Bool:
+        self.start_item = item_idx
+        self.start_cluster = cluster_idx
+        var ii = Int(item_idx)
+        while ii < shaped.logical_item_count():
+            match shaped.logical_item(ii):
+                case LogicalItem.InlineBox(box_idx):
+                    var box = shaped.inline_boxes[Int(box_idx)].inline_box
+                    if (
+                        box.kind == InlineBoxKind.OutOfFlow
+                        or (box.is_transparent_overlay() and not box.keep_with_prev)
+                    ):
+                        ii += 1
+                        continue
+                    self.end_item = UInt32(ii)
+                    self.end_cluster = 1
+                    self.result = box.keep_with_prev
+                    return self.result
+                case LogicalItem.TextRun(run_idx):
+                    var run = shaped.runs[Int(run_idx)]
+                    var ci = Int(run.cluster_start)
+                    if ii == Int(item_idx):
+                        ci = max(ci, Int(cluster_idx))
+                    var run_end = Int(run.cluster_end)
+                    while ci < run_end:
+                        var ws = shaped.clusters[ci].whitespace()
+                        if self.has_zero_keep_prev:
+                            var byte_range = shaped.cluster_byte_range(ci)
+                            if _has_zero_keep_prev_at(shaped, Int(byte_range[0])):
+                                self.end_item = UInt32(ii)
+                                self.end_cluster = UInt32(ci + 1)
+                                self.result = True
+                                return True
+                            if not _is_horizontal_ws(ws):
+                                self.end_item = UInt32(ii)
+                                self.end_cluster = UInt32(ci)
+                                self.result = False
+                                return False
+                            if ci + 1 == run_end and _has_zero_keep_prev_at(shaped, Int(byte_range[1])):
+                                self.end_item = UInt32(ii)
+                                self.end_cluster = UInt32(ci + 1)
+                                self.result = True
+                                return True
+                        elif not _is_horizontal_ws(ws):
+                            self.end_item = UInt32(ii)
+                            self.end_cluster = UInt32(ci)
+                            self.result = False
+                            return False
+                        ci += 1
+                    ii += 1
+        self.end_item = UInt32(shaped.logical_item_count())
+        self.end_cluster = 0
+        self.result = False
+        return False
+
+
+def _next_break_at_index(
+    shaped: ShapedParagraph, params: BreakParams, from_item: UInt32, box_byte: Int,
+) -> Tuple[Bool, Bool, Bool]:
+    var ii = Int(from_item) + 1
+    while ii < shaped.logical_item_count():
+        match shaped.logical_item(ii):
+            case LogicalItem.InlineBox(box_idx):
+                var box = shaped.inline_boxes[Int(box_idx)].inline_box
+                if (
+                    box.kind == InlineBoxKind.OutOfFlow
+                    or (box.transparent_break and box.index == box_byte)
+                ):
+                    ii += 1
+                    continue
+                return (False, False, False)
+            case LogicalItem.TextRun(run_idx):
+                var run = shaped.runs[Int(run_idx)]
+                if run.cluster_start >= run.cluster_end:
+                    ii += 1
+                    continue
+                var cluster_idx = Int(run.cluster_start)
+                var cluster = shaped.clusters[cluster_idx]
+                if Int(cluster.byte_start) != box_byte or cluster.whitespace() == Whitespace.Newline:
+                    return (False, False, False)
+                var style_idx = shaped.cluster_style_index(Int(run_idx), cluster_idx)
+                var overflow_wrap = params.wrap_anywhere or shaped.span_overflow_wrap(style_idx)
+                var ws = cluster.whitespace()
+                var hangs = (
+                    ws == Whitespace.Space or ws == Whitespace.Tab
+                    or ws == Whitespace.IdeographicSpace or ws == Whitespace.OtherSpaceSeparator
+                )
+                return (cluster.is_soft_wrap_before(), overflow_wrap, hangs)
+    return (False, False, False)
+
+
 def _constraint(params: BreakParams, paragraph_idx: Int, line_idx: Int) -> LineConstraint:
     var indent = Float32(0.0)
     if paragraph_idx == 0 and line_idx == 0:
@@ -34,7 +186,14 @@ def _constraint(params: BreakParams, paragraph_idx: Int, line_idx: Int) -> LineC
     return LineConstraint(line_x, break_max, None, indent, None)
 
 
-def _consume_cluster(mut cur: BreakerCursor, shaped: ShapedParagraph, run_idx: UInt32, cluster_idx: Int, cluster_end: Int):
+def _consume_cluster(
+    mut cur: BreakerCursor,
+    shaped: ShapedParagraph,
+    run_idx: UInt32,
+    cluster_idx: Int,
+    cluster_end: Int,
+    has_zero_keep_next: Bool,
+):
     var cluster = shaped.clusters[cluster_idx]
     var whitespace = cluster.whitespace()
     var style_idx = shaped.cluster_style_index(Int(run_idx), cluster_idx)
@@ -51,6 +210,10 @@ def _consume_cluster(mut cur: BreakerCursor, shaped: ShapedParagraph, run_idx: U
         and whitespace != Whitespace.OtherSpaceSeparator
     ):
         cur.set_no_break_after(False)
+    elif has_zero_keep_next:
+        var byte_range = shaped.cluster_byte_range(cluster_idx)
+        if _has_zero_keep_next_in(shaped, Int(byte_range[0]), Int(byte_range[1])):
+            cur.set_no_break_after(True)
     cur.cluster_idx = UInt32(cluster_end)
 
 
@@ -72,6 +235,13 @@ def break_lines(
         available = constraint.break_max - constraint.indent
     var soft_break: Optional[BreakerCursor] = None
     var emergency_break: Optional[BreakerCursor] = None
+    var keep_prev = KeepPrevCursor(shaped)
+    var has_zero_keep_next = False
+    for shaped_box in shaped.inline_boxes:
+        var box = shaped_box.inline_box
+        if box.is_transparent_overlay() and box.keep_with_next:
+            has_zero_keep_next = True
+            break
     var trailing_explicit = False
     while cur.item_idx < UInt32(shaped.logical_item_count()):
         var logical = shaped.logical_item(Int(cur.item_idx))
@@ -82,8 +252,34 @@ def break_lines(
                 if box.kind == InlineBoxKind.OutOfFlow:
                     cur.item_idx += 1
                     continue
+                var transparent = box.transparent_break
+                var natural_break_at_index = False
+                var overflow_wrap_at_index = False
+                var next_hangs_ws = False
+                if transparent:
+                    var breaks = _next_break_at_index(shaped, params, cur.item_idx, box.index)
+                    natural_break_at_index = breaks[0]
+                    overflow_wrap_at_index = breaks[1]
+                    next_hangs_ws = breaks[2]
+                var can_break_before = (
+                    not cur.no_break_after() and not box.keep_with_prev
+                    and (not transparent or natural_break_at_index)
+                )
+                var can_emergency_before = (
+                    not cur.no_break_after() and not box.keep_with_prev and transparent
+                    and overflow_wrap_at_index and not next_hangs_ws
+                )
+                var recorded_transparent_break = False
+                if cur.x != 0.0 and cur.text_wrap():
+                    if can_break_before:
+                        soft_break = Optional[BreakerCursor](cur)
+                        if transparent:
+                            recorded_transparent_break = True
+                    elif can_emergency_before:
+                        emergency_break = Optional[BreakerCursor](cur)
+                        recorded_transparent_break = True
                 var next_x = cur.x + box.width
-                if not cur.text_wrap() or next_x <= available or (box.transparent_break and box.width == 0.0):
+                if not cur.text_wrap() or next_x <= available or (transparent and box.width == 0.0):
                     cur.x = next_x
                     cur.flags |= 1
                     cur.max_over = max(cur.max_over, shaped_box.ascent + shaped_box.baseline_offset)
@@ -91,10 +287,15 @@ def break_lines(
                     cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
                     cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
                     cur.item_idx += 1
-                    if not box.keep_with_next and not box.transparent_break and cur.text_wrap():
-                        soft_break = Optional[BreakerCursor](cur)
-                    elif box.keep_with_next:
+                    if box.keep_with_next:
                         cur.set_no_break_after(True)
+                    elif transparent:
+                        if recorded_transparent_break:
+                            cur.set_no_break_after(True)
+                    else:
+                        cur.set_no_break_after(False)
+                        if cur.text_wrap() and not keep_prev.at(shaped, cur.item_idx, 0):
+                            soft_break = Optional[BreakerCursor](cur)
                 elif soft_break:
                     cur = soft_break.value()
                     emergency_break = None
@@ -126,6 +327,15 @@ def break_lines(
                     cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
                     cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
                     cur.item_idx += 1
+                    if box.keep_with_next:
+                        cur.set_no_break_after(True)
+                    elif transparent:
+                        if recorded_transparent_break:
+                            cur.set_no_break_after(True)
+                    else:
+                        cur.set_no_break_after(False)
+                        if cur.text_wrap() and not keep_prev.at(shaped, cur.item_idx, 0):
+                            soft_break = Optional[BreakerCursor](cur)
             case LogicalItem.TextRun(run_idx):
                 var run = shaped.runs[Int(run_idx)]
                 if cur.cluster_idx < run.cluster_start:
@@ -146,7 +356,7 @@ def break_lines(
                     cur.set_text_wrap(shaped.span_text_wrap(style_idx))
                     var overflow_wrap = params.wrap_anywhere or shaped.span_overflow_wrap(style_idx)
                     if whitespace == Whitespace.Newline:
-                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end)
+                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end, has_zero_keep_next)
                         if cluster_end >= Int(run.cluster_end):
                             cur.item_idx += 1
                         sink.commit(
@@ -164,12 +374,21 @@ def break_lines(
                         broke = True
                         break
                     trailing_explicit = False
+                    var byte_range = shaped.cluster_byte_range(cluster_idx)
+                    var suppress_before = False
+                    if _is_horizontal_ws(whitespace) and keep_prev.at(shaped, cur.item_idx, UInt32(cluster_idx)):
+                        suppress_before = True
+                    if keep_prev.has_zero_keep_prev and _has_zero_keep_prev_at(shaped, Int(byte_range[0])):
+                        suppress_before = True
                     if (
-                        not cur.no_break_after() and previous_wrap and cur.x != 0.0
+                        not cur.no_break_after() and not suppress_before and previous_wrap and cur.x != 0.0
                         and cluster.is_soft_wrap_before()
                     ):
                         soft_break = Optional[BreakerCursor](cur)
-                    elif not cur.no_break_after() and previous_wrap and cur.x != 0.0 and overflow_wrap:
+                    elif (
+                        not cur.no_break_after() and not suppress_before and previous_wrap
+                        and cur.x != 0.0 and overflow_wrap
+                    ):
                         emergency_break = Optional[BreakerCursor](cur)
                     var advance = shaped.atom_raw_advance(cluster_idx, cluster_end)
                     var next_x = cur.x + advance
@@ -179,7 +398,7 @@ def break_lines(
                         or whitespace == Whitespace.OtherSpaceSeparator
                     )
                     if next_x <= available or hangs or not cur.text_wrap():
-                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end)
+                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end, has_zero_keep_next)
                     elif soft_break:
                         cur = soft_break.value()
                         emergency_break = None
@@ -208,7 +427,7 @@ def break_lines(
                         broke = True
                         break
                     else:
-                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end)
+                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end, has_zero_keep_next)
                 if not broke and cur.cluster_idx >= run.cluster_end:
                     cur.item_idx += 1
         

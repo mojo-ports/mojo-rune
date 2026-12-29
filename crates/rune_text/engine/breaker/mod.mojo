@@ -339,6 +339,128 @@ def _text_advance(
     return slice_advance(shaped, Int(cluster_start), Int(cluster_end))
 
 
+def _resolve_overlay_x(
+    shaped: ShapedParagraph,
+    items: List[VisualItem],
+    glyph_slices: List[GlyphSliceRecord],
+    vis_start: Int,
+    text_items_end: Int,
+    target_box_idx: Int,
+    at: Int,
+    fallback_x: Float32,
+    para_level: BidiLevel,
+) -> Tuple[Float32, BidiLevel]:
+    var best_prev_box: Optional[Tuple[Int, Float32, BidiLevel]] = None
+    var best_next_box: Optional[Tuple[Int, Float32, BidiLevel]] = None
+    for item_idx in range(vis_start, text_items_end):
+        var item = items[item_idx]
+        if not item.is_inline_box():
+            continue
+        var box_idx = Int(item.index)
+        var box = shaped.inline_boxes[box_idx].inline_box
+        if box.is_transparent_overlay() or box.index != at:
+            continue
+        var level = item.bidi_level()
+        if box_idx < target_box_idx:
+            var closer = True
+            if best_prev_box:
+                closer = box_idx > best_prev_box.value()[0]
+            if closer:
+                var edge = item.x + item.advance
+                if level.is_rtl():
+                    edge = item.x
+                best_prev_box = Optional[Tuple[Int, Float32, BidiLevel]]((box_idx, edge, level))
+        elif box_idx > target_box_idx:
+            var closer = True
+            if best_next_box:
+                closer = box_idx < best_next_box.value()[0]
+            if closer:
+                var edge = item.x
+                if level.is_rtl():
+                    edge = item.x + item.advance
+                best_next_box = Optional[Tuple[Int, Float32, BidiLevel]]((box_idx, edge, level))
+    if best_prev_box:
+        var found = best_prev_box.value()
+        return (found[1], found[2])
+    if best_next_box:
+        var found = best_next_box.value()
+        return (found[1], found[2])
+
+    var best_after: Optional[Tuple[Int, Float32, BidiLevel]] = None
+    for item_idx in range(vis_start, text_items_end):
+        var item = items[item_idx]
+        if item.is_inline_box():
+            var box_idx = Int(item.index)
+            var box = shaped.inline_boxes[box_idx].inline_box
+            if not box.is_transparent_overlay() and box.index <= at:
+                var should_replace = True
+                if best_after:
+                    should_replace = box.index >= best_after.value()[0]
+                if should_replace:
+                    var level = item.bidi_level()
+                    var edge = item.x + item.advance
+                    if level.is_rtl():
+                        edge = item.x
+                    best_after = Optional[Tuple[Int, Float32, BidiLevel]]((box.index, edge, level))
+            continue
+
+        var slice = glyph_slices[Int(item.index)]
+        var slice_start = Int(slice.cluster_start)
+        var slice_end = Int(slice.cluster_end)
+        if slice_start >= slice_end:
+            continue
+        var level = item.bidi_level()
+        var rtl = level.is_rtl()
+        var local_x = Float32(0.0)
+        var cluster_idx = slice_start
+        while cluster_idx < slice_end:
+            var byte_range = shaped.cluster_byte_range(cluster_idx)
+            if at >= Int(byte_range[0]) and at < Int(byte_range[1]):
+                var x = item.x + local_x
+                if rtl:
+                    x = item.x + item.advance - local_x
+                return (x, level)
+            if shaped.clusters[cluster_idx].is_ligature_cont():
+                local_x += shaped.clusters[cluster_idx].advance
+                cluster_idx += 1
+                continue
+            var atom_end = cluster_idx + 1
+            while atom_end < len(shaped.clusters) and shaped.clusters[atom_end].is_ligature_cont():
+                atom_end += 1
+            if atom_end <= slice_end:
+                var atom_advance = shaped.atom_raw_advance(cluster_idx, atom_end)
+                if atom_end > cluster_idx + 1:
+                    var sub_x = local_x + shaped.clusters[cluster_idx].advance
+                    for sub_idx in range(cluster_idx + 1, atom_end):
+                        var sub_range = shaped.cluster_byte_range(sub_idx)
+                        if at >= Int(sub_range[0]) and at < Int(sub_range[1]):
+                            var x = item.x + sub_x
+                            if rtl:
+                                x = item.x + item.advance - sub_x
+                            return (x, level)
+                        sub_x += shaped.clusters[sub_idx].advance
+                local_x += atom_advance
+                cluster_idx = atom_end
+            else:
+                local_x += shaped.clusters[cluster_idx].advance
+                cluster_idx += 1
+        var last_range = shaped.cluster_byte_range(slice_end - 1)
+        var last_end = Int(last_range[1])
+        if last_end <= at:
+            var should_replace = True
+            if best_after:
+                should_replace = last_end >= best_after.value()[0]
+            if should_replace:
+                var edge = item.x + item.advance
+                if rtl:
+                    edge = item.x
+                best_after = Optional[Tuple[Int, Float32, BidiLevel]]((last_end, edge, level))
+    if best_after:
+        var found = best_after.value()
+        return (found[1], found[2])
+    return (fallback_x, para_level)
+
+
 struct LineSink(Movable):
     var lines: List[LineRecord]
     var items: List[VisualItem]
@@ -351,6 +473,7 @@ struct LineSink(Movable):
     var full_width: Float32
     var gap_cursor: Int
     var isolate_cursor: IsolateCursor
+    var overlay_cursor: Int
 
     def __init__(out self, y_frac: Float64):
         self.lines = List[LineRecord]()
@@ -364,6 +487,7 @@ struct LineSink(Movable):
         self.full_width = 0.0
         self.gap_cursor = 0
         self.isolate_cursor = IsolateCursor()
+        self.overlay_cursor = 0
 
     def commit(
         mut self,
@@ -458,6 +582,13 @@ struct LineSink(Movable):
             match scratch.raw_items[0]:
                 case PendingItem.Text(_, cluster_start, cluster_end, _):
                     reuse_line_x = _intact_atom_boundaries(shaped, cluster_start, cluster_end)
+                    if reuse_line_x and reason == BreakReason.Explicit:
+                        var last = shaped.clusters[Int(cluster_end) - 1]
+                        reuse_line_x = (
+                            UInt32(cur.x.to_bits()) != UInt32(0x8000_0000)
+                            and not last.is_ligature_cont()
+                            and UInt32(last.advance.to_bits()) == UInt32(0)
+                        )
                 case _:
                     pass
         for item in scratch.raw_items:
@@ -503,7 +634,10 @@ struct LineSink(Movable):
                                 sub_start = UInt32(ci)
                                 current_style = next_style
                         scratch.sub_slices.append((sub_start, cluster_end, current_style))
-                        for si in range(len(scratch.sub_slices)):
+                        for slice_order in range(len(scratch.sub_slices)):
+                            var si = slice_order
+                            if level.is_rtl():
+                                si = len(scratch.sub_slices) - 1 - slice_order
                             var sub = scratch.sub_slices[si]
                             var advance = _text_advance(
                                 shaped,
@@ -521,6 +655,65 @@ struct LineSink(Movable):
                             if len(self.items) > vis_start:
                                 x = self.items[len(self.items) - 1].x + self.items[len(self.items) - 1].advance
                             self.items.append(VisualItem.text_run(x, advance, slice_idx, sub[2], level))
+
+        var fallback_x = Float32(0.0)
+        if len(self.items) > vis_start:
+            var last_item = self.items[len(self.items) - 1]
+            fallback_x = last_item.x + last_item.advance
+        if len(shaped.runs) > 0 and self.overlay_cursor < len(shaped.inline_boxes):
+            var text_items_end = len(self.items)
+            var is_last_commit = reason == BreakReason.NoBreak
+            while self.overlay_cursor < len(shaped.inline_boxes):
+                var box_idx = self.overlay_cursor
+                var shaped_box = shaped.inline_boxes[box_idx]
+                var box = shaped_box.inline_box
+                if not box.is_transparent_overlay():
+                    self.overlay_cursor += 1
+                    continue
+                var at = box.index
+                var previous_box = -1
+                var search_idx = box_idx - 1
+                while search_idx >= 0 and shaped.inline_boxes[search_idx].inline_box.index == at:
+                    var candidate = shaped.inline_boxes[search_idx].inline_box
+                    if candidate.kind != InlineBoxKind.OutOfFlow and not candidate.is_transparent_overlay():
+                        previous_box = search_idx
+                        break
+                    search_idx -= 1
+                var next_box = -1
+                search_idx = box_idx + 1
+                while search_idx < len(shaped.inline_boxes) and shaped.inline_boxes[search_idx].inline_box.index == at:
+                    var candidate = shaped.inline_boxes[search_idx].inline_box
+                    if candidate.kind != InlineBoxKind.OutOfFlow and not candidate.is_transparent_overlay():
+                        next_box = search_idx
+                        break
+                    search_idx += 1
+
+                var due = is_last_commit
+                var target_box = previous_box if previous_box >= 0 else next_box
+                if not due and target_box >= 0:
+                    for item_idx in range(vis_start, text_items_end):
+                        var item = self.items[item_idx]
+                        if item.is_inline_box() and Int(item.index) == target_box:
+                            due = True
+                            break
+                elif not due and target_box < 0:
+                    due = has_text and at < Int(line_end)
+                if not due:
+                    break
+
+                var overlay = _resolve_overlay_x(
+                    shaped, self.items, self.glyph_slices, vis_start, text_items_end,
+                    box_idx, at, fallback_x, para_level,
+                )
+                self.items.append(
+                    VisualItem.inline_box(overlay[0], 0.0, UInt32(box_idx), shaped_box.span_id, overlay[1])
+                )
+                cur.flags |= BC_HAS_CONTENT
+                cur.max_over = max(cur.max_over, shaped_box.ascent + shaped_box.baseline_offset)
+                cur.max_under = max(cur.max_under, shaped_box.descent - shaped_box.baseline_offset)
+                cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
+                cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
+                self.overlay_cursor += 1
 
         var visible_len = len(self.items) - vis_start
         var item_len = UInt16(min(visible_len, 0xFFFF))
