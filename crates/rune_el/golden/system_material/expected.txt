@@ -1,0 +1,73 @@
+max_native 4
+cap 0 0
+cap 1 1
+cap 4 4
+cap 64 64
+cap 65 64
+cap 1000 64
+wayland_min 3dcccccd
+params none tint=- tint_opacity=- lum=- sat=- mac=- fx=- fy=- blur=- bright=- lift=- hl=- sh=-
+fadekey none -
+vec glass none 6,0,1
+vec popover none 6,0,1
+vec sidebar none 7,0,0
+vec backdrop none 6,0,1
+params mac_hud tint=- tint_opacity=- lum=- sat=- mac=13 fx=- fy=- blur=- bright=- lift=- hl=- sh=-
+fadekey mac_hud -
+vec glass mac_hud 13,0,1
+vec popover mac_hud 13,0,1
+vec sidebar mac_hud 13,0,0
+vec backdrop mac_hud 13,0,1
+params fade tint=- tint_opacity=- lum=- sat=- mac=- fx=3f800000,00000000 fy=3f000000,3f000000 blur=- bright=- lift=- hl=- sh=-
+fadekey fade 65535,0,32768,32768
+vec glass fade 6,0,1
+vec popover fade 6,0,1
+vec sidebar fade 7,0,0
+vec backdrop fade 6,0,1
+params fade_full tint=- tint_opacity=- lum=- sat=- mac=- fx=- fy=- blur=- bright=- lift=- hl=- sh=-
+fadekey fade_full -
+vec glass fade_full 6,0,1
+vec popover fade_full 6,0,1
+vec sidebar fade_full 7,0,0
+vec backdrop fade_full 6,0,1
+params fade_nan tint=- tint_opacity=- lum=- sat=- mac=- fx=- fy=- blur=- bright=- lift=- hl=- sh=-
+fadekey fade_nan -
+vec glass fade_nan 6,0,1
+vec popover fade_nan 6,0,1
+vec sidebar fade_nan 7,0,0
+vec backdrop fade_nan 6,0,1
+params fade_neg tint=- tint_opacity=- lum=- sat=- mac=- fx=00000000,3f800000 fy=3e800000,00000000 blur=- bright=- lift=- hl=- sh=-
+fadekey fade_neg 0,65535,16384,0
+vec glass fade_neg 6,0,1
+vec popover fade_neg 6,0,1
+vec sidebar fade_neg 7,0,0
+vec backdrop fade_neg 6,0,1
+params scalars tint=3dcccccd,3e4ccccd,3ecccccd,3f800000 tint_opacity=3f800000 lum=3f333333 sat=40800000 mac=- fx=- fy=- blur=43000000 bright=00000000 lift=bf800000 hl=3f000000 sh=-
+fadekey scalars -
+vec glass scalars 6,0,1
+vec popover scalars 6,0,1
+vec sidebar scalars 7,0,0
+vec backdrop scalars 6,0,1
+params clear tint=- tint_opacity=- lum=- sat=00000000 mac=- fx=- fy=- blur=- bright=- lift=- hl=- sh=-
+fadekey clear -
+vec glass clear 6,0,1
+vec popover clear 6,0,1
+vec sidebar clear 7,0,0
+vec backdrop clear 6,0,1
+params signed tint=- tint_opacity=- lum=- sat=- mac=- fx=- fy=- blur=- bright=40800000 lift=3e800000 hl=- sh=00000000
+fadekey signed -
+vec glass signed 6,0,1
+vec popover signed 6,0,1
+vec sidebar signed 7,0,0
+vec backdrop signed 6,0,1
+notice rune: native system material 3 of 3 exceeded limit 2 and fell back to its fill (raise with App::max_native_materials)
+notice rune: 2 of 5 native system materials (5..=5) exceeded limit 4 and fell back to their fill (raise with App::max_native_materials)
+fill_a 3f000000,3e800000,3e000000,3f000000
+fill_dark 3e23d70a,3e23d70a,3e2e147b,3f70a3d7
+fill_light 3f75c28f,3f75c28f,3f7851ec,3f70a3d7
+radius 40a00000
+radius 41a00000
+radius 00000000
+draw id=7 mat=backdrop rect=41200000,41a00000,43960000,42200000 radius=41400000 cont=true op=3f000000 params=tint=- tint_opacity=- lum=- sat=- mac=- fx=- fy=- blur=41000000 bright=- lift=- hl=- sh=-
+points 40000000 4014000000000000,4024000000000000,4062c00000000000,4034000000000000 4018000000000000
+points 00000000 40c387fff06fa00c,40d387fff06fa00c,41124f7ff168a60c,40e387fff06fa00c 40c76fffed52c00f
