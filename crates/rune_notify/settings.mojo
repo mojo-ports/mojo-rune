@@ -8,9 +8,12 @@ Ported as pure functions: `OpenSettingsError`, `open_settings_supported`, `is_he
 `windows_shell_execute_ok`, `select_ios_settings_url`, `android_settings_intents`,
 `android_settings_intent_action`, `android_settings_intent_flags`.
 
-Not ported (no process-wide state or callbacks in this port):
-- `set_headless`, `is_headless`, `take_open_settings_requests`, `record_open_settings_request`
-  and the thread-local override (statics, `rune_core` headless and env lookup).
+Headless state: `NotifySettingsState` holds the upstream statics (`HEADLESS`,
+`OPEN_SETTINGS_REQUESTS`) and the thread-local override as explicit fields; the caller passes
+the `rune_core` `HeadlessState` and the env lookup is done in `is_headless`. `in_unit_test`
+(upstream `cfg!(test)`) is always False here.
+
+Not ported (callbacks in this port):
 - `dispatch_macos_open_settings` and `dispatch_android_open_settings` take a closure; the
   caller loops over the candidate list instead.
 - `unsupported_for_platform` is per-target; this port targets macOS only.
@@ -19,6 +22,9 @@ Differences from the Rust source: `Option<&str>` is `Optional[String]`; `trim` i
 ASCII whitespace; `char::is_control` is checked on bytes (ASCII C0, DEL and the UTF-8 form
 of U+0080..U+009F).
 """
+
+from rune_core.env import var_
+from rune_core.headless import HeadlessState
 
 
 comptime MEMORY_ENV: String = "RUNE_NOTIFY"
@@ -91,6 +97,55 @@ def is_headless_with(
         or core_scoped_active
         or env_memory
     )
+
+
+struct NotifySettingsState(Movable):
+    """Upstream's statics `HEADLESS` and `OPEN_SETTINGS_REQUESTS` and the thread-local
+    override, as one value the owner passes explicitly (as in `rune_core.headless`)."""
+
+    var headless: Bool
+    var open_settings_requests: Int
+    var thread_override: Optional[Bool]
+
+    def __init__(out self):
+        self.headless = False
+        self.open_settings_requests = 0
+        self.thread_override = None
+
+    def set_headless(mut self, headless: Bool):
+        """Latches process-wide notification headless mode."""
+        self.headless = headless
+
+    def is_headless(self, core: HeadlessState) -> Bool:
+        """Recording decision: the thread override, else the process latch, the `rune_core`
+        headless state or `RUNE_NOTIFY=memory`."""
+        var env_memory = False
+        var mode = var_(MEMORY_ENV)
+        if mode:
+            env_memory = mode.value() == "memory"
+        return is_headless_with(
+            self.thread_override,
+            False,
+            self.headless,
+            core.is_headless(),
+            core.any_scoped_headless_active(),
+            env_memory,
+        )
+
+    def take_open_settings_requests(mut self) -> Int:
+        """Returns the number of recorded open-settings calls and resets the count."""
+        var n = self.open_settings_requests
+        self.open_settings_requests = 0
+        return n
+
+    def record_open_settings_request(mut self):
+        self.open_settings_requests += 1
+
+    def swap_headless_for_thread(mut self, headless: Optional[Bool]) -> Optional[Bool]:
+        """Replaces the thread override and returns the previous one."""
+        var prev = self.thread_override
+        self.thread_override = headless
+        return prev
 
 
 def _is_unreserved(b: UInt8) -> Bool:
