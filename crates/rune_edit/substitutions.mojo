@@ -1,12 +1,10 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/substitutions.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Ported so far: the value types (QuoteStyle, TextSubstitutions, TextReplacement) and the pure
-# helpers (is_opening_quote_context, smart_dash_match, is_replacement_boundary,
-# is_replacement_prefix_boundary, match_text_replacement, has_period_preceding_char).
+# Ported: the value types (QuoteStyle, TextSubstitutions, TextReplacement), sanitize_with, the
+# pure substitution helpers, and the TextEdit stateful substitution entry points in rich_document.mojo.
 # Golden: golden/golden_rich_corpus (the Rust side copies upstream lines 1-294 verbatim).
-# Not ported yet: the `impl TextEdit` block (try_substitute_after_typed, try_substitute_double_space_period,
-# can_arm_double_space_period, apply_substitution, range_intersects_code, the TextEdit accessors). They need
-# the TextEdit core (undo history, pills, sanitize, display transforms, InputBudget) which is not in Mojo yet.
+# Remaining integration boundaries: RichEdit has no secondary-caret, IME, or display-transform state;
+# substitution entry points cannot gate on those fields, and InputBudget is not wired into RichEdit.
 # Deviations:
 # - `TextReplacement.with` is named `with_text` (`with` is a Mojo keyword).
 # - `is_alphanumeric` is approximated as a letter or number general category (Rust uses the
@@ -16,10 +14,38 @@
 from rune_text_types.tt_font_symbols import is_pictographic
 from rune_unicode.enums import GeneralCategory
 from rune_unicode.lib import general_category
+from rune_unicode.utf8 import cp_at, utf8_len
 
 
 comptime EN_DASH: String = "\u2013"
 comptime EM_DASH: String = "\u2014"
+
+
+def sanitize_with(single_line: Bool, secure: Bool, text: String) -> String:
+    """Rust `sanitize_with`: single-line drops all hard breaks; multiline folds CRLF and
+    secure multiline also folds lone CR to LF."""
+    var bytes = text.as_bytes()
+    var out = String("")
+    var i = 0
+    while i < len(bytes):
+        var cp = cp_at(bytes, i)
+        var step = Int(utf8_len(bytes[i]))
+        if single_line and (cp == 10 or cp == 13 or cp == 0x2028 or cp == 0x2029):
+            i += step
+        elif not single_line and cp == 13:
+            if i + 1 < len(bytes) and bytes[i + 1] == 10:
+                out += "\n"
+                i += 2
+            elif secure:
+                out += "\n"
+                i += 1
+            else:
+                out += "\r"
+                i += 1
+        else:
+            out += text[byte=i : i + step]
+            i += step
+    return out^
 
 
 def _is_white_space(c: UInt32) -> Bool:

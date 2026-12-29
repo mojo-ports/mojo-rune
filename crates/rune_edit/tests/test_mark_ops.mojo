@@ -2,8 +2,8 @@
 # (the set_color example in the set_color doc comment), crates/rune-edit/src/marks.rs
 # (toggle_mark, set_mark, remove_mark, has_mark, and the all-headings Bold rule), and
 # crates/rune-edit/src/marks/has_mark_tests.rs (the reference-equivalence walk and the
-# heading plus 4096-line active_marks case). Not ported from color_tests.rs: history_len()
-# checks, which need History (46.9).
+# heading plus 4096-line active_marks case). The 46.5 `set_color` history_len assertions are
+# covered below through the 46.10 RichEdit History integration.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Collapsed-caret cases (pending typing style) are not ported; see mark_ops.mojo.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -119,8 +119,7 @@ def _color_ranges(e: RichEdit) -> List[Tuple[Int, Int, String]]:
 
 
 def test_set_color_replace_merge_and_invalid() raises:
-    """Port of color_tests.rs set_color_and_active_color_on_selection_replace_merge_and_invalid.
-    The undo-history count is not ported here (needs History, part 46.9)."""
+    """Port of color_tests.rs set_color_and_active_color_on_selection_replace_merge_and_invalid."""
     var e = RichEdit(String("hello world")).rich_on()
     e.allow_color(True)
     assert_equal(len(_color_ranges(e)), 0)
@@ -178,7 +177,6 @@ def test_set_color_replace_merge_and_invalid() raises:
     e.set_selection(0, 5)
     assert_false(has_mark(e, Mark(MARK_COLOR, String("#ff00aa"))))
     assert_false(active_color(e).__bool__())
-
     # Adjacent equal colours merge into one range.
     e.set_selection(5, 11)
     set_color(e, Optional[String](String("#ff00aa")))
@@ -201,6 +199,28 @@ def test_set_color_replace_merge_and_invalid() raises:
     set_color(e, Optional[String](String("   ")))
     assert_equal(len(e.marks), 0)
     assert_false(active_color(e).__bool__())
+
+
+def test_color_history_len_ignores_invalid_changes_and_undo_restores_marks() raises:
+    var e = RichEdit("hello").rich_on()
+    e.allow_color(True)
+    e.set_selection(0, 5)
+    assert_equal(e.history_len(), (0, 0))
+    set_color(e, Optional[String](String("#f00")))
+    assert_equal(e.history_len(), (1, 0))
+    set_color(e, Optional[String](String("#not-a-color")))
+    assert_equal(e.history_len(), (1, 0))
+    set_color(e, Optional[String](String("#1a73e8")))
+    assert_equal(e.history_len(), (2, 0))
+    e.undo()
+    assert_true(active_color(e).value() == String("#ff0000"))
+    assert_equal(e.history_len(), (1, 1))
+    e.redo()
+    assert_true(active_color(e).value() == String("#1a73e8"))
+    set_color(e, None)
+    assert_equal(e.history_len(), (3, 0))
+    e.undo()
+    assert_true(active_color(e).value() == String("#1a73e8"))
 
 
 # Port of marks/has_mark_tests.rs: has_mark_matches_reference_across_boundaries_crlf_utf8_blocks_and_directions
