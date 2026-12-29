@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Column flex clamp regressions: scroll-container min-content sizing, max-height clamps, nested scroll min-heights.
 
-Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 9 of 13. The measured-bubble tests use the
+Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 10 of 13. The measured-bubble tests use the
 store's erased `LeafMeasure` (ctx = PARA_IDX), set once per store; `measure_bubble(false)` and `(true)` are the
 `measure_bubble_full` and `measure_bubble_short` defs.
 Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_tall`
@@ -11,7 +11,6 @@ fixed measure table (`set_measure_size`), so a measured leaf cannot vary with th
   - no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width (probe counting on a measure closure)
   - remeasured_column_updates_unstretched_aspect_ratio_sibling_width (measure closure, aspect ratio)
   - remeasured_shrinkable_child_keeps_new_content_minimum_height (measure closures, RunMode/deferred min)
-  - auto_height_column_clamps_content_basis_preferred_height_and_margin_floor (measure_tall, Dimension::content)
 """
 from std.testing import assert_true, TestSuite
 from std.math import ceil
@@ -455,6 +454,68 @@ def test_remeasured_column_preserves_zero_basis_sibling_content_height() raises:
     approx(st.box_layout(face).h, 96.0)
     approx(st.box_layout(sib).h, 20.0)
     approx(st.box_layout(lane).h, 116.0)
+
+
+def measure_tall(a: MeasureArgs) -> Sz:
+    """Leaf (ctx 1) for the content-basis test: width `known.width` or 100, height `known.height` or 600."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    var w: Float32 = 100.0
+    if a.known.width.is_some():
+        w = a.known.width.v
+    var h: Float32 = 600.0
+    if a.known.height.is_some():
+        h = a.known.height.v
+    return Sz(w, h)
+
+
+def test_auto_height_column_clamps_content_basis_preferred_height_and_margin_floor() raises:
+    """Upstream auto_height_column_clamps_content_basis_preferred_height_and_margin_floor."""
+    var pref_hs = List[Float32]()
+    pref_hs.append(50.0)
+    pref_hs.append(200.0)
+    pref_hs.append(600.0)
+    for pref_h in pref_hs:
+        for which in range(2):
+            var st = LayoutStore()
+            st.begin_commit()
+            var child_s = LayoutStyle.rune_base(FlexDirection.Row)
+            child_s.set_flex_basis(Len.content())
+            child_s.set_flex_shrink(0.0)
+            child_s.set_height(px(pref_h))
+            child_s.set_max_height(px(100.0))
+            var child = add_node(st, 2, child_s^, kids(), 1)
+            var parent_s = LayoutStyle.rune_base(FlexDirection.Column)
+            parent_s.set_width(px(300.0))
+            var parent = add_node(st, 1, parent_s^, kids(child))
+            st.finish_flatten()
+            st.set_leaf_measure(LeafMeasure(measure_tall))
+            compute_layout(st, parent, avail_of(which, 300.0, 400.0))
+            approx(st.box_layout(child).h, 100.0)
+            approx(st.box_layout(parent).h, 100.0)
+
+    # Indefinite-basis padding+border floor applies before margins (pb=24 > max=10, margin=16 -> 40).
+    for which in range(2):
+        var st = LayoutStore()
+        st.begin_commit()
+        var child_s = LayoutStyle.rune_base(FlexDirection.Row)
+        child_s.set_flex_basis(Len.content())
+        child_s.set_flex_shrink(0.0)
+        child_s.set_height(px(200.0))
+        child_s.set_max_height(px(10.0))
+        child_s.set_pad_top(12.0)
+        child_s.set_pad_bottom(12.0)
+        child_s.set_margin_top(8.0)
+        child_s.set_margin_bottom(8.0)
+        var child = add_node(st, 2, child_s^, kids(), 1)
+        var parent_s = LayoutStyle.rune_base(FlexDirection.Column)
+        parent_s.set_width(px(300.0))
+        var parent = add_node(st, 1, parent_s^, kids(child))
+        st.finish_flatten()
+        st.set_leaf_measure(LeafMeasure(measure_tall))
+        compute_layout(st, parent, avail_of(which, 300.0, 400.0))
+        approx(st.box_layout(child).h, 24.0)
+        approx(st.box_layout(parent).h, 40.0)
 
 
 def main() raises:
