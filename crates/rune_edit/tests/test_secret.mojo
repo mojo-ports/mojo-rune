@@ -1,6 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/secret_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.memory import Pointer
 from rune_edit.secret import SecretString
 
 
@@ -53,6 +54,19 @@ def test_secret_buffer_reuses_capacity_and_moves_without_copying() raises:
     assert_true(moved.expose_secret() == "xy🔐")
     moved.clear_and_shrink()
     assert_equal(moved.capacity(), 0)
+
+
+def test_clear_zeros_spare_capacity_bytes() raises:
+    var secret = SecretString("abc")
+    secret.push_str("def")
+    var capacity = secret.capacity()
+    assert_equal(capacity, 6)
+    secret.clear()
+    var allocation = Pointer[UInt8, MutAnyOrigin](
+        unsafe_from_address=Int(secret._bytes.unsafe_ptr())
+    )
+    for i in range(capacity):
+        assert_equal(allocation.unsafe_offset(i)[], UInt8(0))
 
 
 def main() raises:
