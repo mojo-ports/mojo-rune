@@ -4,6 +4,7 @@
 as golden/popup/rust/main.rs (the Rust placement.rs and types.rs). Diff the two outputs. Run it with
 pixi run mojo run --Werror --fp-mode contract=off -I crates crates/rune_shell/golden/popup/golden.mojo.
 """
+from rune_shell.popup.host.motion import PopupMotionKind, PopupMotionState
 from rune_shell.popup.placement import PopupPlacement, sanitize_scale_factor
 from rune_shell.popup.types.mod import (
     PopupAnchorEdge,
@@ -309,3 +310,59 @@ def main():
         line += " usable=" + ha(usable.to_array())
         line += " scale_in=" + hx(scale_in)
         print(line)
+    motion_section()
+
+
+def kind_name(k: PopupMotionKind) -> String:
+    if k == PopupMotionKind.Idle:
+        return "idle"
+    if k == PopupMotionKind.Running:
+        return "run"
+    return "wait"
+
+
+def hx64(x: Float64) -> String:
+    var v = UInt64(x.to_bits())
+    var out = String()
+    for k in range(16):
+        var nib = Int((v >> UInt64((15 - k) * 4)) & 15)
+        out += hexdigit(nib)
+    return out
+
+
+def motion_section():
+    """Popup motion pacing, mirroring the Rust motion_section (1/8 s ticks, f64 bit patterns)."""
+    var rng = Rng(UInt64(0x2545F4914F6CDD1D))
+    for i in range(400):
+        var st = PopupMotionState.idle()
+        var now = Float64(rng.int(0, 64)) / 8.0
+        for step in range(12):
+            now += Float64(rng.int(0, 16)) / 8.0
+            var pending = rng.flag()
+            var gap = st.gap_for_frame(now)
+            var due = st.is_due(now)
+            var nd = st.next_delay(now, pending)
+            var before = kind_name(st.kind())
+            var animating = rng.int(0, 2) == 0
+            var has_wake = rng.flag()
+            var wake = Float64(0.0)
+            if has_wake:
+                wake = Float64(rng.int(0, 40)) / 8.0
+            st.record_after_frame(now, animating, has_wake, wake)
+            var nd_s = String("-")
+            if nd:
+                nd_s = hx64(nd.value())
+            var wake_s = String("-")
+            if has_wake:
+                wake_s = hx64(wake)
+            var line = "m " + String(i) + "." + String(step)
+            line += " now=" + String(Int(now * 8.0))
+            line += " before=" + before
+            line += " gap=" + hx64(gap)
+            line += " due=" + b(due)
+            line += " pending=" + b(pending)
+            line += " nd=" + nd_s
+            line += " anim=" + b(animating)
+            line += " wake=" + wake_s
+            line += " after=" + kind_name(st.kind())
+            print(line)

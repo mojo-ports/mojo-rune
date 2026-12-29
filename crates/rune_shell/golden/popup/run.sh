@@ -15,11 +15,35 @@ sed -e '/^#\[doc(hidden)\] pub mod outcomes;/d' \
   "$SRC/types.rs" > "$SCR/crate/src/popup/types.rs"
 cp "$SRC/placement.rs" "$SCR/crate/src/popup/placement.rs"
 cp "$ROOT/crates/rune_shell/golden/popup/rust/main.rs" "$SCR/crate/src/main.rs"
+mkdir -p "$SCR/crate/src/popup/host"
+cp "$SRC/host/motion.rs" "$SCR/crate/src/popup/host/motion.rs"
+# motion.rs reads crate::time::{Instant, now}; this shim counts 1/8 s ticks so every Instant and
+# Duration the driver builds is exact in f64 on both sides.
+cat > "$SCR/crate/src/time.rs" <<'RS'
+use std::time::Duration;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Instant(pub u64);
+impl Instant {
+    pub fn saturating_duration_since(self, earlier: Instant) -> Duration {
+        Duration::from_millis(self.0.saturating_sub(earlier.0) * 125)
+    }
+    pub fn checked_add(self, d: Duration) -> Option<Instant> {
+        self.0.checked_add((d.as_millis() / 125) as u64).map(Instant)
+    }
+}
+pub fn now() -> Instant {
+    Instant(0)
+}
+RS
 cat > "$SCR/crate/src/lib.rs" <<'RS'
 #![allow(dead_code, unused)]
+pub mod time;
 pub mod popup {
     pub mod types;
     pub mod placement;
+    pub mod host {
+        pub mod motion;
+    }
 }
 RS
 cat > "$SCR/crate/Cargo.toml" <<'TOML'

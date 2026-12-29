@@ -1,7 +1,10 @@
 // Golden printer for rune_shell popup placement (Rust popup/placement.rs and popup/types.rs).
 // Prints one record per generated case; floats are printed as f32 bit patterns. The Mojo driver
 // golden/popup/golden.mojo prints the same records; the two outputs must be identical.
+use popup_golden::popup::host::motion::PopupMotionState;
 use popup_golden::popup::placement::{sanitize_scale_factor, PopupPlacement};
+use popup_golden::time::Instant;
+use std::time::Duration;
 use popup_golden::popup::types::{
     PopupAnchorEdge, PopupAnchorRect, PopupConstraintAdjustment, PopupGravity,
 };
@@ -234,5 +237,64 @@ fn main() {
             ha(usable.to_array()),
             hx(scale_in),
         );
+    }
+    motion_section();
+}
+
+fn kind_name(s: PopupMotionState) -> &'static str {
+    match s {
+        PopupMotionState::Idle => "idle",
+        PopupMotionState::Running { .. } => "run",
+        PopupMotionState::Waiting { .. } => "wait",
+    }
+}
+
+fn hf64(x: f64) -> String {
+    format!("{:016x}", x.to_bits())
+}
+
+fn opt_f64(o: Option<f64>) -> String {
+    match o {
+        Some(v) => hf64(v),
+        None => "-".to_string(),
+    }
+}
+
+// Popup motion pacing (popup/host/motion.rs). Times are 1/8 s ticks, so every instant and
+// duration is exact in f64; the records print f64 bit patterns.
+fn motion_section() {
+    let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+    for i in 0..400 {
+        let mut st = PopupMotionState::Idle;
+        let mut now: u64 = rng.int(0, 64) as u64;
+        for step in 0..12 {
+            now += rng.int(0, 16) as u64;
+            let t = Instant(now);
+            let pending = rng.flag();
+            let gap = st.gap_for_frame(t);
+            let due = st.is_due(t);
+            let nd = st.next_delay(t, pending);
+            let before = kind_name(st);
+            let animating = rng.int(0, 2) == 0;
+            let next_wake = if rng.flag() {
+                Some(Duration::from_millis(rng.int(0, 40) as u64 * 125))
+            } else {
+                None
+            };
+            st.record_after_frame(t, animating, next_wake);
+            let wake = match next_wake {
+                Some(d) => hf64(d.as_secs_f64()),
+                None => "-".to_string(),
+            };
+            println!(
+                "m {i}.{step} now={now} before={before} gap={} due={} pending={} nd={} anim={} wake={wake} after={}",
+                hf64(gap),
+                due as u32,
+                pending as u32,
+                opt_f64(nd),
+                animating as u32,
+                kind_name(st),
+            );
+        }
     }
 }
