@@ -32,7 +32,7 @@ Deviations (Mojo 1.3):
 
 from std.collections import Optional
 
-from rune_image.pixels import Pixels
+from rune_image.pixels.mod import Pixels
 
 
 comptime MAX_WAITING: Int = 1024
