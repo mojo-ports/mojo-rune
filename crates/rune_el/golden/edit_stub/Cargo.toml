@@ -1,0 +1,15 @@
+[package]
+name = "edit-stub-golden"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "edit-stub-golden"
+path = "golden_rust.rs"
+
+[dependencies]
+rune-el = { path = "../../../../upstream/src/crates/rune-el", default-features = false }
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+rune-text-types = { path = "../../../../upstream/src/crates/rune-text-types" }
+
+[workspace]

@@ -1,0 +1,1200 @@
+budget utf16 8 c3a9
+capacity 1324
+units c3a9
+capacity 677465
+edit 65cc817a 1 0 0 11 6 1 610a62
+defaults e4b8ade69687
+caret 4 9 0
+himg 7372632e706e67 616c74 6c626c
+edit 782079207a 1 1 0 9 2 0 -
+edit c3a9 1 1 -1 0 6 3 e4b8ade69687
+quote_default
+edit e4b8ade69687 1 0 0 7 0 4 782079207a
+units c3a9
+edit e4b8ade69687 1 1 1 8 4 0 c3a9
+caret 7 1 7
+caret 4 3 0
+edit - 1 0 0 2 2 3 782079207a
+pillnew 61622063 610a62
+quote e2809c e2809a c2ab e2809c
+quote - e2809a e2809a e2809a
+rich
+edit 61622063 0 0 0 3 1 4 782079207a
+pillnew 610a62 e280a2
+edit c3a9 0 1 -1 7 3 2 61622063
+edit - 1 0 -1 1 6 4 e4b8ade69687
+himg 7372632e706e67 - -
+pill 65cc817a c3a9
+edit 65cc817a 0 1 -1 10 4 2 f09f988078
+edit c3a9 1 1 0 7 7 4 c2a071
+quote 78 - c2ab -
+himg 7372632e706e67 ~ -
+edit 61622063 0 1 -1 2 5 1 65cc817a
+edit e280a2 0 0 1 0 3 2 610a62
+caret 2 6 7
+quote e2809c 78 e2809a -
+edit e4b8ade69687 1 0 1 1 0 0 -
+edit 782079207a 0 0 -1 3 4 0 c3a9
+edit c3a9 0 0 -1 0 11 4 782079207a
+budget chars 2 e4b8ade69687
+subst 13
+dmap 4 10 19
+edit c2a071 1 0 0 2 1 3 782079207a
+mark 5 -
+edit c3a9 0 0 1 2 12 4 65cc817a
+edit f09f988078 1 1 0 2 7 0 61622063
+edit 61 1 0 0 12 11 3 c39fc3a9
+edit c39fc3a9 0 0 1 12 9 4 c3a9
+edit 610a62 0 1 0 1 4 2 610a62
+edit c2a071 0 0 1 1 12 0 782079207a
+edit e4b8ade69687 1 1 1 4 2 0 c2a071
+repl c2a071 f09f988078
+budget utf16u 1 e4b8ade69687
+edit f09f988078 1 0 1 5 10 1 c2a071
+edit c39fc3a9 0 0 -1 0 2 4 c2a071
+pillnew e280a2 e4b8ade69687
+edit c2a071 0 1 -1 12 2 0 e4b8ade69687
+edit 610a62 1 1 1 7 11 1 782079207a
+edit c3a9 0 1 -1 5 1 3 c2a071
+units 782079207a
+himg - 616c74 6c626c
+defaults 610a62
+himg c3a92e706e67 ~ -
+defaults 782079207a
+edit e4b8ade69687 0 1 1 9 9 1 -
+mark 2 68747470733a2f2f78
+edit c2a071 0 1 1 11 10 2 65cc817a
+subst 15
+subst 15
+caret 1 0 2
+edit f09f988078 1 0 0 11 3 3 e280a2
+edit f09f988078 1 1 0 3 8 0 -
+edit 61 0 0 1 2 7 0 e4b8ade69687
+budget chars 9 610a62
+subst 1
+caret 2 9 1
+edit 61622063 0 0 1 4 4 0 e4b8ade69687
+edit 65cc817a 1 0 -1 3 8 1 e280a2
+edit e4b8ade69687 1 1 1 2 9 2 c3a9
+edit e4b8ade69687 1 0 -1 10 5 0 65cc817a
+caret 1 8 9
+edit e4b8ade69687 0 0 0 8 6 3 c39fc3a9
+edit e280a2 0 1 0 8 4 3 c3a9
+edit 610a62 1 0 0 1 12 2 c39fc3a9
+edit 61622063 1 0 1 5 6 1 610a62
+pill c3a9 616c74
+edit e280a2 1 0 0 4 2 0 c2a071
+himg - - -
+edit c3a9 1 1 -1 5 2 0 65cc817a
+units e280a2
+capacity 4611686018427387901
+caret 1 4 3
+budget utf16 5 782079207a
+quote e2809a e2809a 78 e2809c
+budget utf16 9 c39fc3a9
+dirchord armed_right AltLeft 1 1 0
+subst 4
+edit 61622063 1 0 0 1 12 1 c39fc3a9
+budget utf16u 7 f09f988078
+edit c3a9 1 0 1 5 7 0 c3a9
+caret 7 4 8
+edit 782079207a 0 0 1 12 10 1 c3a9
+budget utf16 9 610a62
+edit 61 0 1 0 5 9 0 65cc817a
+edit 61622063 0 1 1 4 8 4 -
+edit - 0 0 0 9 8 1 f09f988078
+edit 782079207a 0 1 -1 11 11 0 61622063
+repl 61 f09f988078
+rich
+dmap 18 6 9
+edit c3a9 0 1 1 2 2 2 c39fc3a9
+edit e4b8ade69687 0 0 1 8 9 4 f09f988078
+edit - 0 0 1 3 2 3 782079207a
+edit 61 0 1 0 10 1 2 e4b8ade69687
+repl 65cc817a 610a62
+repl 61 61
+edit 610a62 0 0 -1 1 1 4 610a62
+edit 65cc817a 1 1 1 5 7 1 -
+edit c39fc3a9 1 0 -1 1 10 4 782079207a
+capacity 924946
+quote - e2809c e2809c 78
+budget utf16 3 f09f988078
+pill c2a071 ~
+edit e4b8ade69687 0 1 0 7 6 4 f09f988078
+edit e280a2 0 0 -1 6 1 2 782079207a
+edit c2a071 0 0 -1 7 9 2 e4b8ade69687
+rich
+dmap 4 20 9
+rich
+edit 61 0 1 -1 11 11 0 65cc817a
+quote - c2ab e2809c c2ab
+edit - 0 0 -1 2 0 1 c3a9
+units e4b8ade69687
+pillnew f09f988078 c39fc3a9
+edit - 1 0 -1 4 9 0 65cc817a
+dirchord idle ControlLeft 0 0 0
+caret 9 8 9
+budget utf16 2 c3a9
+pillnew 61622063 61622063
+edit c3a9 0 1 -1 12 9 3 610a62
+units e4b8ade69687
+edit 782079207a 0 1 1 8 9 1 610a62
+budget utf16u 3 f09f988078
+quote e2809c e2809a 78 78
+quote e2809c c2ab e2809c e2809a
+edit e4b8ade69687 1 0 -1 0 11 4 -
+repl 782079207a 61622063
+edit c39fc3a9 1 0 -1 9 6 2 c2a071
+pill f09f988078 c3a9
+subst 15
+edit c3a9 1 0 1 0 11 2 c3a9
+edit 61 1 0 0 2 0 0 c2a071
+dirchord armed_left ShiftLeft 0 0 0
+quote e2809a 78 - 78
+caret 7 2 6
+edit 61 0 1 -1 11 6 3 c3a9
+dmap 9 4 20
+edit e280a2 1 1 0 12 11 3 c3a9
+mark 7 23663030
+subst 3
+edit c39fc3a9 0 0 1 5 10 0 e4b8ade69687
+edit c39fc3a9 0 0 0 11 8 3 c2a071
+edit 65cc817a 1 1 1 7 0 1 782079207a
+edit - 0 1 -1 8 10 3 c2a071
+edit e280a2 1 1 -1 0 9 3 61622063
+caret 5 2 8
+capacity 8
+edit c2a071 0 1 0 0 5 3 61
+repl - c2a071
+edit c39fc3a9 0 0 1 1 0 3 c3a9
+quote_default
+quote 78 e2809a e2809a c2ab
+caret 2 0 0
+budget utf16u 1 c39fc3a9
+repl 61622063 e4b8ade69687
+capacity 115726
+edit - 1 0 0 0 4 4 c3a9
+edit e4b8ade69687 0 0 -1 1 2 2 610a62
+dmap 13 16 13
+subst 8
+edit f09f988078 0 0 1 0 7 0 782079207a
+budget utf16 8 f09f988078
+defaults e4b8ade69687
+edit 610a62 1 0 0 1 4 4 e280a2
+pill c39fc3a9 c3a9
+edit e280a2 0 1 1 1 3 0 782079207a
+budget chars 2 61
+edit 65cc817a 1 1 0 3 6 1 e4b8ade69687
+edit 782079207a 0 1 1 3 0 3 c39fc3a9
+edit c2a071 1 1 -1 12 4 1 c39fc3a9
+dmap 18 16 18
+quote_default
+edit - 0 1 0 8 2 0 -
+defaults 782079207a
+budget chars 5 -
+edit e280a2 0 1 -1 1 8 0 61
+quote c2ab - c2ab e2809a
+dmap 20 10 1
+edit 61622063 1 0 1 7 6 0 -
+dmap 3 3 7
+defaults 610a62
+units 610a62
+dmap 2 8 3
+caret 5 2 7
+edit e4b8ade69687 1 1 0 10 4 1 e280a2
+quote e2809a - e2809a e2809c
+edit 61622063 0 1 0 1 4 0 65cc817a
+budget utf16 2 -
+quote e2809c e2809a e2809a e2809c
+pillnew 782079207a c2a071
+edit 61 0 1 1 0 2 0 c3a9
+edit e280a2 1 1 0 8 5 0 c3a9
+edit - 1 1 1 1 10 0 61622063
+repl 61 610a62
+budget utf16 9 c3a9
+edit c39fc3a9 0 0 -1 8 10 2 61
+caret 1 9 5
+caret 2 9 7
+edit c2a071 0 1 0 3 4 3 c3a9
+budget chars 2 e280a2
+units 61
+units c2a071
+defaults 65cc817a
+mark 3 23663030
+edit - 0 1 0 1 8 4 c2a071
+budget utf16u 3 c2a071
+subst 9
+edit 61 1 1 0 5 5 4 61622063
+edit e280a2 0 0 1 1 5 2 61
+edit - 1 1 1 12 4 3 c2a071
+edit 65cc817a 1 0 -1 6 10 2 -
+dmap 0 1 5
+subst 10
+mark 1 68747470733a2f2f78
+dmap 3 13 13
+edit c39fc3a9 1 1 -1 12 1 0 c3a9
+edit 782079207a 0 0 0 4 10 0 e4b8ade69687
+edit c3a9 0 0 0 0 2 2 c39fc3a9
+edit e4b8ade69687 0 0 1 1 6 3 -
+edit e280a2 1 0 1 5 7 0 61
+dmap 8 4 10
+dirchord armed_left ControlLeft 1 1 1
+edit c3a9 0 1 0 10 9 0 610a62
+dmap 17 17 1
+units 65cc817a
+edit 65cc817a 1 1 -1 11 0 2 c39fc3a9
+capacity 67108864
+edit f09f988078 1 0 -1 4 9 1 e4b8ade69687
+capacity 969998
+edit e4b8ade69687 1 0 -1 12 8 1 782079207a
+capacity 4611686018427387903
+capacity 33554432
+quote c2ab 78 e2809a c2ab
+edit c2a071 1 1 1 12 8 1 c3a9
+repl c39fc3a9 65cc817a
+caret 0 0 1
+quote c2ab - e2809c -
+rich
+budget utf16 3 61622063
+quote - e2809a 78 78
+caret 1 9 5
+edit e4b8ade69687 1 1 -1 8 1 4 65cc817a
+edit c3a9 0 1 -1 7 9 2 c2a071
+capacity 73368
+edit 61 1 0 0 9 0 0 782079207a
+edit 610a62 1 0 0 8 5 0 65cc817a
+edit 65cc817a 1 0 -1 5 4 0 -
+mark 1 68747470733a2f2f78
+edit e280a2 0 0 1 10 11 3 61
+units c39fc3a9
+edit 61 0 0 0 6 10 3 e4b8ade69687
+caret 4 6 8
+rich
+edit e280a2 1 1 1 5 1 0 65cc817a
+edit c3a9 0 1 -1 12 6 0 c2a071
+edit 65cc817a 1 1 -1 11 1 3 c39fc3a9
+mark 6 -
+units f09f988078
+edit c2a071 0 1 1 8 4 4 e4b8ade69687
+dmap 10 2 12
+mark 2 -
+caret 1 1 5
+quote e2809a c2ab c2ab 78
+edit 610a62 1 0 0 4 6 3 c3a9
+caret 6 8 7
+quote_default
+edit c39fc3a9 0 0 1 3 0 4 -
+mark 6 68747470733a2f2f78
+edit e280a2 0 1 1 7 8 4 61
+edit 782079207a 1 1 0 7 10 0 782079207a
+dmap 11 12 17
+himg 7372632e706e67 ~ efbfbc
+budget utf16u 2 c39fc3a9
+pillnew c3a9 782079207a
+edit 610a62 1 0 1 3 8 0 f09f988078
+capacity 4611686018427387904
+budget utf16 6 65cc817a
+dmap 5 7 2
+edit 610a62 1 0 -1 7 9 1 -
+quote e2809c e2809c - e2809c
+edit 782079207a 1 1 -1 6 10 1 610a62
+edit f09f988078 1 0 0 8 10 0 e4b8ade69687
+edit c2a071 0 0 -1 10 3 0 -
+quote c2ab e2809a e2809c 78
+edit 610a62 1 1 1 8 11 2 -
+units 61622063
+edit 782079207a 1 1 1 12 8 3 61622063
+caret 8 6 9
+caret 0 2 9
+edit 65cc817a 0 0 1 9 7 3 e280a2
+subst 4
+mark 5 68747470733a2f2f78
+units c3a9
+edit f09f988078 0 1 0 5 3 2 61622063
+edit 61 1 0 -1 9 8 4 e280a2
+edit 65cc817a 1 0 0 12 10 3 c2a071
+edit e4b8ade69687 0 0 0 12 4 0 61
+pill f09f988078 -
+defaults c39fc3a9
+edit f09f988078 1 1 -1 10 9 3 c39fc3a9
+dirchord idle ControlRight 0 0 0
+dmap 10 1 5
+units 782079207a
+budget utf16 8 61
+edit 65cc817a 1 1 1 3 1 0 61622063
+edit 61 1 0 1 3 6 0 c2a071
+budget utf16u 9 61
+edit - 1 1 -1 6 0 1 65cc817a
+edit 782079207a 1 1 0 4 6 1 c3a9
+caret 3 4 9
+dirchord idle AltLeft 0 1 0
+himg c3a92e706e67 - 78
+dmap 0 14 14
+edit e280a2 0 0 -1 5 5 0 f09f988078
+edit c2a071 0 0 1 11 12 0 e280a2
+edit e4b8ade69687 1 1 0 4 8 4 782079207a
+edit 610a62 0 0 -1 10 5 0 -
+quote_default
+dirchord idle AltLeft 1 0 0
+repl - 61622063
+edit f09f988078 0 1 -1 8 6 4 610a62
+edit e4b8ade69687 0 0 0 12 2 3 e4b8ade69687
+edit e4b8ade69687 1 0 -1 5 11 0 f09f988078
+edit 65cc817a 1 0 0 11 3 3 -
+edit 610a62 0 1 -1 4 12 3 e4b8ade69687
+quote c2ab e2809c - c2ab
+subst 12
+himg - 616c74 efbfbc
+budget utf16 2 c39fc3a9
+defaults c39fc3a9
+quote 78 e2809c e2809a e2809c
+edit f09f988078 0 0 0 1 7 1 782079207a
+budget utf16u 9 -
+edit 610a62 0 0 0 1 4 2 61
+budget chars 9 c3a9
+quote 78 78 - -
+edit - 0 1 1 10 9 4 -
+quote_default
+edit c2a071 0 1 -1 7 7 0 f09f988078
+repl c39fc3a9 f09f988078
+edit 65cc817a 1 0 1 5 8 3 -
+units 610a62
+pillnew 782079207a 782079207a
+edit c3a9 0 1 -1 12 7 1 -
+edit e4b8ade69687 0 0 1 1 1 2 e4b8ade69687
+edit c3a9 0 0 0 3 2 3 c39fc3a9
+dmap 3 12 3
+edit e280a2 1 1 0 10 12 1 61
+edit c3a9 0 1 1 12 8 0 e4b8ade69687
+mark 2 68747470733a2f2f78
+caret 8 9 2
+units -
+capacity 51502
+edit - 1 1 0 9 1 0 e4b8ade69687
+edit c3a9 1 1 0 9 11 1 61
+edit c39fc3a9 1 0 -1 6 12 4 e4b8ade69687
+pillnew e280a2 c39fc3a9
+units e4b8ade69687
+budget chars 5 f09f988078
+edit 65cc817a 0 0 1 7 0 0 610a62
+budget utf16 9 c2a071
+edit c2a071 1 1 -1 8 1 1 610a62
+units e4b8ade69687
+budget chars 7 e280a2
+units e4b8ade69687
+edit e4b8ade69687 0 1 0 1 4 2 c39fc3a9
+edit c39fc3a9 1 0 0 4 8 3 61
+edit 65cc817a 0 1 0 6 2 0 f09f988078
+subst 0
+budget utf16 4 -
+edit 61622063 0 1 1 2 3 2 c39fc3a9
+pill 65cc817a c3a9
+edit e280a2 0 0 0 8 8 2 c39fc3a9
+edit e4b8ade69687 0 1 1 1 12 1 65cc817a
+dirchord idle ShiftRight 1 0 0
+budget utf16u 2 c39fc3a9
+edit 65cc817a 1 0 -1 11 2 0 f09f988078
+budget chars 1 e4b8ade69687
+edit 782079207a 0 1 -1 5 5 0 f09f988078
+edit 782079207a 0 0 0 6 9 0 f09f988078
+capacity 1
+edit 61622063 1 0 -1 7 2 0 c2a071
+budget utf16 6 -
+quote 78 e2809c e2809a -
+edit 610a62 1 0 1 6 10 0 c39fc3a9
+edit - 0 1 -1 7 2 0 c39fc3a9
+dmap 14 7 9
+pillnew 782079207a f09f988078
+edit 782079207a 0 0 1 7 6 0 610a62
+capacity 51892
+quote_default
+caret 9 1 3
+dirchord idle ControlRight 1 1 1
+subst 9
+subst 1
+subst 1
+subst 12
+pillnew e4b8ade69687 f09f988078
+edit c39fc3a9 0 1 1 11 3 3 782079207a
+dmap 4 15 12
+caret 2 5 1
+defaults c39fc3a9
+edit 782079207a 0 1 0 4 4 2 c3a9
+edit 65cc817a 1 0 1 12 4 4 c2a071
+pillnew - 610a62
+edit e280a2 1 0 0 4 4 0 e280a2
+quote_default
+budget utf16u 3 e4b8ade69687
+edit e4b8ade69687 0 1 1 2 5 4 c39fc3a9
+mark 0 68747470733a2f2f78
+edit 610a62 0 0 -1 5 11 0 782079207a
+quote c2ab e2809c e2809a c2ab
+pillnew c3a9 61
+defaults e280a2
+quote e2809a e2809a e2809a e2809a
+edit c2a071 0 1 0 1 4 1 782079207a
+edit e280a2 0 1 0 0 10 0 c2a071
+pill f09f988078 616c74
+quote - e2809c e2809c e2809c
+pillnew c39fc3a9 61622063
+caret 7 8 8
+budget utf16 5 -
+edit 782079207a 0 1 1 4 3 3 f09f988078
+dirchord idle ControlLeft 1 0 0
+edit - 1 0 1 6 7 0 -
+dmap 17 4 2
+budget utf16 9 610a62
+edit 61 0 1 1 5 6 4 61622063
+subst 13
+edit 610a62 1 0 -1 11 10 3 -
+defaults 782079207a
+rich
+dmap 19 13 7
+pill f09f988078 616c74
+defaults e280a2
+edit c3a9 1 1 0 11 3 1 65cc817a
+edit f09f988078 0 1 -1 10 5 4 782079207a
+edit 782079207a 0 0 -1 10 10 0 782079207a
+dmap 1 15 10
+caret 3 0 1
+caret 2 5 9
+edit 782079207a 0 0 1 2 0 0 610a62
+rich
+dmap 6 15 2
+edit e4b8ade69687 0 0 -1 11 9 1 f09f988078
+edit c2a071 0 1 -1 11 6 2 c39fc3a9
+edit 782079207a 1 1 -1 7 12 0 c2a071
+edit 65cc817a 0 0 0 6 3 0 e4b8ade69687
+defaults 61
+edit 610a62 1 0 0 12 11 4 f09f988078
+capacity 448669
+repl f09f988078 -
+himg c3a92e706e67 - 6c626c
+units e280a2
+edit e4b8ade69687 1 1 -1 10 12 4 e280a2
+pill 610a62 c3a9
+capacity 29581
+repl e280a2 610a62
+edit 61 0 0 -1 7 8 3 e4b8ade69687
+defaults 782079207a
+repl c3a9 61622063
+quote c2ab 78 - c2ab
+edit c39fc3a9 1 1 -1 8 6 0 c39fc3a9
+edit c39fc3a9 0 0 -1 9 12 0 782079207a
+pill 65cc817a 616c74
+edit c3a9 0 1 0 8 10 0 -
+budget utf16 1 c39fc3a9
+capacity 560384
+repl c2a071 61
+dmap 19 13 4
+dmap 13 3 17
+edit - 0 1 0 3 11 0 782079207a
+dmap 10 14 4
+edit f09f988078 0 1 0 11 0 1 e4b8ade69687
+capacity 32768
+dmap 15 11 12
+edit e4b8ade69687 0 0 -1 0 5 3 61
+units -
+budget utf16 3 61
+edit - 1 0 1 6 7 0 e4b8ade69687
+edit e4b8ade69687 0 0 -1 1 3 4 -
+edit f09f988078 1 1 -1 1 0 0 c2a071
+mark 0 23663030
+pillnew e4b8ade69687 c3a9
+dirchord ctrl ControlLeft 1 0 0
+edit c3a9 0 1 1 2 7 0 c3a9
+dmap 6 12 20
+budget utf16u 3 c39fc3a9
+quote_default
+edit c39fc3a9 0 0 1 10 4 1 c2a071
+caret 2 5 8
+defaults 610a62
+units 610a62
+quote e2809c 78 e2809c -
+capacity 34359738368
+caret 2 6 8
+edit 610a62 0 0 1 5 10 0 -
+repl c39fc3a9 65cc817a
+capacity 2147483648
+dmap 13 1 19
+mark 6 -
+edit c39fc3a9 1 1 -1 7 1 4 61622063
+caret 5 3 0
+dmap 4 4 3
+edit e4b8ade69687 1 1 1 8 3 1 782079207a
+pill 61 -
+capacity 46366
+capacity 1024
+budget utf16u 5 610a62
+edit e4b8ade69687 1 0 1 0 12 3 65cc817a
+edit c39fc3a9 1 1 1 0 5 0 e280a2
+pill c2a071 -
+edit 65cc817a 1 0 1 12 11 3 e280a2
+edit 61 0 1 1 8 2 0 61622063
+edit c2a071 0 0 1 1 5 4 -
+budget utf16 1 c3a9
+caret 4 7 5
+edit c39fc3a9 0 1 -1 7 0 2 c2a071
+edit 61622063 1 1 0 11 11 0 610a62
+edit c2a071 0 1 1 12 10 4 610a62
+edit c2a071 1 1 -1 0 8 2 e280a2
+edit f09f988078 1 1 0 1 7 2 e4b8ade69687
+pillnew 61622063 e280a2
+capacity 16
+edit e280a2 1 0 1 9 12 2 c39fc3a9
+budget utf16u 2 610a62
+himg - - 78
+edit e280a2 0 1 1 9 6 3 61
+dirchord idle AltLeft 1 0 0
+edit 610a62 0 0 1 4 8 0 c39fc3a9
+edit c2a071 0 1 0 3 12 3 610a62
+himg 7372632e706e67 - -
+dmap 10 0 10
+budget utf16u 4 65cc817a
+units c3a9
+budget utf16u 0 f09f988078
+pill c39fc3a9 -
+edit 782079207a 0 0 1 2 9 0 -
+quote 78 78 78 78
+budget chars 6 782079207a
+edit 782079207a 0 1 1 2 3 2 65cc817a
+edit c2a071 1 1 0 3 3 2 c3a9
+pill c3a9 616c74
+edit e4b8ade69687 0 1 1 12 0 2 61
+edit f09f988078 1 0 0 5 11 1 c3a9
+pill e4b8ade69687 -
+edit e4b8ade69687 1 1 0 1 11 0 c2a071
+caret 0 2 5
+edit 61622063 0 0 0 2 5 4 c3a9
+capacity 119104
+edit 61 1 0 1 10 12 1 61622063
+edit c3a9 1 0 0 2 4 1 e4b8ade69687
+caret 3 3 3
+edit - 1 0 -1 0 2 4 c39fc3a9
+dirchord armed_right AltLeft 1 1 1
+caret 5 0 3
+budget chars 9 610a62
+quote c2ab 78 c2ab e2809a
+dmap 0 10 11
+edit - 0 0 1 0 8 1 c3a9
+capacity 36001
+capacity 50565
+dmap 13 16 13
+budget chars 5 61
+edit f09f988078 1 1 -1 8 2 3 -
+caret 1 6 8
+edit c3a9 1 0 -1 5 3 2 610a62
+dmap 15 8 13
+edit 782079207a 1 1 0 6 6 4 -
+edit - 0 1 1 4 11 0 c39fc3a9
+edit - 1 1 -1 9 6 4 65cc817a
+pillnew - -
+edit 61622063 1 1 -1 3 4 4 e280a2
+edit c39fc3a9 1 1 -1 3 4 0 61
+edit e4b8ade69687 1 0 -1 9 8 2 782079207a
+edit - 1 1 1 7 2 4 610a62
+quote e2809a e2809a c2ab c2ab
+dirchord armed_left ControlRight 1 1 0
+pill 61 616c74
+dmap 15 6 19
+quote - e2809a 78 e2809a
+budget utf16u 1 e280a2
+edit 61622063 0 1 -1 3 11 2 c3a9
+caret 3 4 6
+budget utf16u 2 f09f988078
+dmap 20 0 13
+himg - ~ -
+dmap 15 6 16
+defaults 782079207a
+quote e2809c e2809a e2809a e2809a
+budget utf16u 3 c39fc3a9
+himg 7372632e706e67 ~ -
+edit 61622063 1 0 -1 5 3 0 f09f988078
+dirchord idle AltLeft 1 0 0
+edit 61622063 1 1 -1 10 0 1 61622063
+pill 782079207a c3a9
+capacity 134217728
+budget utf16u 2 f09f988078
+dmap 3 14 6
+edit 61 0 1 1 0 3 0 e4b8ade69687
+budget chars 7 -
+capacity 4611686018427387895
+caret 6 6 9
+mark 2 -
+edit 61622063 1 1 0 7 1 4 782079207a
+edit f09f988078 1 1 0 2 8 4 e280a2
+quote e2809a c2ab - c2ab
+budget utf16u 7 e280a2
+edit e4b8ade69687 1 0 0 6 5 0 61
+quote e2809c e2809c e2809c e2809c
+capacity 262144
+edit 65cc817a 0 0 0 4 2 0 c39fc3a9
+caret 4 0 6
+capacity 727382
+dmap 19 14 3
+edit 610a62 0 0 0 6 9 4 782079207a
+dirchord idle ShiftRight 1 0 1
+himg - 616c74 efbfbc
+edit e4b8ade69687 0 0 0 10 9 0 c39fc3a9
+edit c3a9 1 0 1 7 2 0 -
+edit 610a62 1 1 1 3 0 0 61
+caret 3 8 7
+edit - 1 1 0 4 6 3 c2a071
+capacity 277585
+mark 2 -
+budget utf16u 7 782079207a
+edit 65cc817a 0 1 1 10 1 0 c3a9
+himg - - 78
+edit e280a2 1 1 -1 4 11 0 c39fc3a9
+defaults e4b8ade69687
+edit e4b8ade69687 0 1 1 0 7 0 c39fc3a9
+budget utf16u 1 c39fc3a9
+edit 610a62 1 1 1 5 0 0 65cc817a
+himg - - efbfbc
+capacity 32975
+capacity 65110
+caret 0 2 6
+quote - e2809a c2ab e2809a
+subst 10
+caret 3 4 2
+subst 11
+edit 782079207a 0 1 -1 7 1 2 61
+edit c2a071 1 1 -1 1 9 4 e280a2
+quote - c2ab 78 c2ab
+quote e2809a c2ab c2ab -
+edit f09f988078 1 1 -1 8 10 3 61622063
+edit 610a62 1 0 1 3 5 4 782079207a
+edit 61 0 0 0 2 12 0 c39fc3a9
+caret 9 7 8
+edit 61 0 0 0 2 5 4 610a62
+caret 3 3 1
+edit f09f988078 0 0 0 1 9 0 c39fc3a9
+defaults c39fc3a9
+units c39fc3a9
+mark 2 -
+budget utf16u 1 61
+caret 3 2 6
+pill - ~
+pill 610a62 -
+repl 61 c2a071
+dirchord armed_left ShiftRight 0 1 1
+edit c39fc3a9 0 0 0 2 7 1 c3a9
+dirchord ctrl ControlRight 1 0 0
+edit 782079207a 0 1 0 1 12 1 61622063
+edit e280a2 1 0 1 6 3 3 c39fc3a9
+edit 61 1 1 -1 4 11 2 -
+rich
+edit e4b8ade69687 1 0 0 10 2 2 782079207a
+caret 8 9 0
+edit 610a62 1 1 -1 7 12 2 -
+edit - 0 1 -1 6 9 3 65cc817a
+edit 610a62 1 1 1 11 1 4 c39fc3a9
+units e280a2
+edit 610a62 1 1 -1 6 9 1 e280a2
+caret 1 0 0
+quote_default
+edit 610a62 1 1 1 12 4 4 c3a9
+repl f09f988078 c2a071
+pill e4b8ade69687 -
+edit c39fc3a9 1 1 1 6 7 4 c39fc3a9
+capacity 709901
+edit c3a9 0 0 -1 4 9 0 61622063
+subst 2
+edit 61622063 0 0 0 10 11 0 c39fc3a9
+budget utf16 9 f09f988078
+pillnew e280a2 c3a9
+dmap 15 9 9
+edit 610a62 0 0 0 4 6 0 f09f988078
+edit 610a62 0 0 -1 1 1 3 c39fc3a9
+edit c3a9 1 1 -1 5 1 0 65cc817a
+edit 65cc817a 0 1 1 7 3 2 c3a9
+edit e4b8ade69687 1 1 0 6 7 0 -
+dmap 9 2 20
+capacity 664984
+quote_default
+edit e4b8ade69687 0 0 0 3 0 3 65cc817a
+pillnew f09f988078 61
+edit 61 0 0 0 5 3 0 c3a9
+mark 5 -
+edit f09f988078 0 1 -1 2 10 0 f09f988078
+edit e4b8ade69687 0 1 -1 5 7 3 c2a071
+subst 10
+edit c39fc3a9 0 1 1 9 10 3 c3a9
+edit 61622063 0 0 0 8 1 4 f09f988078
+edit c3a9 1 1 0 2 3 2 782079207a
+subst 12
+capacity 8
+mark 7 23663030
+edit c39fc3a9 0 1 -1 1 7 0 65cc817a
+edit 782079207a 1 1 -1 5 8 0 782079207a
+defaults c2a071
+units c3a9
+edit c3a9 0 1 -1 3 10 0 c2a071
+budget chars 3 61
+units c2a071
+rich
+edit c2a071 0 1 -1 1 0 1 61
+units 61
+budget chars 4 61622063
+edit 610a62 1 1 0 2 10 2 610a62
+pillnew f09f988078 c39fc3a9
+caret 4 1 1
+mark 6 23663030
+budget utf16u 7 -
+edit 610a62 1 0 0 1 5 2 e280a2
+quote e2809c c2ab - e2809c
+edit f09f988078 1 0 1 3 2 1 782079207a
+quote - e2809a c2ab e2809c
+edit c2a071 1 0 0 11 5 0 c2a071
+edit c3a9 1 0 0 2 10 1 e280a2
+dmap 19 17 2
+edit c2a071 0 0 0 6 3 3 -
+dmap 9 6 9
+budget utf16 2 -
+quote_default
+edit f09f988078 1 1 0 3 3 0 -
+edit 61 1 0 -1 8 1 1 610a62
+edit e4b8ade69687 0 0 -1 9 6 4 61
+capacity 274877906944
+capacity 32
+edit 61622063 0 0 -1 10 0 2 782079207a
+repl 61 e4b8ade69687
+repl 61622063 65cc817a
+edit e4b8ade69687 0 1 0 6 1 0 610a62
+budget utf16u 5 65cc817a
+dmap 15 13 18
+dmap 3 11 19
+budget chars 7 61
+budget utf16 0 610a62
+edit e4b8ade69687 0 0 0 12 8 3 61622063
+mark 7 -
+mark 0 -
+dirchord armed_right AltLeft 0 1 1
+edit c3a9 1 0 1 7 11 0 c3a9
+himg c3a92e706e67 - -
+budget utf16 3 c2a071
+edit f09f988078 0 0 -1 6 10 2 61622063
+quote e2809a e2809c - 78
+edit e4b8ade69687 0 1 -1 4 5 3 e4b8ade69687
+defaults e280a2
+units c2a071
+capacity 5493
+edit - 1 0 -1 0 11 3 -
+mark 3 -
+edit - 0 0 -1 4 1 3 -
+capacity 4611686018427387895
+edit 65cc817a 0 0 -1 7 9 0 610a62
+repl 61622063 f09f988078
+units 61
+caret 4 8 8
+edit c3a9 1 0 1 5 7 1 61
+mark 1 23663030
+edit 610a62 0 1 0 2 4 2 c2a071
+edit 61 0 0 -1 5 8 2 e4b8ade69687
+edit e280a2 1 0 1 11 0 3 c2a071
+caret 1 9 8
+edit c3a9 1 1 0 0 12 0 c2a071
+edit c3a9 0 1 0 5 7 0 f09f988078
+edit 61 1 1 1 11 8 2 e280a2
+himg c3a92e706e67 - efbfbc
+edit c39fc3a9 0 0 0 12 9 3 f09f988078
+repl f09f988078 61622063
+units 65cc817a
+budget utf16 6 61622063
+dirchord idle AltLeft 1 1 1
+edit 61622063 1 0 1 2 0 1 c3a9
+units -
+quote 78 c2ab e2809a e2809c
+mark 4 23663030
+edit 782079207a 1 1 0 6 5 2 782079207a
+dmap 13 19 6
+budget chars 8 65cc817a
+budget utf16u 3 61622063
+subst 2
+defaults c3a9
+edit 610a62 0 0 0 8 0 1 c3a9
+pill 61622063 c3a9
+capacity 25564
+edit e4b8ade69687 1 1 0 1 9 0 c2a071
+budget utf16 8 c2a071
+edit 61622063 1 0 0 10 1 4 e280a2
+units e280a2
+dirchord ctrl ShiftLeft 0 1 1
+repl c39fc3a9 61
+subst 3
+edit c39fc3a9 0 0 1 7 2 3 e4b8ade69687
+edit e4b8ade69687 0 1 -1 12 0 4 -
+pill c39fc3a9 616c74
+edit 61 1 1 1 2 3 4 61
+pill 782079207a -
+edit 610a62 0 0 1 2 11 3 f09f988078
+caret 7 2 5
+edit 61622063 1 1 1 9 11 0 65cc817a
+edit - 0 0 0 8 0 4 f09f988078
+edit 782079207a 1 1 0 11 5 0 61
+dirchord armed_left AltLeft 0 1 1
+edit e280a2 0 0 -1 6 11 1 61622063
+quote_default
+edit c2a071 0 1 -1 2 8 2 782079207a
+edit 61 0 0 1 1 6 3 610a62
+edit - 0 1 1 3 8 0 c39fc3a9
+repl e4b8ade69687 782079207a
+edit 61622063 1 0 0 1 10 3 f09f988078
+caret 2 3 2
+himg c3a92e706e67 616c74 6c626c
+pill e4b8ade69687 616c74
+edit c3a9 0 1 0 2 4 1 f09f988078
+units 61622063
+quote 78 - 78 c2ab
+dirchord armed_left ControlRight 0 0 0
+subst 8
+repl 782079207a e4b8ade69687
+subst 0
+edit 61 1 1 0 7 6 2 -
+capacity 65536
+edit c2a071 0 0 0 12 0 0 61
+capacity 61912
+edit 61 1 0 1 11 10 2 65cc817a
+edit 610a62 0 1 -1 11 12 2 e4b8ade69687
+pill 61 c3a9
+edit c39fc3a9 1 0 0 0 6 0 c3a9
+edit 782079207a 0 0 0 6 11 1 61
+units 782079207a
+edit e280a2 0 1 -1 8 9 0 e4b8ade69687
+mark 5 -
+quote 78 e2809a e2809a e2809c
+edit e280a2 1 1 1 6 3 1 61622063
+quote e2809a 78 78 e2809a
+quote_default
+subst 4
+himg 7372632e706e67 616c74 6c626c
+defaults 65cc817a
+caret 0 8 4
+edit - 0 1 1 3 12 0 61
+dirchord armed_right ControlLeft 0 1 1
+budget utf16u 7 610a62
+edit f09f988078 1 1 0 6 2 0 610a62
+dmap 6 13 6
+units c39fc3a9
+caret 6 3 8
+pill 610a62 616c74
+caret 4 8 3
+budget utf16u 1 65cc817a
+quote_default
+capacity 4611686018427387897
+edit c3a9 1 0 0 0 10 0 c2a071
+pillnew c2a071 610a62
+pill 610a62 ~
+subst 11
+subst 7
+edit c3a9 1 0 1 4 0 4 f09f988078
+caret 8 9 4
+edit e280a2 0 0 1 10 1 3 c2a071
+units e4b8ade69687
+capacity 29018
+subst 15
+quote c2ab e2809a 78 78
+capacity 8
+caret 2 5 7
+edit c2a071 1 1 1 5 4 1 c2a071
+edit 782079207a 0 1 0 3 9 1 c39fc3a9
+subst 7
+himg - - efbfbc
+quote 78 c2ab 78 e2809c
+pill 61622063 c3a9
+pill 61 616c74
+defaults 782079207a
+rich
+mark 0 -
+edit 61 1 0 1 4 10 1 e4b8ade69687
+dirchord armed_left AltLeft 1 0 0
+quote - c2ab c2ab 78
+edit e280a2 0 0 -1 7 10 2 c3a9
+budget utf16u 7 610a62
+edit c39fc3a9 1 0 1 1 0 0 e4b8ade69687
+edit 65cc817a 0 0 -1 8 10 2 f09f988078
+dirchord ctrl ControlLeft 0 0 1
+edit 61622063 1 0 0 8 9 1 782079207a
+quote c2ab e2809a 78 -
+edit c3a9 0 1 0 0 3 2 610a62
+units 61
+subst 11
+pillnew e280a2 -
+dirchord idle ShiftLeft 0 1 0
+dmap 3 6 15
+himg c3a92e706e67 - -
+edit f09f988078 1 1 -1 3 2 4 e280a2
+dirchord idle ShiftLeft 1 0 0
+edit c3a9 0 1 -1 2 5 2 e280a2
+capacity 15512
+dmap 20 15 3
+dmap 15 18 6
+edit 610a62 1 0 0 4 4 0 61
+caret 6 9 9
+mark 2 68747470733a2f2f78
+edit 61 0 0 1 9 5 2 610a62
+caret 1 9 4
+caret 0 8 3
+edit e4b8ade69687 1 0 -1 6 9 1 61622063
+dirchord ctrl AltLeft 1 1 0
+edit - 1 1 1 8 0 0 c3a9
+repl c2a071 e280a2
+units f09f988078
+mark 4 23663030
+dmap 0 10 0
+repl 610a62 61
+units 61
+himg 7372632e706e67 616c74 -
+edit c3a9 0 0 0 0 10 2 e280a2
+edit 61622063 1 1 -1 9 6 0 e280a2
+caret 2 7 4
+pillnew c3a9 c39fc3a9
+dirchord armed_right ControlRight 1 1 0
+mark 6 68747470733a2f2f78
+edit e280a2 0 0 -1 1 9 0 610a62
+capacity 4611686018427387901
+edit 610a62 1 1 -1 0 3 1 610a62
+defaults 610a62
+edit 782079207a 0 1 -1 6 6 3 f09f988078
+quote e2809c e2809c 78 78
+edit 65cc817a 1 1 0 10 3 1 e280a2
+edit c3a9 1 1 0 4 4 3 c39fc3a9
+quote e2809c - e2809c e2809a
+edit - 0 1 1 12 11 0 65cc817a
+capacity 17179869184
+edit 61622063 1 0 1 10 8 1 610a62
+capacity 4611686018427387902
+edit c2a071 1 1 1 10 8 2 e280a2
+subst 6
+defaults c2a071
+capacity 28244
+edit f09f988078 1 0 0 5 11 4 610a62
+budget utf16 8 c39fc3a9
+edit c39fc3a9 0 0 1 8 5 1 65cc817a
+quote_default
+edit e4b8ade69687 0 0 0 7 12 4 61622063
+edit 61 1 0 1 6 7 0 e280a2
+caret 2 8 8
+caret 3 8 7
+edit 61622063 1 0 0 12 8 0 610a62
+dirchord armed_left ShiftLeft 1 0 0
+budget utf16u 2 -
+edit e4b8ade69687 1 0 0 9 11 4 e4b8ade69687
+pillnew 61622063 61622063
+subst 15
+edit 61622063 1 1 -1 2 7 1 61
+dmap 1 7 8
+dmap 4 19 14
+edit c39fc3a9 1 0 0 12 3 3 65cc817a
+dmap 15 15 13
+budget utf16u 5 782079207a
+edit c2a071 0 0 1 10 1 0 610a62
+edit c2a071 1 0 0 5 9 3 e280a2
+edit c3a9 1 0 0 3 2 2 65cc817a
+units 61
+capacity 24611
+edit 782079207a 1 1 1 7 7 1 65cc817a
+mark 2 23663030
+edit e4b8ade69687 1 0 -1 6 1 0 c39fc3a9
+quote 78 - - e2809a
+pill 782079207a c3a9
+mark 1 -
+edit e280a2 1 1 -1 11 10 0 e4b8ade69687
+capacity 449125
+budget chars 3 610a62
+quote e2809a 78 78 c2ab
+subst 3
+edit - 1 0 1 1 8 1 -
+dmap 7 9 13
+quote_default
+mark 6 -
+subst 10
+edit 61622063 0 1 1 2 4 3 610a62
+repl 65cc817a 61
+subst 14
+pill 61 c3a9
+units 61
+subst 9
+mark 1 23663030
+edit c39fc3a9 1 1 -1 6 11 0 e4b8ade69687
+edit e4b8ade69687 0 1 0 11 5 2 c2a071
+subst 9
+quote 78 - e2809a e2809a
+subst 15
+subst 1
+quote 78 e2809c - e2809c
+pill 610a62 -
+budget chars 0 e4b8ade69687
+budget utf16u 7 61
+edit 61 0 0 1 7 5 0 c3a9
+edit 61 0 1 0 4 6 2 f09f988078
+quote e2809c - e2809a -
+edit c2a071 1 1 1 6 2 0 65cc817a
+edit 61 0 0 -1 1 8 4 c3a9
+pillnew c39fc3a9 61622063
+mark 0 68747470733a2f2f78
+repl 782079207a 61
+capacity 4748
+budget utf16u 9 782079207a
+edit c2a071 1 1 -1 0 7 4 65cc817a
+edit c3a9 1 1 0 5 9 1 c2a071
+units 610a62
+capacity 777548
+dirchord ctrl ShiftRight 1 1 0
+budget chars 9 e4b8ade69687
+quote c2ab - e2809c 78
+quote 78 - e2809a -
+mark 0 68747470733a2f2f78
+pillnew e280a2 c2a071
+edit f09f988078 0 0 1 6 11 3 61
+edit e280a2 1 1 -1 9 9 3 61
+edit 61 1 0 -1 9 7 3 61
+defaults 61622063
+dirchord idle ShiftRight 0 0 0
+edit - 0 1 -1 12 8 3 -
+budget utf16 7 61622063
+budget utf16u 9 e280a2
+quote_default
+budget utf16 8 65cc817a
+edit c39fc3a9 0 0 0 11 6 2 65cc817a
+caret 3 2 7
+edit - 1 1 -1 2 8 0 c2a071
+edit c39fc3a9 0 0 -1 4 6 2 c3a9
+budget chars 9 65cc817a
+rich
+subst 0
+edit e280a2 0 0 -1 3 0 0 c39fc3a9
+quote e2809a e2809a 78 e2809c
+himg 7372632e706e67 - -
+capacity 262144
+edit 61622063 1 1 1 2 0 4 782079207a
+himg - ~ 78
+edit e280a2 0 1 1 2 8 2 c3a9
+edit 782079207a 1 1 1 0 0 0 61622063
+budget chars 3 61
+edit f09f988078 1 0 1 12 0 1 61622063
+quote c2ab c2ab 78 -
+units c2a071
+subst 2
+budget utf16 3 65cc817a
+caret 0 0 4
+quote e2809a 78 e2809a 78
+caret 2 7 1
+edit 610a62 0 1 0 0 11 2 782079207a
+caret 1 3 2
+repl c3a9 c39fc3a9
+edit c2a071 1 0 0 10 3 4 f09f988078
+edit 782079207a 0 1 -1 0 8 0 65cc817a
+capacity 4096
+pill 782079207a 616c74
+units 65cc817a
+repl 782079207a 782079207a
+edit 61622063 1 0 1 5 1 0 c39fc3a9
+dmap 6 8 14
+subst 14
+dmap 10 0 17
+edit c39fc3a9 0 1 1 9 11 0 c39fc3a9
+caret 6 6 2
+edit e280a2 0 0 0 6 11 3 610a62
+edit 782079207a 1 0 0 10 11 1 e280a2
+quote - - e2809a -
+pillnew 782079207a c39fc3a9
+caret 3 9 0
+pill 61622063 616c74
+edit 610a62 1 1 -1 0 9 4 -
+edit 61 1 1 -1 1 5 4 c2a071
+edit 61622063 0 1 -1 6 11 0 65cc817a
+edit - 1 1 0 9 12 0 c39fc3a9
+himg c3a92e706e67 ~ 6c626c
+edit 61 1 0 0 1 12 4 e4b8ade69687
+edit e4b8ade69687 0 0 1 7 12 1 e280a2
+mark 0 68747470733a2f2f78
+himg c3a92e706e67 616c74 78
+edit e4b8ade69687 1 0 -1 10 5 1 c2a071
+edit e280a2 0 1 -1 5 8 0 f09f988078
+caret 1 2 7
+edit 610a62 0 1 0 7 7 1 e4b8ade69687
+dmap 4 15 2
+mark 4 -
+subst 7
+edit 610a62 0 1 -1 5 9 3 61622063
+edit c3a9 1 0 0 1 2 2 c39fc3a9
+budget chars 2 f09f988078
+edit c2a071 0 1 -1 3 1 3 65cc817a
+edit 61 0 1 1 2 9 3 65cc817a
+edit e4b8ade69687 1 0 -1 9 5 1 c2a071
+quote_default
+edit - 1 1 1 4 9 0 610a62
+budget utf16 0 65cc817a
+dirchord armed_right ControlLeft 0 0 0
+capacity 44634
+quote_default
+edit 65cc817a 1 1 1 0 7 0 -
+dmap 9 17 10
+edit 782079207a 1 0 0 1 6 0 f09f988078
+dmap 3 19 14
+budget utf16 2 782079207a
+edit 782079207a 1 1 -1 8 11 2 f09f988078
+edit 61622063 1 1 1 7 6 3 -
+quote e2809c 78 78 -
+quote e2809a c2ab - 78
+edit c2a071 1 0 1 0 10 1 65cc817a
+pillnew c2a071 610a62
+quote - 78 e2809a e2809c
+caret 1 4 7
+capacity 4611686018427387904
+edit e4b8ade69687 0 1 -1 6 9 2 c2a071
+edit e280a2 1 0 0 7 0 1 61
+pillnew 61 782079207a
+capacity 4611686018427387904
+capacity 4611686018427387897
+pill c2a071 -
+units c2a071
+edit c3a9 0 0 1 7 2 0 -
+edit 65cc817a 0 1 -1 3 2 0 610a62
+quote_default
+budget utf16 0 e280a2
+edit e4b8ade69687 1 0 0 9 7 0 782079207a
+units 782079207a
+budget chars 4 65cc817a
+quote e2809a - e2809a e2809c
+edit 782079207a 1 0 -1 10 11 1 c39fc3a9
+pillnew 610a62 -
+edit 61622063 1 0 -1 12 0 0 782079207a
+pillnew 782079207a c3a9
+budget utf16u 5 c2a071
+edit e4b8ade69687 1 1 -1 10 10 3 61622063
+edit e280a2 0 1 1 4 0 2 c39fc3a9
+edit e4b8ade69687 0 0 1 1 9 0 61622063
+repl e280a2 782079207a
+edit 61622063 0 0 -1 9 9 1 782079207a
+pillnew 61 c3a9
+edit - 1 0 1 2 1 4 c2a071
+quote 78 - 78 -
+quote e2809a e2809a e2809c e2809a
+dmap 13 4 16
+edit c39fc3a9 1 1 1 1 8 2 c39fc3a9
+himg c3a92e706e67 616c74 -
+pillnew e280a2 610a62
+edit 65cc817a 1 0 1 7 4 0 610a62
+edit e280a2 0 1 0 6 12 0 e4b8ade69687
+edit 65cc817a 1 1 1 5 7 0 65cc817a
+dirchord ctrl ShiftLeft 1 0 1
+capacity 4611686018427387901
+edit 782079207a 0 1 -1 5 0 1 f09f988078
+edit 65cc817a 0 0 -1 7 7 2 782079207a
+edit c2a071 1 1 -1 11 10 3 610a62
+edit f09f988078 0 1 0 2 7 3 c3a9
+edit c3a9 1 0 0 3 8 4 61
+quote_default
+budget chars 2 e4b8ade69687
+edit 61622063 0 0 -1 10 10 4 c3a9
+edit c3a9 1 0 1 7 1 2 e280a2
+edit 61 0 1 -1 1 1 0 e4b8ade69687
+edit f09f988078 1 0 0 2 11 0 782079207a
+himg - ~ 6c626c
+pill c2a071 -
+caret 6 0 9
+edit 61 0 0 -1 5 12 4 -
+edit c3a9 0 1 -1 7 2 3 c3a9
+defaults 782079207a
