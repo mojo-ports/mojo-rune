@@ -4,3 +4,10 @@ upstream/
 **/target/
 **/__pycache__/
 *.pyc
+
+# build caches and error logs
+.mojo-cache/
+*.err
+*.mojo-E
+*-E
+test_use_reorder_layout/
