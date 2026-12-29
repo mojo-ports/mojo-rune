@@ -1,6 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-media-av/src/audio/coreaudio_hal.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""macOS CoreAudio HAL property selectors (the pure constants from `coreaudio_hal.rs`).
+"""macOS CoreAudio HAL property selectors and the property-address value (the pure parts of
+`coreaudio_hal.rs`).
 
 Not ported (platform FFI, needs a native binding layer, not reachable from this part's no-thread,
 no-platform-codec scope): the `CoreFoundation` and `CoreAudio` `extern` declarations, the
@@ -35,4 +36,37 @@ comptime K_AUDIO_DEVICE_PROPERTY_DEVICE_IS_ALIVE: UInt32 = 0x6C69766E
 """Four-character code `livn`."""
 comptime K_AUDIO_QUEUE_PROPERTY_CURRENT_DEVICE: UInt32 = 0x61716364
 """Four-character code `aqcd`."""
+comptime K_AUDIO_DEVICE_PROPERTY_NOMINAL_SAMPLE_RATE: UInt32 = 0x6E737274
+"""Four-character code `nsrt`."""
+comptime K_AUDIO_DEVICE_PROPERTY_STREAM_CONFIGURATION: UInt32 = 0x736C6179
+"""Four-character code `slay`."""
+comptime K_AUDIO_DEVICE_PROPERTY_LATENCY: UInt32 = 0x6C746E63
+"""Four-character code `ltnc`."""
+comptime K_AUDIO_DEVICE_PROPERTY_BUFFER_FRAME_SIZE: UInt32 = 0x6673697A
+"""Four-character code `fsiz`."""
+comptime K_AUDIO_DEVICE_PROPERTY_SAFETY_OFFSET: UInt32 = 0x73616674
+"""Four-character code `saft`."""
+comptime K_AUDIO_DEVICE_PROPERTY_STREAMS: UInt32 = 0x73746D23
+"""Four-character code `stm#`."""
+comptime K_AUDIO_STREAM_PROPERTY_LATENCY: UInt32 = 0x6C746E63
+"""Four-character code `ltnc`."""
 comptime K_CF_STRING_ENCODING_UTF8: UInt32 = 0x0800_0100
+
+
+@fieldwise_init
+struct AudioObjectPropertyAddress(Copyable, ImplicitlyCopyable):
+    """Rust `AudioObjectPropertyAddress` (`#[repr(C)]`: selector, scope, element)."""
+
+    var selector: UInt32
+    var scope: UInt32
+    var element: UInt32
+
+    @staticmethod
+    def global_address(selector: UInt32) -> AudioObjectPropertyAddress:
+        """Rust `AudioObjectPropertyAddress::global`."""
+        return AudioObjectPropertyAddress.scoped(selector, K_AUDIO_OBJECT_PROPERTY_SCOPE_GLOBAL)
+
+    @staticmethod
+    def scoped(selector: UInt32, scope: UInt32) -> AudioObjectPropertyAddress:
+        """Rust `AudioObjectPropertyAddress::scoped`, with the main element."""
+        return AudioObjectPropertyAddress(selector, scope, K_AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN)
