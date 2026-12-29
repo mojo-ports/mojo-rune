@@ -1,0 +1,13 @@
+[package]
+name = "wasm-worker-types-golden"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "wasm-worker-types-golden"
+path = "golden_rust.rs"
+
+[dependencies]
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+
+[workspace]

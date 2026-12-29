@@ -1,0 +1,11 @@
+[package]
+name = "flat-core-el-golden"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+rune-layout = { path = "../../../../upstream/src/crates/rune-layout" }
+rune-motion = { path = "../../../../upstream/src/crates/rune-motion" }
+
+[workspace]
