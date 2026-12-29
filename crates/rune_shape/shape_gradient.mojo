@@ -9,6 +9,7 @@ from std.math import atan2, ceil, cos, hypot, isfinite, sin, sqrt
 from rune_alloc.alloc_sort import f32_sort_key_bits
 from rune_core.color import Color
 from rune_shape.stroke_core import sort_order_by_key, fmin32, fmax32
+from rune_shape.libm_ffi import sin_cos_f32, hypot_f32
 
 comptime MAX_STOPS = 64
 comptime F2 = SIMD[DType.float32, 2]
@@ -403,18 +404,17 @@ def rounded_rect_points(rect: F4, radii: F4) -> List[F2]:
             var steps = Int(_clamp32(sf, 2.0, 64.0))
             for step in range(steps + 1):
                 var a = a0[k] + (a1[k] - a0[k]) * (Float32(step) / Float32(steps))
-                var s = sin(a)
-                var co = cos(a)
-                var p = F2(cx[k] + rad * co, cy[k] + rad * s)
+                var sc = sin_cos_f32(a)
+                var p = F2(cx[k] + rad * sc[1], cy[k] + rad * sc[0])
                 var push = len(out) == 0
                 if not push:
                     var prev = out[len(out) - 1]
-                    push = hypot(prev[0] - p[0], prev[1] - p[1]) > 1e-4
+                    push = hypot_f32(prev[0] - p[0], prev[1] - p[1]) > 1e-4
                 if push:
                     out.append(p)
     if len(out) > 2:
         var f0 = out[0]
         var l0 = out[len(out) - 1]
-        if hypot(f0[0] - l0[0], f0[1] - l0[1]) <= 1e-4:
+        if hypot_f32(f0[0] - l0[0], f0[1] - l0[1]) <= 1e-4:
             _ = out.pop()
     return out^

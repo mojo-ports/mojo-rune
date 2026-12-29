@@ -10,4 +10,9 @@ upstream/
 *.err
 *.mojo-E
 *-E
-test_use_reorder_layout/
+# mojo build without -o drops test binaries in the repo root
+/test_*
+!/test_*.mojo
+
+# 49 MB Lottie corpus reference, regenerated from rust_driver (release), not committed
+crates/rune_vector/golden/lottie_corpus/expected/

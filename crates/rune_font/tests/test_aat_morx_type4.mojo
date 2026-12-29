@@ -114,17 +114,25 @@ def test_shape_plan_uses_complete_morx_type4_without_gsub() raises:
     assert_equal(Int(shaped[0].gid), 2)
 
 
-def test_unsupported_morx_keeps_gsub_active() raises:
+def test_valid_morx_header_selects_morx_over_gsub() raises:
+    """Port-only test, checked against upstream `select_aat_tables` (ot/aat/mod.rs:59-70).
+
+    A morx table with a valid v2/v3 header always wins over GSUB, even when its subtable type is
+    unsupported. This font has a type-1 subtable with an 8-byte body. Upstream `apply_contextual`
+    returns without change on that body (morx.rs:368-381), so 'a' keeps its cmap glyph 1 and GSUB
+    is not applied. Also see ot/aat/morx.rs `Morx::parse` and ot/shaper.rs:326-329.
+    """
     var bytes = make_font(1, True)
     var font = FontRef(bytes^)
     var features = List[FeatureSetting]()
     features.append(FeatureSetting(Tag.new("liga"), 1))
     var plan = ShapePlan(font, Tag.new("latn"), Direction.Ltr, features)
     assert_false(plan.use_morx_type4)
-    assert_equal(len(plan.gsub_lookups), 1)
+    assert_true(plan.use_morx_selected)
+    assert_equal(len(plan.gsub_lookups), 0)
     var shaped = plan.shape(font, "a")
     assert_equal(len(shaped), 1)
-    assert_equal(Int(shaped[0].gid), 2)
+    assert_equal(Int(shaped[0].gid), 1)
 
 
 def test_identity_non_contextual_mapping_marks_default_ignorable_substituted() raises:

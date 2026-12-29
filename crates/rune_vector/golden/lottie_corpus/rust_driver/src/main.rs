@@ -3,6 +3,12 @@
 //!
 //! Usage: lottie-corpus-driver [CORPUS_DIR]
 //! Default CORPUS_DIR is ../corpus relative to this crate.
+//!
+//! Reference build: use the release profile. Regenerate the expected file with
+//!   CARGO_TARGET_DIR=<scratch> cargo run --release --locked > ../expected/lottie_corpus_expected.txt
+//! Debug calls `sinf`/`cosf` for `f32::sin_cos`, and release calls the combined `__sincosf_stret`
+//! (LLVM merges the pair at -O). The two builds differ by 1 ulp on about 50 lines of the dump.
+//! Shipping Rust is the release build, so release is the reference.
 
 use std::fs;
 use std::path::PathBuf;

@@ -7,12 +7,12 @@ Column-major 2x3 storage `[a, b, c, d, tx, ty]` in y-down coordinates (`x' = a*x
 
 Deviations: Rust `[f32; 6]` is `SIMD[float32, 8]` (lanes 6 and 7 unused); Rust `[f32; 2]` is
 `SIMD[float32, 2]`; `Option<Self>` is `Optional[Affine2]`; `From<rune_motion::Transform>` is the free
-function `transform2d_from_motion`; sin and cos call the C library `sinf`/`cosf` like Rust's
-`f32::sin_cos`, so rotation matches bit for bit.
+function `transform2d_from_motion`; sin and cos call the C library's combined `__sincosf_stret`, as a release
+Rust build's `f32::sin_cos` does, so rotation matches bit for bit.
 """
 from std.math import isfinite, sqrt, tan
-from std.ffi import external_call
 from rune_motion.value import Transform
+from rune_shape.libm_ffi import sin_cos_f32
 
 comptime IDENTITY_EPS: Float32 = 1e-6
 comptime DET_EPS: Float32 = 1e-12
@@ -23,12 +23,14 @@ comptime MAX_SKEW_RAD: Float32 = FRAC_PI_2 - 1e-3
 
 
 def libm_sin_cos(x: Float32) -> Tuple[Float32, Float32]:
-    """(sin x, cos x) from the C library `sinf`/`cosf`, as Rust `f32::sin_cos` calls them.
+    """(sin x, cos x) from the C library, as a Rust release build's `f32::sin_cos` computes them.
 
-    rune_motion's `sin_cos` is a different polynomial and differs by 1 ulp on about a quarter of
-    angles, which shows up as 1-ulp stroke point differences in the Lottie golden corpus.
+    Release Rust merges sin and cos into Apple's combined `__sincosf_stret`, so this calls that too
+    (see `rune_shape.libm_ffi.sin_cos_f32`). rune_motion's `sin_cos` is a different polynomial and
+    differs by 1 ulp on about a quarter of angles, which shows up as 1-ulp stroke point differences
+    in the Lottie golden corpus.
     """
-    return (external_call["sinf", Float32](x), external_call["cosf", Float32](x))
+    return sin_cos_f32(x)
 
 
 def finite_or(v: Float32, fallback: Float32) -> Float32:

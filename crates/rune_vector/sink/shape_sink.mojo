@@ -459,7 +459,7 @@ struct ShapeSink(StyledStrokeSink, VectorSink, Movable):
                 return
             points = clipped.value().copy()
         else:
-            # libm trig like Rust `f32::sin_cos`; rune_shape.rounded_rect_points uses std.math (1 ulp off).
+            # libm trig like Rust `f32::sin_cos`; rune_shape.rounded_rect_points also calls libm now (same vertices).
             points = rounded_rect_points_libm(rect, clean_radii)
             if len(points) < 3:
                 return
