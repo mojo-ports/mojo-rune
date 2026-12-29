@@ -30,6 +30,7 @@ from rune_core.prefs.value import (
     write_map_pretty,
 )
 from rune_core.prefs.mod import Prefs, ERR_SERIALIZE
+from rune_core.prefs.store import StringStore, key
 from rune_json.value import Value
 
 
@@ -347,6 +348,48 @@ def test_write_map_pretty_and_parse_map_bytes_match_reference() raises:
     bad.append(UInt8(254))
     assert_true(not parse_map_bytes(bad))
     assert_true(not parse_map_str("[1,2]"))
+
+
+def test_store_keys_follow_the_sanitized_app_id() raises:
+    assert_equal(key("com.example.notes"), "rune.prefs.com.example.notes")
+    assert_equal(key(""), "rune.prefs.app")
+
+
+def test_store_set_remove_clear_and_reload_equality_parity() raises:
+    var store = StringStore()
+    var storage_key = key("fast-parity")
+    store.set(storage_key, '{"z":1,"a":"old","m":2,"a":10}')
+    var prefs = Prefs.in_store("fast-parity", store^)
+    assert_equal(prefs.get_i64("a").value(), 10)
+    assert_equal(prefs.get_i64("m").value(), 2)
+    assert_equal(prefs.get_i64("z").value(), 1)
+    assert_false(prefs.reload())
+
+    # Same content in a different key order is not a change.
+    var external = prefs.store_snapshot()
+    external.set(storage_key, '{"a":10,"m":2,"z":1}')
+    assert_false(prefs.reload_from_store(external^))
+
+    var external2 = prefs.store_snapshot()
+    external2.set(storage_key, '{"a":10,"m":3,"sibling":true,"z":1}')
+    assert_true(prefs.reload_from_store(external2^))
+    assert_equal(prefs.get_i64("m").value(), 3)
+    assert_true(prefs.get_bool("sibling").value())
+
+    _ = prefs.set_i64("a", 11)
+    assert_equal(prefs.get_i64("a").value(), 11)
+    var after_set = prefs.store_snapshot()
+    assert_equal(after_set.get(storage_key).value(), '{"a":11,"m":3,"sibling":true,"z":1}')
+
+    _ = prefs.remove("m")
+    assert_false(prefs.contains("m"))
+    var after_remove = prefs.store_snapshot()
+    assert_equal(after_remove.get(storage_key).value(), '{"a":11,"sibling":true,"z":1}')
+
+    _ = prefs.clear()
+    assert_false(prefs.contains("a"))
+    var after_clear = prefs.store_snapshot()
+    assert_equal(after_clear.get(storage_key).value(), "{}")
 
 
 def main() raises:
