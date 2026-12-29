@@ -15,6 +15,8 @@
 #   normalize_carets passes, plus the display-transform branch.
 # - Part 46.4: marks are stored and canonicalised by normalize_marks (marks.mojo). The mark
 #   operations (toggle, set, active marks, links, colour setters) are part 46.5.
+# - Collapsed-caret typing marks are stored here, edited by mark_ops.mojo, and applied to the
+#   next typed insertion. Pending typing style is not part of undo metadata.
 # - Rich keyboard and command dispatch is layout-free. Up/Down and page commands use document
 #   endpoints because RichEdit does not own a text layout; callers needing visual-line navigation
 #   route through a layout navigator.
@@ -108,6 +110,10 @@ struct RichEdit(Movable):
     var blocks: BlockStore
     var soft_breaks: List[Int]
     var marks: List[MarkRange]
+    var typing_armed: Bool
+    var typing_anchor: Int
+    var typing_focus: Int
+    var typing_marks: List[Mark]
     var substitutions: TextSubstitutions
     var replacement_table: List[TextReplacement]
     var quote_style_value: Optional[QuoteStyle]
@@ -133,6 +139,10 @@ struct RichEdit(Movable):
         self.blocks = BlockStore()
         self.soft_breaks = List[Int]()
         self.marks = List[MarkRange]()
+        self.typing_armed = False
+        self.typing_anchor = 0
+        self.typing_focus = 0
+        self.typing_marks = List[Mark]()
         self.substitutions = TextSubstitutions.none()
         self.replacement_table = List[TextReplacement]()
         self.quote_style_value = None
@@ -210,6 +220,8 @@ struct RichEdit(Movable):
 
     def set_secure(mut self, on: Bool):
         self.secure_mode = on
+        if on:
+            self.disarm_typing_style()
 
     def set_single_line(mut self, on: Bool):
         self.single_line = on
@@ -229,6 +241,66 @@ struct RichEdit(Movable):
         var b = _floor_char(self.text, max(self.anchor, self.focus))
         return (a, b)
 
+    def disarm_typing_style(mut self):
+        self.typing_armed = False
+        self.typing_anchor = 0
+        self.typing_focus = 0
+        self.typing_marks = List[Mark]()
+
+    def inherited_marks_at(self, pos: Int) -> List[Mark]:
+        """Marks inherited from the byte before `pos`, excluding pills and line starts."""
+        var out = List[Mark]()
+        var at = min(max(pos, 0), self.text.byte_length())
+        if len(self.marks) == 0 or at == 0:
+            return out^
+        var bytes = self.text.as_bytes()
+        if bytes[at - 1] == 10:
+            return out^
+        var line = 0
+        for i in range(at):
+            if bytes[i] == 10:
+                line += 1
+        var block_kind = self.blocks.get(line).kind
+        if block_kind == BlockKind.Code or block_kind == BlockKind.Rule:
+            return out^
+        var seen = 0
+        for i in range(len(self.marks)):
+            ref mark = self.marks[i]
+            if mark.start >= at:
+                break
+            if at <= mark.end and mark.mark.kind != MARK_PILL:
+                var bit = 1 << mark.mark.kind
+                if (seen & bit) == 0:
+                    seen = seen | bit
+                    out.append(mark.mark.copy())
+        return out^
+
+    def _insertion_marks(self, start: Int, end: Int) -> List[Mark]:
+        if start == end:
+            if (
+                self.typing_armed and self.typing_anchor == self.anchor
+                and self.typing_focus == self.focus
+            ):
+                var out = List[Mark]()
+                for i in range(len(self.typing_marks)):
+                    out.append(self.typing_marks[i].copy())
+                return out^
+            return self.inherited_marks_at(start)
+        var out = List[Mark]()
+        var line = 0
+        var bytes = self.text.as_bytes()
+        for i in range(min(start, len(bytes))):
+            if bytes[i] == 10:
+                line += 1
+        var block_kind = self.blocks.get(line).kind
+        if block_kind == BlockKind.Code or block_kind == BlockKind.Rule:
+            return out^
+        for i in range(len(self.marks)):
+            ref mark = self.marks[i]
+            if mark.start <= start and start < mark.end and mark.mark.kind != MARK_PILL:
+                out.append(mark.mark.copy())
+        return out^
+
     def set_selection(mut self, anchor: Int, focus: Int):
         """Rust set_selection: both ends floored to a char boundary, then sync. Pill snapping is
         applied after syncing the current pill marks."""
@@ -245,6 +317,7 @@ struct RichEdit(Movable):
         var i = _floor_char(self.text, at)
         if i != self.anchor or i != self.focus:
             self.break_history_group()
+            self.disarm_typing_style()
         self.anchor = i
         self.focus = i
         self.snap_to_pills()
@@ -376,7 +449,7 @@ struct RichEdit(Movable):
 
     def insert(mut self, var text: String):
         var bounds = self.range()
-        self._replace_range_impl(bounds[0], bounds[1], text, -1, True)
+        self._replace_range_impl(bounds[0], bounds[1], text, -1, True, True, True)
 
     def paste(mut self, text: String):
         var clean = self.sanitize(text)
@@ -874,6 +947,7 @@ struct RichEdit(Movable):
         caret_after: Int,
         standalone: Bool,
         record: Bool = True,
+        inherit_marks: Bool = False,
     ):
         self.sync_invariants()
         var a = _floor_char(self.text, min(start, end))
@@ -881,6 +955,9 @@ struct RichEdit(Movable):
         var covered = self.cover_pills(a, b)
         a = covered[0]
         b = covered[1]
+        var inserted_marks = List[Mark]()
+        if inherit_marks and replacement.byte_length() > 0:
+            inserted_marks = self._insertion_marks(a, b)
         if self.text[byte=a:b] == replacement:
             self.anchor = a + replacement.byte_length()
             self.focus = self.anchor
@@ -896,6 +973,9 @@ struct RichEdit(Movable):
                 next_marks.append(mark.copy())
             elif mark.start >= b:
                 next_marks.append(MarkRange(mark.start + delta, mark.end + delta, mark.mark.copy()))
+            elif a == b and mark.start < a and mark.end > a:
+                next_marks.append(MarkRange(mark.start, a, mark.mark.copy()))
+                next_marks.append(MarkRange(a + ins_len, mark.end + delta, mark.mark.copy()))
             elif mark.start <= a and mark.end >= b and not (
                 mark.mark.kind == MARK_PILL and mark.start == a and mark.end == b
             ):
@@ -905,6 +985,11 @@ struct RichEdit(Movable):
                     next_marks.append(MarkRange(mark.start, a, mark.mark.copy()))
                 if mark.end > b:
                     next_marks.append(MarkRange(a + ins_len, mark.end + delta, mark.mark.copy()))
+        if inherit_marks and ins_len > 0:
+            for i in range(len(inserted_marks)):
+                ref mark = inserted_marks[i]
+                if mark.kind != MARK_PILL:
+                    next_marks.append(MarkRange(a, a + ins_len, mark.copy()))
         var next_text = String(self.text[byte=:a])
         next_text += replacement
         next_text += self.text[byte=b:]
@@ -1194,6 +1279,7 @@ struct RichEdit(Movable):
         self.blocks.clear()
         self.soft_breaks = List[Int]()
         self.marks = List[MarkRange]()
+        self.disarm_typing_style()
         self.clear_history()
 
     def clear(mut self):
@@ -1230,6 +1316,30 @@ struct RichEdit(Movable):
             )
             if not same_marks(canonical, self.marks):
                 self.marks = canonical^
+        if self.secure_mode and self.typing_armed:
+            self.disarm_typing_style()
+        elif self.typing_armed:
+            if self.typing_anchor != self.anchor or self.typing_focus != self.focus:
+                self.disarm_typing_style()
+            else:
+                var line = 0
+                var bytes = self.text.as_bytes()
+                for i in range(min(self.anchor, len(bytes))):
+                    if bytes[i] == 10:
+                        line += 1
+                var kind = self.blocks.get(line).kind
+                if kind == BlockKind.Code or kind == BlockKind.Rule:
+                    self.disarm_typing_style()
+                else:
+                    var kept = List[Mark]()
+                    var allowed = self.effective_allowed_marks()
+                    for i in range(len(self.typing_marks)):
+                        ref mark = self.typing_marks[i]
+                        if ((allowed >> mark.kind) & 1) != 0 and not (
+                            kind == BlockKind.Heading and mark.kind == MARK_BOLD
+                        ):
+                            kept.append(mark.copy())
+                    self.typing_marks = kept^
 
     def _sync_soft_breaks(mut self, line_count: Int):
         if len(self.soft_breaks) == 0:

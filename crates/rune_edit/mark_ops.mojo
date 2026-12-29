@@ -5,11 +5,6 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
 # Part 46.5 of the rich-text port. Deviations, recorded per the port rules:
-# - Selection operations only. A collapsed selection (caret) is a no-op here. In Rust a
-#   collapsed toggle, set or remove changes the pending typing style, which RichEdit does not
-#   model yet, so the marks list is unchanged in both. Collapsed has_mark (reads the typing
-#   style and the caret marks) is not ported and returns False.
-# - active_marks is ported for non-collapsed selections only (collapsed returns an empty list).
 # - Pill snapping (snap_to_pills in set_selection) and undo history are not ported. The golden
 #   uses no pill marks, so snapping is a no-op in Rust as well.
 # - range_has_mark for Bold on a document with headings uses the reference walk from
@@ -141,24 +136,109 @@ def range_has_mark(edit: RichEdit, a: Int, b: Int, mark: Mark) -> Bool:
     return False
 
 
+def _active_caret_marks(edit: RichEdit, at: Int) -> List[Mark]:
+    var out = List[Mark]()
+    var line = _line_of_byte(edit.text, at)
+    var kind = edit.blocks.get(line).kind
+    if kind == BlockKind.Code or kind == BlockKind.Rule:
+        return out^
+    if (
+        edit.typing_armed and edit.typing_anchor == edit.anchor
+        and edit.typing_focus == edit.focus
+    ):
+        for i in range(len(edit.typing_marks)):
+            out.append(edit.typing_marks[i].copy())
+    else:
+        out = edit.inherited_marks_at(at)
+    var heading_bold = kind == BlockKind.Heading and edit.allows_mark(Mark(MARK_BOLD))
+    var has_bold = False
+    for i in range(len(out)):
+        if out[i].kind == MARK_BOLD:
+            has_bold = True
+            break
+    if heading_bold and not has_bold:
+        var with_bold = List[Mark]()
+        with_bold.append(Mark(MARK_BOLD))
+        for i in range(len(out)):
+            with_bold.append(out[i].copy())
+        out = with_bold^
+    return out^
+
+
+def _edit_typing_style(mut edit: RichEdit, mark: Mark, operation: Int):
+    var line = _line_of_byte(edit.text, edit.anchor)
+    var block_kind = edit.blocks.get(line).kind
+    if block_kind == BlockKind.Code or block_kind == BlockKind.Rule:
+        return
+    var active = _active_caret_marks(edit, edit.anchor)
+    if block_kind == BlockKind.Heading:
+        var without_bold = List[Mark]()
+        for i in range(len(active)):
+            if active[i].kind != MARK_BOLD:
+                without_bold.append(active[i].copy())
+        active = without_bold^
+    var found = -1
+    for i in range(len(active)):
+        if active[i].same_kind(mark):
+            found = i
+            break
+    if operation == 0:
+        if found >= 0:
+            active[found] = mark.copy()
+        else:
+            active.append(mark.copy())
+    elif operation == 1:
+        var kept = List[Mark]()
+        for i in range(len(active)):
+            if not active[i].same_kind(mark):
+                kept.append(active[i].copy())
+        active = kept^
+    else:
+        var empty_query = (
+            (mark.kind == MARK_LINK or mark.kind == MARK_COLOR)
+            and mark.value.byte_length() == 0
+        )
+        var empty_color = mark.kind == MARK_COLOR and mark.value.byte_length() == 0
+        if found >= 0:
+            var remove_current = active[found].same(mark) or empty_query
+            var toggled = List[Mark]()
+            for i in range(len(active)):
+                if i == found:
+                    if not remove_current:
+                        toggled.append(mark.copy())
+                else:
+                    toggled.append(active[i].copy())
+            active = toggled^
+        elif not empty_color and mark.kind != MARK_LINK and mark.kind != MARK_PILL:
+            active.append(mark.copy())
+        elif mark.kind == MARK_LINK and mark.value.byte_length() > 0:
+            active.append(mark.copy())
+    edit.typing_armed = True
+    edit.typing_anchor = edit.anchor
+    edit.typing_focus = edit.focus
+    edit.typing_marks = active^
+
+
 def has_mark(edit: RichEdit, mark: Mark) -> Bool:
-    """Rust has_mark over a non-empty selection. Collapsed carets return False (not ported)."""
+    """Whether a mark is active at a caret or covers the whole non-empty selection."""
     var rng = edit.range()
     if rng[0] == rng[1]:
+        var active = _active_caret_marks(edit, rng[0])
+        for i in range(len(active)):
+            if mark_matches(active[i], mark):
+                return True
         return False
     return range_has_mark(edit, rng[0], rng[1], mark)
 
 
 def active_marks(edit: RichEdit) -> List[Mark]:
-    """Rust active_marks for a non-empty selection: Bold when a heading line is fully bold,
-    then each mark range covering the whole selection, once per (kind, value). A collapsed caret
-    returns an empty list here (typing style and inherited marks are not ported)."""
+    """Rust active_marks: caret typing/inherited marks or marks covering the selection."""
     var out = List[Mark]()
     var rng = edit.range()
     var a = rng[0]
     var b = rng[1]
     if a == b:
-        return out^
+        return _active_caret_marks(edit, a)
     var has_heading_bold = (
         edit.allows_mark(Mark(MARK_BOLD))
         and edit.blocks.contains_kind(BlockKind.Heading)
@@ -182,13 +262,15 @@ def active_marks(edit: RichEdit) -> List[Mark]:
 
 
 def active_color(edit: RichEdit) -> Optional[String]:
-    """Rust active_color for a non-empty selection: the hex of a Color mark that covers the whole
-    selection, or None (a selection spanning different colours reports None). Collapsed caret
-    (pending typing style) is not ported."""
+    """Active color at the caret or the hex covering the whole non-empty selection."""
     var rng = edit.range()
     var a = rng[0]
     var b = rng[1]
     if a == b:
+        var active = _active_caret_marks(edit, a)
+        for i in range(len(active)):
+            if active[i].kind == MARK_COLOR:
+                return Optional[String](active[i].value.copy())
         return None
     for i in range(len(edit.marks)):
         ref m = edit.marks[i]
@@ -224,6 +306,8 @@ def set_mark(mut edit: RichEdit, mark: Mark):
     var a = rng[0]
     var b = rng[1]
     if a == b:
+        if p.kind != MARK_PILL:
+            _edit_typing_style(edit, p, 0)
         return
     var out = List[MarkRange]()
     for i in range(len(edit.marks)):
@@ -244,6 +328,7 @@ def remove_mark(mut edit: RichEdit, mark: Mark):
     var a = rng[0]
     var b = rng[1]
     if a == b:
+        _edit_typing_style(edit, mark, 1)
         return
     var out = List[MarkRange]()
     for i in range(len(edit.marks)):
@@ -267,6 +352,8 @@ def toggle_mark(mut edit: RichEdit, mark: Mark):
     var empty_color = p.kind == MARK_COLOR and p.value.byte_length() == 0
     var rng = edit.range()
     if rng[0] == rng[1]:
+        if p.kind != MARK_PILL:
+            _edit_typing_style(edit, p, 2)
         return
     if range_has_mark(edit, rng[0], rng[1], p):
         remove_mark(edit, p)

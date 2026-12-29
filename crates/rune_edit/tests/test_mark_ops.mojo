@@ -5,7 +5,6 @@
 # heading plus 4096-line active_marks case). The 46.5 `set_color` history_len assertions are
 # covered below through the 46.10 RichEdit History integration.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Collapsed-caret cases (pending typing style) are not ported; see mark_ops.mojo.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_edit.html_export import Block, BlockKind
 from rune_edit.mark_ops import (
@@ -227,8 +226,8 @@ def test_color_history_len_ignores_invalid_changes_and_undo_restores_marks() rai
 # and has_mark_bold_heading_plus_4096_lines_single_and_per_line_marks. The normalize_marks fuzz and
 # the thread-local scratch test are not ported here: they need the thread-local scratch stats and
 # rest/trim hooks (no threads in Mojo 1.3), and the normalize edge-case test is in test_marks.mojo.
-# Collapsed-caret pairs are skipped in the reference sweep: they need the typing style and the
-# inherited marks at the caret, which are not ported (see mark_ops.mojo).
+# Collapsed-caret read and pending-style cases are covered in
+# test_collapsed_caret_inherits_and_applies_pending_style below.
 
 
 def _mr(start: Int, end: Int, kind: Int, var value: String = String("")) -> MarkRange:
@@ -885,6 +884,124 @@ def test_allow_marks_code_block_and_secure_gate_color() raises:
     set_color(sec, Optional[String](String("#ff0000")))
     assert_equal(len(sec.marks), 0)
     assert_false(active_color(sec).__bool__())
+
+
+def test_collapsed_caret_inherits_and_applies_pending_style() raises:
+    var edit = RichEdit(String("a bcde\nfg")).rich_on()
+    edit.allow_color(True)
+    var marks = List[MarkRange]()
+    marks.append(MarkRange(2, 9, Mark(MARK_BOLD)))
+    marks.append(MarkRange(2, 4, Mark(MARK_COLOR, String("#ff0000"))))
+    edit.set_marks(marks^)
+
+    # The start edge does not inherit; an interior caret inherits both styles.
+    edit.set_selection(2, 2)
+    assert_equal(len(active_marks(edit)), 0)
+    assert_false(has_mark(edit, Mark(MARK_BOLD)))
+    edit.set_selection(4, 4)
+    assert_true(has_mark(edit, Mark(MARK_BOLD)))
+    assert_true(has_mark(edit, Mark(MARK_COLOR, String(""))))
+    assert_true(active_color(edit).value() == String("#ff0000"))
+
+    # Pending changes use the inherited style as their base and are consumed by insertion.
+    set_mark(edit, Mark(MARK_ITALIC))
+    set_color(edit, Optional[String](String("#00ff00")))
+    remove_mark(edit, Mark(MARK_BOLD))
+    toggle_mark(edit, Mark(MARK_ITALIC))
+    assert_false(has_mark(edit, Mark(MARK_BOLD)))
+    assert_false(has_mark(edit, Mark(MARK_ITALIC)))
+    assert_true(active_color(edit).value() == String("#00ff00"))
+    edit.insert(String("Y"))
+    assert_equal(edit.text, String("a bcYde\nfg"))
+
+    var bold_ranges = List[Tuple[Int, Int]]()
+    var green_ranges = List[Tuple[Int, Int]]()
+    for i in range(len(edit.marks)):
+        ref mark = edit.marks[i]
+        if mark.mark.kind == MARK_BOLD:
+            bold_ranges.append((mark.start, mark.end))
+        elif mark.mark.kind == MARK_COLOR and mark.mark.value == String("#00ff00"):
+            green_ranges.append((mark.start, mark.end))
+    assert_equal(len(bold_ranges), 2)
+    assert_equal(bold_ranges[0][0], 2)
+    assert_equal(bold_ranges[0][1], 4)
+    assert_equal(bold_ranges[1][0], 5)
+    assert_equal(bold_ranges[1][1], 10)
+    assert_equal(len(green_ranges), 1)
+    assert_equal(green_ranges[0][0], 4)
+    assert_equal(green_ranges[0][1], 5)
+    assert_false(has_mark(edit, Mark(MARK_BOLD)))
+    assert_true(has_mark(edit, Mark(MARK_COLOR, String("#00ff00"))))
+
+    # A line-start caret never inherits the mark spanning the newline.
+    edit.set_selection(8, 8)
+    assert_equal(len(active_marks(edit)), 0)
+
+
+def test_insert_inherits_only_at_the_correct_caret_edges() raises:
+    # Insertion at a mark's start does not inherit it.
+    var at_start = RichEdit(String("abcd")).rich_on()
+    var start_marks = List[MarkRange]()
+    start_marks.append(MarkRange(1, 4, Mark(MARK_BOLD)))
+    at_start.set_marks(start_marks^)
+    at_start.set_selection(1, 1)
+    at_start.insert(String("X"))
+    assert_equal(at_start.text, String("aXbcd"))
+    assert_equal(len(at_start.marks), 1)
+    assert_equal(at_start.marks[0].start, 2)
+    assert_equal(at_start.marks[0].end, 5)
+
+    # Insertion at the trailing edge inherits the mark and joins its range.
+    var at_end = RichEdit(String("abcd")).rich_on()
+    var end_marks = List[MarkRange]()
+    end_marks.append(MarkRange(1, 4, Mark(MARK_BOLD)))
+    at_end.set_marks(end_marks^)
+    at_end.set_selection(4, 4)
+    at_end.insert(String("Y"))
+    assert_equal(at_end.text, String("abcdY"))
+    assert_equal(len(at_end.marks), 1)
+    assert_equal(at_end.marks[0].start, 1)
+    assert_equal(at_end.marks[0].end, 5)
+
+    # A newline-spanning mark is split at a new line's start; an armed style still applies.
+    var line_start = RichEdit(String("a\nb")).rich_on()
+    var line_marks = List[MarkRange]()
+    line_marks.append(MarkRange(0, 3, Mark(MARK_BOLD)))
+    line_start.set_marks(line_marks^)
+    line_start.set_selection(2, 2)
+    line_start.insert(String("Z"))
+    assert_equal(line_start.text, String("a\nZb"))
+    assert_equal(len(line_start.marks), 2)
+    assert_equal(line_start.marks[0].start, 0)
+    assert_equal(line_start.marks[0].end, 2)
+    assert_equal(line_start.marks[1].start, 3)
+    assert_equal(line_start.marks[1].end, 4)
+
+    var armed = RichEdit(String("a\nb")).rich_on()
+    armed.set_selection(2, 2)
+    set_mark(armed, Mark(MARK_ITALIC))
+    armed.insert(String("W"))
+    assert_equal(len(armed.marks), 1)
+    assert_equal(armed.marks[0].start, 2)
+    assert_equal(armed.marks[0].end, 3)
+    assert_equal(armed.marks[0].mark.kind, MARK_ITALIC)
+
+
+def test_collapsed_caret_heading_and_code_behavior() raises:
+    var edit = RichEdit(String("H\ncd")).rich_on()
+    var blocks = List[Block]()
+    blocks.append(Block(BlockKind.Heading, 1))
+    blocks.append(Block(BlockKind.Code, 0))
+    edit.set_blocks(blocks)
+    edit.set_selection(0, 0)
+    assert_true(has_mark(edit, Mark(MARK_BOLD)))
+    set_mark(edit, Mark(MARK_ITALIC))
+    assert_true(has_mark(edit, Mark(MARK_BOLD)))
+    assert_true(has_mark(edit, Mark(MARK_ITALIC)))
+    edit.set_selection(2, 2)
+    assert_equal(len(active_marks(edit)), 0)
+    set_mark(edit, Mark(MARK_ITALIC))
+    assert_false(has_mark(edit, Mark(MARK_ITALIC)))
 
 
 def main() raises:
