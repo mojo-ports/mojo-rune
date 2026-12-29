@@ -19,15 +19,18 @@ from rune_text.engine.breaker.align import (
     slice_advance,
 )
 from rune_text.engine.breaker.mod import (
+    BreakParams,
+    BreakerScratch,
     BreakerCursor,
     BrokenParagraph,
     LineConstraint,
     LineExtra,
     LineRecord,
+    LineSink,
     PendingItem,
     VisualItem,
 )
-from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph
+from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph, ShapedRun
 from rune_text.engine.spans import SpanStyleMetrics
 from rune_text_raster.atlas.mod import AtlasGlyph, ColorGlyph
 from rune_text.engine.unicode import Whitespace
@@ -106,6 +109,10 @@ def test_breaker_line_and_visual_records_roundtrip_packed_fields() raises:
     cursor.add_span_box(paragraph.shaped, 0)
     assert_equal(cursor.max_over, 10.0)
     assert_equal(cursor.max_under, 2.0)
+    var params = BreakParams.default()
+    assert_true(not params.max_width)
+    assert_true(params.alignment == Alignment.Start)
+    assert_true(not params.wrap_anywhere)
 
 
 def test_line_l1_hanging_whitespace_and_alignment_helpers() raises:
@@ -135,6 +142,80 @@ def test_line_l1_hanging_whitespace_and_alignment_helpers() raises:
     align_lines(shaped, lines, extras, 8.0, Alignment.End, AlignmentOptions.default())
     assert_equal(lines[0].extra_pos(0, extras).value(), 0)
     assert_equal(extras[0].offset, 5.0)
+
+
+def test_line_sink_commits_text_slice_and_metrics() raises:
+    var shaped = ShapedParagraph(2, BidiLevel(0), False)
+    shaped.clusters.append(
+        ShapedCluster.new(0, 1, 1.25, 0, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(1, 1, 1.75, 1, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.runs.append(
+        ShapedRun(0, 2, 0, 2, 0, 2, 0, 0, 12.0, 3.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0)
+    )
+    shaped.run_style_indices.append(0)
+    var sink = LineSink(0.0)
+    var cur = BreakerCursor()
+    cur.item_idx = 1
+    cur.cluster_idx = 2
+    cur.x = 3.0
+    cur.flags = 1
+    cur.max_over = 8.0
+    cur.max_under = 2.0
+    cur.content_over = 8.0
+    cur.content_under = 2.0
+    var start_item = UInt32(0)
+    var start_cluster = UInt32(0)
+    var scratch = BreakerScratch()
+    sink.commit(
+        shaped,
+        cur,
+        start_item,
+        start_cluster,
+        BreakReason.NoBreak,
+        0.0,
+        100.0,
+        0.0,
+        None,
+        scratch,
+        List[Tuple[Int, Float64]](),
+    )
+    assert_equal(len(sink.lines), 1)
+    assert_equal(len(sink.items), 1)
+    assert_equal(len(sink.glyph_slices), 1)
+    assert_equal(sink.items[0].advance, 3.0)
+    assert_equal(sink.lines[0].byte_start, 0)
+    assert_equal(sink.lines[0].byte_end, 2)
+    assert_equal(start_item, 1)
+    assert_equal(start_cluster, 2)
+
+
+def test_rebreak_into_wraps_at_soft_break_and_preserves_slices() raises:
+    var shaped = ShapedParagraph(2, BidiLevel(0), False)
+    shaped.clusters.append(
+        ShapedCluster.new(0, 1, 1.25, 0, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(1, 1, 1.75, 1, 1, True, Whitespace.None_, True, False, False, True)
+    )
+    shaped.runs.append(
+        ShapedRun(0, 2, 0, 2, 0, 2, 0, 0, 12.0, 3.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0)
+    )
+    shaped.run_style_indices.append(0)
+    var params = BreakParams.default()
+    params.max_width = Optional[Float32](2.0)
+    var broken = BrokenParagraph.empty()
+    var scratch = BreakerScratch()
+    broken.rebreak_into(shaped^, params, scratch)
+    assert_equal(len(broken.lines), 2)
+    assert_equal(len(broken.items), 2)
+    assert_equal(broken.items[0].advance, 1.25)
+    assert_equal(broken.items[1].advance, 1.75)
+    assert_true(broken.lines[0].break_reason() == BreakReason.Regular)
+    assert_true(broken.lines[1].break_reason() == BreakReason.NoBreak)
+    assert_equal(broken.width, 1.75)
 
 
 def main() raises:

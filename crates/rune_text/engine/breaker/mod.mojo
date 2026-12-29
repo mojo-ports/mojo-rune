@@ -4,10 +4,25 @@
 
 from std.collections import List
 from std.sys import size_of
+from rune_text.bidi import reorder_visual
+from rune_text.engine.breaker.align import (
+    IsolateCursor,
+    align_lines,
+    apply_line_l1,
+    compute_hanging_whitespace,
+    slice_advance,
+)
 from rune_text.engine.breaker.glyph_masks import InlineGlyphStorage
-from rune_text.engine.shaped.mod import ShapedParagraph
+from rune_text.engine.breaker.step import break_lines
+from rune_text.engine.shaped.mod import LogicalItem, ShapedParagraph, _round_away
 from rune_text.engine.spans import SPAN_FLAG_VA_BOTTOM, SPAN_FLAG_VA_TOP, SpanStyleMetrics
-from rune_text_types.engine_types import Alignment, BidiLevel, BreakReason
+from rune_text_types.engine_types import (
+    Alignment,
+    AlignmentOptions,
+    BidiLevel,
+    BreakReason,
+    InlineBoxKind,
+)
 
 
 comptime LF_REASON_MASK: UInt16 = 0b11
@@ -269,6 +284,298 @@ struct LineConstraint(Copyable, ImplicitlyCopyable):
         return LineConstraint(0.0, Float32(3.4028234663852886e38), None, 0.0, None)
 
 
+struct BreakParams(Movable):
+    var max_width: Optional[Float32]
+    var alignment: Alignment
+    var alignment_options: AlignmentOptions
+    var y_frac: Float64
+    var line_gaps: List[Tuple[Int, Float64]]
+    var line_boxes: List[Tuple[Int, Int, Float32, Float32]]
+    var first_indent: Float32
+    var hanging_indent: Float32
+    var wrap_anywhere: Bool
+
+    def __init__(out self):
+        self.max_width = None
+        self.alignment = Alignment.Start
+        self.alignment_options = AlignmentOptions.default()
+        self.y_frac = 0.0
+        self.line_gaps = List[Tuple[Int, Float64]]()
+        self.line_boxes = List[Tuple[Int, Int, Float32, Float32]]()
+        self.first_indent = 0.0
+        self.hanging_indent = 0.0
+        self.wrap_anywhere = False
+
+    @staticmethod
+    def default() -> BreakParams:
+        return BreakParams()
+
+
+def _intact_atom_boundaries(shaped: ShapedParagraph, start: UInt32, end: UInt32) -> Bool:
+    if shaped.clusters[Int(start)].is_ligature_cont():
+        return False
+    if Int(end) < len(shaped.clusters) and shaped.clusters[Int(end)].is_ligature_cont():
+        return False
+    return True
+
+
+def _text_advance(
+    shaped: ShapedParagraph,
+    reuse_line_x: Bool,
+    run_cluster_start: UInt32,
+    run_cluster_end: UInt32,
+    run_advance: Float32,
+    cluster_start: UInt32,
+    cluster_end: UInt32,
+    line_x: Float32,
+) -> Float32:
+    if reuse_line_x:
+        return line_x
+    if (
+        cluster_start == run_cluster_start and cluster_end == run_cluster_end
+        and _intact_atom_boundaries(shaped, cluster_start, cluster_end)
+    ):
+        return run_advance
+    return slice_advance(shaped, Int(cluster_start), Int(cluster_end))
+
+
+struct LineSink(Movable):
+    var lines: List[LineRecord]
+    var items: List[VisualItem]
+    var glyph_slices: List[GlyphSliceRecord]
+    var line_extras: List[LineExtra]
+    var large_line_item_lens: List[Tuple[UInt32, UInt32]]
+    var line_y: Float64
+    var height_f64: Float64
+    var width: Float32
+    var full_width: Float32
+    var gap_cursor: Int
+    var isolate_cursor: IsolateCursor
+
+    def __init__(out self, y_frac: Float64):
+        self.lines = List[LineRecord]()
+        self.items = List[VisualItem]()
+        self.glyph_slices = List[GlyphSliceRecord]()
+        self.line_extras = List[LineExtra]()
+        self.large_line_item_lens = List[Tuple[UInt32, UInt32]]()
+        self.line_y = y_frac
+        self.height_f64 = 0.0
+        self.width = 0.0
+        self.full_width = 0.0
+        self.gap_cursor = 0
+        self.isolate_cursor = IsolateCursor()
+
+    def commit(
+        mut self,
+        shaped: ShapedParagraph,
+        mut cur: BreakerCursor,
+        mut start_item: UInt32,
+        mut start_cluster: UInt32,
+        reason: BreakReason,
+        line_x: Float32,
+        line_max: Float32,
+        line_indent: Float32,
+        align_override: Optional[Float32],
+        mut scratch: BreakerScratch,
+        line_gaps: List[Tuple[Int, Float64]],
+    ):
+        scratch.raw_items.clear()
+        var item_count = shaped.logical_item_count()
+        var end_item = min(cur.item_idx, UInt32(item_count))
+        var lo_byte = UInt32(0xFFFF_FFFF)
+        var hi_byte = UInt32(0)
+        var ii = start_item
+        while ii <= end_item and Int(ii) < item_count:
+            var logical = shaped.logical_item(Int(ii))
+            if ii == end_item:
+                match logical:
+                    case LogicalItem.InlineBox(_):
+                        break
+                    case _:
+                        pass
+            match logical:
+                case LogicalItem.InlineBox(box_idx):
+                    var box = shaped.inline_boxes[Int(box_idx)]
+                    if box.inline_box.kind != InlineBoxKind.OutOfFlow:
+                        scratch.raw_items.append(
+                            PendingItem.Box(box_idx, box.span_id, box.bidi_level, box.inline_box.width)
+                        )
+                case LogicalItem.TextRun(run_idx):
+                    var run = shaped.runs[Int(run_idx)]
+                    var cluster_start = run.cluster_start
+                    var cluster_end = run.cluster_end
+                    if ii == start_item:
+                        cluster_start = max(cluster_start, start_cluster)
+                    if ii == end_item:
+                        cluster_end = min(cluster_end, cur.cluster_idx)
+                    if cluster_start < cluster_end:
+                        var first_byte = shaped.clusters[Int(cluster_start)].byte_start
+                        var last_range = shaped.cluster_byte_range(Int(cluster_end - 1))
+                        lo_byte = min(lo_byte, first_byte)
+                        hi_byte = max(hi_byte, last_range[1])
+                        scratch.raw_items.append(
+                            PendingItem.Text(run_idx, cluster_start, cluster_end, run.bidi_level)
+                        )
+            if ii == end_item:
+                break
+            ii += 1
+
+        var has_text = lo_byte != UInt32(0xFFFF_FFFF)
+        var line_start = UInt32(0)
+        var line_end = UInt32(0)
+        if has_text:
+            line_start = lo_byte
+            line_end = hi_byte
+        elif len(self.lines) > 0:
+            line_start = self.lines[len(self.lines) - 1].byte_end
+            line_end = line_start
+        var para_level = shaped.paragraph_level_at_byte(line_start)
+        var wrapped = reason == BreakReason.Regular or reason == BreakReason.Emergency
+        var needs_reorder = apply_line_l1(shaped, scratch.raw_items, para_level, wrapped, self.isolate_cursor)
+        var overflow = cur.x - (line_max - line_indent)
+        if wrapped:
+            overflow = Float32(3.4028234663852886e38)
+        var hanging = compute_hanging_whitespace(shaped, scratch.raw_items, para_level, overflow)
+        var num_justify_gaps = cur.num_word_separators
+        if hanging[2] < num_justify_gaps:
+            num_justify_gaps -= hanging[2]
+
+        if needs_reorder and len(scratch.raw_items) > 1:
+            var levels = List[BidiLevel]()
+            for item in scratch.raw_items:
+                match item:
+                    case PendingItem.Text(_, _, _, level) | PendingItem.Box(_, _, level, _):
+                        levels.append(level)
+            var order = reorder_visual(levels)
+            var reordered = List[PendingItem]()
+            for idx in order:
+                reordered.append(scratch.raw_items[idx])
+            scratch.raw_items = reordered^
+
+        var vis_start = len(self.items)
+        var reuse_line_x = False
+        if len(scratch.raw_items) == 1:
+            match scratch.raw_items[0]:
+                case PendingItem.Text(_, cluster_start, cluster_end, _):
+                    reuse_line_x = _intact_atom_boundaries(shaped, cluster_start, cluster_end)
+                case _:
+                    pass
+        for item in scratch.raw_items:
+            match item:
+                case PendingItem.Box(box_idx, span_id, level, width):
+                    var x = Float32(0.0)
+                    if len(self.items) > vis_start:
+                        x = self.items[len(self.items) - 1].x + self.items[len(self.items) - 1].advance
+                    self.items.append(VisualItem.inline_box(x, width, box_idx, span_id, level))
+                case PendingItem.Text(run_idx, cluster_start, cluster_end, level):
+                    var run = shaped.runs[Int(run_idx)]
+                    var style_idx = shaped.cluster_style_index(Int(run_idx), Int(cluster_start))
+                    var multi_styles = run.has_multi_span()
+                    if shaped.rare and len(shaped.rare.value().cluster_style_indices) > 0:
+                        multi_styles = multi_styles and True
+                    else:
+                        multi_styles = False
+                    if not multi_styles:
+                        var advance = _text_advance(
+                            shaped,
+                            reuse_line_x,
+                            run.cluster_start,
+                            run.cluster_end,
+                            run.advance,
+                            cluster_start,
+                            cluster_end,
+                            cur.x,
+                        )
+                        var slice_idx = UInt32(len(self.glyph_slices))
+                        self.glyph_slices.append(GlyphSliceRecord(run_idx, cluster_start, cluster_end))
+                        var x = Float32(0.0)
+                        if len(self.items) > vis_start:
+                            x = self.items[len(self.items) - 1].x + self.items[len(self.items) - 1].advance
+                        self.items.append(VisualItem.text_run(x, advance, slice_idx, style_idx, level))
+                    else:
+                        scratch.sub_slices.clear()
+                        var sub_start = cluster_start
+                        var current_style = style_idx
+                        for ci in range(Int(cluster_start) + 1, Int(cluster_end)):
+                            var next_style = shaped.cluster_style_index(Int(run_idx), ci)
+                            if next_style != current_style:
+                                scratch.sub_slices.append((sub_start, UInt32(ci), current_style))
+                                sub_start = UInt32(ci)
+                                current_style = next_style
+                        scratch.sub_slices.append((sub_start, cluster_end, current_style))
+                        for si in range(len(scratch.sub_slices)):
+                            var sub = scratch.sub_slices[si]
+                            var advance = _text_advance(
+                                shaped,
+                                reuse_line_x and len(scratch.sub_slices) == 1,
+                                run.cluster_start,
+                                run.cluster_end,
+                                run.advance,
+                                sub[0],
+                                sub[1],
+                                cur.x,
+                            )
+                            var slice_idx = UInt32(len(self.glyph_slices))
+                            self.glyph_slices.append(GlyphSliceRecord(run_idx, sub[0], sub[1]))
+                            var x = Float32(0.0)
+                            if len(self.items) > vis_start:
+                                x = self.items[len(self.items) - 1].x + self.items[len(self.items) - 1].advance
+                            self.items.append(VisualItem.text_run(x, advance, slice_idx, sub[2], level))
+
+        var visible_len = len(self.items) - vis_start
+        var item_len = UInt16(min(visible_len, 0xFFFF))
+        var line_idx = len(self.lines)
+        if visible_len >= 0xFFFF:
+            self.large_line_item_lens.append((UInt32(line_idx), UInt32(visible_len)))
+        var invisible = not cur.has_content() and visible_len > 0
+        var over = Float32(0.0) if invisible else cur.max_over
+        var under = Float32(0.0) if invisible else cur.max_under
+        if cur.top_height > over + under:
+            under += cur.top_height - over - under
+        if cur.bottom_height > over + under:
+            over += cur.bottom_height - over - under
+        var line_height = Float32(0.0) if invisible else over + under
+        var top = Float32(self.line_y)
+        if shaped.quantize:
+            top = _round_away(top)
+        var baseline = top + over
+        var bottom = baseline + under
+        if shaped.quantize:
+            bottom = _round_away(bottom)
+        var content_top = baseline if invisible else baseline - cur.content_over
+        var content_bottom = baseline if invisible else baseline + cur.content_under
+        self.line_y += Float64(line_height)
+        self.height_f64 += Float64(line_height)
+        var rec = LineRecord.new(
+            UInt32(vis_start), item_len, reason, top, baseline, bottom, cur.x
+        ).with_byte_range(line_start, line_end)
+        var inline_max = line_x + (align_override.value() if align_override else line_max)
+        var need_extra = (
+            line_x != 0.0 or line_indent != 0.0 or hanging[0] != 0.0
+            or num_justify_gaps != 0 or align_override
+            or content_top != top or content_bottom != bottom
+            or line_height != bottom - top
+        )
+        if need_extra:
+            var extra_idx = len(self.line_extras)
+            self.line_extras.append(
+                LineExtra(
+                    UInt32(line_idx), 0.0, line_indent, hanging[0], line_x, inline_max,
+                    content_top, content_bottom, line_height, 0.0, hanging[1], num_justify_gaps,
+                )
+            )
+            rec.set_extra_index(extra_idx)
+        self.lines.append(rec)
+        while self.gap_cursor < len(line_gaps) and line_gaps[self.gap_cursor][0] < line_idx:
+            self.gap_cursor += 1
+        if self.gap_cursor < len(line_gaps) and line_gaps[self.gap_cursor][0] == line_idx:
+            self.line_y += line_gaps[self.gap_cursor][1]
+            self.height_f64 += line_gaps[self.gap_cursor][1]
+        start_cluster = cur.cluster_idx
+        start_item = cur.item_idx
+        cur.reset_for_line(shaped)
+
+
 struct BreakerScratch(Movable):
     var raw_items: List[PendingItem]
     var sub_slices: List[Tuple[UInt32, UInt32, UInt32]]
@@ -379,3 +686,28 @@ struct BrokenParagraph(Movable):
         if self.inline_glyphs:
             return self.inline_glyphs.value().glyph_id(glyph_idx)
         return 0
+
+    def rebreak_into(mut self, var shaped: ShapedParagraph, params: BreakParams, mut scratch: BreakerScratch):
+        var sink = break_lines(shaped, params, scratch)
+        self.shaped = shaped^
+        self.lines = sink.lines^
+        sink.lines = List[LineRecord]()
+        self.items = sink.items^
+        sink.items = List[VisualItem]()
+        self.glyph_slices = sink.glyph_slices^
+        sink.glyph_slices = List[GlyphSliceRecord]()
+        self.line_extras = sink.line_extras^
+        sink.line_extras = List[LineExtra]()
+        self.large_line_item_lens = sink.large_line_item_lens^
+        sink.large_line_item_lens = List[Tuple[UInt32, UInt32]]()
+        self.width = sink.width
+        self.full_width = sink.full_width
+        self.height_f64 = sink.height_f64
+        self.height = Float32(sink.height_f64)
+        self.alignment = params.alignment
+        self.max_width = params.max_width
+        self.inline_glyphs = None
+        self.inline_glyphs_oversized = False
+        self.layout_id = 0
+        self.cache_shape_key = 0
+        self.cache_key = 0
