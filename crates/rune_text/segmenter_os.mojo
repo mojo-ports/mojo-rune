@@ -222,6 +222,8 @@ struct OsSegmenter(RunSegmenter, Movable):
                     units.append(u)
                     last = u
         _icu_close(h, self.icu_ver, it)
+        # ICU keeps a pointer into utf16 until ubrk_close; keep it alive past the close.
+        _ = len(utf16)
         return Optional[List[Int]](utf16_to_utf8_offsets(text, units))
 
 

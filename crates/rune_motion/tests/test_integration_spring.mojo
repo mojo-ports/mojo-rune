@@ -7,7 +7,6 @@ in every regime, the SwiftUI parameter mapping, the kit tokens, settle bounds, c
 monotonicity, the Animated retarget and its golden table, the NONE spring as an instant curve,
 the valid-input and invalid-input spring checks, extreme short and overdamped springs.
 Not ported by name, with the reason:
-  css_linear_export: the Mojo port has no `css_linear` export.
   The 11 `should_panic` tests (new_panics_on_invalid_duration, new_panics_on_invalid_bounce,
   from_motion_panics_on_invalid_duration, from_motion_panics_on_invalid_bounce,
   from_response_panics_on_invalid_response, from_response_panics_on_invalid_damping_fraction,
@@ -291,6 +290,14 @@ def test_extreme_overdamped_spring_converges_monotonically_without_stalling() ra
     assert_true(prev_x > 0.99, "converges toward the target")
     var settle = s.settling_duration(1e-3)
     assert_true(settle > 0.0, "a positive settling time")
+
+
+def test_css_linear_export() raises:
+    var baked = SETTLE().css_linear()
+    var css = baked[0]
+    var ms = baked[1]
+    assert_true(css.startswith("linear(0,") and css.endswith(",1)"))
+    assert_true(ms > 200 and ms < 1000)
 
 
 def main() raises:

@@ -14,6 +14,7 @@ from rune_font.otl import (
 from rune_font.shape_features import MASK_FRAC, MASK_NUMR, MASK_DNOM, apply_fraction_masks
 from rune_font.hangul_stage import hangul_gsub_feature_stage
 from rune_font.indic_stage import indic_gsub_feature_stage
+from rune_font.arabic_stage import arabic_gsub_feature_stage
 from rune_font.use_stage import is_use_script, use_gsub_feature_stage
 
 comptime USIZE_MAX: Int = 0x7FFFFFFFFFFFFFFF
@@ -413,13 +414,15 @@ def collect_lookups_ranged(
     var script_text = script.to_string()
     var staged_hangul = staged_use_gsub and (script_text == "hang" or script_text == "jamo")
     var staged_indic = staged_use_gsub and _is_indic_script(script_text)
+    var staged_arabic = staged_use_gsub and (script_text == "arab" or script_text == "syrc")
+    var arabic_syriac = script_text == "syrc"
 
     var req_idx = lang_sys.u16(table.data, 2).or_else(0xFFFF)
     if req_idx != 0xFFFF and Int(req_idx) < feature_count and not seen[Int(req_idx)]:
         seen[Int(req_idx)] = True
         if _add_feature(
             table, req_idx, True, is_rtl, features, ranged, subst, st, out,
-            staged_use, staged_hangul, staged_indic,
+            staged_use, staged_hangul, staged_indic, staged_arabic, arabic_syriac,
         ):
             has_kern = True
     var feat_count = Int(lang_sys.u16(table.data, 4).or_else(0))
@@ -432,7 +435,7 @@ def collect_lookups_ranged(
             seen[Int(fi.value())] = True
             if _add_feature(
                 table, fi.value(), False, is_rtl, features, ranged, subst, st, out,
-                staged_use, staged_hangul, staged_indic,
+                staged_use, staged_hangul, staged_indic, staged_arabic, arabic_syriac,
             ):
                 has_kern = True
     dedup_lookups(out)
@@ -452,6 +455,8 @@ def _add_feature(
     staged_use: Bool,
     staged_hangul: Bool,
     staged_indic: Bool,
+    staged_arabic: Bool,
+    arabic_syriac: Bool,
 ) -> Bool:
     var count = table.feature_list.u16(table.data, 0)
     if not count:
@@ -478,6 +483,12 @@ def _add_feature(
             return False
         stage = stage_info.value().stage
         mask = stage_info.value().mask
+    elif staged_arabic:
+        var stage_info = arabic_gsub_feature_stage(tag.to_string(), arabic_syriac, is_rtl)
+        if not stage_info:
+            return False
+        stage = stage_info.value().stage
+        mask = stage_info.value().mask
     elif staged_indic:
         var stage_info = indic_gsub_feature_stage(tag.to_string())
         if not stage_info:
@@ -489,7 +500,7 @@ def _add_feature(
     var added_any = False
     var rtlm = _tag("rtlm")
     var modes = ranged.modes(tag, required, is_rtl, features)
-    if (staged_use or staged_hangul or staged_indic) and len(modes) == 0 and not ranged.is_ranged_tag(tag):
+    if (staged_use or staged_hangul or staged_indic or staged_arabic) and len(modes) == 0 and not ranged.is_ranged_tag(tag):
         var explicitly_set = False
         for setting in features:
             if setting.tag == tag:

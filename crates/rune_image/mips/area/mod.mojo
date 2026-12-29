@@ -12,6 +12,7 @@ from std.math import floor, ceil
 from rune_image.lib import ImageError, MAX_ALLOC, MAX_PIXELS, MAX_SIDE, not_ported
 from rune_image.mips.srgb import Srgb, srgb_table
 from rune_image.mips.dims import round64
+from rune_image.mips.precise import downsample_rgba_f64
 
 comptime WEIGHT_BITS: Int = 24
 comptime WEIGHT_SUM: Int = 1 << 24
@@ -304,7 +305,7 @@ def exceeds_fixed_point_ratio(w: Int, h: Int, nw: Int, nh: Int) -> Bool:
 def downsample_rgba_area(w: Int, h: Int, src: List[UInt8], nw: Int, nh: Int) raises -> List[UInt8]:
     """Non-identity downscale of straight RGBA8 (the body of `downsample_rgba_alive`)."""
     if exceeds_fixed_point_ratio(w, h, nw, nh):
-        raise not_ported("area downsample with ratio > 16384 needs the f64 precise path (mips/precise.rs)")
+        return downsample_rgba_f64[False](w, h, src, nw, nh)
     var srgb = srgb_table()
     var dec = srgb.decode_u16.copy()
     var opaque = True

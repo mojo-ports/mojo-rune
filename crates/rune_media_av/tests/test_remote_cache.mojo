@@ -1,18 +1,18 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-media-av/src/remote/cache_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Step 154.14 test port: 5 upstream tests, 3 ported, 2 not ported.
-# Ported (3):
+# Step 154.14 test port: 5 upstream tests, all 5 ported.
+# Ported:
 #   lru_cache_enforces_memory_byte_and_chunk_budgets
+#   disk_spill_promotes_evicted_chunks_and_enforces_disk_budget (libc file calls, no threads)
+#   disk_spill_rejects_tampered_size_and_non_regular_files (libc file calls, symlink, mode 0600)
 #   seek_coalescer_plans_sequential_lookahead_and_invalidates_on_seek
 #   coalesce_spans_merges_adjacent_and_splits_oversized
-# Not ported (2), reason: both use the optional disk spill (`disk_cache_dir`), which is
-#   deferred in remote/cache.mojo because Mojo 1.3 std.os has no rename/remove/unlink. They also
-#   need temp directories, mode 0600 checks and symlinks (file-system and platform APIs):
-#   disk_spill_promotes_evicted_chunks_and_enforces_disk_budget
-#   disk_spill_rejects_tampered_size_and_non_regular_files
 # Thread rule: none of the ported tests use threads, atomics or locks.
+from std.ffi import external_call
+from std.os import listdir, stat
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
+from std.time import perf_counter_ns
 
 from rune_media_av.remote.cache import (
     ChunkCache,
@@ -20,6 +20,10 @@ from rune_media_av.remote.cache import (
     INSERT_INSERTED,
     INSERT_REPLACED,
     INSERT_TOO_LARGE,
+    _cstr,
+    disk_remove_dir,
+    disk_remove_file,
+    disk_write_new_file,
 )
 from rune_media_av.remote.prefetch import (
     PrefetchConfig,
@@ -84,6 +88,93 @@ def test_lru_cache_enforces_memory_byte_and_chunk_budgets() raises:
     assert_equal(cache.snapshot_stats().memory_bytes, 0)
     assert_equal(cache.snapshot_stats().memory_chunks, 0)
     assert_equal(cache.snapshot_stats().invalidations, 1)
+
+
+def _unique_dir(tag: String) -> String:
+    """A fresh path under /tmp for one test's disk spill (the cache creates it)."""
+    var pid = Int(external_call["getpid", Int32]())
+    var seq = Int(perf_counter_ns() % 1000000000)
+    return "/tmp/rune_media_remote_cache_" + tag + "_" + String(pid) + "_" + String(seq)
+
+
+def _find_file_ending(dir: String, suffix: String) raises -> String:
+    for name in listdir(dir):
+        var n = String(name)
+        if n.endswith(suffix):
+            return dir + "/" + n
+    raise Error("no file ending with " + suffix + " in " + dir)
+
+
+def test_disk_spill_promotes_evicted_chunks_and_enforces_disk_budget() raises:
+    var dir = _unique_dir("spill")
+    var config = ChunkCacheConfig(64, 128, 2, Optional[String](dir), UInt64(128), True)
+    var cache = ChunkCache.new(config^, "https://cdn.example.com/clip.mp4")
+
+    assert_equal(cache.insert(0, _filled(64, 10)), INSERT_INSERTED)
+    assert_equal(cache.insert(1, _filled(64, 11)), INSERT_INSERTED)
+    # Evicts chunk 0 -> spills chunk 0 to disk.
+    assert_equal(cache.insert(2, _filled(64, 12)), INSERT_INSERTED)
+    assert_false(cache.contains_in_memory(0))
+    assert_true(cache.contains(0))
+    assert_equal(cache.snapshot_stats().disk_chunks, 1)
+    assert_equal(cache.snapshot_stats().disk_bytes, UInt64(64))
+
+    # Reading chunk 0 promotes it from disk back into RAM (evicting chunk 1 to disk).
+    var restored = cache.get(0)
+    assert_true(Bool(restored))
+    assert_equal(len(restored.value()), 64)
+    assert_true(_all_equal(restored.value(), 10))
+    assert_equal(cache.snapshot_stats().disk_hits, UInt64(1))
+    assert_true(cache.contains_in_memory(0))
+
+    # Inserting 3 more chunks exercises the disk eviction ceiling (disk_bytes never above 128).
+    for idx in range(3, 6):
+        _ = cache.insert(UInt64(idx), _filled(64, UInt8(idx)))
+        assert_true(cache.snapshot_stats().disk_bytes <= 128)
+    assert_true(cache.snapshot_stats().disk_evictions >= 1)
+
+    cache.close()
+    disk_remove_dir(dir)
+
+
+def test_disk_spill_rejects_tampered_size_and_non_regular_files() raises:
+    var dir = _unique_dir("tamper")
+    var config = ChunkCacheConfig(64, 64, 1, Optional[String](dir), UInt64(256), True)
+    var cache = ChunkCache.new(config^, "https://cdn.example.com/tamper.mp4")
+    assert_equal(cache.insert(0, _filled(64, 7)), INSERT_INSERTED)
+    assert_equal(cache.insert(1, _filled(64, 8)), INSERT_INSERTED)
+    assert_equal(cache.snapshot_stats().disk_chunks, 1)
+
+    var spilled = _find_file_ending(dir, ".bin")
+    assert_equal(Int(stat(spilled).st_mode) & 0o777, 0o600)
+
+    # Appending bytes beyond the recorded chunk length must be rejected by the bounded read.
+    disk_remove_file(spilled)
+    assert_true(disk_write_new_file(spilled, _filled(128, 7)))
+    var first = cache.get(0)
+    assert_false(Bool(first))
+    assert_equal(cache.snapshot_stats().disk_chunks, 0)
+    disk_remove_file(spilled)
+
+    # Re-spill chunk 1, then replace it with a symlink and verify the symlink is rejected.
+    assert_equal(cache.insert(2, _filled(64, 9)), INSERT_INSERTED)
+    var target = dir + "/symlink_target.bin"
+    assert_true(disk_write_new_file(target, _filled(64, 8)))
+    var chunk1 = _find_file_ending(dir, "0000000000000001.bin")
+    disk_remove_file(chunk1)
+    var t_c = _cstr(target)
+    var l_c = _cstr(chunk1)
+    var s = external_call["symlink", Int32, Int, Int](Int(t_c.unsafe_ptr()), Int(l_c.unsafe_ptr()))
+    _ = len(t_c) + len(l_c)
+    assert_equal(Int(s), 0)
+    var second = cache.get(1)
+    assert_false(Bool(second))
+    assert_equal(cache.snapshot_stats().disk_chunks, 0)
+
+    disk_remove_file(chunk1)
+    disk_remove_file(target)
+    cache.close()
+    disk_remove_dir(dir)
 
 
 def test_seek_coalescer_plans_sequential_lookahead_and_invalidates_on_seek() raises:

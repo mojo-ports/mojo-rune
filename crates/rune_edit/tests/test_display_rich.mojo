@@ -408,5 +408,102 @@ def test_display_soft_breaks_remap_and_hidden_line_blocks() raises:
     assert_equal(remapped[1], 30)
 
 
+def _transform_conc(which: Int) -> List[Tuple[Int, Int]]:
+    var out = List[Tuple[Int, Int]]()
+    if which == 1:
+        out.append((2, 5))
+    elif which == 2:
+        out.append((0, 2))
+        out.append((6, 9))
+        out.append((12, 15))
+    elif which == 3:
+        out.append((1, 3))
+        out.append((5, 7))
+        out.append((9, 11))
+        out.append((13, 15))
+    return out^
+
+
+def _transform_reps(which: Int) -> List[Tuple[Int, Int, String]]:
+    var out = List[Tuple[Int, Int, String]]()
+    if which == 1:
+        out.append((0, 2, String("A")))
+        out.append((2, 4, String("B")))
+        out.append((4, 6, String("")))
+    elif which == 2:
+        out.append((1, 8, String("SPAN")))
+        out.append((8, 10, String("OK")))
+        out.append((10, 12, String("NEXT")))
+    elif which == 3:
+        out.append((2, 4, String("")))
+        out.append((5, 7, String("X")))
+        out.append((7, 9, String("")))
+        out.append((11, 13, String("Y")))
+        out.append((15, 16, String("Z")))
+    elif which == 4:
+        out.append((0, 1, String("L")))
+        out.append((3, 6, String("MID")))
+        out.append((6, 12, String("WIDE")))
+        out.append((12, 16, String("TAIL")))
+    return out^
+
+
+def _transform_reference(
+    concealed: List[Tuple[Int, Int]], reps: List[Tuple[Int, Int, String]]
+) -> List[Tuple[Int, Int, String]]:
+    # Mirrors the upstream reference: concealed ranges are empty replacements, replacements
+    # that overlap a concealed range are dropped, then equal-empty neighbours are merged.
+    var raw = List[Tuple[Int, Int, String]]()
+    for c in concealed:
+        raw.append((c[0], c[1], String("")))
+    for r in reps:
+        var overlaps = False
+        for c in concealed:
+            if c[0] < r[1] and r[0] < c[1]:
+                overlaps = True
+        if not overlaps:
+            raw.append((r[0], r[1], r[2]))
+    # Insertion sort by (start, end); the sort key is unique for these fixtures.
+    for i in range(1, len(raw)):
+        var j = i
+        while j > 0 and (raw[j][0], raw[j][1]) < (raw[j - 1][0], raw[j - 1][1]):
+            var tmp = raw[j]
+            raw[j] = raw[j - 1]
+            raw[j - 1] = tmp
+            j -= 1
+    var merged = List[Tuple[Int, Int, String]]()
+    for item in raw:
+        var n = len(merged)
+        if item[2].byte_length() == 0 and n > 0 and merged[n - 1][2].byte_length() == 0 and item[0] <= merged[n - 1][1]:
+            var prev = merged[n - 1]
+            merged[n - 1] = (prev[0], max(prev[1], item[1]), String(""))
+        else:
+            merged.append(item)
+    return merged^
+
+
+def test_active_transforms_two_pointer_merge_matches_reference_exhaustively() raises:
+    var text = String("0123456789abcdef")
+    for ci in range(4):
+        for ri in range(5):
+            for extra in range(3):
+                var reps = _transform_reps(ri)
+                if extra == 1:
+                    reps.append((4, 11, String("CROSS")))
+                elif extra == 2:
+                    reps.append((2, 5, String("")))
+                var conc = _transform_conc(ci)
+                var state = DisplayState(rich(text))
+                state.set_concealed(conc)
+                state.set_replacements(reps)
+                var got = state.active_transforms()
+                var want = _transform_reference(state.concealed, state.replacements)
+                assert_equal(len(got), len(want))
+                for k in range(len(want)):
+                    assert_equal(got[k][0], want[k][0])
+                    assert_equal(got[k][1], want[k][1])
+                    assert_equal(got[k][2], want[k][2])
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

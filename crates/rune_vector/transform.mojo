@@ -22,7 +22,7 @@ comptime RADS_PER_DEG: Float32 = 0.017453292519943295
 comptime MAX_SKEW_RAD: Float32 = FRAC_PI_2 - 1e-3
 
 
-def _libm_sin_cos(x: Float32) -> Tuple[Float32, Float32]:
+def libm_sin_cos(x: Float32) -> Tuple[Float32, Float32]:
     """(sin x, cos x) from the C library `sinf`/`cosf`, as Rust `f32::sin_cos` calls them.
 
     rune_motion's `sin_cos` is a different polynomial and differs by 1 ulp on about a quarter of
@@ -73,7 +73,7 @@ struct Affine2(Copyable, ImplicitlyCopyable, Defaultable):
         """Clockwise rotation by `radians` about the origin. Non-finite angles return identity."""
         if not isfinite(radians) or radians == 0.0:
             return Affine2()
-        var sc = _libm_sin_cos(radians)
+        var sc = libm_sin_cos(radians)
         var s = sc[0]
         var c = sc[1]
         return Affine2(c, s, -s, c, 0.0, 0.0)
@@ -88,7 +88,7 @@ struct Affine2(Copyable, ImplicitlyCopyable, Defaultable):
             or radians == 0.0
         ):
             return Affine2()
-        var sc = _libm_sin_cos(radians)
+        var sc = libm_sin_cos(radians)
         var s = sc[0]
         var c = sc[1]
         var tx = pivot[0] - (c * pivot[0] - s * pivot[1])
@@ -311,7 +311,7 @@ struct Transform2D(Copyable, ImplicitlyCopyable, Defaultable):
         var c: Float32
         var d: Float32
         if kx == 0.0 and ky == 0.0:
-            var sc = _libm_sin_cos(rot)
+            var sc = libm_sin_cos(rot)
             var s = sc[0]
             var co = sc[1]
             a = co * sx

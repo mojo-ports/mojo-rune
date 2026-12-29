@@ -2,27 +2,30 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
 
-Ported: 10 of 16: p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+Ported: 11 of 16: p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
 fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
 nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
-p1_09 (block content-box child with padding and border), p2_02 (fractional flex-grow with gap), p2_05 (auto-fit
+p1_08 (scroll cull bails out on conflicting flex-basis and relative inset; nested list_top), p1_09 (block content-box
+child with padding and border), p2_02 (fractional flex-grow with gap), p2_05 (auto-fit
 with empty implicit tracks), p2_06 (empty flow-root leaf does not collapse through).
+
+Deviation: p1_08 leaves use the testkit `add_node` convention (sync index = key).
 
 Not ported (reason):
   - p1_01_hide_show_clears_descendant_caches...: needs `has_cached_layout` (the cache API is added by 60.11 to 60.16).
   - p2_03: uniform-grid incremental path needs the store's uniform-grid cache (60.11).
-  - p1_08_scroll_cull_...: needs the scroll-cull target accessor and `list_top` readback (store cull, 60.12).
   - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
   - p2_04_detailed_grid_info_...: needs `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
   - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
     no unwinding.
 """
-from std.testing import TestSuite
-from rune_layout.geom import Line
+from std.testing import assert_false, assert_true, TestSuite
+from rune_layout.geom import Line, asz_max_content
 from rune_layout.length import GridTrack, GridPlacement
-from rune_layout.types import FlexDirection, Display, BoxSizing, Position
+from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
+from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
+from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, px, auto_, inset_rect, fixed_style, add_node, add_leaf, kids, layout_max
 
 
@@ -262,6 +265,72 @@ def test_p1_05_uniform_grid_propagates_nested_oof_candidates() raises:
     approx(ab.y, 6)
     approx(ab.w, 12)
     approx(ab.h, 14)
+
+
+def test_p1_08_scroll_cull_rejects_unsupported_and_computes_list_top() raises:
+    # (a) Conflicting flex-basis must bail out of culling.
+    var st = LayoutStore()
+    st.begin_commit()
+    var rows = List[SlotId]()
+    for i in range(70):
+        var s = fixed_style(100, 20)
+        if i == 10:
+            s.set_flex_basis(px(40))
+        rows.append(add_leaf(st, UInt64(i + 10), s^))
+    var ls = fixed_style(100, 80)
+    ls.set_flex_direction(FlexDirection.Column)
+    ls.set_overflow(Overflow.Visible, Overflow.Scroll)
+    var list_a = add_node(st, 1, ls^, rows.copy())
+    st.finish_flatten()
+    var targets_a = List[ScrollCullTarget]()
+    targets_a.append(ScrollCullTarget(list_a, list_a, 0.0, 0.0, False, List[UInt32]()))
+    st.set_scroll_cull_targets(targets_a^)
+    compute_layout(st, list_a, asz_max_content())
+    assert_false(st.scroll_cull_targets[0].has_result)
+    approx(st.box_layout(rows[10]).h, 40)
+
+    # (b) Relative inset must bail out.
+    var st2 = LayoutStore()
+    st2.begin_commit()
+    var rows2 = List[SlotId]()
+    for i in range(70):
+        var s2 = fixed_style(100, 20)
+        if i == 5:
+            s2.set_inset(inset_rect(px(7), auto_(), auto_(), auto_()))
+        rows2.append(add_leaf(st2, UInt64(i + 10), s2^))
+    var ls2 = fixed_style(100, 80)
+    ls2.set_flex_direction(FlexDirection.Column)
+    ls2.set_overflow(Overflow.Visible, Overflow.Scroll)
+    var list_b = add_node(st2, 1, ls2^, rows2.copy())
+    st2.finish_flatten()
+    var targets_b = List[ScrollCullTarget]()
+    targets_b.append(ScrollCullTarget(list_b, list_b, 0.0, 0.0, False, List[UInt32]()))
+    st2.set_scroll_cull_targets(targets_b^)
+    compute_layout(st2, list_b, asz_max_content())
+    assert_false(st2.scroll_cull_targets[0].has_result)
+
+    # (c) Nested list inside padded viewport records list_top = vp_top_inset + list_margin_top.
+    var st3 = LayoutStore()
+    st3.begin_commit()
+    var rows3 = List[SlotId]()
+    for i in range(70):
+        rows3.append(add_leaf(st3, UInt64(i + 10), fixed_style(100, 20)))
+    var lm_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lm_s.set_width(px(100))
+    lm_s.set_margin_top(12)
+    var list_c = add_node(st3, 2, lm_s^, rows3.copy())
+    var vp_s = fixed_style(140, 100)
+    vp_s.set_flex_direction(FlexDirection.Column)
+    vp_s.set_pad_top(18)
+    vp_s.set_overflow(Overflow.Visible, Overflow.Scroll)
+    var vp = add_node(st3, 1, vp_s^, kids(list_c))
+    st3.finish_flatten()
+    var targets_c = List[ScrollCullTarget]()
+    targets_c.append(ScrollCullTarget(list_c, vp, 0.0, 1.0, False, List[UInt32]()))
+    st3.set_scroll_cull_targets(targets_c^)
+    compute_layout(st3, vp, asz_max_content())
+    assert_true(st3.scroll_cull_targets[0].has_result)
+    approx(st3.scroll_cull_targets[0].result.list_top, 30)
 
 
 def main() raises:

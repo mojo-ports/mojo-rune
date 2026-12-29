@@ -473,6 +473,16 @@ def _line_end(text: String, line: Int) -> Int:
     return len(bytes)
 
 
+def _push_transform(mut out: List[Tuple[Int, Int, String]], start: Int, end: Int, var rep: String):
+    """Rust push_merged: an empty entry touching a previous empty entry extends it."""
+    var n = len(out)
+    if rep.byte_length() == 0 and n > 0 and out[n - 1][2].byte_length() == 0 and start <= out[n - 1][1]:
+        var prev = out[n - 1]
+        out[n - 1] = (prev[0], max(prev[1], end), String())
+    else:
+        out.append((start, end, rep^))
+
+
 struct DisplayState(Movable):
     """Display projection around the 46.1 `RichEdit` value.
 
@@ -561,33 +571,27 @@ struct DisplayState(Movable):
         var replaced = _canonical_replacements(self.edit.text, self.replacements)
         var ci = 0
         var ri = 0
+        # Mirrors Rust merge_canonical_transforms: every push, from either pointer, goes through
+        # _push_transform so touching empty entries merge.
         while ci < len(hidden) and ri < len(replaced):
             var c = hidden[ci]
             var r = replaced[ri]
             if c[1] <= r[0]:
-                if len(out) > 0 and out[len(out) - 1][2].byte_length() == 0 and out[len(out) - 1][1] >= c[0]:
-                    var prev = out[len(out) - 1]
-                    out[len(out) - 1] = (prev[0], max(prev[1], c[1]), String())
-                else:
-                    out.append((c[0], c[1], String()))
+                _push_transform(out, c[0], c[1], String())
                 ci += 1
             elif r[1] <= c[0]:
-                out.append((r[0], r[1], r[2].copy()))
+                _push_transform(out, r[0], r[1], r[2].copy())
                 ri += 1
             else:
                 # Concealment wins over an overlapping replacement.
                 ri += 1
         while ci < len(hidden):
             var c = hidden[ci]
-            if len(out) > 0 and out[len(out) - 1][2].byte_length() == 0 and out[len(out) - 1][1] >= c[0]:
-                var prev = out[len(out) - 1]
-                out[len(out) - 1] = (prev[0], max(prev[1], c[1]), String())
-            else:
-                out.append((c[0], c[1], String()))
+            _push_transform(out, c[0], c[1], String())
             ci += 1
         while ri < len(replaced):
             var r = replaced[ri]
-            out.append((r[0], r[1], r[2].copy()))
+            _push_transform(out, r[0], r[1], r[2].copy())
             ri += 1
         return out^
 

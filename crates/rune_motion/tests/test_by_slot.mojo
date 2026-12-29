@@ -1,6 +1,6 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/scene/external_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""`*_by_slot` tests (upstream by_slot_methods_match_node_id_methods, first part): every by-slot getter
+"""`*_by_slot` tests (upstream by_slot_methods_match_node_id_methods, whole test): every by-slot getter
 and mutator agrees with its NodeId method, for present, resting, missing and sentinel slots.
 The parent-origin family is checked by id against its by-slot form (the parent arguments are not
 ported: see scene.mojo). Step 58 open items are in ROADMAP.md."""
@@ -210,6 +210,8 @@ def test_by_slot_methods_match_node_id_methods() raises:
     _ = s.frame_at(0.05)
     assert_true(s.rest_by_slot(1).__bool__())
     assert_true(same_rect(s.rest_by_slot(1), s.rest(a1)))
+    assert_true(same_rect(s.exact_rect_by_slot(3), Optional[Rect](Rect(55.0, 65.0, 100.0, 80.0))))
+    assert_true(same_rect(s.exact_rect_by_slot(2), Optional[Rect](Rect(30.0, 42.0, 25.0, 25.0))))
     check_all(s, "mid-motion")
 
 

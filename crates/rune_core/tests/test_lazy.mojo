@@ -2,13 +2,14 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Build: pixi run mojo run --Werror --fp-mode contract=off -I crates -I port crates/rune_core/tests/test_lazy.mojo
 #
-# Result: 15 of 17 ported, 2 skipped (reasons below). Ported tests run with the lazy/mod.mojo deviations
+# Result: 16 of 17 ported, 1 skipped (reasons below). Ported tests run with the lazy/mod.mojo deviations
 # (closures become thin function values, the Rust Waker becomes a shared counter, no catch_unwind; see its header).
 #
+# Thread-rule equivalent:
+# - concurrent_completers_for_same_attempt_accept_and_wake_exactly_once: 8 std::thread completers and a Barrier
+#   become 8 sequential resolve calls per round (same accept/wake counts).
+#
 # Skipped:
-# - concurrent_completers_for_same_attempt_accept_and_wake_exactly_once: thread rule (8 std::thread completers
-#   and a Barrier; no threads in Mojo 1.3 here). The single-threaded completer race is covered by
-#   completer_is_atomic_one_shot_and_never_double_wakes.
 # - lazy_slot_with_retry_if_stays_send_and_sync: compile-time Send + Sync bound; no Mojo analogue (deviation).
 #
 # Partial deviation:
@@ -712,7 +713,31 @@ def test_settled_attempt_tracks_terminal_settlement_across_backoff_retry_timeout
     assert_true(opt_attempt_is(slot.settled_attempt(), a5.v))
 
 
+def test_concurrent_completers_for_same_attempt_accept_and_wake_exactly_once() raises:
+    # Thread rule: the 8 racing completers become 8 sequential resolve calls on the same attempt.
+    # Exactly one (the first) is accepted, and the waker fires once per round.
+    for round in range(16):
+        var waker = Waker()
+        var wakes = waker.copy()
+        var opts = LazyOptions().with_deadline(some_ns(secs(5)))
+        var slot = LazySlot[UInt32, String].with_waker(opts, waker.copy())
+        var attempt = slot.load(Float64(round)).started_attempt().value()
+        var accepted = 0
+        var winner = UInt32(0)
+        for idx in range(8):
+            var completer = slot.completer(attempt)
+            if completer.resolve(UInt32(idx)):
+                accepted += 1
+                winner = UInt32(idx)
+        assert_equal(accepted, 1)
+        assert_equal(wakes.fires(), 1)
+
+        var step = slot.poll(Float64(round) + 0.5)
+        assert_true(step.changed)
+        assert_equal(slot.value().value(), winner)
+        assert_equal(wakes.fires(), 1)
+
+
 def main() raises:
-    print("test_lazy: skipped (thread rule) concurrent_completers_for_same_attempt_accept_and_wake_exactly_once")
     print("test_lazy: skipped (no Mojo analogue) lazy_slot_with_retry_if_stays_send_and_sync")
     TestSuite.discover_tests[__functions_in_module()]().run()

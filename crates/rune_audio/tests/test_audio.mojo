@@ -11,6 +11,7 @@ are not ported here.
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 from rune_audio.ogg.ident import OggCodec, parse_opus_head, probe_ogg
+from rune_audio.probe import AudioFormat, probe
 
 
 def ascii(s: StaticString) -> List[UInt8]:
@@ -164,6 +165,31 @@ def test_probe_ogg_selects_first_bos_serial() raises:
     var probed = probe_ogg(mux)
     assert_equal(probed.serial, 10)
     assert_true(probed.codec == OggCodec.Flac)
+
+
+def u8s(vals: List[Int]) -> List[UInt8]:
+    var out = List[UInt8]()
+    for v in vals:
+        out.append(UInt8(v))
+    return out^
+
+
+def test_probe_detects_supported_and_unknown_magic() raises:
+    # Byte lists (not string literals) so the 0xFF and 0xF1-style bytes are exact.
+    assert_true(probe(u8s([0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45])) == AudioFormat.Wav)
+    assert_true(probe(u8s([0x52, 0x46, 0x36, 0x34, 0xFF, 0xFF, 0xFF, 0xFF, 0x57, 0x41, 0x56, 0x45])) == AudioFormat.Wav)
+    assert_true(probe(u8s([0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50])) == AudioFormat.Unknown)
+    assert_true(probe(u8s([0x66, 0x4C, 0x61, 0x43, 0x80, 0x00, 0x00, 0x22])) == AudioFormat.Flac)
+    assert_true(probe(u8s([0x4F, 0x67, 0x67, 0x53, 0x00, 0x02])) == AudioFormat.Ogg)
+    assert_true(probe(u8s([0x49, 0x44, 0x33, 0x03, 0x00])) == AudioFormat.Mp3)
+    assert_true(probe(u8s([0xFF, 0xFB, 0x90, 0x00])) == AudioFormat.Mp3)
+    assert_true(probe(u8s([0xFF, 0xF3, 0x40, 0x00])) == AudioFormat.Mp3)
+    assert_true(probe(u8s([0xFF, 0xF1, 0x50, 0x00])) == AudioFormat.Unknown)
+    assert_true(probe(u8s([0xFF, 0xFB, 0xF0, 0x00])) == AudioFormat.Unknown)
+    assert_true(probe(u8s([0x00, 0x00, 0x00, 0x1C, 0x66, 0x74, 0x79, 0x70, 0x4D, 0x34, 0x41, 0x20])) == AudioFormat.Mp4)
+    assert_true(probe(u8s([0x00, 0x00, 0x00, 0x04, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])) == AudioFormat.Unknown)
+    assert_true(probe(List[UInt8]()) == AudioFormat.Unknown)
+    assert_true(probe(u8s([0x52, 0x49, 0x46, 0x46])) == AudioFormat.Unknown)
 
 
 def main() raises:

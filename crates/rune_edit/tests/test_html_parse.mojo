@@ -11,8 +11,9 @@
 # - known_tag_classifies_all_variants_and_rejects_near_misses is ported against _known_tag, _is_void,
 #   _is_block_child and _rawtext_end. find_tag_end_matches_reference... is ported
 #   (test_find_tag_end_matches_reference_across_quotes_and_unclosed_values) against the private
-#   `_find_tag_end`. flow_text_matches_reference...: calls the Rust-private append_flow_text, which
-#   has no Mojo counterpart; the behaviour is covered by the golden.
+#   `_find_tag_end`. flow_text_matches_reference... is ported
+#   (test_flow_text_matches_reference_across_alignments_whitespace_and_controls) against the
+#   `_HtmlParser.append_flow_text` method; the SWAR-only checks in it are not ported.
 # - *_match_ref / assert_parity tests (pre_5000..., inline_marks_eight_slots...): compare against a
 #   test-only Rust reference parser (ref_parse_html, about 200 lines) that is not ported. The golden
 #   (rich_html_parse_golden, 1000 cases) is the Mojo parity check.
@@ -30,12 +31,16 @@ from rune_edit.html_parse import (
     K_NONE,
     KNOWN_TAG_COUNT,
     MAX_DEPTH,
+    _HtmlParser,
     _bytes,
+    _control,
     _find_tag_end,
+    _flow_ws,
     _is_block_child,
     _is_void,
     _known_tag,
     _rawtext_end,
+    _space,
     from_html,
     from_html_with_color,
     from_html_with_images,
@@ -43,6 +48,7 @@ from rune_edit.html_parse import (
 )
 from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_PILL, MARK_STRIKE, MARK_UNDERLINE
 from rune_edit.rich_document import RichEdit
+from rune_unicode.utf8 import cp_at, cp_len, push_cp
 
 
 def repeat_str(s: String, n: Int) -> String:
@@ -532,6 +538,83 @@ def test_known_tag_classifies_all_variants_and_rejects_near_misses() raises:
     ]
     for b in bad:
         assert_equal(_known_tag(b), K_NONE)
+
+
+def _last_byte_is_space_or_lf(text: String) -> Bool:
+    var n = text.byte_length()
+    if n == 0:
+        return True
+    var last = Int(text.as_bytes()[n - 1])
+    return last == 10 or last == 32
+
+
+def _ref_append_flow_text(decoded: String, mut text: String) -> Bool:
+    """Straight per-code-point reference for append_flow_text (Rust test helper)."""
+    var prev_space = _last_byte_is_space_or_lf(text)
+    var wrote = False
+    var sb = decoded.as_bytes()
+    var n = len(sb)
+    var pos = 0
+    while pos < n:
+        var cp = cp_at(sb, pos)
+        if cp == 0xA0:
+            push_cp(text, cp)
+            prev_space = False
+            wrote = True
+        elif _space(cp):
+            if not prev_space:
+                text += " "
+                prev_space = True
+                wrote = True
+        elif not _control(cp):
+            push_cp(text, cp)
+            prev_space = False
+            wrote = True
+        pos += cp_len(cp)
+    return wrote
+
+
+def _check_flow_parity(prefix: String, decoded: String) raises:
+    var sb = decoded.as_bytes()
+    var ws_end = 0
+    while ws_end < len(sb) and _flow_ws(Int(sb[ws_end])):
+        ws_end += 1
+    var fast = _HtmlParser(String(""), False, List[HtmlImageImport]())
+    fast.text = String(prefix)
+    var fast_wrote = fast.append_flow_text(String(decoded), ws_end)
+    var slow = String(prefix)
+    var slow_wrote = _ref_append_flow_text(String(decoded), slow)
+    assert_true(fast_wrote == slow_wrote)
+    assert_equal(fast.text, slow)
+
+
+def test_flow_text_matches_reference_across_alignments_whitespace_and_controls() raises:
+    var samples: List[String] = [
+        String(""),
+        String("   "),
+        String("\t\n\x0b\x0c\r "),
+        String("\x00\x07\x08\x0e\x1f\x7f"),
+        String("  \x00  "),
+        String("\u00a0"),
+        String(" \u00a0\u00a0 "),
+        String("a\u00a0\u00a0b"),
+        String("a\u0085\u2003\u3000b"),
+        String("a\u0080b"),
+        String("a \x00 b"),
+        String("  café 🦀 日本語  "),
+        String("!\x7e!\x7f!"),
+    ]
+    var prefixes: List[String] = [
+        String(""), String("x"), String("x "), String("x\n"), String("x\u00a0"),
+    ]
+    for p in range(len(prefixes)):
+        for s in range(len(samples)):
+            _check_flow_parity(prefixes[p], samples[s])
+        for n in range(25):
+            var run = repeat_str(String("a"), n)
+            _check_flow_parity(prefixes[p], run)
+            _check_flow_parity(prefixes[p], String("  ") + run + String("\t\n") + run + String(" "))
+            _check_flow_parity(prefixes[p], run + String("\u00a0") + run + String("\x00é") + run)
 
 
 def main() raises:

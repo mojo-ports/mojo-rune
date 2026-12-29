@@ -44,6 +44,7 @@ from rune_font.hangul_glyphinfo import preprocess_hangul_glyphinfo
 from rune_font.indic_layout import indic_script_for_tag, indic_is_v2_tag, indic_preprocess_layout, indic_initial_reorder, indic_final_reorder
 from rune_font.indic_stage import INDIC_RPHF_MASK, INDIC_FINAL_STAGE
 from rune_font.hebrew_marks import reorder_hebrew_marks
+from rune_font.arabic_context import apply_arabic_masks_with_context
 from rune_font.aat_select_tables import aat_select_tables
 from rune_font.aat_morx_type4_table import aat_morx_type4_table_supported
 from rune_font.aat_morx_type0_table import aat_morx_type0_table_supported
@@ -413,6 +414,18 @@ struct ShapePlan:
         if script_text == "hebr":
             var hebrew_scratch = List[GlyphInfo]()
             reorder_hebrew_marks[GlyphInfo](Span(glyphs), hebrew_scratch)
+        if (script_text == "arab" or script_text == "syrc") and not self.use_morx_selected:
+            var arabic_chars = List[UInt32](capacity=len(glyphs))
+            var arabic_masks = List[UInt32](capacity=len(glyphs))
+            for glyph in glyphs:
+                arabic_chars.append(glyph.codepoint)
+                arabic_masks.append(glyph.mask)
+            apply_arabic_masks_with_context(
+                Span(arabic_chars), Span(outer.pre_codepoints), Span(outer.post_codepoints),
+                script_text == "syrc", Span(arabic_masks),
+            )
+            for i in range(len(glyphs)):
+                glyphs[i].mask = arabic_masks[i]
         var is_hangul = (script_text == "hang" or script_text == "jamo") and not self.use_morx_selected
         if is_hangul:
             var max_hangul_len = len(glyphs) * MAX_GSUB_EXPANSION_FACTOR + MAX_GSUB_EXPANSION_BASE

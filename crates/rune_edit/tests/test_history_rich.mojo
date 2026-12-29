@@ -197,6 +197,25 @@ def test_history_rich_json_round_trips_and_rejects_invalid_json() raises:
     assert_equal(text, "hello world")
 
 
+def test_history_rich_json_escapes_round_trip() raises:
+    # Ported from the escape case of restore_history_json_str_handles_escapes_growth_v1_and_multi_hunk:
+    # quotes, a backslash and a newline in the stored text survive JSON save and restore.
+    var before = String('alpha\n"beta"\\gamma ') * 4
+    var after = before + "z"
+    var source = History()
+    var c = change_between(before.copy(), after.copy(), HistMeta(), HistMeta())
+    source.push_change(False, c^, _prior(True, False, False, True), KIND_OTHER, after.copy())
+    var json = to_string(history_json(after.copy(), source, 8, 1 << 20).value())
+
+    var restored = History()
+    assert_true(restore_history_json_str(json, after.copy(), HistMeta(), restored))
+    var text = after.copy()
+    _undo_once(restored, text)
+    assert_equal(text, before)
+    _redo_once(restored, text)
+    assert_equal(text, after)
+
+
 def test_history_rich_json_rejects_excessive_values() raises:
     var source = History()
     var c = change_between(String("hello"), String("hello world"), HistMeta(), HistMeta())

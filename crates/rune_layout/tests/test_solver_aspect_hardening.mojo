@@ -2,21 +2,23 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Aspect-ratio transfer for out-of-flow (absolutely positioned) children, with inset stretch.
 
-Step 60.6 (upstream solver_aspect_hardening.rs, 6 tests). Ported: 2 of 6 (`oof_inset_stretched_aspect_ratio_
-transfers_post_clamp_and_respects_content_box`, `oof_aspect_transfer_floors_min_max_by_padding_border_before_transfer`).
+Step 60.6 (upstream solver_aspect_hardening.rs, 6 tests). Ported: 3 of 6 (`oof_inset_stretched_aspect_ratio_
+transfers_post_clamp_and_respects_content_box`, `oof_aspect_transfer_floors_min_max_by_padding_border_before_transfer`,
+and the end-to-end part of `box_layout_insets_saturate_overflow_and_sanitize_non_finite_root_edges`).
 Not ported (reason): `stretched_block_and_grid_containers_...` calls `compute_leaf_layout` directly with a
 `LayoutInput` and a measure closure; `auto_width_block_centers_...` counts probe calls with an `AtomicUsize`
 captured by a closure; `non_finite_constraints_...` uses a per-context closure that returns baselines (Mojo 1.3
 has no closures); `box_layout_insets_saturate_...` builds `Layout` values and calls `BoxLayout::from_layout`
 directly, which the Mojo port does not expose in this test form yet.
 """
-from std.testing import TestSuite
-from rune_layout.types import FlexDirection, BoxSizing, Display, Position
+from std.math import inf, isfinite, nan
+from std.testing import assert_equal, assert_true, TestSuite
+from rune_layout.types import BoxLayout, FlexDirection, BoxSizing, Display, Position
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId
 from rune_layout.geom import Opt
 from rune_layout.length import LenRect
-from rune_layout.testkit import approx, px, auto_, add_node, add_leaf, kids, layout_max
+from rune_layout.testkit import approx, px, auto_, add_node, add_leaf, kids, layout_max, layout_def
 
 
 def _oof_root_style() -> LayoutStyle:
@@ -183,6 +185,89 @@ def test_oof_aspect_transfer_floors_min_max_by_padding_border_before_transfer() 
     var bcb_neg = st.box_layout(c_cb_neg)
     approx(bcb_neg.w, 80)
     approx(bcb_neg.h, 14)
+
+
+def _assert_box_finite(b: BoxLayout) raises:
+    assert_true(
+        isfinite(b.x) and isfinite(b.y) and isfinite(b.w) and isfinite(b.h)
+        and isfinite(b.inset_l) and isfinite(b.inset_t) and isfinite(b.inset_r) and isfinite(b.inset_b),
+        "expected finite BoxLayout",
+    )
+
+
+def _assert_inset(b: BoxLayout, l: Float32, t: Float32, r: Float32, bo: Float32) raises:
+    assert_equal(b.inset_l, l)
+    assert_equal(b.inset_t, t)
+    assert_equal(b.inset_r, r)
+    assert_equal(b.inset_b, bo)
+
+
+def test_box_layout_insets_saturate_end_to_end_and_nan_root() raises:
+    """Upstream `box_layout_insets_saturate_overflow_and_sanitize_non_finite_root_edges`, end-to-end part only.
+
+    The `BoxLayout::from_layout` part is left out (the Mojo port does not expose it).
+    """
+    var mx = Float32(3.4028234663852886e38)  # f32::MAX
+
+    # f32::MAX padding and border on root, block child and absolute child stay finite and saturate.
+    var st_max = LayoutStore()
+    st_max.begin_commit()
+    var blk_s = LayoutStyle()
+    blk_s.set_display(Display.Block)
+    blk_s.set_padding_all(mx)
+    blk_s.set_border(mx, mx, mx, mx)
+    var blk = add_leaf(st_max, 2, blk_s^)
+
+    var oof_s = LayoutStyle()
+    oof_s.set_position_absolute()
+    oof_s.set_padding_all(mx)
+    oof_s.set_border(mx, mx, mx, mx)
+    var oof = add_leaf(st_max, 3, oof_s^)
+
+    var root_max_s = LayoutStyle()
+    root_max_s.set_display(Display.FlowRoot)
+    root_max_s.set_position(Position.Relative)
+    root_max_s.set_padding_all(mx)
+    root_max_s.set_border(mx, mx, mx, mx)
+    var root_max = add_node(st_max, 1, root_max_s^, kids(blk, oof))
+    layout_max(st_max, root_max)
+
+    for slot in [root_max, blk, oof]:
+        var b = st_max.box_layout(slot)
+        _assert_box_finite(b)
+        _assert_inset(b, mx, mx, mx, mx)
+
+    # NaN padding and border on a root leaf give finite insets under definite and max-content sizes.
+    var nan_v = nan[DType.float32]()
+    var inf_v = inf[DType.float32]()
+    for mode in range(2):
+        var st_nan = LayoutStore()
+        st_nan.begin_commit()
+        var root_s = LayoutStyle()
+        root_s.set_padding_all(nan_v)
+        root_s.set_border(nan_v, inf_v, -inf_v, 2.0)
+        var root = add_leaf(st_nan, 1, root_s^)
+        if mode == 0:
+            layout_def(st_nan, root, 200, 120)
+        else:
+            layout_max(st_nan, root)
+        var rb = st_nan.box_layout(root)
+        _assert_box_finite(rb)
+        _assert_inset(rb, 2.0, 0.0, 0.0, 0.0)
+
+        var st_all = LayoutStore()
+        st_all.begin_commit()
+        var root_all_s = LayoutStyle()
+        root_all_s.set_padding_all(nan_v)
+        root_all_s.set_border(nan_v, nan_v, nan_v, nan_v)
+        var root_all = add_leaf(st_all, 1, root_all_s^)
+        if mode == 0:
+            layout_def(st_all, root_all, 200, 120)
+        else:
+            layout_max(st_all, root_all)
+        var rb_all = st_all.box_layout(root_all)
+        _assert_box_finite(rb_all)
+        _assert_inset(rb_all, 0.0, 0.0, 0.0, 0.0)
 
 
 def main() raises:

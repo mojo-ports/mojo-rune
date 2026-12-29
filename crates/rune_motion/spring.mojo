@@ -1,8 +1,9 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/spring.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Port of rune-motion spring.rs (Spring, SpringPair); sampling is delegated to layer.mojo."""
-from std.math import sqrt
+from std.math import ceil, sqrt
 from rune_motion.layer import Layer, Eps
+from rune_motion.math import round_away
 
 comptime TAU: Float32 = 6.2831855
 
@@ -100,6 +101,40 @@ struct Spring(Copyable, ImplicitlyCopyable, Equatable):
     def settling_duration_from(self, frm: Float32, velocity: Float32, target: Float32, epsilon: Float32) -> Float32:
         var layer = Layer.spring(self.omega(), self.zeta(), 0.0, frm - target, velocity, Eps(epsilon, epsilon * 10.0))
         return max(layer.end, 0.0).cast[DType.float32]()
+
+    def css_linear(self) -> Tuple[String, UInt32]:
+        """Rust `Spring::css_linear`: the unit step response baked into a CSS `linear()` easing,
+        plus its duration in ms (the samples are written with Rust's `Display`, see `_thousandths`)."""
+        var total = max(self.settling_duration(0.002), Float32(1.0) / Float32(60.0))
+        var c = ceil(total * Float32(60.0))
+        var n = 2 if c < 2.0 else (240 if c > 240.0 else Int(c))
+        var s = String("linear(0")
+        for i in range(1, n):
+            var t = total * Float32(i) / Float32(n)
+            var x = self.sample(0.0, 0.0, 1.0, t)[0]
+            s += "," + _thousandths(round_away(x * 1000.0))
+        s += ",1)"
+        return (s, UInt32(Int(round_away(total * 1000.0))))
+
+
+def _thousandths(r: Float32) -> String:
+    """Rust `Display` of `r / 1000.0` for an integer-valued `r` (the rounded sample): the nearest f32 to
+    k/1000 has that decimal as its shortest round trip, so it prints with at most three decimals and no
+    trailing zeros. A negative zero prints as `-0`, as Rust does."""
+    var neg = r < 0.0 or (r == 0.0 and (Float32(1.0) / r) < 0.0)
+    var k = Int(abs(r))
+    var out = String("-") if neg else String()
+    out += String(k // 1000)
+    var fp = k % 1000
+    if fp != 0:
+        var bs = String(fp + 1000).as_bytes()
+        var end = 4
+        while end > 1 and bs[end - 1] == 48:
+            end -= 1
+        out += "."
+        for j in range(1, end):
+            out += chr(Int(bs[j]))
+    return out
 
 
 @fieldwise_init

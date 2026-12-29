@@ -198,8 +198,9 @@ def active_color(edit: RichEdit) -> Optional[String]:
 
 
 def _prepare(mut edit: RichEdit, mark: Mark, allow_empty_color: Bool) -> Optional[Mark]:
-    """Rust prepare_mark: allowed-kind check, colour normalisation, then the all-headings check."""
-    if not edit.allows_mark(mark):
+    """Rust prepare_mark: secure gate, allowed-kind check, colour normalisation, then the
+    all-headings check."""
+    if edit.secure_mode or not edit.allows_mark(mark):
         return None
     var out = mark.copy()
     if out.kind == MARK_COLOR and not (allow_empty_color and out.value.byte_length() == 0):

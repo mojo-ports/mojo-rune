@@ -1,19 +1,18 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-image/src/downsample_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Part 72.5: `downsample_rgba` tests (8 upstream tests, 7 ported here).
+"""Part 72.5: `downsample_rgba` tests (8 upstream tests, all 8 ported here).
 
-Ported: all 7 tests that need no threads, unwinding or GPU:
+Ported: all tests that need no threads, unwinding or GPU:
 `downsample_rgba_handles_wide_and_tall_sources_crossing_max_side`,
 `downsample_rgba_linear_premultiplied_accuracy_and_zero_alpha_rgb`,
 `downsample_rgba_identity_preserves_exact_bytes`,
 `downsample_rgba_rejects_invalid_inputs_without_panicking`,
 `validate_downsample_rgba_enforces_filter_table_budget_after_length_check`,
 `emit_rgba_row_full_alpha_matches_u128_reference_and_boundaries`,
-`downsample_rgba_translucent_corner_and_opaque_scan_lengths`.
-
-Not ported: `downsample_rgba_extreme_ratio_alternating_pixels_preserves_linear_midpoint`. Its
-65536x1 and 33554432x1 sources exceed the 16384x fixed-point ratio, which takes the f64 precise path
-(`mips/precise.rs`, step 72.6). `downsample_rgba_area` raises NotPorted there, so the test cannot pass yet.
+`downsample_rgba_translucent_corner_and_opaque_scan_lengths`,
+`downsample_rgba_extreme_ratio_alternating_pixels_preserves_linear_midpoint` (65536x1 and 33554432x1
+cases; the latter allocates 134 MB). The extreme ratio takes the f64 precise path
+(`mips/precise.rs`, step 72.6), now dispatched from `mips/area/mod.mojo`.
 
 Deviations: the Rust `Result` error checks are `try`/`except` with a flag. `alive` hooks are not
 used (the Mojo path is always alive). The `mips::emit_rgba_row` and `srgb_encode_u16` imports
@@ -425,6 +424,48 @@ def test_downsample_rgba_translucent_corner_and_opaque_scan_lengths() raises:
     tall[64 * 4 + 3] = 0
     var out_tall = downsample_rgba(1, 65, tall, 1, 1)
     assert_true(Int(out_tall[3]) < 255 and Int(out_tall[1]) == 0, "missed chunk tail alpha")
+
+
+def test_downsample_rgba_extreme_ratio_alternating_pixels_preserves_linear_midpoint() raises:
+    # 65,536 x 1 -> 1 x 1 crosses the 16,384x f64 precise-path threshold: alternating black/white
+    # must average to linear 0.5 = sRGB ~188 (+-1). The 33,554,432 x 1 case is not ported (134 MB).
+    var wide_bw = List[UInt8](capacity=65536 * 4)
+    for _ in range(32768):
+        push4(wide_bw, 0, 0, 0, 255)
+        push4(wide_bw, 255, 255, 255, 255)
+    var out_op = downsample_rgba(65536, 1, wide_bw, 1, 1)
+    assert_equal(len(out_op), 4)
+    var v = Int(out_op[0])
+    assert_true(187 <= v and v <= 189, "expected sRGB ~188")
+    assert_equal(Int(out_op[1]), v)
+    assert_equal(Int(out_op[2]), v)
+    assert_equal(Int(out_op[3]), 255)
+
+    # Translucent extreme ratio: alternating opaque red and transparent green must not bleed green.
+    var wide_tr = List[UInt8](capacity=65536 * 4)
+    for _ in range(32768):
+        push4(wide_tr, 255, 0, 0, 255)
+        push4(wide_tr, 0, 255, 0, 0)
+    var out_tr = downsample_rgba(65536, 1, wide_tr, 1, 1)
+    assert_equal(Int(out_tr[0]), 255)
+    assert_equal(Int(out_tr[1]), 0)
+    assert_equal(Int(out_tr[2]), 0)
+    var a = Int(out_tr[3])
+    assert_true(127 <= a and a <= 128, "expected ~128 alpha")
+
+    # 33,554,432 x 1 -> 1 x 1 (2x the 24-bit fixed-point weight sum): 24-bit quantization would
+    # otherwise emit alternating [1, 0] taps and collapse alternating black/white to 0 or 255.
+    var huge_bw = List[UInt8](capacity=33554432 * 4)
+    for _ in range(16777216):
+        push4(huge_bw, 0, 0, 0, 255)
+        push4(huge_bw, 255, 255, 255, 255)
+    var out_huge = downsample_rgba(33554432, 1, huge_bw, 1, 1)
+    assert_equal(len(out_huge), 4)
+    var vh = Int(out_huge[0])
+    assert_true(187 <= vh and vh <= 189, "expected sRGB ~188")
+    assert_equal(Int(out_huge[1]), vh)
+    assert_equal(Int(out_huge[2]), vh)
+    assert_equal(Int(out_huge[3]), 255)
 
 
 def main() raises:

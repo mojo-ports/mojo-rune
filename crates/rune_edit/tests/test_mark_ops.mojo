@@ -827,5 +827,65 @@ def test_mark_color_same_kind_and_default_allowed() raises:
     assert_equal(DEFAULT_ALLOWED_MARKS & (1 << MARK_COLOR), 0)
 
 
+def test_allow_marks_code_block_and_secure_gate_color() raises:
+    """Non-HTML part of color_tests.rs allow_marks_code_block_and_secure_gate_color.
+    The from_html_with_color and paste_html steps need the HTML parser (46.6) and are not ported here."""
+    var e = RichEdit(String("red")).rich_on()
+    e.allow_color(True)
+    e.set_selection(0, 3)
+    set_mark(e, Mark(MARK_BOLD))
+    set_color(e, Optional[String](String("#ff0000")))
+    assert_equal(len(_color_ranges(e)), 1)
+    var bold_only = List[Mark]()
+    bold_only.append(Mark(MARK_BOLD))
+    bold_only.append(Mark(MARK_LINK, String("")))
+    e.allow_marks(bold_only)
+    assert_false(e.allows_mark(Mark(MARK_COLOR, String(""))))
+    assert_false(e.allows_mark(Mark(MARK_COLOR, String("#ff0000"))))
+    assert_equal(len(_color_ranges(e)), 0)
+    assert_equal(len(e.marks), 1)
+    assert_equal(e.marks[0].start, 0)
+    assert_equal(e.marks[0].end, 3)
+    assert_equal(e.marks[0].mark.kind, MARK_BOLD)
+
+    e.set_selection(0, 3)
+    set_color(e, Optional[String](String("#00ff00")))
+    set_mark(e, Mark(MARK_COLOR, String("#00ff00")))
+    toggle_mark(e, Mark(MARK_COLOR, String("#00ff00")))
+    assert_equal(len(_color_ranges(e)), 0)
+
+    # Allowing Color("") permits any colour.
+    var any_color = List[Mark]()
+    any_color.append(Mark(MARK_COLOR, String("")))
+    var allowed = RichEdit(String("hi")).rich_on()
+    allowed.allow_marks(any_color)
+    assert_true(allowed.allows_mark(Mark(MARK_COLOR, String("#123456"))))
+    allowed.set_selection(0, 2)
+    set_color(allowed, Optional[String](String("#123456")))
+    assert_true(active_color(allowed).value() == String("#123456"))
+
+    # Code blocks strip colour and report None for active_color.
+    var code = RichEdit(String("let x = 1;")).rich_on()
+    code.allow_color(True)
+    code.set_selection(0, 3)
+    set_color(code, Optional[String](String("#ff0000")))
+    var code_blocks = List[Block]()
+    code_blocks.append(Block(BlockKind.Code, 0))
+    code.set_blocks(code_blocks)
+    assert_equal(len(_color_ranges(code)), 0)
+    code.set_caret(3)
+    set_color(code, Optional[String](String("#00ff00")))
+    assert_false(active_color(code).__bool__())
+
+    # Secure fields ignore colour.
+    var sec = RichEdit(String("secret")).rich_on()
+    sec.allow_color(True)
+    sec.set_secure(True)
+    sec.set_selection(0, 6)
+    set_color(sec, Optional[String](String("#ff0000")))
+    assert_equal(len(sec.marks), 0)
+    assert_false(active_color(sec).__bool__())
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
