@@ -1,6 +1,6 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-image/src/mips_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Part 72.5: `mips` fast-path tests (6 upstream tests, 4 ported here, 2 not ported).
+"""Part 72.5: `mips` fast-path tests (6 upstream tests, all 6 ported here).
 
 Ported: `alpha_pair_opaque_mask_and_swar_lane_coverage` (uses `ALPHA_PAIR_OPAQUE` and
 `is_opaque_swar` from `mips/mod.mojo`), `premul_swar_matches_scalar_all_alphas_and_pair_combinations`
@@ -13,10 +13,9 @@ levels 2 and up by building them with `build_sub_mips` from mip 1 (when eager) o
 Mojo chain builds those levels lazily. The scalar oracle `ref_premul_rgba` follows the Rust one line
 for line, using the `srgb_table` helpers, so it shares their arithmetic.
 
-Not ported (2 tests, each with its reason):
-- `mip_chain_from_owned_alive_cancellation_stops_early`: needs an `alive` closure; Mojo 1.3 has none.
-- `downsample_rgb_to_rgba_identity_matches_scalar_and_cancels`: needs cancellation polls via
-  `AtomicUsize` (threads or an alive closure), and the non-identity area path of RGB input is not ported.
+Added in 72.5 (the last 2 tests): `test_mip_chain_from_owned_alive_cancellation_stops_early` and
+`test_downsample_rgb_identity_alive_cancels`, which use `PollBudget` from `mips/mod.mojo` in place of
+Rust's `alive` closure and `AtomicUsize`. The RGB test covers identity sizes only; its area path is not ported.
 
 Run with `pixi run mojo run --Werror --fp-mode contract=off -I crates -I port` on this file.
 """
@@ -36,6 +35,9 @@ from rune_image.mips.mod import (
     mip_chain_from_owned,
     mip_chain_with_options,
     rgba_chunk_bytes,
+    PollBudget,
+    mip_chain_from_owned_alive,
+    downsample_rgb_to_rgba_with_max_source_alive,
 )
 
 
@@ -285,6 +287,76 @@ def test_mip_chain_from_owned_parity_across_shapes_and_alpha_patterns() raises:
     assert_equal(find_non_opaque_offset(img, stride), 2 * stride)
     img[stride + 7] = 0
     assert_equal(find_non_opaque_offset(img, stride), stride)
+
+
+def test_mip_chain_from_owned_alive_cancellation_stops_early() raises:
+    """Rust `mip_chain_from_owned_alive_cancellation_stops_early`, with `PollBudget` for `alive`."""
+    var w = 8
+    var h = 192
+    var opaque = List[UInt8](capacity=w * h * 4)
+    for _ in range(w * h * 4):
+        opaque.append(UInt8(255))
+
+    # Opaque with mips: 1 entry poll + 3 scan-chunk polls = 4 total.
+    for limit in range(4):
+        var b = PollBudget(limit)
+        var res = mip_chain_from_owned_alive(w, h, opaque.copy(), ColorGamut.Srgb, True, b)
+        assert_false(Bool(res), "opaque limit must cancel")
+        assert_equal(b.calls, limit + 1)
+    var b_ok = PollBudget(4)
+    var ok = mip_chain_from_owned_alive(w, h, opaque.copy(), ColorGamut.Srgb, True, b_ok)
+    assert_true(Bool(ok), "4 polls suffice for opaque 8x192")
+    assert_true(ok.value().opaque)
+    assert_equal(b_ok.calls, 4)
+
+    # Translucent (alpha only in chunk 2): 1 entry + 3 scan + 3 mip1 strips + 1 premul = 8.
+    var tail_alpha = opaque.copy()
+    tail_alpha[2 * rgba_chunk_bytes(w) + 3] = 128
+    for limit in range(8):
+        var b = PollBudget(limit)
+        var res = mip_chain_from_owned_alive(w, h, tail_alpha.copy(), ColorGamut.Srgb, True, b)
+        assert_false(Bool(res), "translucent limit must cancel")
+        assert_equal(b.calls, limit + 1)
+    var b_tr = PollBudget(8)
+    var ok_tr = mip_chain_from_owned_alive(w, h, tail_alpha.copy(), ColorGamut.Srgb, True, b_tr)
+    assert_true(Bool(ok_tr), "8 polls suffice for translucent 8x192")
+    assert_false(ok_tr.value().opaque)
+    assert_equal(b_tr.calls, 8)
+
+    # Without mips: 1 entry + 1 premul entry + 2 chunk polls = 4 total.
+    for limit in range(4):
+        var b = PollBudget(limit)
+        var res = mip_chain_from_owned_alive(w, h, tail_alpha.copy(), ColorGamut.Srgb, False, b)
+        assert_false(Bool(res), "no-mips limit must cancel")
+        assert_equal(b.calls, limit + 1)
+    var b_single = PollBudget(4)
+    var ok_single = mip_chain_from_owned_alive(w, h, tail_alpha.copy(), ColorGamut.Srgb, False, b_single)
+    assert_true(Bool(ok_single), "4 polls suffice for no-mips 8x192")
+    assert_false(ok_single.value().opaque)
+    assert_equal(b_single.calls, 4)
+
+
+def test_downsample_rgb_identity_alive_cancels() raises:
+    """Rust `downsample_rgb_to_rgba_identity_matches_scalar_and_cancels`, identity sizes only."""
+    var n_px = 5 * 192
+    var rgb = List[UInt8](capacity=n_px * 3)
+    for i in range(n_px * 3):
+        rgb.append(UInt8(i % 251))
+
+    # 5x192 spans 3 64-row chunks: 1 entry poll + 2 chunk-boundary polls = 3 total.
+    for limit in range(3):
+        var b = PollBudget(limit)
+        var res = downsample_rgb_to_rgba_with_max_source_alive(5, 192, rgb, 5, 192, MAX_SIDE, b)
+        assert_false(Bool(res), "RGB 1:1 limit must cancel")
+        assert_equal(b.calls, limit + 1)
+    var b_ok = PollBudget(3)
+    var got = downsample_rgb_to_rgba_with_max_source_alive(5, 192, rgb, 5, 192, MAX_SIDE, b_ok).value().copy()
+    assert_equal(b_ok.calls, 3)
+    assert_equal(len(got), n_px * 4)
+    for p in range(n_px):
+        for c in range(3):
+            assert_equal(Int(got[p * 4 + c]), Int(rgb[p * 3 + c]))
+        assert_equal(Int(got[p * 4 + 3]), 255)
 
 
 def main() raises:

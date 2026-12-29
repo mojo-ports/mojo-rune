@@ -31,7 +31,7 @@ from rune_image.mips.dims import (
     pick_mip_level_for_size,
 )
 from rune_image.mips.resize import ResizeTarget, resized_dimensions
-from rune_image.mips.build import build_mip0, premul_rgba_in_place, validate_mip0_bytes
+from rune_image.mips.build import build_mip0, premul_rgba_in_place, premul_rgba_pixel, validate_mip0_bytes
 from rune_image.lib import ColorGamut, MAX_SIDE, not_ported
 from rune_image.mips.convert import (
     convert_straight_p3_to_srgb,
@@ -212,3 +212,165 @@ def downsample_rgb_to_rgba_with_max_source(w: Int, h: Int, bytes: List[UInt8], n
     for p in range(w * h):
         out.extend([bytes[p * 3], bytes[p * 3 + 1], bytes[p * 3 + 2], UInt8(255)])
     return (w, h, out^)
+
+
+struct PollBudget(Copyable, Movable):
+    """Stand-in for Rust's `alive: &dyn Fn() -> bool` (Mojo 1.3 has no closures).
+
+    Each `poll` counts one call and returns True while the call number is at most `limit`, so
+    the first `limit` polls succeed and poll `limit + 1` cancels. `calls` records every poll,
+    which is what the Rust tests count through their `AtomicUsize`.
+    """
+
+    var calls: Int
+    var limit: Int
+
+    def __init__(out self, limit: Int):
+        self.calls = 0
+        self.limit = limit
+
+    def poll(mut self) -> Bool:
+        self.calls += 1
+        return self.calls <= self.limit
+
+
+def find_non_opaque_offset_alive(bytes: List[UInt8], chunk_bytes: Int, mut budget: PollBudget) -> Optional[Int]:
+    """Rust `find_non_opaque_chunk` (alive): polls once before each chunk.
+
+    `None` when cancelled; `Some(-1)` when every chunk is opaque; else the chunk byte offset.
+    """
+    var start = 0
+    var n = len(bytes)
+    while start < n:
+        if not budget.poll():
+            return Optional[Int]()
+        var end = min(start + chunk_bytes, n)
+        var p = start
+        while p < end:
+            if bytes[p + 3] != 255:
+                return Optional[Int](start)
+            p += 4
+        start = end
+    return Optional[Int](-1)
+
+
+def premul_rgba_tail_alive(mut px: List[UInt8], start: Int, chunk_bytes: Int, mut budget: PollBudget) -> Optional[Bool]:
+    """Rust `premul_rgba_in_place(&mut bytes[start..], chunk_bytes, alive)`.
+
+    Polls on entry and before every chunk after the first of the slice. `None` when cancelled,
+    else `Some(has_alpha)`.
+    """
+    if not budget.poll():
+        return Optional[Bool]()
+    var srgb = srgb_table()
+    var has_alpha = False
+    var n = len(px)
+    var chunk_idx = 0
+    var cs = start
+    while cs < n:
+        if chunk_idx > 0 and not budget.poll():
+            return Optional[Bool]()
+        var ce = min(cs + chunk_bytes, n)
+        var base = cs
+        while base < ce:
+            if px[base + 3] != 255:
+                has_alpha = True
+                premul_rgba_pixel(px, base, srgb)
+            base += 4
+        cs = ce
+        chunk_idx += 1
+    return Optional[Bool](has_alpha)
+
+
+def build_mip1_straight_alive(w: Int, h: Int, src: List[UInt8], mut budget: PollBudget) raises -> Optional[Mip]:
+    """Rust `build_mip1_straight_alive`: polls before every 32-row strip; `None` when cancelled."""
+    var nw = max(w // 2, 1)
+    var nh = max(h // 2, 1)
+    var srgb = srgb_table()
+    var out = List[UInt8](capacity=nw * nh * 4)
+    var y = 0
+    while y < nh:
+        if not budget.poll():
+            return Optional[Mip]()
+        var end = min(y + 32, nh)
+        downsample_mip_rows(w, h, src, True, y, end, out, srgb)
+        y = end
+    var mip = Mip(width=nw, height=nh, pixels=out^)
+    return Optional[Mip](mip^)
+
+
+def mip_chain_from_owned_alive(w: Int, h: Int, var bytes: List[UInt8], gamut: ColorGamut, with_mips: Bool, mut budget: PollBudget) raises -> Optional[Decoded]:
+    """Rust `mip_chain_from_owned_alive`: premultiplies the owned `bytes` into mip 0 in place.
+
+    Poll order matches Rust: entry, then the scan chunks (mips only), then mip 1 strips, then the
+    tail premultiply pass (entry poll plus one per chunk after the first). `None` when cancelled.
+    """
+    if not budget.poll():
+        return Optional[Decoded]()
+    validate_mip0_bytes(w, h, len(bytes))
+    var chunk_bytes = rgba_chunk_bytes(w)
+    if with_mips and (w > 1 or h > 1):
+        var found = find_non_opaque_offset_alive(bytes, chunk_bytes, budget)
+        if not found:
+            return Optional[Decoded]()
+        var off = found.value()
+        if off < 0:
+            var d0 = Decoded(mip_chain_from_mip0(Mip(width=w, height=h, pixels=bytes^)), gamut)
+            d0.opaque = True
+            return Optional[Decoded](d0^)
+        # Mip 1 is built from the straight-alpha bytes before the tail is premultiplied.
+        var mip1opt = build_mip1_straight_alive(w, h, bytes, budget)
+        if not mip1opt:
+            return Optional[Decoded]()
+        var mip1 = mip1opt.take()
+        var prem = premul_rgba_tail_alive(bytes, off, chunk_bytes, budget)
+        if not prem:
+            return Optional[Decoded]()
+        var has_alpha = prem.value()
+        var chain = mip_chain_from_mip0_and_mip1(Mip(width=w, height=h, pixels=bytes^), mip1^)
+        var d1 = Decoded(chain^, gamut)
+        d1.opaque = not has_alpha
+        return Optional[Decoded](d1^)
+    var prem2 = premul_rgba_tail_alive(bytes, 0, chunk_bytes, budget)
+    if not prem2:
+        return Optional[Decoded]()
+    var has_alpha2 = prem2.value()
+    var mip0 = Mip(width=w, height=h, pixels=bytes^)
+    var chain2: MipChain
+    if with_mips:
+        chain2 = mip_chain_from_mip0(mip0^)
+    else:
+        chain2 = mip_chain_from_mip0_only(mip0^)
+    var d2 = Decoded(chain2^, gamut)
+    d2.opaque = not has_alpha2
+    return Optional[Decoded](d2^)
+
+
+def downsample_rgb_to_rgba_with_max_source_alive(w: Int, h: Int, bytes: List[UInt8], nw: Int, nh: Int, max_source_side: Int, mut budget: PollBudget) raises -> Optional[List[UInt8]]:
+    """Rust `downsample_rgb_to_rgba_with_max_source_alive`, identity sizes only.
+
+    Polls once on entry and once before each 64-row chunk after the first. The output size is
+    `(nw, nh)`, which equals `(w, h)` here. `None` when cancelled; the area path raises NotPorted.
+    """
+    if w == 0 or h == 0 or nw == 0 or nh == 0 or w > max_source_side or h > max_source_side or nw > MAX_SIDE or nh > MAX_SIDE or len(bytes) != w * h * 3:
+        raise Error("ImageError(\"RGB image dimensions or byte length are invalid\")")
+    if not budget.poll():
+        return Optional[List[UInt8]]()
+    if nw != w or nh != h:
+        raise not_ported("RGB area downscale (mips.rs downsample_rgb_to_rgba_with_max_source_alive, non-identity sizes)")
+    var out = List[UInt8](capacity=w * h * 4)
+    var cb = max(w * 64, 1) * 3
+    var start = 0
+    var idx = 0
+    var n = len(bytes)
+    while start < n:
+        if idx > 0 and not budget.poll():
+            return Optional[List[UInt8]]()
+        var end = min(start + cb, n)
+        var q = start
+        while q + 3 <= end:
+            out.extend([bytes[q], bytes[q + 1], bytes[q + 2], UInt8(255)])
+            q += 3
+        start = end
+        idx += 1
+    return Optional[List[UInt8]](out^)
