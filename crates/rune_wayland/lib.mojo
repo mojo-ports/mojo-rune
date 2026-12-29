@@ -23,3 +23,27 @@ Deviations from Rust:
 from std.sys import CompilationTarget
 
 comptime WAYLAND_ENABLED: Bool = not CompilationTarget.is_macos()
+
+
+def desktop_unix(
+    is_unix: Bool, is_apple: Bool, is_android: Bool, is_redox: Bool, is_wasm: Bool
+) -> Bool:
+    """`unix` and not (`target_vendor = "apple"` / `android` / `redox` / `target_family = "wasm"`).
+
+    Mirrors the upstream `cfg(all(unix, not(any(...))))` gate with the target facts as inputs,
+    so the golden in golden/lib/ can check every combination.
+    """
+    return is_unix and not (is_apple or is_android or is_redox or is_wasm)
+
+
+def core_enabled(desktop: Bool, wayland_feature: Bool, core_feature: Bool) -> Bool:
+    """Gate for backend, dispatch, ffi, globals, macros, marshal, proto, queue and types.
+
+    Upstream: `any(feature = "wayland", feature = "wayland-core")` on top of `desktop`.
+    """
+    return desktop and (wayland_feature or core_feature)
+
+
+def ext_enabled(desktop: Bool, wayland_feature: Bool) -> Bool:
+    """Gate for the ext, wlr and plasma namespaces: `feature = "wayland"` only."""
+    return desktop and wayland_feature
