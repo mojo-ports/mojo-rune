@@ -89,5 +89,49 @@ def test_horizontal_motion_moves_or_extends_all_carets() raises:
     assert_false(edit.add_caret(4))
 
 
+def test_switch_remove_and_restore_carets() raises:
+    var edit = MultiCaretEdit("abcdef")
+    edit.set_carets(List[Caret]([Caret.at(1), Caret.at(3), Caret.at(5)]))
+    var saved = edit.snapshot_carets()
+    assert_true(edit.switch_primary(1))
+    assert_true(edit.primary == Caret.at(3))
+    assert_true(edit.remove_collapsed_caret_at(3))
+    assert_true(edit.primary == Caret.at(5))
+    assert_equal(len(edit.secondary), 1)
+    edit.restore_carets(saved)
+    assert_true(edit.primary == Caret.at(1))
+    assert_true(edit.carets()[1] == Caret.at(3))
+    assert_true(edit.carets()[2] == Caret.at(5))
+    assert_true(edit.remove_collapsed_caret_at(3))
+    assert_equal(len(edit.secondary), 1)
+
+
+def test_vertical_caret_add_skips_empty_lines_and_keeps_scalar_column() raises:
+    var edit = MultiCaretEdit("alpha\n\n\nomega")
+    edit.set_carets(List[Caret]([Caret.at(3)]))
+    assert_true(edit.add_caret_below())
+    assert_true(edit.primary == Caret.at(11))
+    assert_true(edit.carets()[1] == Caret.at(3))
+    assert_false(edit.add_caret_below())
+    assert_false(edit.add_caret_above())
+
+    var upward = MultiCaretEdit("alpha\n\n\nomega")
+    upward.set_carets(List[Caret]([Caret.at(11)]))
+    assert_true(upward.add_caret_above())
+    assert_true(upward.primary == Caret.at(3))
+
+    var unicode = MultiCaretEdit("aé🦀z\nxé🦀w")
+    unicode.set_carets(List[Caret]([Caret.at(3)]))
+    assert_true(unicode.add_caret_below())
+    assert_true(unicode.primary == Caret.at(12))
+
+    var crlf = MultiCaretEdit("ab\r\ncdef\r\ngh")
+    crlf.set_carets(List[Caret]([Caret.at(1)]))
+    assert_true(crlf.add_caret_below())
+    assert_true(crlf.primary == Caret.at(5))
+    assert_true(crlf.add_caret_below())
+    assert_true(crlf.primary == Caret.at(11))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

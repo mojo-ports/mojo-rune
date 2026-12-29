@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_edit.secure import SecureInput
+from rune_edit.ime import Clause, ImeEvent
 from rune_edit.single_line import Key
 
 
@@ -76,6 +77,17 @@ def test_secure_key_routes_selection_and_move_out() raises:
     multi.set_caret(1)
     _ = multi.key(Key.Enter)
     assert_equal(multi.expose_secret(), "a\n")
+
+
+def test_secure_input_ignores_ime_and_exposes_no_context() raises:
+    var input = SecureInput("private")
+    input.set_selection(0, 7)
+    _ = input.ime(ImeEvent.preedit("日本語", None, List[Clause]()))
+    assert_true(input.expose_secret() == "private")
+    assert_equal(input.range(), (0, 7))
+    assert_false(Bool(input.ime_text()))
+    _ = input.ime(ImeEvent.commit("replacement"))
+    assert_true(input.expose_secret() == "private")
 
 
 def main() raises:

@@ -3,7 +3,7 @@
 """Multi-caret editing state for plain UTF-8 text."""
 
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
-from rune_unicode.utf8 import floor_boundary
+from rune_unicode.utf8 import floor_boundary, utf8_len
 from rune_edit.single_line import EditHunk
 
 
@@ -55,6 +55,46 @@ def _union_primary(primary: Caret, other: Caret) -> Caret:
     var lo = min(a[0], b[0])
     var hi = max(a[1], b[1])
     return Caret(lo, hi) if primary.anchor <= primary.focus else Caret(hi, lo)
+
+
+def _hard_line_starts(text: String) -> List[Int]:
+    var starts = List[Int]()
+    starts.append(0)
+    var bytes = text.as_bytes()
+    for i in range(len(bytes)):
+        if bytes[i] == 10:
+            starts.append(i + 1)
+    return starts^
+
+
+def _hard_line_end(text: String, start: Int) -> Int:
+    var bytes = text.as_bytes()
+    var end = start
+    while end < len(bytes) and bytes[end] != 10:
+        end += 1
+    if end > start and bytes[end - 1] == 13:
+        end -= 1
+    return end
+
+
+def _scalar_column(text: String, start: Int, end: Int, at: Int) -> Int:
+    var bytes = text.as_bytes()
+    var column = 0
+    var i = start
+    while i < min(end, at):
+        column += 1
+        i += utf8_len(bytes[i])
+    return column
+
+
+def _at_scalar_column(text: String, start: Int, end: Int, column: Int) -> Int:
+    var bytes = text.as_bytes()
+    var i = start
+    var seen = 0
+    while i < end and seen < column:
+        i += utf8_len(bytes[i])
+        seen += 1
+    return i
 
 
 struct MultiCaretEdit(Movable):
@@ -154,6 +194,102 @@ struct MultiCaretEdit(Movable):
 
     def clear_secondary(mut self):
         self.secondary = List[Caret]()
+
+    def switch_primary(mut self, index: Int) -> Bool:
+        """Promote an active secondary caret, keeping the old primary active."""
+        var all = self.carets()
+        if index <= 0 or index >= len(all):
+            return False
+        var reordered = List[Caret]()
+        reordered.append(all[index])
+        reordered.append(all[0])
+        for i in range(1, len(all)):
+            if i != index:
+                reordered.append(all[i])
+        self.set_carets(reordered)
+        return True
+
+    def remove_collapsed_caret_at(mut self, index: Int) -> Bool:
+        """Remove a collapsed caret by byte offset, preserving at least the primary.
+        """
+        var at = floor_boundary(
+            self.text.as_bytes(), max(0, min(index, self.text.byte_length()))
+        )
+        var all = self.carets()
+        if len(all) <= 1:
+            return False
+        if all[0].is_empty() and all[0].focus == at:
+            all[0] = all[len(all) - 1]
+            _ = all.pop()
+        else:
+            var remove = -1
+            for i in range(1, len(all)):
+                if all[i].is_empty() and all[i].focus == at:
+                    remove = i
+                    break
+            if remove < 0:
+                return False
+            _ = all.pop(remove)
+        self.set_carets(all)
+        return True
+
+    def snapshot_carets(self) -> List[Caret]:
+        """Copy the primary and secondary caret positions for a later restore.
+        """
+        return self.carets()
+
+    def restore_carets(mut self, saved: List[Caret]):
+        if len(saved) != 0:
+            self.set_carets(saved)
+
+    def _add_caret_vertical(mut self, down: Bool) -> Bool:
+        var bytes = self.text.as_bytes()
+        var at = floor_boundary(
+            bytes, max(0, min(self.primary.focus, self.text.byte_length()))
+        )
+        if (
+            at > 0
+            and at < len(bytes)
+            and bytes[at - 1] == 13
+            and bytes[at] == 10
+        ):
+            at -= 1
+        var starts = _hard_line_starts(self.text)
+        var row = 0
+        for i in range(len(starts)):
+            if starts[i] <= at:
+                row = i
+            else:
+                break
+        var source_end = _hard_line_end(self.text, starts[row])
+        var column = _scalar_column(self.text, starts[row], source_end, at)
+        var target_row = row + 1 if down else row - 1
+        while 0 <= target_row < len(starts):
+            var target_end = _hard_line_end(self.text, starts[target_row])
+            if target_end > starts[target_row]:
+                var target = _at_scalar_column(
+                    self.text, starts[target_row], target_end, column
+                )
+                if not self.add_caret(target):
+                    return False
+                var all = self.carets()
+                for i in range(1, len(all)):
+                    if all[i] == Caret.at(target):
+                        _ = self.switch_primary(i)
+                        break
+                return True
+            target_row += 1 if down else -1
+        return False
+
+    def add_caret_above(mut self) -> Bool:
+        """Add a caret on the previous non-empty hard line at the same scalar column.
+        """
+        return self._add_caret_vertical(False)
+
+    def add_caret_below(mut self) -> Bool:
+        """Add a caret on the next non-empty hard line at the same scalar column.
+        """
+        return self._add_caret_vertical(True)
 
     def _normalize(mut self):
         var kept = List[Caret]()

@@ -3,6 +3,7 @@
 """Secure text editing with borrowed reveal access and fixed masked display."""
 
 from rune_edit.secret import SecretString
+from rune_edit.ime import ImeEvent, ImeText
 from rune_edit.single_line import EditOutcome, Key
 from rune_unicode.utf8 import floor_boundary
 
@@ -128,6 +129,14 @@ struct SecureInput(Movable):
         self.focus = 0
         self.revealed = False
         return out^
+
+    def ime(mut self, event: ImeEvent) -> EditOutcome:
+        """Ignore IME composition and commits for a secure field."""
+        return EditOutcome(False, False)
+
+    def ime_text(self) -> Optional[ImeText]:
+        """Secure fields never expose text context to an input method."""
+        return None
 
     def backspace(mut self) -> Bool:
         var bounds = self.range()

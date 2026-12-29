@@ -16,6 +16,20 @@ fn emit(scenario: usize, event: usize, edit: &TextEdit, outcome: EditOutcome) {
     println!();
 }
 
+fn emit_history(scenario: usize, direction: &str, step: usize, edit: &TextEdit) {
+    print!(
+        "history {scenario} {direction} {step} {} {} {} {}",
+        edit.anchor,
+        edit.focus,
+        edit.history_len().0,
+        edit.history_len().1,
+    );
+    for byte in edit.text.as_bytes() {
+        print!(" {byte}");
+    }
+    println!();
+}
+
 fn main() {
     let samples = [
         "a", "é", "é", "👩‍🔬", "🇨🇭", "a\r\nb\u{2028}c\u{2029}", "\n", "\t",
@@ -74,6 +88,16 @@ fn main() {
                 }
             }
             emit(scenario, event, &edit, outcome);
+        }
+        let undo_count = edit.history_len().0;
+        for step in 0..undo_count {
+            edit.undo();
+            emit_history(scenario, "undo", step, &edit);
+        }
+        let redo_count = edit.history_len().1;
+        for step in 0..redo_count {
+            edit.redo();
+            emit_history(scenario, "redo", step, &edit);
         }
     }
 }
