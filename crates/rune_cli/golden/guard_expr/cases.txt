@@ -1,0 +1,1397 @@
+pub(crate) use a::b as c;
+#[unknown_attr] pub(super) const A: [u8; 4] = 0b1010.len();
+#[deprecated(note = "n")] pub(super) const fn f6<T>(x: u8) { x + 1 }
+#[doc = "x"] pub(super) fn f0<T>((a, b): (u8, u8)) { 1 }
+#[doc = "x"] const Z: i16 = (1..4);
+const T1: unsafe fn() = 0;
+const T3: dyn Trait = 0;
+static A: (u8, &str, [u8; 2]) = Foo::new(0);
+const T3: (u8, bool) = 0;
+mod n { mod deeper; }
+#![allow(dead_code)]
+const T1: &[u8] = 0;
+const C45: &mut u8 = match x { _ => 1 };
+#[inline] pub(crate) fn f4<'a>(x: u8) -> Result<(), E> { let y = 1; y }
+#[doc(hidden)] pub(super) const B_C: Foo<u8> = |x| x + 1;
+#[allow(dead_code)] const MAX: &[u8] = loop {};
+#[doc = "x"] pub const Z: Self = Self::A;
+// comment only
+#[cfg(test)] pub(crate) fn f0<T>(f: impl Fn(u8)) { concat!("a") }
+const C35: Self = X;
+const T2: Foo<u8> = 0;
+use HEX as C;
+impl<T> Foo<T> { type T = u8; type T = u8; }
+#[allow(dead_code)] const fn f1(x: &str, y: [u8; 2]) -> &'static str {}
+#[inline] pub(super) const MAX: &'static u8 = 42 | 42 & 0xf;
+pub const fn f4<T>(mut self, n: usize) { concat!("a") }
+impl Foo {  }
+const C71: (&str, u8) = ["s", "s"];
+#[doc(hidden)]
+#[unknown_attr] pub(crate) const fn f5<T: Copy>((a, b): (u8, u8)) -> Result<(), E> { 1 }
+#[doc = "x"] pub(crate) const MAX: [[u8; 2]; 3] = Foo::new(1);
+#[doc(hidden)] pub(super) const B_C: for<'a> fn(&'a u8) = b"bytes"
+const T2: [u8] = 0;
+const Z<'a>: [u8; 4] = x.y;
+#[doc = "x"] pub const _y: f64 = "a" + "b";
+#[cold] pub(crate) const Z: &'a str = Foo { x: 42 };
+const T0: Option<u8> = 0;
+const C58: &mut u8 = 0 ..= 3;
+#[deprecated(note = "n")] pub const A: f64 = T::default();
+const T2: fn(u8) -> u8 = 0;
+use ::x::y;
+#[repr(C)] pub(super) const _y: &mut str = { 1 };
+const C77: (bool) = x.y;
+impl Foo {  }
+#[derive(Debug)] pub(crate) const Z: crate::Foo = &mut x;
+#[path = "x.rs"] const r#type: bool = &mut x;
+mod e {}
+const _y<const N: usize>: Option<u8> = std::mem::size_of::<u8>();
+const T1: (u8,) = 0;
+#[cfg(test)] pub const Z: core::primitive::u8 = bar();
+unsafe impl Send for Foo {}
+#[ ]
+#[unknown_attr] pub fn f2<const N: usize>(x: u8) -> Result<(), E> {}
+#[deprecated(note = "n")] pub(crate) const MAX: <T as Tr>::X = A::B;
+const C37: &&str = "a" + "b";
+#[derive(Debug)] pub const B_C: (bool) = loop {};
+const T3: String = 0;
+#[allow(dead_code)] pub(super) const fn f7<T>(f: impl Fn(u8)) -> u8 { 1 }
+#[ ]
+use a::b::{c::{d, e}, f};
+#[allow(dead_code)] pub(crate) const A: i16 = (false, false);
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[unknown_attr] pub(crate) const fn f0<T: Copy>(x: u8) -> u8 { 1 }
+#[path = "x.rs"] const fn f6<'a>(x: u8) -> Result<(), E> { concat!("a") }
+fn f4<T>(x: u8) -> Result<(), E> { 1 }
+const T3: Vec<u8> = 0;
+const T2: for<'a> fn(&'a u8) = 0;
+extern "C" { fn c(); }
+pub(crate) use a::b as c;
+#[unknown_attr] const _y: *const u8 = "s" | "s" & 0xf;
+static _y: &dyn Trait = [3.5, 3.5];
+use ::x::y;
+static Z<'a>: [&str] = if true { 1 } else { 2 };
+impl<T> Foo<T> { const V: &str = "v"; const V: &str = "v"; }
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[unknown_attr] pub(super) const fn f0((a, b): (u8, u8)) -> Result<(), E> { 1 }
+#[cfg(test)] pub(crate) const fn f7<T>(f: impl Fn(u8)) {}
+#[repr(C)] pub const fn f5<'a>(&self) { 1 }
+#[inline] pub(super) const fn f7<T>(&self) -> Result<(), E> { loop {} }
+#[derive(Debug)] pub const MAX: &mut u8 = (1..4);
+const C69: [&str] = T::default();
+#[deprecated(note = "n")] pub const r#type: f32 = std::mem::size_of::<u8>()
+#[cfg(test)] pub const X1: std::primitive::bool = &mut x;
+#[doc = "x"] pub(crate) const MAX: &mut str = [42; 4];
+#[doc = "x"] const _y: Box<dyn Fn()> = x?;
+#[cfg(test)] const Z: Box<dyn Fn()> = !0o7;
+#[derive(Debug)] pub(super) fn f3<const N: usize>(&self) { loop {} }
+#[deprecated(note = "n")] pub(super) const fn f6<T: Copy>(x: &str, y: [u8; 2]) -> &'static str { concat!("a") }
+#[doc(hidden)] pub(super) const _y: u8 = T::default();
+#[doc(hidden)] pub(super) const MAX: _ = (1..4);
+#[deprecated(note = "n")] pub(super) const r#type: [&str] = if true { 1 } else { 2 };
+#[inline] pub(crate) const MAX: isize = false;
+type A = u8;
+   
+const T2: [&str] = 0;
+#[allow(dead_code)] pub const B_C: f64 = Foo { x: b'x' };
+#[ ]
+#[path = "x.rs"] pub const r#type: fn(u8) -> u8 = match x { _ => 1 };
+const A: (u8) = false | false & 0xf;
+#![allow(dead_code)]
+#[doc(hidden)] pub(crate) const MAX: &mut str = (b'x' as u32) << 3;
+const C99: unsafe fn() = ("s", "s");
+#[repr(C)] const Z: &str = 1e3 ..= 3;
+const C68: &'static u8 = "a" + "b";
+#[repr(C)] pub(crate) const B_C: *const u8 = loop {};
+#[allow(dead_code)] pub(crate) const MAX: f64 = (1..4);
+const T0: super::Bar = 0;
+const T2: dyn Trait = 0;
+const C3: isize = unsafe { 1 };
+impl dyn Tr {  }
+const T2: &dyn Trait = 0;
+#[deprecated(note = "n")] pub(crate) const A: (&str, u8) = crate::X;
+#[deprecated(note = "n")] const r#type: &mut u8 = Foo::new(42);
+#[doc = "x"] pub(super) const fn f5<const N: usize>(f: impl Fn(u8)) -> Result<(), E> { x + 1 }
+#[repr(C)] const fn f8<T: Copy>(&self) { x + 1 }
+const C61: (u8, bool) = Foo { x: 0b1010, y: 0b1010 };
+const A<'a>: &u8 = 3.5 | 3.5 & 0xf;
+const T2: *mut u8 = 0;
+#[derive(Debug)] pub const B_C: f32 = if true { 1 } else { 2 };
+const C26: i16 = *p;
+#[doc(hidden)] const MAX: core::primitive::u8 = if true { 1 } else { 2 };
+#[repr(C)] const B_C: &&str = Foo { x: 1u8 };
+use ::x::y;
+pub(super) const X1: usize = unsafe { 1 };
+#[allow(dead_code)] fn f6<'a>((a, b): (u8, u8)) -> u8 {}
+#[repr(C)] pub(super) const fn f2(f: impl Fn(u8)) { loop {} }
+#[doc = "d"] fn f() {}
+#[deprecated(note = "n")] pub fn f1<'a>(f: impl Fn(u8)) -> u8 { return 0; }
+#[unknown_attr] pub(super) const Z: fn(u8) -> u8 = (1 as u32) << 3;
+#[repr(C)] pub const fn f0<'a>(x: u8) -> Result<(), E> { concat!("a") }
+const C79: &dyn Trait = [1, 1];
+static X1<'a>: fn() = [b'x'; 4];
+const T2: u128 = 0;
+mod m { const A: u8 = 1; }
+#[repr(C)] pub const fn f7<const N: usize>(x: u8) -> Result<(), E> { x + 1 }
+#[cfg(test)] pub(super) const B_C: super::Bar = [42, 42];
+const T0: unsafe fn() = 0;
+#[repr(C)] fn f4<'a>() -> &'static str { return 0; }
+mod n { mod deeper; }
+const fn f8<const N: usize>(x: &str, y: [u8; 2]) -> Result<(), E> { 1 }
+pub(super) const fn f0<T>(x: &str, y: [u8; 2]) { let y = 1; y }
+const T2: &u8 = 0;
+static r#type<T>: f64 = *p;
+#[cfg(test)] const Z: usize = Some('a');
+#![allow(dead_code)]
+#[deprecated(note = "n")] const MAX: f32 = Some(0b1010);
+mod m;
+#[unknown_attr] pub(crate) const X1: fn() = &mut x;
+#[unknown_attr] pub(crate) const A: &str = [0, 0];
+use std::fmt::{self, Write};
+#[derive(Debug)] pub(super) const r#type: &u8 = [0u8; 16];
+impl dyn Tr {  }
+const T1: &'static str = 0;
+#[inline] const MAX: &mut u8 = Foo::new(1_000);
+fn f0<T: Copy>((a, b): (u8, u8)) -> u8 { return 0; }
+impl<T> Foo<T> { const fn c() -> u8 { 1 } }
+const T1: Box<dyn Fn()> = 0;
+#[doc = "x"] pub(crate) const A: [u8; 4usize] = Self::A;
+#[doc(hidden)]
+#[cfg(test)] pub(super) const fn f6<const N: usize>() -> u8 { concat!("a") }
+#[allow(dead_code)] pub(super) const A: [u8; N] = |x| x + 1;
+static A<const N: usize>: &u8 = crate::X;
+const T0: for<'a> fn(&'a u8) = 0;
+#[doc(hidden)] pub fn f7(mut self, n: usize) { x + 1 }
+#[path = "x.rs"] pub(super) const B_C: [u8] = 1e3 as u8;
+#[repr(C)] pub(crate) const _y: (u8,) = [0, 0].iter();
+const T1: isize = 0;
+#[cfg(test)] const MAX: Foo<u8> = |x| x + 1;
+const T0: &'static u8 = 0;
+#[inline] #[cold] fn g() {}
+const T3: u8 = 0;
+unsafe impl Send for Foo {}
+#[allow(dead_code)] pub const r#type: (bool) = (0xff, 0xff);
+use self::m::n;
+#[path = "x.rs"] pub const fn f6<'a>(x: u8) -> Result<(), E> { 1 }
+const T1: &'static u8 = 0;
+#[path = "x.rs"] const B_C: &mut u8 = *p;
+#[doc(hidden)]
+#[allow(dead_code)] fn f6<T>(&self) -> &'static str { concat!("a") }
+const T3: i64 = 0;
+const C51: [[u8; 2]; 3] = (b'x', b'x');
+#[path = "x.rs"] pub const B_C: [u8; 4usize] = X;
+const T0: &dyn Trait = 0;
+#[deprecated(note = "n")] pub(super) const Z: crate::Foo = true * 2 - 1;
+#[doc = "x"] pub const Z: Option<u8> = std::mem::size_of::<u8>();
+#[ ]
+#[unknown_attr] pub(crate) fn f7<'a>(x: &str, y: [u8; 2]) { x + 1 }
+#[path = "x.rs"] pub const r#type: *mut u8 = x.y;
+const C26: impl Fn() = 1_000 as u8;
+const C78: extern "C" fn() = Some(1e3);
+mod e {}
+use a::b::{c::{d, e}, f};
+#[cold] pub const fn f5<T>(x: &str, y: [u8; 2]) -> u8 {}
+static A<'a>: [&str] = 0 | 0 & 0xf;
+const T0: f32 = 0;
+fn f5<T>() -> &'static str { let y = 1; y }
+use a::{b, c as d};
+#[doc = "x"] pub(crate) const _y: (u8,) = match x { _ => 1 };
+#[unknown_attr] fn f7(x: u8) -> &'static str {}
+#[cold] pub(crate) const A: Foo<u8> = (0xff, 0xff);
+const T2: f32 = 0;
+#[path = "x.rs"] pub(crate) const fn f2() { loop {} }
+const C87: f32 = Foo::new(42).len();
+#[derive(Debug, Clone)] struct S;
+#[doc = "x"] pub(super) const _y: bool = (1u8, 1u8);
+#[cfg(test)] pub(super) fn f7<const N: usize>() { return 0; }
+#[unknown_attr] const B_C: (&str, u8) = [true; 4];
+const T3: (u8) = 0;
+impl Foo { #[inline] fn q() {} }
+const T1: &'a str = 0;
+const T0: (u8, &str, [u8; 2]) = 0;
+const T2: &mut str = 0;
+#[repr(C)] pub(super) const fn f5<const N: usize>(mut self, n: usize) -> u8 { let y = 1; y }
+#[derive(Debug)] pub(super) const _y: *const u8 = &mut x;
+enum E { A = 1 as isize }
+#[derive(Debug)] pub fn f6(x: &str, y: [u8; 2]) -> Result<(), E> { x + 1 }
+impl<T: Copy> Tr<T> for Foo<T> { const V: &str = "v"; const V: &str = "v"; }
+impl Foo { #[inline] fn q() {} #[inline] fn q() {} }
+#[deprecated(note = "n")] pub const _y: [u8; N] = unsafe { 1 };
+const T2: (&str, u8) = 0;
+const C21: for<'a> fn(&'a u8) = &1u8;
+const T0: (u8) = 0;
+const C33: (bool) = if true { 1 } else { 2 };
+#[path = "x.rs"] const _y: [u8; N] = A::B;
+
+#[inline] #[cold] fn g() {}
+const C5: &u8 = { 1 };
+impl<T: Copy> Tr<T> for Foo<T> { const V: &str = "v"; const V: &str = "v"; }
+#[doc(hidden)] pub(crate) const X1: unsafe fn() = (1_000);
+#[unknown] struct T { a: u8 }
+const T1: [u8; N] = 0;
+mod m { const A: u8 = 1; }
+const C5: isize = |x| x + 1;
+#[cfg(test)] pub fn f6<T>(&self) -> Result<(), E> { concat!("a") }
+const T1: fn() = 0;
+const C25: extern "C" fn() = x?;
+pub fn f5(f: impl Fn(u8)) -> &'static str { return 0; }
+const T2: usize = 0;
+#[unknown_attr] pub(super) const _y: i128 = unsafe { 1 }
+const T3: Self = 0;
+#[doc = "x"] pub(super) fn f4<T: Copy>(mut self, n: usize) -> &'static str { x + 1 }
+#[repr(C)] pub(crate) const MAX: &mut str = x.y;
+mod m { const A: u8 = 1; }
+use std::fmt::{self, Write};
+#[allow(dead_code)] const A: &dyn Trait = A::B;
+const C98: Vec<u8> = 0b1010 * 2 - 1;
+const T3: core::primitive::u8 = 0;
+#[repr(C)] pub(crate) fn f3<T: Copy>(x: u8) -> Result<(), E> { concat!("a") }
+#[doc(hidden)] pub(super) const B_C: <T as Tr>::X = (0b1010 as u32) << 3;
+#[allow(dead_code)] pub(crate) const MAX: (bool) = std::mem::size_of::<u8>();
+static A: ! = if true { 1 } else { 2 };
+impl<T: Copy> Tr<T> for Foo<T> {  }
+const T3: u128 = 0;
+pub(crate) const B_C: Foo<u8> = !0xff;
+#[deprecated(note = "n")] const B_C: Box<dyn Fn()> = A::B;
+#[path = "x.rs"] const B_C: i64 = A::B;
+#[cold] pub(crate) const Z: *mut u8 = match x { _ => 1 };
+#[cold] pub(crate) const B_C: [&str] = x?;
+unsafe impl Send for Foo {}
+const MAX: i64 = 0o7 | 0o7 & 0xf;
+#[derive(Debug)] pub(crate) const MAX: crate::Foo = Foo::new(0b1010).len();
+use a::b;
+mod x
+use a::b;
+const C61: Option<u8> = 'a' + 'a';
+#[cfg(test)] pub(super) const X1: *mut u8 = (1_000 as u32) << 3;
+use std::fmt::{self, Write};
+const T1: *const u8 = 0;
+const C75: _ = (1..4);
+const T3: &'static u8 = 0;
+#[path = "x.rs"] pub(super) const _y: Box<dyn Fn()> = loop {};
+impl<T: Copy> Tr<T> for Foo<T> {  }
+#[cold] pub(super) fn f5(&self) -> Result<(), E> {}
+#[inline] const MAX: dyn Trait = X;
+const C47: <T as Tr>::X = [0; 4];
+const T0: core::primitive::u8 = 0;
+#[doc = "x"] pub const fn f1<T: Copy>(mut self, n: usize) { 1 }
+#[derive(Debug)] pub(super) const X1: &str = crate::X;
+const T1: ! = 0;
+const T2: [u8; N] = 0;
+const T2: [[u8; 2]; 3] = 0;
+const C8: unsafe fn() = A::B;
+#[unknown_attr] pub(crate) fn f1<const N: usize>(mut self, n: usize) -> u8 { loop {} }
+#[repr(C)] pub(super) fn f7<'a>(&self) -> &'static str { x + 1 }
+unsafe impl Send for Foo {}
+#[derive(Debug)] const fn f9<T: Copy>() { let y = 1; y }
+pub(crate) const Z: f64 = true;
+#[doc = "x"] pub const B_C: u32 = unsafe { 1 };
+const T1: &mut str = 0;
+const C57: fn(u8) -> u8 = concat!("a", "b");
+#[deprecated(note = "n")] const fn f0<T: Copy>(x: &str, y: [u8; 2]) { x + 1 }
+const C14: &'static u8 = Self::A;
+impl<T: Copy> Tr<T> for Foo<T> {  }
+#[path = "x.rs"] pub(crate) fn f5<T>((a, b): (u8, u8)) -> Result<(), E> { return 0; }
+const T3: for<'a> fn(&'a u8) = 0;
+#[path = "x.rs"] pub const fn f4<'a>() -> u8 { let y = 1; y }
+const C10: f64 = [3.5, 3.5].iter();
+#[repr(C)] pub const B_C: u32 = Some(false);
+const C19: bool = if true { 1 } else { 2 };
+mod m;
+impl Foo { const V: &str = "v"; const V: &str = "v"; }
+const T3: fn() = 0;
+const T1: String = 0;
+const T2: super::Bar = 0;
+impl Tr for Foo { #[inline] fn q() {} #[inline] fn q() {} }
+#[inline] pub(super) const A: fn(u8) -> u8 = b"bytes" as u8
+const T0: [u8; 4] = 0;
+const T2: () = 0;
+#[doc = "x"] pub(super) const r#type: impl Fn() = [0u8; 16];
+static B_C<const N: usize>: std::primitive::bool = Self::A;
+const X: = 1;
+const T1: extern "C" fn() = 0;
+const T0: u8 = 0;
+const B_C: bool = T::default();
+const C68: Foo<u8> = Foo::new(1).len();
+const T3: (bool) = 0;
+#[cfg(test)] pub(super) const B_C: [[u8; 2]; 3] = unsafe { 1 };
+const T0: [u8] = 0;
+unsafe impl Send for Foo {}
+const fn f8<T>() -> u8 { 1 }
+#[repr(C)] pub(super) const X1: &str = Foo { x: true, y: true };
+use super::{GuardError};
+const T2: u32 = 0;
+const C97: isize = (1..4);
+#[inline] const fn f6<T>(f: impl Fn(u8)) -> &'static str { 1 }
+static X1<T>: (&str, u8) = [b"bytes", b"bytes"].iter();
+const T0: _ = 0;
+const T0: [u8; 4usize] = 0;
+#[cfg(test)] pub(super) const A: &dyn Trait = [1_000; 4];
+#[doc(hidden)] pub(super) const A: u128 = X
+#[allow(dead_code)] pub(super) const A: char = (1..4);
+pub(crate) const fn f7<'a>(&self) -> Result<(), E> { 1 }
+#[deprecated(note = "n")] pub(super) const A: &[u8] = [1e3, 1e3].iter();
+#[repr(C)] pub const MAX: (u8) = match x { _ => 1 };
+const C76: u128 = x.y;
+#[unknown_attr] pub const r#type: Box<dyn Fn()> = X;
+impl Foo { #[inline] fn q() {} }
+#[foo(bar)] impl Foo {}
+static MAX: <T as Tr>::X = unsafe { 1 };
+pub const Z: (&str, u8) = (1..4);
+#[derive(Debug)] pub const Z: u32 = 42 * 2 - 1;
+impl<T> Foo<T> { pub fn m(&self) -> u8 { 0 } pub fn m(&self) -> u8 { 0 } }
+impl {}
+const T0: &mut u8 = 0;
+#[cfg(test)] pub const Z: i128 = |x| x + 1;
+#[cold] pub(crate) const r#type: *mut u8 = std::mem::size_of::<u8>();
+const T0: i16 = 0;
+#[doc = "x"] pub const r#type: u128 = &mut x;
+#[unknown_attr] const fn f3<T: Copy>(f: impl Fn(u8)) -> &'static str { let y = 1; y }
+const T2: std::primitive::bool = 0;
+impl Tr for Foo { pub fn m(&self) -> u8 { 0 } }
+const C34: u32 = [0, 0];
+const T1: u8 = 0;
+#[allow(dead_code)] pub const MAX: String = (b"bytes");
+const T1: &u8 = 0;
+impl dyn Tr { pub fn m(&self) -> u8 { 0 } }
+use ::x::y;
+const _y<'a>: usize = x.y;
+static X1: *const u8 = 'a' ..= 3;
+const C85: i64 = 'a';
+#[allow(dead_code)] pub(crate) const _y: &'static str = if true { 1 } else { 2 }
+#[inline] pub(crate) const A: &'a str = Foo::new(0xff);
+#[cfg(test)] pub(super) const fn f7(mut self, n: usize) -> u8 { loop {} }
+const C3: fn() = bar();
+const C83: ! = x.y;
+#[cold] pub(crate) const r#type: super::Bar = Self::A;
+pub use crate::x::*;
+impl<T> Foo<T> { const V: &str = "v"; const V: &str = "v"; }
+#![allow(dead_code)]
+#[foo(bar)] impl Foo {}
+pub(crate) mod a { fn f() {} }
+pub(super) const MAX: i128 = concat!("a", "b");
+const T2: extern "C" fn() = 0;
+const C84: u8 = b'x' + b'x';
+#[inline] pub const A: &dyn Trait = concat!("a", "b");
+pub(crate) use a::b as c;
+const C53: std::primitive::bool = T::default();
+#[allow(dead_code)] pub(crate) fn f3(mut self, n: usize) -> u8 {}
+#[doc = "x"] const r#type: unsafe fn() = [42, 42].iter()
+const C34: unsafe fn() = x.y;
+#[doc(hidden)] const _y: [u8; N] = Foo { x: "s", y: "s" };
+#[cold] pub(super) fn f5<T>() -> u8 { return 0; }
+const T3: Foo<u8> = 0;
+mod m { const A: u8 = 1; }
+#[cold] const X1: &&str = Foo { x: 42 };
+const T0: ! = 0;
+static A<const N: usize>: extern "C" fn() = A::B;
+const A<const N: usize>: extern "C" fn() = &mut x;
+mod e {}
+const T3: i16 = 0;
+unsafe impl Send for Foo {}
+fn f( {}
+#[deprecated(note = "n")] pub(super) const MAX: &mut str = *p;
+pub(super) const Z: ! = Self::A;
+#[cold] pub(super) const r#type: i64 = Foo::new(1e3).len();
+#[doc = "x"] pub const _y: () = Foo::new(0o7);
+use a::{b, c as d};
+#[cold] pub(crate) const _y: unsafe fn() = Some(3.5);
+mod m { const A: u8 = 1; }
+unsafe impl Send for Foo {}
+use std::fmt::{self, Write};
+#[unknown_attr] const r#type: [u8; 4] = Foo::new('a').len();
+const A<T>: [u8] = [3.5; 4];
+#[deprecated(note = "n")] pub(super) const _y: for<'a> fn(&'a u8) = (1, 1);
+impl Tr for Foo {  }
+const C73: core::primitive::u8 = if true { 1 } else { 2 };
+#[inline] #[cold] fn g() {}
+mod x
+pub(crate) use a::b as c;
+const C25: u128 = X;
+const T3: &str = 0;
+const C41: ! = crate::X;
+#[deprecated(note = "n")] pub fn f6<'a>(f: impl Fn(u8)) -> Result<(), E> { 1 }
+#[path = "x.rs"] const fn f6<const N: usize>(x: &str, y: [u8; 2]) -> u8 { return 0; }
+#[path = "x.rs"] pub(crate) const _y: u32 = [0u8; 16];
+#[inline] pub const _y: [u8] = [1_000; 4];
+const T3: f32 = 0;
+const T2: Option<u8> = 0;
+const T0: *const u8 = 0;
+pub(crate) const B_C: (&str, u8) = true ..= 3;
+#[allow(dead_code)] pub const X1: (&str, u8) = Foo { x: 2.0f32, y: 2.0f32 };
+const B_C<const N: usize>: core::primitive::u8 = match x { _ => 1 };
+impl Tr for Foo { const fn c() -> u8 { 1 } }
+#[doc = "x"] const A: &u8 = Foo { x: 0xff }
+const C83: [u8] = loop {};
+const C23: String = match x { _ => 1 };
+#[allow(dead_code)] const MAX: isize = (b'x' as u32) << 3;
+#[doc = "x"] const _y: &mut u8 = !2.0f32;
+#[path = "x.rs"] const A: super::Bar = 0b1010 * 2 - 1;
+const C71: <T as Tr>::X = [0u8; 16];
+#[allow(dead_code)] pub(crate) const X1: super::Bar = [0, 0].iter();
+#[allow(dead_code)] pub(super) const X1: () = b"bytes" * 2 - 1;
+const T0: fn() = 0;
+#![no_std] use a::b;
+impl<T: Copy> Tr<T> for Foo<T> { type T = u8; }
+#[doc(hidden)] pub(crate) const A: (bool) = false as u8;
+#[doc = "x"] const B_C: &'static u8 = if true { 1 } else { 2 };
+#[unknown_attr] pub(super) const fn f7<T: Copy>((a, b): (u8, u8)) -> &'static str { loop {} }
+mod e {}
+impl<T: Copy> Tr<T> for Foo<T> { fn n(&mut self) {} }
+#[repr(C)] pub(super) const B_C: [u8; 4usize] = crate::X;
+const C8: *const u8 = (b"bytes" as u32) << 3;
+const Z<T>: &dyn Trait = { 1 };
+const Z<'a>: [&str] = std::mem::size_of::<u8>();
+#[unknown_attr] pub const B_C: [u8; N] = Foo { x: 0o7 };
+#[cfg(test)] pub(super) const X1: (u8,) = [1u8; 4];
+const C59: Self = 1_000 * 2 - 1;
+#[path = "x.rs"] pub(crate) const Z: fn() = bar();
+const T2: String = 0;
+#[path = "x.rs"] pub(crate) const r#type: &u8 = bar();
+unsafe impl Send for Foo {}
+mod m { const A: u8 = 1; }
+use a::{b, c as d};
+const T2: (bool) = 0;
+#[doc(hidden)] pub(crate) const _y: bool = match x { _ => 1 }
+const C8: fn() = [0o7, 0o7];
+const T1: Option<u8> = 0;
+mod m { const A: u8 = 1; }
+const C87: i64 = std::mem::size_of::<u8>();
+#[cfg(test)] pub(crate) const A: *const u8 = Foo { x: 0, y: 0 }
+const C20: () = bar();
+const T0: &str = 0;
+#[doc(hidden)] pub(crate) const MAX: (&str, u8) = match x { _ => 1 };
+#![no_std] use a::b;
+use std::fmt::{self, Write};
+#[inline] pub(crate) const X1: [u8] = "a" + "b"
+const C19: core::primitive::u8 = Self::A;
+fn f() { ) }
+#[cold] pub(crate) const r#type: crate::Foo = 42;
+const C7: extern "C" fn() = T::default();
+#[doc(hidden)] pub(super) const fn f2<const N: usize>(x: u8) { x + 1 }
+pub use crate::x::*;
+#[path = "x.rs"] pub const fn f1(x: &str, y: [u8; 2]) -> u8 { return 0; }
+#[inline] pub const MAX: usize = (false);
+impl<T> Foo<T> { #[inline] fn q() {} }
+const C43: &'a str = 1e3;
+#[doc(hidden)] pub(crate) const B_C: Box<dyn Fn()> = (1..4);
+#[doc = "d"] fn f() {}
+#[allow(dead_code)] fn f6<const N: usize>() -> Result<(), E> { let y = 1; y }
+const T2: &mut u8 = 0;
+const T1: (u8, bool) = 0;
+unsafe impl Send for Foo {}
+const T2: i128 = 0;
+#[cold] pub(super) fn f7<T>((a, b): (u8, u8)) -> u8 {}
+unsafe impl Send for Foo {}
+#[allow(dead_code)] const X1: fn(u8) -> u8 = 1e3 | 1e3 & 0xf;
+const T0: (u8,) = 0;
+const T1: fn(u8) -> u8 = 0;
+mod n { mod deeper; }
+#[path = "x.rs"] pub(crate) const A: fn() = unsafe { 1 };
+const C12: i16 = &0;
+#[deprecated(note = "n")] pub const MAX: Box<dyn Fn()> = Foo { x: 0b1010 };
+mod e {}
+#[repr(C)] pub(crate) const r#type: dyn Trait = [0b1010, 0b1010];
+const T3: &dyn Trait = 0;
+impl Tr for Foo {  }
+#[repr(C)] pub(crate) const X1: impl Fn() = !1e3;
+static _y<'a>: isize = bar();
+#[deprecated(note = "n")] pub const Z: *const u8 = Foo { x: 0b1010 };
+#[doc(hidden)] pub const Z: (bool) = x.y;
+const C81: unsafe fn() = concat!("a", "b");
+impl<T> Foo<T> { #[inline] fn q() {} }
+#[inline] pub(crate) const fn f2<T>(mut self, n: usize) -> &'static str {}
+mod m { const A: u8 = 1; }
+const T0: &mut str = 0;
+#[doc(hidden)] pub(super) const A: Vec<u8> = X;
+const C94: Vec<u8> = x.y;
+impl Foo { #[inline] fn q() {} #[inline] fn q() {} }
+#[path = "x.rs"] pub(crate) const B_C: u8 = -false;
+#[cfg(test)] pub const fn f2<T: Copy>(x: u8) -> Result<(), E> { concat!("a") }
+const T3: Option<u8> = 0;
+const C97: f64 = A::B;
+const T0: &'static str = 0;
+#[unknown_attr] pub(super) const B_C: for<'a> fn(&'a u8) = loop {};
+const C13: (u8, &str, [u8; 2]) = *p;
+#[inline] pub const B_C: Vec<u8> = x.y;
+const X: u8 = [1, 2;
+use a::b;
+#[cfg(test)] pub(crate) const MAX: _ = (42, 42);
+#[doc(hidden)] pub(super) const X1: [u8; 4] = [b"bytes", b"bytes"].iter();
+#[allow(dead_code)] pub const MAX: i64 = 0b1010;
+pub use crate::x::*;
+#[path = "x.rs"] pub(super) const A: (&str, u8) = [0u8; 16];
+const r#type: String = match x { _ => 1 };
+static Z: char = crate::X;
+#[doc(hidden)]
+#[deprecated(note = "n")] const fn f0<T>() -> u8 { return 0; }
+#[allow(dead_code)] fn f5<T>((a, b): (u8, u8)) -> Result<(), E> { 1 }
+const C77: &u8 = [0xff, 0xff].iter();
+const B_C: [u8] = !3.5;
+use r#type::X;
+use self::m::n;
+mod e {}
+const T1: for<'a> fn(&'a u8) = 0;
+use a::b::{c::{d, e}, f};
+#[cold] pub fn f4<const N: usize>() -> Result<(), E> { concat!("a") }
+const T3: _ = 0;
+const C22: Box<dyn Fn()> = concat!("a", "b");
+#[deprecated(note = "n")] pub fn f9(x: u8) {}
+use a::b;
+impl Foo { fn n(&mut self) {} }
+use r#type::X;
+#[doc(hidden)] pub(super) const X1: u32 = loop {};
+const T1: crate::Foo = 0;
+#[cfg(test)] pub(crate) const Z: () = Self::A;
+const C17: &'static str = concat!("a", "b");
+unsafe impl Send for Foo {}
+static _y<T>: u8 = Foo { x: 0o7 };
+#[cfg(test)] pub(crate) const X1: char = !3.5;
+#[cfg(test)] pub const A: core::primitive::u8 = -1;
+const C54: *mut u8 = X;
+#[unknown] struct T { a: u8 }
+mod e {}
+#[unknown_attr] pub(super) const Z: f64 = Foo { x: b"bytes" };
+/* open
+#[ ]
+#[cfg(test)] pub const X1: extern "C" fn() = x?;
+#[path = "x.rs"] pub(crate) const B_C: fn() = unsafe { 1 };
+pub(crate) const X1: String = (2.0f32, 2.0f32);
+#[inline] pub(super) fn f0<'a>((a, b): (u8, u8)) { x + 1 }
+#[cold] pub fn f7<T>((a, b): (u8, u8)) -> Result<(), E> {}
+const T3: &mut str = 0;
+const C72: [u8; 4usize] = std::mem::size_of::<u8>();
+#[allow(dead_code)] pub(crate) fn f3<T>(mut self, n: usize) { loop {} }
+const T2: (u8,) = 0;
+mod m;
+#[path = "x.rs"] pub(crate) const MAX: Vec<u8> = x?;
+const C9: (&str, u8) = std::mem::size_of::<u8>();
+const T0: Box<dyn Fn()> = 0;
+const T3: usize = 0;
+static B_C<'a>: [u8] = [b"bytes", b"bytes"].iter();
+const X: &str = b"x";
+use std::fmt::{self, Write};
+const T0: i64 = 0;
+#[unknown_attr] pub(crate) const X1: *const u8 = match x { _ => 1 };
+#[derive(Debug)] const X1: () = false | false & 0xf;
+#[cfg(test)] const _y: i64 = ("s");
+#[doc(hidden)] pub(crate) const Z: fn() = (1, 1);
+const T0: extern "C" fn() = 0;
+#[deprecated(note = "n")] pub(crate) const X1: [&str] = "s" | "s" & 0xf;
+#[deprecated(note = "n")] pub const Z: [&str] = 1 ..= 3;
+pub(crate) mod a { fn f() {} }
+#[inline] #[cold] fn g() {}
+use super::{GuardError};
+#[deprecated(note = "n")] pub const X1: [[u8; 2]; 3] = "s" + "s";
+#[deprecated(note = "n")] pub(crate) const r#type: u8 = loop {};
+#[inline] pub(crate) const r#type: Self = (b"bytes" as u32) << 3;
+#[deprecated(note = "n")] pub(crate) const _y: &'static str = std::mem::size_of::<u8>();
+#[repr(C)] pub(super) fn f4<'a>(&self) -> Result<(), E> { let y = 1; y }
+#[cold] pub const fn f9<T: Copy>(x: &str, y: [u8; 2]) -> u8 { return 0; }
+use a::{b, c as d};
+#[derive(Debug)] pub const B_C: unsafe fn() = crate::X;
+const T3: std::primitive::bool = 0;
+#[inline fn f() {}
+#[cfg(test)] const X1: Foo<u8> = Foo { x: 1e3, y: 1e3 };
+const C41: i16 = b'x' + b'x';
+const T3: f64 = 0;
+use HEX as C;
+impl<T: Copy> Tr<T> for Foo<T> { #[inline] fn q() {} #[inline] fn q() {} }
+const C97: ! = Foo::new(1_000);
+#[doc(hidden)] pub(crate) const fn f9(x: u8) -> &'static str { loop {} }
+const T1: i128 = 0;
+#[derive(Debug)] pub(crate) const A: [&str] = "s" ..= 3;
+#[allow(dead_code)] pub fn f6(mut self, n: usize) -> &'static str { x + 1 }
+fn f3<'a>(&self) { concat!("a") }
+impl Foo { const V: &str = "v"; }
+#[cold] pub(super) const fn f5(x: u8) -> &'static str { return 0; }
+impl<T: Copy> Tr<T> for Foo<T> { fn n(&mut self) {} }
+mod x
+#[doc(hidden)] pub const X1: for<'a> fn(&'a u8) = !1_000;
+#[inline] const X: u8 = 1;
+const C20: [u8; 4] = X;
+const T3: (&str, u8) = 0;
+const T0: u128 = 0;
+#[cold] pub(super) const fn f2<T: Copy>(f: impl Fn(u8)) { concat!("a") }
+impl<T: Copy> Tr<T> for Foo<T> {  }
+const T1: &mut u8 = 0;
+#[allow(dead_code)] pub const A: ! = if true { 1 } else { 2 };
+#[doc = "x"] pub const _y: core::primitive::u8 = (42);
+const T3: () = 0;
+const C39: *const u8 = b"bytes".len();
+impl<T> Foo<T> { fn n(&mut self) {} fn n(&mut self) {} }
+#[deprecated(note = "n")] const X1: (&str, u8) = Foo { x: 0 };
+#[path = "x.rs"] pub(crate) const fn f5<'a>(x: u8) { return 0; }
+#![allow(dead_code)]
+impl Foo {  }
+#[cfg(test)] pub const MAX: (u8,) = 1e3.len();
+#[inline] pub const MAX: char = if true { 1 } else { 2 };
+pub(super) const MAX: std::primitive::bool = 0b1010 ..= 3;
+const T3: bool = 0;
+static B_C: f32 = crate::X;
+const T2: i16 = 0;
+const C97: &[u8] = 2.0f32 ..= 3;
+#[derive(Debug)] pub const fn f0<T: Copy>() -> u8 { concat!("a") }
+#[derive(Debug)] pub(crate) const B_C: Option<u8> = &mut x;
+const T2: fn() = 0;
+trait T { const K: u8; }
+#[ ]
+#[cold] pub(crate) const X1: ! = b"bytes";
+#[allow(unused)] use a::b;
+const T2: _ = 0;
+impl Tr for Foo {  }
+#[deprecated(note = "n")] pub(crate) fn f3<'a>(x: &str, y: [u8; 2]) -> &'static str { 1 }
+impl dyn Tr {  }
+const C71: &u8 = Some(0);
+#[repr(C)] pub const fn f1(&self) -> &'static str {}
+use a::b::{c::{d, e}, f};
+static _y<T>: &'a str = (0b1010 as u32) << 3;
+impl<T> Foo<T> {  }
+#[cold] pub(crate) const r#type: (u8,) = *p;
+const T1: &dyn Trait = 0;
+const C48: &u8 = "s" | "s" & 0xf;
+#[doc(hidden)] const X1: (u8, bool) = -1;
+pub const _y: ! = (42 as u32) << 3;
+#[allow(dead_code)] pub(super) const X1: f64 = { 1 };
+const Z<T>: [u8; 4] = 2.0f32;
+const C94: (u8, &str, [u8; 2]) = X;
+const T2: impl Fn() = 0;
+const T1: f32 = 0;
+#[doc(hidden)] pub(crate) const fn f5<T>((a, b): (u8, u8)) -> &'static str { x + 1 }
+#[deprecated(note = "n")] pub const Z: &&str = Foo::new(1).len();
+#[cold] const fn f4<T>(x: &str, y: [u8; 2]) { let y = 1; y }
+const T0: <T as Tr>::X = 0;
+#[unknown_attr] pub const r#type: &[u8] = 0b1010 ..= 3
+const B_C: fn(u8) -> u8 = [1u8; 4];
+pub const Z: crate::Foo = loop {};
+use super::{GuardError};
+#[doc(hidden)] const B_C: _ = crate::X;
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+impl Foo {  }
+const T2: [u8; 4usize] = 0;
+#[doc(hidden)] pub(crate) fn f7<const N: usize>(x: u8) -> Result<(), E> { let y = 1; y }
+#[unknown] struct T { a: u8 }
+const C14: isize = { 1 };
+#[doc = "x"] pub(super) const r#type: Box<dyn Fn()> = std::mem::size_of::<u8>();
+impl dyn Tr { const K: u8 = 1; const K: u8 = 1; }
+const C38: &dyn Trait = 1_000.len();
+#[cold] pub(crate) const _y: &'a str = 2.0f32;
+#[unknown] struct T { a: u8 }
+mod m { const A: u8 = 1; }
+#[cold] pub(crate) const Z: i128 = Foo::new(1);
+const T1: Foo<u8> = 0;
+#[path = "x.rs"] pub(crate) const Z: [u8; 4] = [true; 4];
+#[path = "x.rs"] pub const _y: &dyn Trait = Foo::new("s");
+const T0: f64 = 0;
+const C22: i16 = (1u8, 1u8);
+#[doc(hidden)] pub const B_C: usize = 0xff as u8;
+#[cfg(test)] pub const B_C: *const u8 = concat!("a", "b");
+const C84: *const u8 = Foo { x: 0b1010, y: 0b1010 };
+const _y<'a>: for<'a> fn(&'a u8) = |x| x + 1;
+#[doc(hidden)] pub(crate) const B_C: u32 = match x { _ => 1 };
+#[derive(Debug)] pub const fn f7<const N: usize>() { return 0; }
+#[doc = "x"] pub(super) const fn f7<'a>(f: impl Fn(u8)) -> Result<(), E> { 1 }
+const T1: core::primitive::u8 = 0;
+#[ ]
+const T0: (u8, bool) = 0;
+const T0: &u8 = 0;
+#[inline] pub(super) const Z: &str = (2.0f32, 2.0f32)
+#[unknown_attr] pub(crate) const X1: &'a str = (0, 0);
+pub const B_C: i64 = -0b1010;
+mod n { mod deeper; }
+pub use crate::x::*;
+const C72: Vec<u8> = [0, 0];
+#[doc = "x"] pub(super) const Z: _ = b'x' ..= 3;
+#[cfg(test)] mod tests { use super::*; }
+impl Tr for Foo {  }
+#[derive(Debug)] pub(crate) const X1: bool = |x| x + 1;
+pub mod m;
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[allow(unused)] use a::b;
+const T0: Vec<u8> = 0;
+pub(crate) const B_C: &'static str = unsafe { 1 };
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[doc = "x"] pub(crate) const B_C: [u8] = ("s" as u32) << 3;
+#[doc = "x"] const Z: String = 0b1010;
+use r#type::X;
+use HEX as C;
+impl dyn Tr { type T = u8; }
+#[inline] const X: u8 = 1;
+#[deprecated(note = "n")] pub(crate) const MAX: Vec<u8> = &mut x;
+const T1: (bool) = 0;
+unsafe impl Send for Foo {}
+mod m { const A: u8 = 1; }
+#[doc(hidden)] pub const r#type: extern "C" fn() = |x| x + 1;
+#[unknown_attr] pub(super) fn f8<T: Copy>((a, b): (u8, u8)) -> &'static str { concat!("a") }
+#[derive(Debug, Clone)] struct S;
+#[inline] pub(super) const r#type: &&str = crate::X;
+"unterminated
+pub(crate) const r#type: f64 = &true;
+#[derive(Debug, Clone)] struct S;
+const T0: [[u8; 2]; 3] = 0;
+#[allow(dead_code)] pub const r#type: isize = *p;
+const Z: i128 = &0xff;
+const T2: &'static str = 0;
+pub(crate) const X1: &str = (42, 42);
+#[derive(Debug)] pub(super) const MAX: &'static u8 = !true;
+#[deprecated(note = "n")] pub(super) const Z: bool = (1..4);
+#[deprecated(note = "n")] pub(crate) const Z: unsafe fn() = false.len();
+impl<T: Copy> Tr<T> for Foo<T> {  }
+#[doc(hidden)] const MAX: super::Bar = Foo::new(false).len();
+#[inline] const A: *const u8 = false * 2 - 1;
+#[derive(Debug)] pub(crate) const MAX: impl Fn() = -1_000;
+use self::m::n;
+#[inline] const X: u8 = 1;
+#[derive(Debug, Clone)] struct S;
+#[doc = "x"] pub const fn f1((a, b): (u8, u8)) {}
+pub use crate::x::*;
+const T2: u8 = 0;
+#[doc = "x"] pub(super) fn f0<'a>(f: impl Fn(u8)) -> &'static str {}
+const T2: (u8, &str, [u8; 2]) = 0;
+use ::x::y;
+#[cfg(test)] pub(super) const Z: Box<dyn Fn()> = Some(1_000);
+#[derive(Debug)] pub(crate) const r#type: &mut str = 0 + 0;
+const T2: Box<dyn Fn()> = 0;
+const MAX: [&str] = -0;
+impl Tr for Foo { #[inline] fn q() {} }
+const C22: String = true.len();
+static X1<T: Copy>: crate::Foo = (0o7);
+const C12: extern "C" fn() = *p;
+impl Foo { const V: &str = "v"; }
+#[doc = "d"] fn f() {}
+use std::fmt::{self, Write};
+#[inline] const Z: &mut u8 = *p;
+const C64: [u8; 4usize] = (1..4);
+#[allow(dead_code)] fn f2<'a>((a, b): (u8, u8)) -> u8 { 1 }
+#[doc(hidden)] pub const fn f5<const N: usize>(mut self, n: usize) -> u8 { x + 1 }
+pub use crate::x::*;
+#[cfg(test)] const fn f8<const N: usize>(&self) -> u8 { return 0; }
+pub(super) const B_C: (u8, bool) = { 1 };
+static X1<'a>: f32 = &mut x;
+pub(super) const fn f8(&self) -> &'static str { 1 }
+const T0: bool = 0;
+#![no_std] use a::b;
+#[repr(C)] pub(super) fn f4((a, b): (u8, u8)) -> &'static str { x + 1 }
+#[unknown_attr] const A: (bool) = Self::A;
+const C31: for<'a> fn(&'a u8) = concat!("a", "b");
+#[derive(Debug)] pub const X1: fn() = &b'x';
+#[derive(Debug, Clone)] struct S;
+#[cfg(test)] pub(crate) const A: (&str, u8) = Foo { x: 1e3 };
+const T2: bool = 0;
+#[cfg(test)] pub(super) const X1: i64 = loop {};
+const T0: fn(u8) -> u8 = 0;
+#[deprecated(note = "n")] pub(super) const fn f5(x: &str, y: [u8; 2]) { concat!("a") }
+#[repr(C)] pub(super) const MAX: super::Bar = Some('a');
+const T2: unsafe fn() = 0;
+#[path = "x.rs"] pub(super) const A: Option<u8> = !3.5;
+use a::b::{c::{d, e}, f};
+#[cfg(test)] const X1: <T as Tr>::X = [0, 0];
+#[cfg(test)] const Z: dyn Trait = (2.0f32 as u32) << 3;
+const MAX<T: Copy>: [u8; N] = -0b1010;
+mod m;
+#[inline] pub(crate) const fn f7(mut self, n: usize) -> Result<(), E> { loop {} }
+mod m { const A: u8 = 1; }
+const T1: <T as Tr>::X = 0;
+#[cfg(test)] pub(crate) fn f3(x: &str, y: [u8; 2]) {}
+#[deprecated(note = "n")] pub(super) const _y: &u8 = *p;
+#[cold] const _y: u128 = b'x' | b'x' & 0xf;
+#[repr(C)] pub(crate) const fn f4<const N: usize>(x: u8) -> u8 { let y = 1; y }
+impl<T> Foo<T> { #[inline] fn q() {} #[inline] fn q() {} }
+const T3: *mut u8 = 0;
+const C72: extern "C" fn() = concat!("a", "b");
+#[derive(Debug)] pub const r#type: (&str, u8) = T::default();
+#[cfg(test)] pub(crate) const r#type: std::primitive::bool = if true { 1 } else { 2 };
+#[derive(Debug)] pub const MAX: i128 = x.y;
+static r#type<'a>: &'static str = x.y;
+const T0: [&str] = 0;
+const T2: &[u8] = 0;
+impl<T> Foo<T> { #[inline] fn q() {} }
+#[cold] pub fn f2<T>((a, b): (u8, u8)) -> &'static str {}
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+const C18: [u8; 4usize] = (false);
+#[path = "x.rs"] pub(crate) const A: u32 = "s" as u8
+const T2: ! = 0;
+#[derive(Debug)] pub(crate) const B_C: usize = |x| x + 1;
+#[derive(Debug, Clone)] struct S;
+const T3: [u8; 4usize] = 0;
+#[allow(dead_code)] pub const X1: &'static str = (42, 42);
+const T3: isize = 0;
+#[inline] pub const X1: <T as Tr>::X = [1_000; 4];
+const B_C<T>: &str = &0o7;
+#[deprecated(note = "n")] fn f0() -> &'static str {}
+#![allow(dead_code)]
+const X: u8 = (1;
+pub const _y: [u8; 4] = bar()
+impl Tr for Foo {  }
+impl<T: Copy> Tr<T> for Foo<T> {  }
+impl<T> Foo<T> { type T = u8; type T = u8; }
+#[doc = "x"] pub fn f1<const N: usize>(x: &str, y: [u8; 2]) -> u8 { concat!("a") }
+const C97: fn() = [0xff; 4];
+#[path = "x.rs"] pub const r#type: &mut str = 3.5 * 2 - 1;
+#[repr(C)] pub(crate) const A: for<'a> fn(&'a u8) = X;
+#[doc = "x"] fn f0<const N: usize>((a, b): (u8, u8)) { return 0; }
+#[cold] pub(super) const A: (bool) = [0u8; 16];
+const r#type: &'static str = 1 + 1;
+#[repr(C)] pub(crate) const fn f6(x: u8) -> Result<(), E> { loop {} }
+const T0: &'a str = 0;
+const T0: std::primitive::bool = 0;
+static A: &mut str = 42 + 42;
+const T1: (u8) = 0;
+const T0: String = 0;
+impl Tr for Foo { pub fn m(&self) -> u8 { 0 } }
+#[repr(C)] pub const Z: (&str, u8) = 0 ..= 3;
+#[unknown_attr] pub fn f9<T>(&self) -> Result<(), E> { return 0; }
+impl<T> Foo<T> { const K: u8 = 1; const K: u8 = 1; }
+const T1: u128 = 0;
+#[cfg(test)] mod tests { use super::*; }
+#[path = "x.rs"] pub(super) const fn f5<T>(mut self, n: usize) { loop {} }
+impl<T> Foo<T> { type T = u8; }
+#[inline] const B_C: &'a str = Foo { x: 1e3, y: 1e3 };
+#[cold] const MAX: &'static u8 = 0b1010 ..= 3;
+const T2: &'static u8 = 0;
+#[derive(Debug)] pub(crate) const A: &str = Foo { x: 0b1010, y: 0b1010 };
+const T0: (&str, u8) = 0;
+#[cfg(test)] pub(super) fn f5<'a>(f: impl Fn(u8)) { let y = 1; y }
+pub(crate) mod a { fn f() {} }
+use a::{b, c as d};
+#[allow(unused)] use a::b;
+const T3: fn(u8) -> u8 = 0;
+#![no_std] use a::b;
+const X1: &&str = match x { _ => 1 };
+const MAX<const N: usize>: usize = ["s"; 4];
+impl<T> Foo<T> {  }
+const r#type<'a>: [u8; 4usize] = Foo { x: 1u8 };
+#[unknown_attr] pub(crate) const MAX: &mut u8 = 0o7;
+#[unknown_attr] pub(super) const X1: ! = [1; 4];
+#[unknown] struct T { a: u8 }
+use a::b::{c::{d, e}, f};
+const C19: super::Bar = Foo::new(1e3);
+pub fn f7<T: Copy>(x: &str, y: [u8; 2]) -> u8 { concat!("a") }
+#[inline] fn f4<'a>(&self) -> &'static str { loop {} }
+#[doc(hidden)] pub(super) fn f0<T>((a, b): (u8, u8)) { concat!("a") }
+#[derive(Debug, Clone)] struct S;
+use super::{GuardError};
+#[deprecated(note = "n")] pub const MAX: super::Bar = (1..4);
+#[doc(hidden)] pub(crate) fn f8(x: &str, y: [u8; 2]) { let y = 1; y }
+#[derive(Debug)] pub(super) fn f1<'a>(&self) -> Result<(), E> { 1 }
+#[cold] pub const A: super::Bar = !true;
+#[deprecated(note = "n")] pub(crate) const MAX: (bool) = true | true & 0xf;
+const C83: bool = [b"bytes"; 4];
+const T3: ! = 0;
+#[unknown_attr] pub(super) const B_C: &u8 = (true);
+#[doc(hidden)] pub(super) const MAX: i16 = true;
+#[inline] pub const X1: impl Fn() = X;
+const T2: char = 0;
+#[foo(bar)] impl Foo {}
+#[derive(Debug)] pub(crate) const X1: () = x?;
+#[doc(hidden)] pub(crate) fn f2<'a>(mut self, n: usize) -> &'static str {}
+pub(crate) mod a { fn f() {} }
+impl dyn Tr {  }
+const T1: () = 0;
+union U { a: u8 }
+#[deprecated(note = "n")] pub(super) fn f5<T: Copy>(x: u8) -> u8 { return 0; }
+const T1: char = 0;
+pub const _y: usize = x?;
+#[doc(hidden)]
+const X: u8 = r#"raw"#;
+const T2: Vec<u8> = 0;
+use ::x::y;
+#[derive(Debug)] pub(crate) const r#type: unsafe fn() = Foo::new(3.5).len();
+#[cfg(test)] pub fn f2<const N: usize>() -> Result<(), E> {}
+impl<T> Foo<T> { pub fn m(&self) -> u8 { 0 } pub fn m(&self) -> u8 { 0 } }
+}
+const T1: [&str] = 0;
+#[unknown_attr] pub(super) const X1: *const u8 = 3.5 ..= 3;
+const T1: *mut u8 = 0;
+#[cfg(test)] pub(super) const B_C: core::primitive::u8 = "a" + "b";
+const T2: f64 = 0;
+mod x
+const T1: std::primitive::bool = 0;
+const C31: &mut u8 = T::default();
+#[path = "x.rs"] pub(super) const X1: &'a str = 0xff.len();
+#[repr(C)] pub(super) const B_C: [u8; 4usize] = -'a';
+#[doc(hidden)] pub(super) const A: for<'a> fn(&'a u8) = |x| x + 1;
+#[inline] pub(crate) const r#type: (u8,) = 0b1010 ..= 3;
+const C81: dyn Trait = Foo::new(3.5).len();
+#[path = "x.rs"] pub const r#type: i64 = if true { 1 } else { 2 };
+const T3: [[u8; 2]; 3] = 0;
+#![no_std] use a::b;
+const C85: crate::Foo = [2.0f32, 2.0f32].iter();
+const T3: &mut u8 = 0;
+impl dyn Tr {  }
+#[inline] pub const r#type: extern "C" fn() = std::mem::size_of::<u8>();
+use a::b::{c::{d, e}, f};
+#[unknown_attr] pub(crate) const B_C: crate::Foo = [0u8; 16];
+pub use crate::x::*;
+const T2: (u8) = 0;
+const T0: impl Fn() = 0;
+#[derive(Debug)] const fn f0<T>(mut self, n: usize) -> &'static str { loop {} }
+const T3: [u8] = 0;
+const C61: fn() = !1e3;
+#[path = "x.rs"] const Z: Option<u8> = Foo { x: 1_000, y: 1_000 };
+#[foo(bar)] impl Foo {}
+#[cold] pub fn f2<'a>(f: impl Fn(u8)) { let y = 1; y }
+#[unknown] struct T { a: u8 }
+impl Tr for Foo { const K: u8 = 1; }
+#[repr(C)] pub(super) fn f9<T: Copy>(&self) -> u8 { return 0; }
+const T3: char = 0;
+fn f4<const N: usize>((a, b): (u8, u8)) { x + 1 }
+#[cfg(test)] mod tests { use super::*; }
+pub use crate::x::*;
+#[cfg(test)] pub const Z: bool = !1;
+#[unknown_attr] pub(crate) fn f8<'a>(x: &str, y: [u8; 2]) -> Result<(), E> { concat!("a") }
+#[allow(dead_code)] pub(super) fn f1<'a>(x: u8) -> u8 { loop {} }
+static B_C: [[u8; 2]; 3] = std::mem::size_of::<u8>();
+#[allow(dead_code)] const MAX: fn(u8) -> u8 = (b'x');
+const C54: u32 = |x| x + 1;
+#[deprecated(note = "n")] pub const Z: f32 = "a" + "b";
+#[cold] pub const X1: u8 = (3.5)
+pub(super) const B_C: (u8,) = Self::A;
+#[inline] pub const fn f3<'a>(mut self, n: usize) -> &'static str {}
+#[cfg(test)] pub(crate) const fn f6<const N: usize>(&self) -> &'static str { return 0; }
+unsafe impl Send for Foo {}
+use HEX as C;
+#[cold] const fn f0<'a>(x: u8) -> Result<(), E> { x + 1 }
+const T3: <T as Tr>::X = 0;
+#[derive(Debug)] const B_C: (bool) = 'a' ..= 3;
+#[derive(Debug)] pub(crate) const X1: (u8, bool) = 1_000;
+#[path = "x.rs"] const A: &&str = bar();
+static MAX<'a>: (u8) = x?;
+const T1: i16 = 0;
+const T2: i64 = 0;
+#[doc = "x"] const Z: ! = if true { 1 } else { 2 };
+#[derive(Debug)] pub(super) const A: char = 42;
+#[unknown_attr] fn f4<const N: usize>(&self) {}
+#![no_std] use a::b;
+impl dyn Tr {  }
+#[unknown_attr] const A: fn() = |x| x + 1;
+use a::{b, c as d};
+use std::fmt::{self, Write};
+const C28: &str = b"bytes" | b"bytes" & 0xf;
+mod m;
+use a::{b, c as d};
+#[cold] fn f7<const N: usize>(x: u8) -> u8 { concat!("a") }
+const C89: [&str] = 1u8 ..= 3;
+#[repr(C)] pub(super) fn f6<T: Copy>() -> Result<(), E> { concat!("a") }
+impl<T: Copy> Tr<T> for Foo<T> { const fn c() -> u8 { 1 } const fn c() -> u8 { 1 } }
+const T3: u32 = 0;
+fn f0<T: Copy>(&self) -> &'static str { concat!("a") }
+const T1: [[u8; 2]; 3] = 0;
+#[inline] const X: u8 = 1;
+const C37: &[u8] = 0b1010 as u8;
+static mut Q: u8 = 0;
+const T3: crate::Foo = 0;
+use super::{GuardError};
+#[doc = "x"] pub(crate) const fn f9<const N: usize>(&self) -> Result<(), E> { x + 1 }
+const T0: &&str = 0;
+const T2: &'a str = 0;
+use std::fmt::{self, Write};
+impl dyn Tr { const K: u8 = 1; const K: u8 = 1; }
+static _y<T: Copy>: std::primitive::bool = if true { 1 } else { 2 };
+#[doc(hidden)] const X1: &[u8] = "s" + "s";
+const T1: &&str = 0;
+const T1: &str = 0;
+#[derive(Debug)] const X1: char = Foo { x: 0o7 };
+const T3: (u8, &str, [u8; 2]) = 0;
+const T1: (&str, u8) = 0;
+use HEX as C;
+use std::fmt::{self, Write};
+#[doc(hidden)] pub(super) const A: &&str = bar();
+const T3: (u8,) = 0;
+const T0: [u8; N] = 0;
+const T0: i128 = 0;
+#[derive(Debug)] const X1: fn() = !0o7;
+impl Tr for Foo { const fn c() -> u8 { 1 } }
+#[cfg(test)] pub(crate) const fn f4(x: u8) { loop {} }
+const C3: (u8,) = std::mem::size_of::<u8>();
+#[inline] pub const fn f5(x: u8) { concat!("a") }
+#[doc = "x"] pub(crate) const MAX: (&str, u8) = [1u8; 4];
+mod m { const A: u8 = 1; }
+const T3: Box<dyn Fn()> = 0;
+const T3: &'a str = 0;
+#[cold] const X1: f64 = A::B;
+#[path = "x.rs"] fn f4<const N: usize>(&self) { concat!("a") }
+#![no_std] use a::b;
+const C60: &'static str = Foo::new(1u8).len();
+#[cold] pub(crate) const fn f8<'a>(x: &str, y: [u8; 2]) -> u8 { 1 }
+#[doc = "x"] pub(crate) const _y: *const u8 = if true { 1 } else { 2 };
+#[inline] const X: u8 = 1;
+#[path = "x.rs"] pub const r#type: char = (1..4);
+const T1: bool = 0;
+const T1: Self = 0;
+#[cfg(test)] fn f4<T>(mut self, n: usize) -> &'static str { x + 1 }
+impl<T: Copy> Tr<T> for Foo<T> { fn n(&mut self) {} }
+#[doc = "x"] pub(super) const Z: isize = |x| x + 1;
+const T2: *const u8 = 0;
+#[allow(dead_code)] pub const _y: (u8, bool) = 0 + 0;
+#[cfg(test)] pub(super) const r#type: [u8] = &true;
+#[inline] const X1: &mut u8 = 0xff;
+unsafe impl Send for Foo {}
+impl dyn Tr { const V: &str = "v"; const V: &str = "v"; }
+#[deprecated(note = "n")] pub const X1: &mut str = Foo { x: 0xff, y: 0xff };
+#[doc = "x"] const MAX: &u8 = 0o7 ..= 3;
+const T1: Vec<u8> = 0;
+const Z: &'static u8 = Some(0o7);
+#[doc(hidden)] pub(super) const fn f5<T: Copy>(mut self, n: usize) -> &'static str { x + 1 }
+#[deprecated(note = "n")] pub const A: <T as Tr>::X = X;
+impl dyn Tr { const V: &str = "v"; const V: &str = "v"; }
+unsafe impl Send for Foo {}
+impl<T: Copy> Tr<T> for Foo<T> { #[inline] fn q() {} }
+#[cfg(test)] const fn f2<const N: usize>(x: &str, y: [u8; 2]) -> &'static str { 1 }
+#[path = "x.rs"] pub(super) const MAX: &'static u8 = 0xff as u8;
+const T2: &str = 0;
+const T3: &'static str = 0;
+#[path = "x.rs"] pub(super) fn f5<'a>() -> Result<(), E> { concat!("a") }
+const T2: isize = 0;
+#[allow(dead_code)] const B_C: (u8) = loop {};
+#[deprecated(note = "n")] pub const fn f2((a, b): (u8, u8)) -> Result<(), E> {}
+const C7: Foo<u8> = true ..= 3;
+use a::{b, c as d};
+#[doc(hidden)] pub(super) const B_C: for<'a> fn(&'a u8) = Self::A;
+#[path = "x.rs"] pub const A: std::primitive::bool = (1..4);
+macro_rules! m { () => {} }
+unsafe impl Send for Foo {}
+#[allow(dead_code)] const r#type: _ = 0o7.len();
+#[allow(unused)] use a::b;
+#[unknown_attr] pub const B_C: () = X;
+static A: Self = |x| x + 1;
+#[cold] pub(crate) const A: fn() = concat!("a", "b");
+#[path = "x.rs"] pub const MAX: &[u8] = crate::X;
+#[path = "x.rs"] pub(crate) const fn f7(f: impl Fn(u8)) -> Result<(), E> {}
+#[ ]
+#[repr(C)] pub(crate) const A: isize = 'a' + 'a';
+impl<T: Copy> Tr<T> for Foo<T> {  }
+#[allow(unused)] use a::b;
+#[repr(C)] const A: &mut str = unsafe { 1 };
+const C43: Box<dyn Fn()> = bar();
+const C33: u8 = [1u8; 4];
+impl Tr for Foo { const V: &str = "v"; const V: &str = "v"; }
+const MAX: isize = 0b1010.len();
+#[foo(bar)] impl Foo {}
+impl Tr for Foo { const K: u8 = 1; const K: u8 = 1; }
+const C55: (u8) = if true { 1 } else { 2 };
+unsafe impl Send for Foo {}
+#[repr(C)] pub const _y: &mut str = [b"bytes", b"bytes"].iter();
+const C19: u32 = Foo::new(0o7);
+impl Foo { const K: u8 = 1; const K: u8 = 1; }
+static A<T>: fn() = x?;
+pub use crate::x::*;
+#[ ]
+impl<T> Foo<T> {  }
+#[inline] pub fn f9<'a>() -> Result<(), E> { x + 1 }
+#[derive(Debug)] pub(super) const r#type: &mut u8 = true | true & 0xf;
+#[doc(hidden)]
+const T1: usize = 0;
+impl<T> Foo<T> { pub fn m(&self) -> u8 { 0 } pub fn m(&self) -> u8 { 0 } }
+#[doc = "x"] pub(super) const X1: [u8; 4] = 1
+use a::b::{c::{d, e}, f};
+use a::b::{c::{d, e}, f};
+const T1: _ = 0;
+impl<T: Copy> Tr<T> for Foo<T> { const fn c() -> u8 { 1 } const fn c() -> u8 { 1 } }
+const C96: isize = unsafe { 1 };
+const C83: (u8,) = [b"bytes", b"bytes"].iter();
+use ::x::y;
+#[derive(Debug)] pub const fn f7<'a>() -> &'static str { let y = 1; y }
+#[doc = "x"] pub(super) const Z: impl Fn() = Foo::new(1e3).len();
+const C75: [u8; 4usize] = Foo::new(3.5).len();
+#[doc = "d"] fn f() {}
+#[doc(hidden)] pub const r#type: super::Bar = 3.5 | 3.5 & 0xf;
+const T3: i128 = 0;
+impl<T> Foo<T> { #[inline] fn q() {} #[inline] fn q() {} }
+const T0: (bool) = 0;
+#[repr(C)] const fn f4<const N: usize>(x: &str, y: [u8; 2]) -> Result<(), E> { loop {} }
+#[derive(Debug)] const fn f3() -> &'static str { return 0; }
+use a::{b, c as d};
+const T0: *mut u8 = 0;
+pub mod m;
+#[deprecated(note = "n")] pub const _y: *mut u8 = *p;
+impl Foo { const K: u8 = 1; }
+const T2: &&str = 0;
+#[repr(C)] pub(super) const A: u8 = A::B;
+#[repr(C)] const _y: &u8 = &mut x;
+#![no_std] use a::b;
+const T3: super::Bar = 0;
+#[deprecated(note = "n")] const Z: (u8, bool) = if true { 1 } else { 2 };
+impl<T> Foo<T> {  }
+#[inline] const fn f0<T>(f: impl Fn(u8)) -> Result<(), E> { 1 }
+const T0: dyn Trait = 0;
+#[repr(C)] const _y: fn() = 1 * 2 - 1;
+static Z<const N: usize>: Foo<u8> = 3.5.len();
+#[inline] pub const X1: &mut str = loop {};
+#[allow(dead_code)] const X1: Box<dyn Fn()> = x.y;
+const T1: (u8, &str, [u8; 2]) = 0;
+impl<T: Copy> Tr<T> for Foo<T> {  }
+impl dyn Tr { #[inline] fn q() {} }
+#[repr(C)] pub(super) const Z: &'static str = T::default();
+#![allow(dead_code)]
+#[inline] pub(super) const r#type: &u8 = unsafe { 1 };
+#[unknown_attr] const Z: ! = (1..4);
+#[unknown_attr] fn f9<const N: usize>((a, b): (u8, u8)) -> Result<(), E> {}
+const T0: Foo<u8> = 0;
+#[cfg(test)] const fn f0(&self) -> Result<(), E> { 1 }
+#[doc(hidden)] pub(crate) const A: &'static u8 = bar();
+#[cfg(test)] pub(super) const MAX: &mut u8 = x.y;
+#[cfg(test)] const Z: [u8; N] = (true as u32) << 3;
+const Z<T: Copy>: fn(u8) -> u8 = (2.0f32);
+#[repr(C)] const X1: (u8) = if true { 1 } else { 2 };
+const T1: super::Bar = 0;
+use r#type::X;
+#[allow(dead_code)] pub const Z: (u8) = Self::A;
+const T0: char = 0;
+#[doc = "x"] pub const B_C: isize = Foo::new(1e3);
+#[inline] pub const fn f2<T: Copy>(f: impl Fn(u8)) -> u8 { 1 }
+const C84: u32 = ("s", "s");
+#[cold] pub(crate) const fn f8(f: impl Fn(u8)) { return 0; }
+use ::x::y;
+const X: u8 = 'ab';
+const T3: unsafe fn() = 0;
+#[doc = "d"] fn f() {}
+const T3: [&str] = 0;
+mod m { const A: u8 = 1; }
+#[doc(hidden)] pub(crate) const fn f9<T: Copy>(x: &str, y: [u8; 2]) { 1 }
+#[deprecated(note = "n")] const r#type: &mut u8 = if true { 1 } else { 2 };
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[repr(C)] const fn f5<T>() { concat!("a") }
+impl dyn Tr {  }
+mod n { mod deeper; }
+const T3: &[u8] = 0;
+#[inline] pub const fn f3() -> &'static str { return 0; }
+const T1: [u8] = 0;
+const T2: Self = 0;
+#[repr(C)] const r#type: isize = A::B;
+#[unknown_attr] pub(super) const Z: Vec<u8> = x.y;
+mod m;
+#[inline] pub const Z: (&str, u8) = "s".len();
+mod x
+impl<T: Copy> Tr<T> for Foo<T> {  }
+impl<T> Foo<T> {  }
+use a::{b, c as d};
+const T0: &[u8] = 0;
+const C19: &[u8] = [0o7, 0o7];
+#[allow(dead_code)] pub(super) const Z: u8 = match x { _ => 1 };
+impl<T: Copy> Tr<T> for Foo<T> { #[inline] fn q() {} }
+#[doc = "x"] pub(super) const X1: (u8) = (1_000, 1_000);
+mod x
+const X: u8 = 1
+impl Tr for Foo {  }
+#[doc(hidden)] pub const B_C: (u8, bool) = (0b1010, 0b1010);
+#[repr(C)] pub const B_C: bool = *p;
+use super::{GuardError};
+#[cfg(test)] pub(crate) const _y: &mut str = 42 as u8;
+use a::{b, c as d};
+const X: u8 = 1; // trailing
+const Z<T: Copy>: Foo<u8> = concat!("a", "b");
+#[allow(dead_code)] fn f8<const N: usize>(x: u8) -> u8 { return 0; }
+impl Tr for Foo { pub fn m(&self) -> u8 { 0 } pub fn m(&self) -> u8 { 0 } }
+impl<T> Foo<T> { type T = u8; type T = u8; }
+use a::b;
+const T3: &u8 = 0;
+use a::b;
+#[doc = "x"] pub(super) const B_C: for<'a> fn(&'a u8) = T::default();
+#[allow(dead_code)] fn f1<T>(&self) { loop {} }
+const T3: impl Fn() = 0;
+#[doc(hidden)] pub(crate) const fn f5() -> &'static str { loop {} }
+#[cold] pub(super) fn f6<T>(x: u8) -> &'static str {}
+const C68: u8 = (1e3);
+#[inline] const _y: <T as Tr>::X = X;
+#[doc = "x"] const r#type: [u8; N] = (42, 42);
+#[unknown_attr] const fn f2<'a>(f: impl Fn(u8)) {}
+#[doc(hidden)] pub const fn f0(&self) -> Result<(), E> { x + 1 }
+pub(crate) fn f8(mut self, n: usize) -> Result<(), E> { loop {} }
+#[doc(hidden)]
+pub(crate) use a::b as c;
+use r#type::X;
+#[doc(hidden)] pub const Z: (u8, &str, [u8; 2]) = b'x' as u8;
+mod e {}
+const C36: char = *p;
+use super::{GuardError};
+const T1: [u8; 4usize] = 0;
+#[repr(C)] pub(super) const MAX: &'static u8 = [1_000, 1_000].iter();
+const _y<const N: usize>: u128 = &b"bytes";
+#[cold] pub const r#type: unsafe fn() = [1u8; 4];
+#[derive(Debug, Clone)] struct S;
+#[allow(dead_code)] pub const _y: &'static u8 = [0u8; 16];
+impl<T> Foo<T> { fn n(&mut self) {} }
+const X: u8 = 1 }
+#[unknown_attr] pub const B_C: crate::Foo = ("s", "s");
+use ::x::y;
+pub(super) const X1: isize = b"bytes" * 2 - 1;
+const _y<'a>: [[u8; 2]; 3] = A::B;
+#[doc = "x"] pub(super) const _y: &u8 = crate::X
+const C94: Self = "a" + "b";
+#[doc = "x"] const A: for<'a> fn(&'a u8) = loop {};
+const T3: &&str = 0;
+#[derive(Debug)] const Z: &dyn Trait = X;
+pub(crate) mod a { fn f() {} }
+const C34: Box<dyn Fn()> = (2.0f32 as u32) << 3;
+const C97: (u8) = [0; 4];
+#[inline] pub(crate) const B_C: Vec<u8> = A::B;
+const T3: [u8; N] = 0;
+impl<T> Foo<T> {  }
+const T0: usize = 0;
+struct S { a: u8 
+#[path = "x.rs"] const Z: bool = 1_000 | 1_000 & 0xf;
+impl Foo { #[inline] fn q() {} #[inline] fn q() {} }
+#[deprecated(note = "n")] fn f3<'a>((a, b): (u8, u8)) -> Result<(), E> { x + 1 }
+#[derive(Debug)] pub(crate) const r#type: &'static str = loop {}
+#[allow(dead_code)] pub const r#type: (u8) = x.y;
+const C74: _ = (1_000, 1_000);
+#[ ]
+#[doc = "x"] pub(super) const A: bool = [0u8; 16];
+mod x
+#[deprecated(note = "n")] const _y: Vec<u8> = concat!("a", "b");
+mod n { mod deeper; }
+impl Tr for Foo { #[inline] fn q() {} }
+const T2: crate::Foo = 0;
+#[path = "x.rs"] const MAX: core::primitive::u8 = 0b1010 * 2 - 1;
+#[deprecated(note = "n")] pub(super) const fn f1<const N: usize>(x: &str, y: [u8; 2]) { concat!("a") }
+#[path = "x.rs"] const B_C: *mut u8 = (false);
+pub use crate::x::*;
+#[derive(Debug, Clone)] struct S;
+impl dyn Tr { fn n(&mut self) {} }
+use ::x::y;
+#[cold] pub(crate) const X1: _ = b"bytes" + b"bytes";
+#[doc = "x"] pub(super) const MAX: u8 = (1..4);
+impl<T: Copy> Tr<T> for Foo<T> {  }
+#[deprecated(note = "n")] pub const fn f7<T: Copy>(f: impl Fn(u8)) -> Result<(), E> {}
+#[cold] const r#type: Option<u8> = [false; 4];
+pub(crate) use a::b as c;
+use ::x::y;
+#[cold] const MAX: &&str = 1e3 ..= 3;
+impl dyn Tr {  }
+pub(crate) fn f7<T>() -> &'static str { concat!("a") }
+#[path = "x.rs"] pub fn f8(x: u8) -> Result<(), E> { return 0; }
+#[repr(C)] pub const X1: impl Fn() = if true { 1 } else { 2 }
+#[path = "x.rs"] const _y: ! = crate::X;
+impl<T> Foo<T> {  }
+#[doc(hidden)] pub(super) const B_C: [[u8; 2]; 3] = 42.len();
+#[foo(bar)] impl Foo {}
+pub const r#type: &'a str = *p;
+#[inline] pub(super) const X1: _ = match x { _ => 1 };
+const Z<T>: [&str] = x.y;
+const T1: i64 = 0;
+#[cold] pub(crate) const Z: i128 = 0 * 2 - 1;
+use super::{GuardError};
+pub mod m;
+#[doc = "x"] pub(crate) const X1: () = crate::X;
+#[unknown_attr] pub(super) const fn f5<T: Copy>(x: &str, y: [u8; 2]) { x + 1 }
+#[allow(dead_code)] pub(super) fn f9<T>(&self) -> &'static str { concat!("a") }
+use a::b;
+#[derive(Debug)] pub(crate) const MAX: i64 = "a" + "b";
+#[repr(C)] pub(crate) const A: ! = *p;
+#[inline] pub(crate) const X1: fn() = crate::X;
+const T2: (u8, bool) = 0;
+#[deprecated(note = "n")] pub(super) const Z: dyn Trait = &1e3;
+impl<T> Foo<T> { fn n(&mut self) {} }
+#[inline] const X: u8 = 1;
+pub mod m;
+#[derive(Debug, Clone)] struct S;
+mod e {}
+const T0: crate::Foo = 0;
+const T0: () = 0;
+#[allow(dead_code)] pub const fn f2<const N: usize>() -> u8 {}
+#[cold] pub const A: &'a str = crate::X
+#[unknown_attr] const X1: (u8, &str, [u8; 2]) = &42;
+#[doc(hidden)]
+pub(super) fn f0(x: &str, y: [u8; 2]) -> &'static str { let y = 1; y }
+#[deprecated(note = "n")] pub(crate) const r#type: bool = |x| x + 1;
+#[unknown_attr] pub(super) const Z: [u8; 4usize] = 0o7.len();
+mod x
+#[cold] pub const Z: isize = crate::X;
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[derive(Debug)] pub(super) const _y: std::primitive::bool = Some(1e3);
+use a::b;
+const T1: f64 = 0;
+#[doc(hidden)] pub(super) const r#type: bool = 0b1010 as u8;
+const C85: bool = [1_000; 4];
+const T3: [u8; 4] = 0;
+#[cfg(test)] pub(super) const X1: (bool) = 3.5 as u8;
+const C61: Self = bar();
+mod x
+#[deprecated(note = "n")] pub(crate) const MAX: (u8,) = !2.0f32;
+#[doc(hidden)] const r#type: i64 = match x { _ => 1 };
+static _y<'a>: &[u8] = !0o7;
+#[inline] const _y: &[u8] = |x| x + 1;
+const C61: ! = T::default();
+#[unknown_attr] pub const X1: _ = (1..4);
+#[allow(dead_code)] const X1: &str = std::mem::size_of::<u8>();
+#[inline] pub fn f4<'a>() -> &'static str { x + 1 }
+const T2: core::primitive::u8 = 0;
+const T3: extern "C" fn() = 0;
+#[allow(dead_code)] pub(super) const _y: &dyn Trait = Foo::new(1_000);
+static r#type<T>: &'static u8 = match x { _ => 1 };
+#[derive(Debug, Clone)] struct S;
+#[allow(dead_code)] pub(super) const B_C: (u8, bool) = (0o7 as u32) << 3;
+#[inline] pub const X1: &'static str = ["s", "s"];
+unsafe impl Send for Foo {}
+mod e {}
+const X u8 = 1;
+#[derive(Debug)] pub(super) const X1: String = ["s", "s"];
+impl<T: Copy> Tr<T> for Foo<T> {  }
+const T0: isize = 0;
+pub mod m;
+#[cold] pub(crate) const X1: isize = (true);
+use ;
+const T2: <T as Tr>::X = 0;
+#[cfg_attr(test, derive(Debug))] const Y: u8 = 2;
+#[derive(Debug)] pub(super) const X1: dyn Trait = x.y;
+const T1: u32 = 0;
+const T1: dyn Trait = 0;
+const C50: u8 = (3.5 as u32) << 3;
+mod m;
+#[allow(unused)] use a::b;
+const T0: Self = 0;
+impl<T: Copy> Tr<T> for Foo<T> {  }
+impl<T: Copy> Tr<T> for Foo<T> { const V: &str = "v"; }
+const T3: *const u8 = 0;
+#[derive(Debug)] pub(crate) const r#type: (&str, u8) = *p;
+#[deprecated(note = "n")] const MAX: (u8,) = { 1 };
+#[ ]
+#[cfg(test)] pub const X1: Option<u8> = -0xff;
+#[unknown_attr] pub(crate) const B_C: &'a str = T::default();
+use std::fmt::{self, Write};
+const C6: Vec<u8> = unsafe { 1 };
+#[doc(hidden)] pub(crate) const Z: Self = Foo { x: 42, y: 42 };
+#[doc(hidden)] pub(crate) const X1: &dyn Trait = Foo { x: 0 };
+const T0: u32 = 0;
+impl dyn Tr { pub fn m(&self) -> u8 { 0 } pub fn m(&self) -> u8 { 0 } }
+#[derive(Debug)] pub(crate) fn f1((a, b): (u8, u8)) -> u8 { return 0; }
+#[derive(Debug)] pub(crate) const MAX: &'static u8 = A::B;
+#[cfg(test)] mod tests { use super::*; }
+#[inline] pub(crate) const MAX: crate::Foo = 1e3;
+#[unknown_attr] pub(super) const Z: &&str = !1u8;
+#[inline] pub(crate) const _y: () = &mut x;
+impl Tr for Foo { type T = u8; type T = u8; }
+const B_C: (u8) = Foo::new(0xff).len();
+#[foo(bar)] impl Foo {}
+#[doc(hidden)] pub const fn f6<T>(x: u8) -> &'static str { loop {} }
+const T2: [u8; 4] = 0;
+#[repr(C)] pub fn f2<T>(&self) -> &'static str { loop {} }
+#[inline] pub(crate) const fn f8(x: u8) -> Result<(), E> { return 0; }
+#[unknown_attr] pub const fn f4<const N: usize>((a, b): (u8, u8)) {}
+#[doc = "d"] fn f() {}
+mod x
+#[cfg(test)] pub(crate) const r#type: [[u8; 2]; 3] = A::B;
+const C39: bool = [0u8; 16];
+#[cold] pub const r#type: core::primitive::u8 = Foo { x: false, y: false };
+#[deprecated(note = "n")] pub(crate) const fn f0(x: u8) -> &'static str { loop {} }
+unsafe impl Send for Foo {}
+const T1: impl Fn() = 0;
+#[doc = "x"] pub(super) const MAX: [[u8; 2]; 3] = (1, 1);
+#[ ]
+#[path = "x.rs"] pub(super) fn f6(&self) -> u8 { x + 1 }
+use r#type::X;
+static _y: u32 = bar();
+use HEX as C;
+#[doc = "x"] pub(crate) const _y: (u8, &str, [u8; 2]) = (1..4);
+#[doc(hidden)] pub const Z: String = bar();
+impl Foo {  }
+const T1: [u8; 4] = 0;
+const Z<'a>: &[u8] = x.y;
+#[deprecated(note = "n")] pub(crate) const r#type: &mut u8 = unsafe { 1 };
+#[inline] pub(crate) const A: bool = "a" + "b";
+#[unknown_attr] const B_C: Box<dyn Fn()> = 0b1010.len();
+#[path = "x.rs"] pub(crate) const r#type: isize = Some(3.5);
+#[doc = "x"] pub(super) const MAX: u8 = crate::X;
+pub use crate::x::*;
+#[repr(C)] pub const MAX: (u8, bool) = [42; 4];
