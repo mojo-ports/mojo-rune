@@ -8,11 +8,11 @@ the CoreAudio and CoreFoundation symbols resolve under `mojo run` (JIT) too. Out
 inputs live in `calloc` / `box_value` memory, so the compiler cannot fold them away.
 
 Ported readers: `default_device_id`, `is_device_alive`, `read_nominal_sample_rate`,
-`read_stream_channels`, `read_device_buffer_frame_size`, `read_first_output_stream_latency`,
-`read_cfstring_property`, `enumerate_audio_device_ids`, `find_device_id_by_uid`.
+`read_stream_channels`, `read_output_device_timing` (with `CoreAudioOutputTiming`, defined here
+because `coreaudio.rs` is not ported yet), `read_cfstring_property`, `enumerate_audio_device_ids`,
+`find_device_id_by_uid`.
 
-Not ported in this part: `read_output_device_timing` (needs `CoreAudioOutputTiming` from
-`coreaudio.rs`), the queue setters `set_queue_current_device` and `bind_output_queue_device`
+Not ported in this part: the queue setters `set_queue_current_device` and `bind_output_queue_device`
 (AudioQueue FFI), the CFString creation, and the default-output and device-alive listener
 registration with their `catch_unwind` callbacks. Those belong to a later macOS platform part.
 """
@@ -102,6 +102,23 @@ struct AudioObjectPropertyAddress(Copyable, ImplicitlyCopyable):
     def scoped(selector: UInt32, scope: UInt32) -> AudioObjectPropertyAddress:
         """Rust `AudioObjectPropertyAddress::scoped`, with the main element."""
         return AudioObjectPropertyAddress(selector, scope, K_AUDIO_OBJECT_PROPERTY_ELEMENT_MAIN)
+
+
+@fieldwise_init
+struct CoreAudioOutputTiming(Copyable, Equatable, ImplicitlyCopyable):
+    """Rust `CoreAudioOutputTiming`: output timing properties from the HAL (or iOS session).
+    `zero()` is the Rust `Default`."""
+
+    var nominal_sample_rate: UInt32
+    var buffer_frame_size: UInt32
+    var safety_offset_frames: UInt32
+    var device_latency_frames: UInt32
+    var stream_latency_frames: UInt32
+
+    @staticmethod
+    def zero() -> CoreAudioOutputTiming:
+        """Rust `CoreAudioOutputTiming::default()`: every field is `0`."""
+        return CoreAudioOutputTiming(0, 0, 0, 0, 0)
 
 
 # --- Platform FFI (dlsym, typed C function pointers) -----------------------------------------
@@ -342,3 +359,18 @@ def find_device_id_by_uid(uid: String, scope: UInt32) -> Optional[UInt32]:
         if device_uid and device_uid.value() == uid:
             return Optional[UInt32](dev)
     return None
+
+
+def read_output_device_timing(device: UInt32) -> CoreAudioOutputTiming:
+    """Rust `read_output_device_timing`: the output timing of `device`; unreadable fields are `0`."""
+    return CoreAudioOutputTiming(
+        read_nominal_sample_rate(device),
+        _read_device_buffer_frame_size(device),
+        _read_u32_property(
+            device, K_AUDIO_DEVICE_PROPERTY_SAFETY_OFFSET, K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT
+        ).or_else(0),
+        _read_u32_property(
+            device, K_AUDIO_DEVICE_PROPERTY_LATENCY, K_AUDIO_OBJECT_PROPERTY_SCOPE_OUTPUT
+        ).or_else(0),
+        _read_first_output_stream_latency(device),
+    )
