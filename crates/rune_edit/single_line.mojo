@@ -14,6 +14,8 @@ from rune_edit.budget import BudgetScope, EditOrigin, InputBudget, LengthUnit, c
 enum Key(Copyable, ImplicitlyCopyable):
     case Left
     case Right
+    case Up
+    case Down
     case Home
     case End
     case Backspace
@@ -430,6 +432,11 @@ struct TextEdit:
                 self._move_h(False, shift)
             case Key.Right:
                 self._move_h(True, shift)
+            case Key.Up:
+                self.set_selection(self.anchor if shift else 0, 0)
+            case Key.Down:
+                var end = self.text.byte_length()
+                self.set_selection(self.anchor if shift else end, end)
             case Key.Home:
                 var target = self._line_edge(False)
                 self.set_selection(self.anchor if shift else target, target)

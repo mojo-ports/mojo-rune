@@ -15,8 +15,10 @@
 #   the sweep for start-sorted marks (normalised marks are always start-sorted).
 # - `forced_dir` is passed in explicitly: the TextEdit direction field (Rust forced_dir) is not
 #   ported yet (later part). Pass None for the default.
-# - `secure` is not ported (RichEdit has no secure field yet), so selected_html_range never
-#   returns "" for a secure field.
+# - Selected-range exports return empty text for secure RichEdit fields, while whole-document
+#   `to_html` follows Rust and serializes the requested document.
+# - The serializer uses a local UTF-8-clamped mark view because app code may assign `text`
+#   directly. Valid duplicate and zero-width marks keep their original order and boundaries.
 # - is_safe_img_src works on ASCII bytes. Non-ASCII characters are treated as ordinary
 #   non-scheme characters (Rust filters Unicode whitespace and control characters). Golden
 #   inputs are ASCII for image sources.
@@ -488,6 +490,19 @@ def _emit_block(
     out += "</" + tag + ">"
 
 
+def _serialization_marks(text: String, marks: List[MarkRange]) -> List[MarkRange]:
+    """Copy ranges with UTF-8-safe text bounds, preserving valid duplicate/overlap order."""
+    var bytes = text.as_bytes()
+    var out = List[MarkRange]()
+    for i in range(len(marks)):
+        ref mark = marks[i]
+        var start = floor_boundary(bytes, min(max(mark.start, 0), len(bytes)))
+        var end = floor_boundary(bytes, min(max(mark.end, 0), len(bytes)))
+        if start <= end:
+            out.append(MarkRange(start, end, mark.mark.copy()))
+    return out^
+
+
 def _close_list(kind: BlockKind, mut out: String):
     out += "</ul>" if kind == BlockKind.Bullet else "</ol>"
 
@@ -502,10 +517,16 @@ def serialize_html_range(
 ) -> String:
     """Rust serialize_html_with: serialize byte range [start_in, end_in) of `edit`."""
     var n = edit.text.byte_length()
-    var start = min(start_in, n)
-    var end = max(min(end_in, n), start)
+    var bytes = edit.text.as_bytes()
+    var start = floor_boundary(bytes, min(max(start_in, 0), n))
+    var end = floor_boundary(bytes, min(max(end_in, start), n))
+    if end < start:
+        end = start
     if start == end and edit.blocks.is_empty():
         return String("")
+    # TextEdit's public text can be assigned directly by the host. Normalize a local mark view
+    # so stale mark offsets cannot create invalid UTF-8 slices during serialization.
+    var safe_marks = _serialization_marks(edit.text, edit.marks)
     var paras = List[_Para]()
     var dirs = List[UInt8]()
     _collect(edit, start, end, forced_dir, paras, dirs)
@@ -542,18 +563,18 @@ def serialize_html_range(
                     out += "<ul" if lk == BlockKind.Bullet else "<ol"
                     out += _dir_attr(dirs, idx) + ">"
                     open.append(lk)
-                _emit_block(edit.text, edit.marks, paras, dirs, idx, "li", blk, images, use_images, out)
+                _emit_block(edit.text, safe_marks, paras, dirs, idx, "li", blk, images, use_images, out)
             while len(open) > 0:
                 _close_list(open.pop(), out)
         elif block.kind == BlockKind.Quote:
-            _emit_block(edit.text, edit.marks, paras, dirs, idx, "blockquote", block, images, use_images, out)
+            _emit_block(edit.text, safe_marks, paras, dirs, idx, "blockquote", block, images, use_images, out)
         elif block.kind == BlockKind.Heading:
-            _emit_block(edit.text, edit.marks, paras, dirs, idx, "h" + String(block.level), block, images, use_images, out)
+            _emit_block(edit.text, safe_marks, paras, dirs, idx, "h" + String(block.level), block, images, use_images, out)
         elif block.kind == BlockKind.Rule:
             out += "<hr>"
             idx += 1
         else:
-            _emit_block(edit.text, edit.marks, paras, dirs, idx, "p", Block(BlockKind.Paragraph), images, use_images, out)
+            _emit_block(edit.text, safe_marks, paras, dirs, idx, "p", Block(BlockKind.Paragraph), images, use_images, out)
     return out^
 
 
@@ -573,6 +594,8 @@ def selected_html_range(
     edit: RichEdit, start: Int, end: Int, forced_dir: Optional[Flow] = None
 ) -> String:
     """Rust TextEdit::selected_html_range: both ends floored to a char boundary; "" when empty."""
+    if edit.secure_mode:
+        return String("")
     var n = edit.text.byte_length()
     var bytes = edit.text.as_bytes()
     var a = floor_boundary(bytes, _clamp(start, 0, n))
@@ -584,6 +607,8 @@ def selected_html_range(
 
 def selected_html(edit: RichEdit, forced_dir: Optional[Flow] = None) -> String:
     """Rust TextEdit::selected_html: the current selection, "" when empty."""
+    if edit.secure_mode:
+        return String("")
     var r = edit.range()
     if r[0] == r[1]:
         return String("")
@@ -594,6 +619,8 @@ def selected_html_with_images(
     edit: RichEdit, images: List[PillImage], forced_dir: Optional[Flow] = None
 ) -> String:
     """Rust TextEdit::selected_html_with_images: the current selection with pills exported."""
+    if edit.secure_mode:
+        return String("")
     var r = edit.range()
     if r[0] == r[1]:
         return String("")

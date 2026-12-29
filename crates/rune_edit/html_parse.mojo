@@ -23,8 +23,10 @@
 
 from std.collections import Dict
 
+from rune_edit.blocks import count_lines
 from rune_edit.color import parse_css_color, parse_font_color
 from rune_edit.html_export import Block, BlockKind
+from rune_edit.history import KIND_OTHER
 from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_PILL, MARK_STRIKE, MARK_UNDERLINE, Mark, MarkRange
 from rune_edit.rich_document import RichEdit
 from rune_unicode.utf8 import cp_at, cp_len, push_cp
@@ -1511,3 +1513,105 @@ def from_html_with_images(html: String, image_imports: List[HtmlImageImport]) ->
     Matching images import their `alt` text as a pill label; unmatched images are skipped.
     """
     return _from_html_inner(html, False, image_imports)
+
+
+def _paste_plain_fallback(mut edit: RichEdit, html: String, plain: String):
+    edit.sync_invariants()
+    var text = plain.copy()
+    if plain.byte_length() == 0:
+        var fallback = parse_html_fragment(html, False)
+        text = fallback.text.copy()
+    var clean = edit.sanitize(text)
+    var bounds = edit.range()
+    var before_text = edit.text.copy()
+    var before = edit._history_meta()
+    var first_line = 0
+    for i in range(min(bounds[0], edit.text.byte_length())):
+        if edit.text.as_bytes()[i] == 10:
+            first_line += 1
+    var preserve_code = not edit.single_line and edit.blocks.get(first_line).kind == BlockKind.Code
+    edit._replace_range_impl(bounds[0], bounds[1], clean^, -1, True, False)
+    if preserve_code:
+        var blocks = edit.blocks_dense()
+        var inserted_lines = count_lines(text)
+        for line in range(first_line, min(len(blocks), first_line + inserted_lines)):
+            blocks[line] = Block(BlockKind.Code, 0)
+        edit.set_blocks(blocks)
+    edit.record_change(before_text, before, KIND_OTHER)
+
+
+def paste_html(mut edit: RichEdit, html: String, plain: String):
+    """Rust paste_html routing: plain/code fields use whitespace-preserving plain fallback."""
+    if not edit.rich or edit.secure_mode or html.strip().byte_length() == 0:
+        _paste_plain_fallback(edit, html, plain)
+        return
+    edit.sync_invariants()
+    var selection = edit.range()
+    var line = 0
+    for i in range(min(selection[0], edit.text.byte_length())):
+        if edit.text.as_bytes()[i] == 10:
+            line += 1
+    if not edit.single_line and edit.blocks.get(line).kind == BlockKind.Code:
+        _paste_plain_fallback(edit, html, plain)
+        return
+
+    var fragment = parse_html_fragment(html, False)
+    var has_mark = False
+    for i in range(len(fragment.marks)):
+        if edit.allows_mark(fragment.marks[i].mark):
+            has_mark = True
+            break
+    var has_block = False
+    for block in fragment.blocks:
+        if block.kind != BlockKind.Paragraph and edit.allows_block(block):
+            has_block = True
+            break
+    var has_rule = False
+    for block in fragment.blocks:
+        if block.kind == BlockKind.Rule and edit.allows_block(block):
+            has_rule = True
+            break
+    var unformatted = not has_mark and not has_block
+    if plain.byte_length() > 0 and ((fragment.text.byte_length() == 0 and not has_rule) or unformatted):
+        edit.paste(plain)
+        return
+    var fragment_text = fragment.text.copy()
+    var fragment_marks = List[MarkRange]()
+    for i in range(len(fragment.marks)):
+        fragment_marks.append(fragment.marks[i].copy())
+    var fragment_blocks = fragment.blocks.copy()
+    var fragment_soft_breaks = fragment.soft_breaks.copy()
+    edit.paste_fragment(fragment_text^, fragment_marks^, fragment_blocks, fragment_soft_breaks)
+
+
+def paste_html_with_pills(mut edit: RichEdit, html: String, plain: String):
+    """Trusted app paste variant: retains `<span data-pill>` ids from this app's own copy."""
+    if not edit.rich or edit.secure_mode or html.strip().byte_length() == 0:
+        _paste_plain_fallback(edit, html, plain)
+        return
+    edit.sync_invariants()
+    var selection = edit.range()
+    var line = 0
+    for i in range(min(selection[0], edit.text.byte_length())):
+        if edit.text.as_bytes()[i] == 10:
+            line += 1
+    if not edit.single_line and edit.blocks.get(line).kind == BlockKind.Code:
+        _paste_plain_fallback(edit, html, plain)
+        return
+    var fragment = parse_html_fragment(html, True)
+    var has_mark = len(fragment.marks) > 0
+    var has_block = False
+    for block in fragment.blocks:
+        if block.kind != BlockKind.Paragraph and edit.allows_block(block):
+            has_block = True
+            break
+    if plain.byte_length() > 0 and (fragment.text.byte_length() == 0 or (not has_mark and not has_block)):
+        edit.paste(plain)
+        return
+    var fragment_text = fragment.text.copy()
+    var fragment_marks = List[MarkRange]()
+    for i in range(len(fragment.marks)):
+        fragment_marks.append(fragment.marks[i].copy())
+    var fragment_blocks = fragment.blocks.copy()
+    var fragment_soft_breaks = fragment.soft_breaks.copy()
+    edit.paste_fragment(fragment_text^, fragment_marks^, fragment_blocks, fragment_soft_breaks)

@@ -5,10 +5,8 @@
 # TextEdit (crates/rune-edit/src/lib.rs).
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Parts 46.1 to 46.4 and the TextEdit state needed by part 46.10. Deviations, recorded here per
+# Parts 46.1 to 46.5 and integrated 46.10 TextEdit state/input. Deviations, recorded here per
 # the port rules:
-# - `allowed_blocks` is stored and passed to block sync, but no setter is ported yet
-#   (allow_blocks lives in format.rs, later part).
 # - Rust's `pub(crate) effective_allowed_marks` is not visible from the public Rust API, so
 #   the golden harness cannot observe the mask directly. The mask is checked only through
 #   the constants below and the allow_color bit arithmetic, which mirrors format.rs.
@@ -17,14 +15,16 @@
 #   normalize_carets passes, plus the display-transform branch.
 # - Part 46.4: marks are stored and canonicalised by normalize_marks (marks.mojo). The mark
 #   operations (toggle, set, active marks, links, colour setters) are part 46.5.
-# - The 46.10 state includes undo/redo metadata, substitutions, quote style, replacement table,
-#   secure mode, and single-line sanitization. Input key/IME/layout dispatch remains outside this
-#   value-level port.
+# - Rich keyboard and command dispatch is layout-free. Up/Down and page commands use document
+#   endpoints because RichEdit does not own a text layout; callers needing visual-line navigation
+#   route through a layout navigator.
+# - IME preedit state is retained on RichEdit and commits through one rich-history replacement.
+#   Native input-method window geometry is owned by the IME host.
 # - Soft breaks are stored as a plain sorted List[Int] (Rust Vec<u32>, which is also
 #   canonicalised on sync). Rust clamps to u32; the Mojo values are Int.
 """Rich-text document state, rich marks and blocks, history, pills, and text substitutions."""
 
-from rune_edit.blocks import BlockStore, count_lines
+from rune_edit.blocks import BlockStore, count_lines, kind_bit
 from rune_edit.history import (
     KIND_OTHER,
     KIND_TEXT,
@@ -36,7 +36,11 @@ from rune_edit.history import (
     change_between,
 )
 from rune_edit.html_export import Block, BlockKind
-from rune_edit.marks import MARK_CODE, MARK_COLOR, MARK_PILL, Mark, MarkRange, normalize_marks, same_marks
+from rune_edit.caret_motion import line_edge, next_word_in, paragraph_edge, prev_word_in
+from rune_edit.commands import EditCmd, EditCmdKind
+from rune_edit.ime import Clause, ImeEffectKind, ImeEvent, ImeEventKind, ImeSession
+from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_PILL, MARK_UNDERLINE, Mark, MarkRange, normalize_marks, same_marks
+from rune_edit.single_line import EditOutcome, Key, prev_backspace
 from rune_edit.substitutions import (
     QuoteStyle,
     TextReplacement,
@@ -48,6 +52,7 @@ from rune_edit.substitutions import (
     sanitize_with,
     smart_dash_match,
 )
+from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 
 
 comptime DEFAULT_ALLOWED_MARKS: Int = 0x7F
@@ -107,8 +112,15 @@ struct RichEdit(Movable):
     var replacement_table: List[TextReplacement]
     var quote_style_value: Optional[QuoteStyle]
     var history: History
+    var undo_group_depth: Int
+    var undo_group_text: String
+    var undo_group_meta: HistMeta
+    var composition: ImeSession
+    var composition_start: Int
+    var composition_end: Int
     var secure_mode: Bool
     var single_line: Bool
+    var return_inserts_newline: Bool
     var edited: Bool
 
     def __init__(out self, var text: String):
@@ -125,8 +137,15 @@ struct RichEdit(Movable):
         self.replacement_table = List[TextReplacement]()
         self.quote_style_value = None
         self.history = History()
+        self.undo_group_depth = 0
+        self.undo_group_text = String("")
+        self.undo_group_meta = HistMeta()
+        self.composition = ImeSession()
+        self.composition_start = 0
+        self.composition_end = 0
         self.secure_mode = False
         self.single_line = False
+        self.return_inserts_newline = False
         self.edited = False
 
     @staticmethod
@@ -195,6 +214,9 @@ struct RichEdit(Movable):
     def set_single_line(mut self, on: Bool):
         self.single_line = on
 
+    def set_return_inserts_newline(mut self, on: Bool):
+        self.return_inserts_newline = on
+
     def is_single_line(self) -> Bool:
         return self.single_line
 
@@ -203,7 +225,9 @@ struct RichEdit(Movable):
 
     def range(self) -> Tuple[Int, Int]:
         """Rust `range()`: selection as (low, high) byte offsets."""
-        return (min(self.anchor, self.focus), max(self.anchor, self.focus))
+        var a = _floor_char(self.text, min(self.anchor, self.focus))
+        var b = _floor_char(self.text, max(self.anchor, self.focus))
+        return (a, b)
 
     def set_selection(mut self, anchor: Int, focus: Int):
         """Rust set_selection: both ends floored to a char boundary, then sync. Pill snapping is
@@ -358,8 +382,498 @@ struct RichEdit(Movable):
         var clean = self.sanitize(text)
         self.insert(clean^)
 
+    def _delete_range(mut self, start: Int, end: Int):
+        var a = min(start, end)
+        var b = max(start, end)
+        if a == b:
+            return
+        var covered = self.cover_pills(a, b)
+        a = covered[0]
+        b = covered[1]
+        self._replace_range_impl(a, b, String(""), a, False)
+
+    def _move_horizontal(mut self, right: Bool, extend: Bool, word: Bool = False):
+        var bounds = self.range()
+        if not extend and bounds[0] != bounds[1]:
+            self.set_caret(bounds[1] if right else bounds[0])
+            return
+        var target = next_grapheme_boundary(self.text, self.focus) if right else prev_grapheme_boundary(self.text, self.focus)
+        if word:
+            target = next_word_in(self.text, self.focus) if right else prev_word_in(self.text, self.focus)
+        target = self.out_of_pill(target, right)
+        for pill in self.pills():
+            if right and self.focus == pill[0]:
+                target = pill[1]
+                break
+            if not right and self.focus == pill[1]:
+                target = pill[0]
+                break
+        self.set_selection(self.anchor if extend else target, target)
+
+    def _set_block_at_line(mut self, line: Int, block: Block):
+        var before_text = self.text.copy()
+        var before = self._history_meta()
+        var dense = self.blocks_dense()
+        if line < 0 or line >= len(dense) or dense[line] == block:
+            return
+        dense[line] = block
+        self.blocks.set_dense(dense)
+        self.sync_invariants()
+        self.break_history_group()
+        self.record_change(before_text, before, KIND_OTHER)
+
+    def _insert_line_break(mut self, next_block: Block, soft_break: Bool = False):
+        self.sync_invariants()
+        var bounds = self.range()
+        var line_start = 0
+        for i in range(min(bounds[0], self.text.byte_length())):
+            if self.text.as_bytes()[i] == 10:
+                line_start += 1
+        var old_blocks = self.blocks_dense()
+        var old_soft_breaks = self.soft_breaks.copy()
+        var current_block = self.blocks.get(line_start)
+        var removed_lines = count_lines(String(self.text[byte=bounds[0]:bounds[1]])) - 1
+        self.begin_undo_group()
+        self._replace_range_impl(bounds[0], bounds[1], String("\n"), -1, False)
+        var line_delta = 1 - removed_lines
+        var new_blocks = List[Block]()
+        var line_count = count_lines(self.text)
+        for line in range(line_count):
+            var block = Block()
+            if line < line_start:
+                if line < len(old_blocks):
+                    block = old_blocks[line]
+            elif line == line_start:
+                block = current_block
+            elif line == line_start + 1:
+                block = next_block
+            else:
+                var old_line = line - line_delta
+                if old_line >= 0 and old_line < len(old_blocks):
+                    block = old_blocks[old_line]
+            if not self.allows_block(block):
+                block = Block()
+            new_blocks.append(block)
+        self.blocks.set_dense(new_blocks)
+        var new_soft_breaks = List[Int]()
+        for old_break in old_soft_breaks:
+            if old_break <= line_start:
+                new_soft_breaks.append(old_break)
+            elif old_break > line_start + removed_lines:
+                new_soft_breaks.append(old_break + line_delta)
+        if soft_break:
+            new_soft_breaks.append(line_start + 1)
+        self.soft_breaks = new_soft_breaks^
+        self.sync_invariants()
+        self.end_undo_group()
+
+    def format_chord(mut self, chord: UInt32) -> Bool:
+        """Apply the plain B/I/U editing chord only in rich mode."""
+        if not self.rich:
+            return False
+        var mark = Mark(MARK_BOLD)
+        if chord == 105:
+            mark = Mark(MARK_ITALIC)
+        elif chord == 117:
+            mark = Mark(MARK_UNDERLINE)
+        elif chord != 98:
+            return False
+        if not self.allows_mark(mark):
+            return True
+        var bounds = self.range()
+        if bounds[0] == bounds[1]:
+            return True
+        var covered = False
+        for i in range(len(self.marks)):
+            ref existing = self.marks[i]
+            if existing.mark.kind == mark.kind and existing.start <= bounds[0] and bounds[1] <= existing.end:
+                covered = True
+                break
+        var next_marks = List[MarkRange]()
+        if covered:
+            for i in range(len(self.marks)):
+                ref existing = self.marks[i]
+                if existing.mark.kind != mark.kind or existing.end <= bounds[0] or existing.start >= bounds[1]:
+                    next_marks.append(existing.copy())
+                else:
+                    if existing.start < bounds[0]:
+                        next_marks.append(MarkRange(existing.start, bounds[0], existing.mark.copy()))
+                    if existing.end > bounds[1]:
+                        next_marks.append(MarkRange(bounds[1], existing.end, existing.mark.copy()))
+        else:
+            for i in range(len(self.marks)):
+                next_marks.append(self.marks[i].copy())
+            next_marks.append(MarkRange(bounds[0], bounds[1], mark^))
+        self.set_marks(next_marks^)
+        return True
+
+    def key(mut self, key: Key, shift: Bool = False, alt: Bool = False) -> EditOutcome:
+        """Apply a layout-free key to rich text, treating pills as atomic ranges."""
+        self.sync_invariants()
+        if (key == Key.Enter or key == Key.Escape) and self.composition.is_composing():
+            return EditOutcome(False, False)
+        if (
+            not shift
+            and (key == Key.Right or key == Key.Down)
+            and self.anchor == self.focus
+            and self.focus == self.text.byte_length()
+            and not self.secure_mode
+            and not self.single_line
+        ):
+            var last_line = count_lines(self.text) - 1
+            var last_block = self.blocks.get(last_line)
+            if last_block.kind == BlockKind.Code or last_block.kind == BlockKind.Quote:
+                self._insert_line_break(Block())
+                return EditOutcome(False, False)
+        if key == Key.Left:
+            self._move_horizontal(False, shift, alt)
+        elif key == Key.Right:
+            self._move_horizontal(True, shift, alt)
+        elif key == Key.Up:
+            self.set_selection(self.anchor if shift else 0, 0)
+        elif key == Key.Down:
+            var end = self.text.byte_length()
+            self.set_selection(self.anchor if shift else end, end)
+        elif key == Key.Home:
+            var target = line_edge(self.text, self.focus, False)
+            self.set_selection(self.anchor if shift else target, target)
+        elif key == Key.End:
+            var target = line_edge(self.text, self.focus, True)
+            self.set_selection(self.anchor if shift else target, target)
+        elif key == Key.Backspace:
+            var bounds = self.range()
+            var start = bounds[0]
+            var end = bounds[1]
+            if start == end:
+                var found_pill = False
+                for pill in self.pills():
+                    if pill[1] == start:
+                        start = pill[0]
+                        found_pill = True
+                        break
+                if not found_pill and start > 0:
+                    start = prev_word_in(self.text, start) if alt else prev_backspace(self.text, start)
+            self._delete_range(start, end)
+        elif key == Key.Delete:
+            var bounds = self.range()
+            var start = bounds[0]
+            var end = bounds[1]
+            if start == end:
+                var found_pill = False
+                for pill in self.pills():
+                    if pill[0] == end:
+                        end = pill[1]
+                        found_pill = True
+                        break
+                if not found_pill and end < self.text.byte_length():
+                    end = next_word_in(self.text, end) if alt else next_grapheme_boundary(self.text, end)
+            self._delete_range(start, end)
+        elif key == Key.Enter:
+            if self.single_line:
+                return EditOutcome(True, False)
+            var bounds = self.range()
+            var line = 0
+            var line_start = 0
+            for i in range(min(bounds[0], self.text.byte_length())):
+                if self.text.as_bytes()[i] == 10:
+                    line += 1
+                    line_start = i + 1
+            var line_end = line_start
+            while line_end < self.text.byte_length() and self.text.as_bytes()[line_end] != 10:
+                line_end += 1
+            var current_block = self.blocks.get(line)
+            var empty_line = bounds[0] == bounds[1] and line_start == line_end
+            if shift or alt:
+                var next_block = current_block if current_block.kind != BlockKind.Rule else Block()
+                self._insert_line_break(next_block, shift and self.rich and current_block.kind != BlockKind.Rule)
+            elif (
+                current_block.kind == BlockKind.Code
+                or current_block.kind == BlockKind.Quote
+                or current_block.kind == BlockKind.Bullet
+                or current_block.kind == BlockKind.Numbered
+            ):
+                var next_is_code = self.blocks.get(line + 1).kind == BlockKind.Code
+                if empty_line and not (current_block.kind == BlockKind.Code and next_is_code):
+                    self._set_block_at_line(line, Block())
+                else:
+                    self._insert_line_break(current_block)
+            elif current_block.kind == BlockKind.Heading:
+                if empty_line:
+                    self._set_block_at_line(line, Block())
+                else:
+                    self._insert_line_break(Block())
+            elif current_block.kind == BlockKind.Rule:
+                self._insert_line_break(Block())
+            elif self.return_inserts_newline:
+                self._insert_line_break(Block())
+            else:
+                return EditOutcome(True, False)
+        elif key == Key.Tab:
+            if self.rich and not self.secure_mode and not self.single_line and not alt:
+                var line = 0
+                for i in range(min(self.focus, self.text.byte_length())):
+                    if self.text.as_bytes()[i] == 10:
+                        line += 1
+                var block = self.blocks.get(line)
+                if block.kind == BlockKind.Code and not shift:
+                    self.key_text(String("\t"))
+                elif block.kind == BlockKind.Bullet or block.kind == BlockKind.Numbered:
+                    if shift:
+                        if block.level == 0:
+                            self._set_block_at_line(line, Block())
+                        else:
+                            self._set_block_at_line(line, Block(block.kind, block.level - 1))
+                    elif block.level < 3:
+                        self._set_block_at_line(line, Block(block.kind, block.level + 1))
+        elif key == Key.Escape:
+            return EditOutcome(False, True)
+        return EditOutcome(False, False)
+
+    def key_text(mut self, text: String):
+        """Insert sanitized typed scalars, then run the configured text substitutions."""
+        self.sync_invariants()
+        for scalar in text.codepoints():
+            var typed = scalar.to_u32()
+            var clean = self.sanitize(String(scalar))
+            if clean.byte_length() == 0:
+                continue
+            var bounds = self.range()
+            var covered = self.cover_pills(bounds[0], bounds[1])
+            var start = covered[0]
+            var end = covered[1]
+            var inserted_len = clean.byte_length()
+            self._replace_range_impl(start, end, clean^, -1, False)
+            var insert_end = self.focus
+            var insert_start = insert_end - inserted_len
+            _ = self.try_substitute_after_typed(typed, insert_start, insert_end)
+
+    def apply_command(
+        mut self,
+        command: EditCmd,
+        mut kill_buffer: String,
+        read_only: Bool = False,
+        macos: Bool = False,
+    ) -> EditOutcome:
+        """Apply the layout-free editing commands that operate on RichEdit state."""
+        self.sync_invariants()
+        var kind = command.kind
+        var extend = command.extend
+        var n = self.text.byte_length()
+        var target: Int
+        if read_only and not command.is_read_only_safe():
+            return EditOutcome(False, False)
+        if kind == EditCmdKind.MoveForward or kind == EditCmdKind.MoveRight:
+            _ = self.key(Key.Right, extend)
+        elif kind == EditCmdKind.MoveBackward or kind == EditCmdKind.MoveLeft:
+            _ = self.key(Key.Left, extend)
+        elif kind == EditCmdKind.MoveWordForward or kind == EditCmdKind.MoveWordRight:
+            var bounds = self.range()
+            if not extend and bounds[0] != bounds[1]:
+                self.set_caret(bounds[1])
+            else:
+                target = next_word_in(self.text, self.focus, macos)
+                self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveWordBackward or kind == EditCmdKind.MoveWordLeft:
+            var bounds = self.range()
+            if not extend and bounds[0] != bounds[1]:
+                self.set_caret(bounds[0])
+            else:
+                target = prev_word_in(self.text, self.focus)
+                self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveToBeginningOfLine or kind == EditCmdKind.MoveToLeftEndOfLine:
+            target = line_edge(self.text, self.focus, False)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveToEndOfLine or kind == EditCmdKind.MoveToRightEndOfLine:
+            target = line_edge(self.text, self.focus, True)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveToBeginningOfParagraph:
+            target = paragraph_edge(self.text, self.focus, False)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveToEndOfParagraph:
+            target = paragraph_edge(self.text, self.focus, True)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveParagraphBackward:
+            target = paragraph_edge(self.text, self.focus, False)
+            if target == self.focus and target > 0:
+                target = paragraph_edge(self.text, target - 1, False)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveParagraphForward:
+            target = paragraph_edge(self.text, self.focus, True)
+            if target == self.focus and target < n:
+                target += 1
+                target = line_edge(self.text, target, True)
+            self.set_selection(self.anchor if extend else target, target)
+        elif kind == EditCmdKind.MoveToBeginningOfDocument or kind == EditCmdKind.MoveUp or kind == EditCmdKind.PageUp:
+            self.set_selection(self.anchor if extend else 0, 0)
+        elif kind == EditCmdKind.MoveToEndOfDocument or kind == EditCmdKind.MoveDown or kind == EditCmdKind.PageDown:
+            self.set_selection(self.anchor if extend else n, n)
+        elif kind == EditCmdKind.DeleteBackward:
+            _ = self.key(Key.Backspace)
+        elif kind == EditCmdKind.DeleteForward:
+            _ = self.key(Key.Delete)
+        elif kind == EditCmdKind.DeleteWordBackward:
+            var bounds = self.range()
+            var start = bounds[0] if bounds[0] != bounds[1] else prev_word_in(self.text, bounds[0])
+            self._delete_range(start, bounds[1])
+        elif kind == EditCmdKind.DeleteWordForward:
+            var bounds = self.range()
+            var end = bounds[1] if bounds[0] != bounds[1] else next_word_in(self.text, bounds[1], macos)
+            self._delete_range(bounds[0], end)
+        elif kind == EditCmdKind.DeleteToBeginningOfLine or kind == EditCmdKind.DeleteToBeginningOfParagraph:
+            var bounds = self.range()
+            var start = line_edge(self.text, bounds[0], False) if kind == EditCmdKind.DeleteToBeginningOfLine else paragraph_edge(self.text, bounds[0], False)
+            self._delete_range(start, bounds[1])
+        elif kind == EditCmdKind.DeleteToEndOfLine or kind == EditCmdKind.DeleteToEndOfParagraph:
+            var bounds = self.range()
+            var end = line_edge(self.text, bounds[1], True) if kind == EditCmdKind.DeleteToEndOfLine else paragraph_edge(self.text, bounds[1], True)
+            if bounds[0] == bounds[1] and end == bounds[1] and end < n:
+                end += 1
+            self._delete_range(bounds[0], end)
+        elif kind == EditCmdKind.Yank:
+            if kill_buffer.byte_length() > 0:
+                self.paste(kill_buffer.copy())
+        elif kind == EditCmdKind.SelectAll:
+            self.set_selection(0, n)
+        elif kind == EditCmdKind.SelectLine or kind == EditCmdKind.SelectParagraph:
+            var start = line_edge(self.text, self.focus, False) if kind == EditCmdKind.SelectLine else paragraph_edge(self.text, self.focus, False)
+            var end = line_edge(self.text, self.focus, True) if kind == EditCmdKind.SelectLine else paragraph_edge(self.text, self.focus, True)
+            self.set_selection(start, end)
+        elif kind == EditCmdKind.SelectWord:
+            var start = prev_word_in(self.text, self.focus)
+            var end = next_word_in(self.text, self.focus, macos)
+            self.set_selection(start, end)
+        elif kind == EditCmdKind.Transpose:
+            if self.anchor == self.focus and self.focus > 0 and self.focus < n:
+                var start = prev_grapheme_boundary(self.text, self.focus)
+                var end = next_grapheme_boundary(self.text, self.focus)
+                var swapped = String(self.text[byte=self.focus:end]) + String(self.text[byte=start:self.focus])
+                self._replace_range_impl(start, end, swapped^, start + swapped.byte_length(), True)
+        elif kind == EditCmdKind.InsertNewline or kind == EditCmdKind.InsertNewlineIgnoringFieldEditor or kind == EditCmdKind.InsertLineBreak:
+            _ = self.key(Key.Enter)
+        elif kind == EditCmdKind.InsertTab:
+            self.key_text(String("\t"))
+        elif kind == EditCmdKind.InsertBacktab:
+            pass
+        return EditOutcome(False, False)
+
+    def ime(mut self, event: ImeEvent):
+        """Track IME preedit without changing text; commit through rich replacement/history."""
+        if self.secure_mode:
+            var cancel = ImeEvent.information(ImeEventKind.Cancel)
+            _ = self.composition.step(cancel)
+            self.composition_start = self.focus
+            self.composition_end = self.focus
+            return
+        self.sync_invariants()
+        var was_composing = self.composition.is_composing()
+        if event.kind == ImeEventKind.Preedit and not was_composing:
+            var bounds = self.range()
+            var covered = self.cover_pills(bounds[0], bounds[1])
+            self.composition_start = covered[0]
+            self.composition_end = covered[1]
+        elif event.kind == ImeEventKind.Commit and not was_composing:
+            var bounds = self.range()
+            var covered = self.cover_pills(bounds[0], bounds[1])
+            self.composition_start = covered[0]
+            self.composition_end = covered[1]
+        var effect = self.composition.step(event)
+        if effect.kind == ImeEffectKind.Commit:
+            var clean = self.sanitize(effect.text)
+            self._replace_range_impl(
+                self.composition_start, self.composition_end, clean^, -1, False
+            )
+            self.composition_start = self.focus
+            self.composition_end = self.focus
+        elif effect.kind == ImeEffectKind.Select:
+            self.set_selection(effect.start, effect.end)
+        elif event.kind == ImeEventKind.Cancel or event.kind == ImeEventKind.Disabled:
+            self.composition_start = self.focus
+            self.composition_end = self.focus
+
+    def preedit_text(self) -> Optional[String]:
+        return self.composition.preedit()
+
+    def preedit_cursor(self) -> Optional[Tuple[Int, Int]]:
+        return self.composition.cursor()
+
+    def preedit_clauses(self) -> List[Clause]:
+        return self.composition.clauses()
+
+    def paste_fragment(
+        mut self,
+        var fragment_text: String,
+        var fragment_marks: List[MarkRange],
+        fragment_blocks: List[Block],
+        fragment_soft_breaks: List[Int],
+    ):
+        """Splice parsed rich parts as one undoable edit, shifting existing metadata."""
+        if self.single_line:
+            self.paste(fragment_text)
+            return
+        self.sync_invariants()
+        var bounds = self.range()
+        var covered = self.cover_pills(bounds[0], bounds[1])
+        var a = covered[0]
+        var b = covered[1]
+        var before_text = self.text.copy()
+        var before = self._history_meta()
+        var old_blocks = self.blocks_dense()
+        var old_soft_breaks = self.soft_breaks.copy()
+        var line_start = 0
+        for i in range(min(a, self.text.byte_length())):
+            if self.text.as_bytes()[i] == 10:
+                line_start += 1
+        var removed_lines = count_lines(String(self.text[byte=a:b])) - 1
+        var fragment_lines = count_lines(fragment_text)
+        self._replace_range_impl(a, b, fragment_text, -1, False, False)
+
+        var new_count = count_lines(self.text)
+        var line_delta = fragment_lines - 1 - removed_lines
+        var new_blocks = List[Block]()
+        for line in range(new_count):
+            var block = Block()
+            if line < line_start:
+                if line < len(old_blocks):
+                    block = old_blocks[line]
+            elif line < line_start + fragment_lines and len(fragment_blocks) > 0:
+                var fi = line - line_start
+                if fi < len(fragment_blocks):
+                    block = fragment_blocks[fi]
+            else:
+                var old_line = line - line_delta
+                if old_line >= 0 and old_line < len(old_blocks):
+                    block = old_blocks[old_line]
+            if not self.allows_block(block):
+                block = Block()
+            new_blocks.append(block)
+        self.blocks.set_dense(new_blocks)
+
+        var new_soft = List[Int]()
+        for old_break in old_soft_breaks:
+            if old_break <= line_start:
+                new_soft.append(old_break)
+            elif old_break > line_start + removed_lines:
+                new_soft.append(old_break + line_delta)
+        for frag_break in fragment_soft_breaks:
+            new_soft.append(line_start + frag_break)
+        self.soft_breaks = new_soft^
+
+        for i in range(len(fragment_marks)):
+            ref mark = fragment_marks[i]
+            if mark.start < mark.end:
+                self.marks.append(MarkRange(a + mark.start, a + mark.end, mark.mark.copy()))
+        self.sync_invariants()
+        self.break_history_group()
+        self.record_change(before_text, before, KIND_OTHER)
+
     def _replace_range_impl(
-        mut self, start: Int, end: Int, var replacement: String, caret_after: Int, standalone: Bool
+        mut self,
+        start: Int,
+        end: Int,
+        var replacement: String,
+        caret_after: Int,
+        standalone: Bool,
+        record: Bool = True,
     ):
         self.sync_invariants()
         var a = _floor_char(self.text, min(start, end))
@@ -403,7 +917,8 @@ struct RichEdit(Movable):
         self.sync_invariants()
         if standalone:
             self.break_history_group()
-        self.record_change(before_text, before, KIND_OTHER if standalone else KIND_TEXT)
+        if record:
+            self.record_change(before_text, before, KIND_OTHER if standalone else KIND_TEXT)
 
     def range_intersects_code(self, start: Int, end: Int) -> Bool:
         var a = min(start, end)
@@ -534,6 +1049,28 @@ struct RichEdit(Movable):
         else:
             bits = bits & ~COLOR_MARK_BIT
         self.allowed_marks = Optional[Int](bits)
+        self.sync_invariants()
+
+    def allow_marks(mut self, allowed: List[Mark]):
+        """Keep only listed mark kinds, with Pills always allowed like Rust TextEdit."""
+        var bits = 1 << MARK_PILL
+        for i in range(len(allowed)):
+            bits = bits | (1 << allowed[i].kind)
+        self.allowed_marks = Optional[Int](bits)
+        self.sync_invariants()
+
+    def allow_blocks(mut self, allowed: List[Block]):
+        """Keep only listed block kinds; Paragraph is always retained."""
+        var bits = kind_bit(Block())
+        for block in allowed:
+            bits = bits | kind_bit(block)
+        self.allowed_blocks = Optional[Int](bits)
+        self.sync_invariants()
+
+    def allows_block(self, block: Block) -> Bool:
+        if not self.allowed_blocks:
+            return True
+        return (self.allowed_blocks.value() & kind_bit(block)) != 0
 
     def effective_allowed_marks(self) -> Int:
         return self.allowed_marks.or_else(DEFAULT_ALLOWED_MARKS)
@@ -555,6 +1092,29 @@ struct RichEdit(Movable):
 
     def clear_history(mut self):
         self.history = History()
+        if self.undo_group_depth > 0:
+            self.undo_group_text = self.text.copy()
+            self.undo_group_meta = self._history_meta()
+
+    def begin_undo_group(mut self):
+        if self.undo_group_depth == 0:
+            self.break_history_group()
+            self.undo_group_text = self.text.copy()
+            self.undo_group_meta = self._history_meta()
+        self.undo_group_depth += 1
+
+    def end_undo_group(mut self):
+        if self.undo_group_depth == 0:
+            return
+        self.undo_group_depth -= 1
+        if self.undo_group_depth != 0:
+            return
+        var before_text = self.undo_group_text.copy()
+        var before = self.undo_group_meta.copy()
+        self.undo_group_text = String("")
+        self.undo_group_meta = HistMeta()
+        self.break_history_group()
+        self.record_change(before_text, before, KIND_OTHER)
 
     def _history_meta(self) -> HistMeta:
         var meta = HistMeta()
@@ -569,6 +1129,8 @@ struct RichEdit(Movable):
     def record_change(mut self, before_text: String, before: HistMeta, kind: Int = KIND_OTHER):
         """Record a completed text/attribute edit in the shared 46.9 history value."""
         self.sync_invariants()
+        if self.undo_group_depth > 0:
+            return
         var after = self._history_meta()
         if before_text == self.text and before.same(after):
             return
@@ -596,7 +1158,7 @@ struct RichEdit(Movable):
         self.history.run = RUN_CLOSED
 
     def undo(mut self):
-        if self.secure_mode or len(self.history.undo) == 0:
+        if self.secure_mode or self.undo_group_depth > 0 or len(self.history.undo) == 0:
             return
         var change = self.history.undo.pop()
         if not change.leads_to(self.text, True):
@@ -608,7 +1170,7 @@ struct RichEdit(Movable):
         self.history.redo.append(change^)
 
     def redo(mut self):
-        if self.secure_mode or len(self.history.redo) == 0:
+        if self.secure_mode or self.undo_group_depth > 0 or len(self.history.redo) == 0:
             return
         var change = self.history.redo.pop()
         if not change.leads_to(self.text, False):
@@ -657,6 +1219,8 @@ struct RichEdit(Movable):
 
     def sync_invariants(mut self):
         """Rust sync_invariants for blocks and soft breaks (see the header for what is skipped)."""
+        self.anchor = _floor_char(self.text, self.anchor)
+        self.focus = _floor_char(self.text, self.focus)
         var line_count = count_lines(self.text)
         _ = self.blocks.sync(line_count, self.allowed_blocks, self.text)
         self._sync_soft_breaks(line_count)

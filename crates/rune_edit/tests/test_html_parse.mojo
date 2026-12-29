@@ -150,6 +150,52 @@ def test_style_and_font_colour_need_from_html_with_color() raises:
     assert_equal(len(dropped.marks), 0)
 
 
+def test_html_links_reject_unsafe_schemes_and_keep_supported_urls() raises:
+    var bad = List[String]()
+    bad.append("javascript:alert(1)")
+    bad.append("JaVaScRiPt:alert(1)")
+    bad.append(" javascript:x")
+    bad.append("java\tscript:x")
+    bad.append("java\nscript:x")
+    bad.append("java&#x09;script:x")
+    bad.append("&#106;avascript:x")
+    bad.append("javascript&#58;x")
+    bad.append("javascript&colon;x")
+    bad.append("java&Tab;script:x")
+    bad.append("jav&#x0A;ascript:x")
+    bad.append(String(chr(1)) + String("javascript:x"))
+    bad.append("vbscript:x")
+    bad.append("data:text/html,x")
+    bad.append("file:///etc/passwd")
+    bad.append("blob:https://a.b/x")
+    bad.append("x-app-scheme:do")
+    for href in bad:
+        var edit = from_html(String("<a href=\"") + href + String("\">x</a><a href='") + href + String("'>y</a>"))
+        assert_equal(edit.text, "xy")
+        for i in range(len(edit.marks)):
+            assert_true(edit.marks[i].mark.kind != MARK_LINK)
+
+    var safe = List[String]()
+    safe.append("https://a.b/c?d=1&amp;e=2")
+    safe.append("HTTP://A.B")
+    safe.append("mailto:a@b.c")
+    safe.append("tel:+1555")
+    safe.append("/relative/path")
+    safe.append("#frag")
+    var expected = List[String]()
+    expected.append("https://a.b/c?d=1&e=2")
+    expected.append("HTTP://A.B")
+    expected.append("mailto:a@b.c")
+    expected.append("tel:+1555")
+    expected.append("/relative/path")
+    expected.append("#frag")
+    for i in range(len(safe)):
+        var edit = from_html(String("<a href=\"") + safe[i] + String("\">x</a>"))
+        assert_equal(len(edit.marks), 1)
+        assert_true(edit.marks[0].mark.kind == MARK_LINK)
+        assert_equal(edit.marks[0].mark.value, expected[i])
+
+
 def test_img_import_mapping_alt_normalization_and_context_rules() raises:
     var imports = List[HtmlImageImport]()
     imports.append(HtmlImageImport("https://a.test/a&b.png", "img:1"))

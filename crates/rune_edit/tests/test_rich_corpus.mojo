@@ -20,12 +20,16 @@ from rune_edit.substitutions import (
     smart_dash_match,
 )
 from rune_edit.rich_document import RichEdit
-from rune_edit.html_parse import from_html
-from rune_edit.html_serialize import to_html
+from rune_edit.html_parse import from_html, paste_html, paste_html_with_pills
+from rune_edit.html_serialize import selected_html, selected_html_range, to_html
 from rune_edit.html_export import Block, BlockKind
-from rune_edit.mark_ops import toggle_mark
+from rune_edit.commands import EditCmd, EditCmdKind
+from rune_edit.ime import Clause, ImeEvent, ImeEventKind
+from rune_edit.mark_ops import has_mark, toggle_mark
 from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_STRIKE, MARK_UNDERLINE, Mark, MarkRange, same_marks
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
+from rune_edit.single_line import Key
+from rune_edit.display_rich import display_blocks, display_pills, display_soft_breaks, display_text
 
 
 def _replacements() -> List[TextReplacement]:
@@ -36,6 +40,28 @@ def _replacements() -> List[TextReplacement]:
     t.append(TextReplacement.new("\u00e9", "e"))
     t.append(TextReplacement.new("", "z"))
     return t^
+
+
+def _block_list(block: Block, count: Int) -> List[Block]:
+    var out = List[Block]()
+    for _ in range(count):
+        out.append(block)
+    return out^
+
+
+def _assert_blocks(actual: List[Block], expected: List[Block]) raises:
+    assert_equal(len(actual), len(expected))
+    for i in range(len(actual)):
+        assert_true(actual[i] == expected[i])
+
+
+def _stale_direct_text_edit() -> RichEdit:
+    var edit = from_html("<ul><li><b>bold</b> <a href=\"https://a.b\">item</a></li></ul><pre><code>a\nb</code></pre><p>x<br>y</p>")
+    edit.set_caret(edit.text.byte_length())
+    edit.text = "é🦀"
+    edit.anchor = 1
+    edit.focus = 3
+    return edit^
 
 
 struct RichReplayRng(Movable):
@@ -376,56 +402,36 @@ def test_rich_edit_typed_substitutions_are_standalone_history_steps() raises:
 
 
 def test_random_edits_keep_ranges_blocks_and_soft_breaks_consistent() raises:
-    # Uses the exact source 40-seed, 300-step LCG and operation draw schedule. Since this
-    # value-level port has no key/IME/display dispatcher, key and HTML-paste branches reduce to
-    # their available insert/range primitives; the invariants below are still checked each step.
+    # Uses the exact source 40-seed, 300-step LCG and operation draw schedule. Key, command,
+    # HTML-paste and IME branches go through their integrated RichEdit entry points.
     var pieces = _replay_pieces()
     var colors = [String("#ff0000"), String("#00ff00"), String("#0000ff")]
     for seed in range(40):
         var rng = RichReplayRng(seed)
-        var edit = RichEdit("start bold\nitem").rich_on()
+        var edit = from_html("<p>start <b>bold</b></p><ul><li>item</li></ul>")
         edit.allow_color(True)
-        var initial_blocks = List[Block]()
-        initial_blocks.append(Block(BlockKind.Paragraph, 0))
-        initial_blocks.append(Block(BlockKind.Bullet, 0))
-        edit.set_blocks(initial_blocks)
         var clip = String("")
         var clip_html = String("")
         for step in range(300):
             var op = rng.next(22)
             var shift = rng.next(3) == 0
-            _ = rng.next(4)
+            var alt = rng.next(4) == 0
             if op < 4:
-                edit.insert(pieces[rng.next(10)].copy())
+                edit.key_text(pieces[rng.next(10)].copy())
             elif op == 4:
-                edit.insert(String("\n"))
+                _ = edit.key(Key.Enter, shift, alt)
             elif op == 5:
-                var r = edit.range()
-                if r[0] == r[1] and r[0] > 0:
-                    r = (prev_grapheme_boundary(edit.text, r[0]), r[1])
-                edit.replace_range(r[0], r[1], String(""))
+                _ = edit.key(Key.Backspace, shift, alt)
             elif op == 6:
-                var r = edit.range()
-                if r[0] == r[1] and r[1] < edit.text.byte_length():
-                    r = (r[0], next_grapheme_boundary(edit.text, r[1]))
-                edit.replace_range(r[0], r[1], String(""))
+                _ = edit.key(Key.Delete, shift, alt)
             elif op == 7:
                 var right = rng.next(2) != 0
-                var at = next_grapheme_boundary(edit.text, edit.focus) if right else prev_grapheme_boundary(edit.text, edit.focus)
-                edit.set_selection(edit.anchor if shift else at, at)
+                _ = edit.key(Key.Right if right else Key.Left, shift, alt)
             elif op == 8:
                 var right = rng.next(2) != 0
-                var bytes = edit.text.as_bytes()
-                var at = min(edit.focus, len(bytes))
-                if right:
-                    while at < len(bytes) and bytes[at] != 10:
-                        at += 1
-                else:
-                    while at > 0 and bytes[at - 1] != 10:
-                        at -= 1
-                edit.set_selection(edit.anchor if shift else at, at)
+                _ = edit.key(Key.End if right else Key.Home, shift, alt)
             elif op == 9:
-                edit.insert(String("\t"))
+                _ = edit.key(Key.Tab, shift, alt)
             elif op == 10:
                 var which = rng.next(3)
                 var mark = Mark(MARK_BOLD) if which == 0 else Mark(MARK_ITALIC) if which == 1 else Mark(MARK_UNDERLINE)
@@ -473,18 +479,18 @@ def test_random_edits_keep_ranges_blocks_and_soft_breaks_consistent() raises:
             elif op == 14:
                 var bounds = edit.range()
                 clip = String(edit.text[byte=bounds[0]:bounds[1]])
-                clip_html = clip.copy()
+                clip_html = selected_html(edit)
                 if rng.next(2) == 0:
                     edit.replace_range(bounds[0], bounds[1], String(""))
             elif op == 15:
-                edit.insert(clip.copy())
+                edit.paste(clip.copy())
             elif op == 16:
-                # 46.10 has no paste_html wrapper yet; replay the source plain fallback text.
-                edit.insert(clip_html.copy())
+                paste_html(edit, clip_html.copy(), clip.copy())
             elif op == 17:
                 var piece = pieces[rng.next(6)].copy()
+                edit.ime(ImeEvent.preedit(piece.copy(), None, List[Clause]()))
                 if rng.next(2) == 0:
-                    edit.insert(piece^)
+                    edit.ime(ImeEvent.commit(piece.copy()))
             elif op == 18:
                 var span = edit.text.byte_length() + 2
                 var anchor = rng.next(span)
@@ -500,21 +506,14 @@ def test_random_edits_keep_ranges_blocks_and_soft_breaks_consistent() raises:
                 var caret = rng.next(edit.text.byte_length() + 3)
                 edit.anchor = caret
                 edit.focus = caret
-                edit.insert(String("z"))
+                edit.key_text(String("z"))
             elif op == 20:
-                edit.set_selection(0, edit.text.byte_length())
+                var select_all = EditCmd(EditCmdKind.SelectAll, False)
+                var kill_buffer = String("")
+                _ = edit.apply_command(select_all, kill_buffer)
             else:
                 var down = rng.next(2) != 0
-                var at = edit.focus
-                if down:
-                    while at < edit.text.byte_length() and edit.text.as_bytes()[at] != 10:
-                        at += 1
-                    if at < edit.text.byte_length():
-                        at += 1
-                else:
-                    while at > 0 and edit.text.as_bytes()[at - 1] != 10:
-                        at -= 1
-                edit.set_caret(at)
+                _ = edit.key(Key.Down if down else Key.Up, shift, alt)
             edit.sync_invariants()
             _assert_replay_invariants(edit, "seed " + String(seed) + " step " + String(step) + " op " + String(op))
 
@@ -550,6 +549,135 @@ def test_history_clear_and_soft_break_metadata_restore() raises:
     assert_equal(edit.marks[0].mark.kind, MARK_BOLD)
 
 
+def test_allow_lists_keep_only_supported_marks_and_blocks() raises:
+    var edit = RichEdit("ab\ncd").rich_on()
+    var blocks = List[Block]()
+    blocks.append(Block(BlockKind.Paragraph, 0))
+    blocks.append(Block(BlockKind.Bullet, 0))
+    edit.set_blocks(blocks)
+    var marks = List[MarkRange]()
+    marks.append(MarkRange(0, 1, Mark(MARK_BOLD)))
+    marks.append(MarkRange(1, 2, Mark(MARK_ITALIC)))
+    marks.append(MarkRange(3, 5, Mark(6, String("pill:1"))))
+    edit.set_marks(marks^)
+    var allowed = List[Mark]()
+    allowed.append(Mark(MARK_BOLD))
+    edit.allow_marks(allowed)
+    assert_true(edit.allows_mark(Mark(MARK_BOLD)))
+    assert_true(edit.allows_mark(Mark(6, String(""))))
+    assert_false(edit.allows_mark(Mark(MARK_ITALIC)))
+    assert_equal(len(edit.marks), 2)
+    blocks[0] = Block(BlockKind.Code, 0)
+    edit.set_blocks(blocks)
+    var block_allow = List[Block]()
+    block_allow.append(Block(BlockKind.Quote, 0))
+    edit.allow_blocks(block_allow)
+    assert_true(edit.allows_block(Block()))
+    assert_true(edit.allows_block(Block(BlockKind.Quote, 0)))
+    assert_false(edit.allows_block(Block(BlockKind.Code, 0)))
+    assert_true(edit.blocks_dense()[0] == Block())
+    assert_true(edit.blocks_dense()[1] == Block())
+
+
+def test_nested_undo_groups_coalesce_and_empty_groups_keep_redo() raises:
+    var edit = RichEdit("x").rich_on()
+    edit.insert(String("!"))
+    edit.begin_undo_group()
+    edit.insert(String("a"))
+    edit.begin_undo_group()
+    edit.insert(String("b"))
+    edit.undo()
+    assert_equal(edit.text, "x!ab")
+    edit.end_undo_group()
+    assert_equal(edit.history_len(), (1, 0))
+    edit.end_undo_group()
+    assert_equal(edit.history_len(), (2, 0))
+    edit.undo()
+    assert_equal(edit.text, "x!")
+    assert_equal(edit.history_len(), (1, 1))
+    edit.begin_undo_group()
+    edit.end_undo_group()
+    assert_equal(edit.history_len(), (1, 1))
+    edit.redo()
+    assert_equal(edit.text, "x!ab")
+
+
+def test_html_paste_routes_plain_fallback_code_and_trusted_pills() raises:
+    var plain = RichEdit("")
+    paste_html(plain, "<p>a</p>", "a  b")
+    assert_equal(plain.text, "a  b")
+    assert_equal(plain.history_len(), (1, 0))
+
+    var rich = RichEdit("").rich_on()
+    paste_html(rich, "<p>a  <b>b</b></p>", "a  b")
+    assert_equal(rich.text, "a b")
+    assert_equal(len(rich.marks), 1)
+    assert_equal(rich.marks[0].mark.kind, MARK_BOLD)
+
+    var code = RichEdit("").rich_on()
+    var code_blocks = List[Block]()
+    code_blocks.append(Block(BlockKind.Code, 0))
+    code.set_blocks(code_blocks)
+    paste_html(code, "<p>fn  a()</p><p>b</p>", "fn  a() {\n\tb\n}")
+    assert_equal(code.text, "fn  a() {\n\tb\n}")
+    for block in code.blocks_dense():
+        assert_true(block.kind == BlockKind.Code)
+
+    var outside = RichEdit("").rich_on()
+    var pill_html = "<p><span data-pill=\"agent:1\">@agent</span></p>"
+    paste_html(outside, pill_html, "@agent")
+    assert_equal(len(outside.pills()), 0)
+    var trusted = RichEdit("").rich_on()
+    paste_html_with_pills(trusted, pill_html, "@agent")
+    assert_equal(len(trusted.pills()), 1)
+    assert_equal(trusted.pills()[0][2], "agent:1")
+
+    var source = RichEdit("a @x b").rich_on()
+    source.replace_with_pill(2, 4, String("x:1"), "@x")
+    source.set_selection(0, source.text.byte_length())
+    var copied_html = selected_html(source)
+    var copied_text = String(source.text[byte=0:source.text.byte_length()])
+    assert_equal(copied_html, "<p>a <span data-pill=\"x:1\">@x</span> b</p>")
+    var own_copy = RichEdit("").rich_on()
+    paste_html_with_pills(own_copy, copied_html, copied_text)
+    assert_equal(own_copy.text, "a @x b")
+    assert_equal(own_copy.pills(), [(2, 4, "x:1")])
+    var outside_copy = RichEdit("").rich_on()
+    paste_html(outside_copy, copied_html, copied_text)
+    assert_equal(outside_copy.text, "a @x b")
+    assert_equal(len(outside_copy.pills()), 0)
+
+    var secure_copy = RichEdit("secret")
+    secure_copy.set_secure(True)
+    secure_copy.set_selection(0, secure_copy.text.byte_length())
+    assert_equal(selected_html(secure_copy), "")
+    assert_equal(selected_html_range(secure_copy, 0, 6), "")
+
+    var filtered = RichEdit("").rich_on()
+    var mark_allow = List[Mark]()
+    mark_allow.append(Mark(MARK_BOLD))
+    filtered.allow_marks(mark_allow)
+    var block_allow = List[Block]()
+    block_allow.append(Block(BlockKind.Quote, 0))
+    filtered.allow_blocks(block_allow)
+    paste_html(
+        filtered,
+        "<ul><li><b>b</b> <i>i</i> <u>u</u></li></ul><blockquote>q</blockquote><pre>c</pre>",
+        "",
+    )
+    assert_equal(filtered.text, "b i u\nq\nc")
+    assert_equal(len(filtered.marks), 1)
+    assert_equal(filtered.marks[0].mark.kind, MARK_BOLD)
+    assert_true(filtered.blocks_dense()[1].kind == BlockKind.Quote)
+    assert_true(filtered.blocks_dense()[2].kind == BlockKind.Paragraph)
+
+    var unsupported = RichEdit("").rich_on()
+    unsupported.allow_marks(mark_allow)
+    paste_html(unsupported, "<p><i>a  b</i></p>", "a  b")
+    assert_equal(unsupported.text, "a  b")
+    assert_equal(len(unsupported.marks), 0)
+
+
 def test_pill_selection_snapping_and_direct_text_invalidation() raises:
     var edit = RichEdit("a @agent b").rich_on()
     edit.replace_with_pill(2, 8, String("agent:1"), "@agent")
@@ -563,6 +691,289 @@ def test_pill_selection_snapping_and_direct_text_invalidation() raises:
     assert_equal(len(edit.pills()), 0)
     edit.set_caret(99)
     assert_equal((edit.anchor, edit.focus), (2, 2))
+
+
+def test_rich_keys_and_commands_delete_pills_atomically() raises:
+    var back = RichEdit("left @agent right").rich_on()
+    back.replace_with_pill(5, 11, String("agent:1"), "@agent")
+    back.set_caret(11)
+    _ = back.key(Key.Backspace)
+    assert_equal(back.text, "left  right")
+    assert_equal(len(back.pills()), 0)
+    back.undo()
+    assert_equal(back.text, "left @agent right")
+    assert_equal(len(back.pills()), 1)
+
+    var forward = RichEdit("left @agent right").rich_on()
+    forward.replace_with_pill(5, 11, String("agent:1"), "@agent")
+    forward.set_caret(5)
+    _ = forward.key(Key.Right)
+    assert_equal(forward.focus, 11)
+    forward.set_caret(5)
+    var delete_cmd = EditCmd(EditCmdKind.DeleteForward, False)
+    var kill = String("")
+    _ = forward.apply_command(delete_cmd, kill)
+    assert_equal(forward.text, "left  right")
+    assert_equal(len(forward.pills()), 0)
+
+    var word = RichEdit("one @agent two").rich_on()
+    word.replace_with_pill(4, 10, String("agent:1"), "@agent")
+    word.set_caret(10)
+    var delete_word = EditCmd(EditCmdKind.DeleteWordBackward, False)
+    _ = word.apply_command(delete_word, kill)
+    assert_equal(word.text, "one  two")
+    assert_equal(len(word.pills()), 0)
+
+
+def test_rich_ime_preedit_commit_cancel_and_selection() raises:
+    var edit = RichEdit("before after").rich_on()
+    edit.set_selection(7, 12)
+    var clauses = List[Clause]()
+    clauses.append(Clause.new(0, 3, True))
+    edit.ime(ImeEvent.preedit("候補", None, clauses))
+    assert_equal(edit.text, "before after")
+    assert_equal(edit.range(), (7, 12))
+    edit.ime(ImeEvent.commit("候補"))
+    assert_equal(edit.text, "before 候補")
+    assert_equal(edit.history_len(), (1, 0))
+    edit.undo()
+    assert_equal(edit.text, "before after")
+
+    edit.set_caret(edit.text.byte_length())
+    edit.ime(ImeEvent.preedit("temp", None, List[Clause]()))
+    edit.ime(ImeEvent.information(ImeEventKind.Cancel))
+    assert_equal(edit.text, "before after")
+
+    edit.set_caret(0)
+    edit.ime(ImeEvent.preedit("漢", None, List[Clause]()))
+    edit.ime(ImeEvent.select(1, 3))
+    assert_equal(edit.range(), (1, 3))
+
+    var pill_edit = RichEdit("a @x b").rich_on()
+    pill_edit.replace_with_pill(2, 4, String("x:1"), "@x")
+    pill_edit.anchor = 3
+    pill_edit.focus = 3
+    pill_edit.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    pill_edit.ime(ImeEvent.commit("日本"))
+    assert_equal(pill_edit.text, "a @x日本 b")
+    assert_equal(pill_edit.pills(), [(2, 4, "x:1")])
+
+
+def test_return_continues_code_and_quote_then_exits_empty_line() raises:
+    var code = RichEdit("code").rich_on()
+    var code_blocks = List[Block]()
+    code_blocks.append(Block(BlockKind.Code, 0))
+    code.set_blocks(code_blocks)
+    code.set_caret(code.text.byte_length())
+    _ = code.key(Key.Enter)
+    assert_equal(code.text, "code\n")
+    assert_true(code.blocks_dense()[1].kind == BlockKind.Code)
+    _ = code.key(Key.Enter)
+    assert_equal(code.text, "code\n")
+    assert_true(code.blocks_dense()[1].kind == BlockKind.Paragraph)
+    code.undo()
+    assert_true(code.blocks_dense()[1].kind == BlockKind.Code)
+
+    var quote = RichEdit("quoted").rich_on()
+    quote.set_blocks([Block(BlockKind.Quote, 0)])
+    quote.set_caret(quote.text.byte_length())
+    _ = quote.key(Key.Enter)
+    assert_true(quote.blocks_dense()[1].kind == BlockKind.Quote)
+    _ = quote.key(Key.Enter)
+    assert_true(quote.blocks_dense()[1].kind == BlockKind.Paragraph)
+
+    var plain_line = RichEdit("")
+    plain_line.set_single_line(True)
+    var outcome = plain_line.key(Key.Enter)
+    assert_true(outcome.submit)
+    assert_equal(plain_line.text, "")
+
+
+def test_plain_format_chords_and_shift_return_soft_breaks() raises:
+    var plain = RichEdit("hello")
+    plain.set_selection(0, 5)
+    assert_false(plain.format_chord(98))
+    assert_equal(len(plain.marks), 0)
+    plain.set_caret(5)
+    _ = plain.key(Key.Enter, True)
+    assert_equal(plain.text, "hello\n")
+    assert_equal(len(plain.soft_breaks), 0)
+
+    var rich = RichEdit("hello").rich_on()
+    rich.set_selection(0, 5)
+    assert_true(rich.format_chord(98))
+    assert_equal(rich.marks[0].mark.kind, MARK_BOLD)
+    assert_true(rich.format_chord(105))
+    assert_true(rich.format_chord(117))
+    assert_equal(len(rich.marks), 3)
+    rich.set_caret(5)
+    _ = rich.key(Key.Enter, True)
+    assert_equal(rich.text, "hello\n")
+    assert_equal(rich.soft_breaks, [1])
+
+    var shifted = RichEdit("one\ntwo").rich_on()
+    shifted.set_blocks(_block_list(Block(BlockKind.Bullet, 0), 2))
+    var prior_soft_break = List[Int]()
+    prior_soft_break.append(1)
+    shifted.set_soft_breaks(prior_soft_break)
+    shifted.set_caret(3)
+    _ = shifted.key(Key.Enter, True)
+    assert_equal(shifted.text, "one\n\ntwo")
+    assert_equal(shifted.soft_breaks, [1, 2])
+    _assert_blocks(shifted.blocks_dense(), _block_list(Block(BlockKind.Bullet, 0), 3))
+
+
+def test_code_return_ime_blank_continuation_and_trailing_block_arrows() raises:
+    var edit = RichEdit("").rich_on()
+    edit.set_blocks(_block_list(Block(BlockKind.Code, 0), 1))
+    edit.key_text("let x = 1;")
+    _ = edit.key(Key.Enter)
+    assert_equal(edit.text, "let x = 1;\n")
+    _assert_blocks(edit.blocks_dense(), _block_list(Block(BlockKind.Code, 0), 2))
+    edit.break_history_group()
+    edit.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    _ = edit.key(Key.Enter)
+    assert_equal(edit.text, "let x = 1;\n")
+    assert_true(Bool(edit.preedit_text()))
+    edit.ime(ImeEvent.commit("日"))
+    assert_equal(edit.text, "let x = 1;\n日")
+    _assert_blocks(edit.blocks_dense(), _block_list(Block(BlockKind.Code, 0), 2))
+    edit.undo()
+    assert_equal(edit.text, "let x = 1;\n")
+
+    var middle = RichEdit.from_parts(
+        "a\n\nb", List[MarkRange](),
+        _block_list(Block(BlockKind.Code, 0), 3),
+    )
+    middle.set_caret(2)
+    _ = middle.key(Key.Enter)
+    assert_equal(middle.text, "a\n\n\nb")
+    _assert_blocks(middle.blocks_dense(), _block_list(Block(BlockKind.Code, 0), 4))
+
+    for kind in [BlockKind.Code, BlockKind.Quote]:
+        for key in [Key.Right, Key.Down]:
+            var trailing = RichEdit.from_parts(
+                "x\ny", List[MarkRange](), _block_list(Block(kind, 0), 2)
+            )
+            trailing.set_caret(trailing.text.byte_length())
+            _ = trailing.key(key)
+            assert_equal(trailing.text, "x\ny\n")
+            var expected_blocks = _block_list(Block(kind, 0), 2)
+            expected_blocks.append(Block())
+            _assert_blocks(
+                trailing.blocks_dense(),
+                expected_blocks,
+            )
+            trailing.undo()
+            assert_equal(trailing.text, "x\ny")
+
+
+def test_list_tab_levels_and_grouped_paste_history() raises:
+    var list_edit = RichEdit("a").rich_on()
+    list_edit.set_blocks(_block_list(Block(BlockKind.Bullet, 0), 1))
+    for _ in range(10):
+        _ = list_edit.key(Key.Tab)
+    _assert_blocks(list_edit.blocks_dense(), _block_list(Block(BlockKind.Bullet, 3), 1))
+    for _ in range(3):
+        _ = list_edit.key(Key.Tab, True)
+    _assert_blocks(list_edit.blocks_dense(), _block_list(Block(BlockKind.Bullet, 0), 1))
+    _ = list_edit.key(Key.Tab, True)
+    _assert_blocks(list_edit.blocks_dense(), _block_list(Block(BlockKind.Paragraph, 0), 1))
+    list_edit.set_blocks(_block_list(Block(BlockKind.Code, 0), 1))
+    list_edit.set_caret(1)
+    _ = list_edit.key(Key.Tab)
+    assert_equal(list_edit.text, "a\t")
+
+    var grouped = RichEdit("").rich_on()
+    var group_soft_breaks = List[Int]()
+    group_soft_breaks.append(1)
+    grouped.begin_undo_group()
+    paste_html(grouped, "<p><b>one</b></p>", "one")
+    grouped.insert(String("\ntwo"))
+    grouped.set_soft_breaks(group_soft_breaks)
+    grouped.end_undo_group()
+    assert_equal(grouped.history_len(), (1, 0))
+    grouped.undo()
+    assert_equal(grouped.text, "")
+    assert_equal(len(grouped.marks), 0)
+    assert_equal(len(grouped.soft_breaks), 0)
+    grouped.redo()
+    assert_equal(grouped.text, "one\ntwo")
+    assert_equal(grouped.soft_breaks, [1])
+    assert_equal(len(grouped.marks), 1)
+
+    var clear_group = RichEdit("base").rich_on()
+    clear_group.begin_undo_group()
+    clear_group.insert(String("drop"))
+    clear_group.clear_history()
+    clear_group.end_undo_group()
+    assert_equal(clear_group.text, "basedrop")
+    assert_equal(clear_group.history_len(), (0, 0))
+    clear_group.begin_undo_group()
+    clear_group.insert(String("-keep"))
+    clear_group.clear_history()
+    clear_group.insert(String("-after"))
+    clear_group.end_undo_group()
+    assert_equal(clear_group.history_len(), (1, 0))
+    clear_group.undo()
+    assert_equal(clear_group.text, "basedrop-keep")
+
+    var ime_group = RichEdit("x").rich_on()
+    ime_group.set_caret(1)
+    ime_group.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    ime_group.begin_undo_group()
+    ime_group.ime(ImeEvent.commit("日本"))
+    ime_group.end_undo_group()
+    assert_equal(ime_group.text, "x日本")
+    assert_equal(ime_group.history_len(), (1, 0))
+    ime_group.undo()
+    assert_equal(ime_group.text, "x")
+    ime_group.ime(ImeEvent.preedit("a", None, List[Clause]()))
+    ime_group.begin_undo_group()
+    ime_group.undo()
+    ime_group.end_undo_group()
+    assert_true(Bool(ime_group.preedit_text()))
+
+
+def test_direct_text_assignment_stays_safe_for_rich_access_and_input() raises:
+    var inspect = _stale_direct_text_edit()
+    assert_equal(inspect.range(), (0, 2))
+    _ = inspect.pills()
+    _ = to_html(inspect)
+    _ = selected_html(inspect)
+    _ = display_text(inspect)
+    _ = display_pills(inspect)
+    _ = display_soft_breaks(inspect)
+    _ = display_blocks(inspect)
+    _ = has_mark(inspect, Mark(MARK_BOLD))
+    _ = inspect.key(Key.Left)
+    _assert_replay_invariants(inspect, "stale text + left")
+
+    var typed = _stale_direct_text_edit()
+    typed.key_text("z")
+    _assert_replay_invariants(typed, "stale text + typing")
+
+    var deleted = _stale_direct_text_edit()
+    _ = deleted.key(Key.Backspace)
+    _assert_replay_invariants(deleted, "stale text + backspace")
+
+    var entered = _stale_direct_text_edit()
+    _ = entered.key(Key.Enter)
+    _assert_replay_invariants(entered, "stale text + return")
+
+    var composed = _stale_direct_text_edit()
+    composed.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    composed.ime(ImeEvent.commit("日"))
+    _assert_replay_invariants(composed, "stale text + ime")
+
+    var pasted = _stale_direct_text_edit()
+    paste_html(pasted, "<i>p</i>", "p")
+    _assert_replay_invariants(pasted, "stale text + paste")
+
+    var marked = _stale_direct_text_edit()
+    _ = marked.format_chord(105)
+    marked.set_blocks(_block_list(Block(BlockKind.Quote, 0), 3))
+    _assert_replay_invariants(marked, "stale text + mark/block")
 
 
 def test_html_browser_notes_slack_docs_and_pills_round_trip() raises:
