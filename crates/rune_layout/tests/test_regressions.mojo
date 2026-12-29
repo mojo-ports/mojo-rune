@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
 
-Ported: 13 of 16: p1_01 (hide and unhide clears descendant caches and restores grandchildren), p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+Ported: 14 of 16: p2_04 (detailed grid info item lines are one-based), p1_01 (hide and unhide clears descendant caches and restores grandchildren), p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
 fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
 nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
 p1_08 (scroll cull bails out on conflicting flex-basis and relative inset; nested list_top), p1_09 (block content-box
@@ -13,11 +13,10 @@ Deviation: p1_08 leaves use the testkit `add_node` convention (sync index = key)
 
 Not ported (reason):
   - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
-  - p2_04_detailed_grid_info_...: needs `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
   - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
     no unwinding.
 """
-from std.testing import assert_false, assert_true, TestSuite
+from std.testing import assert_equal, assert_false, assert_true, TestSuite
 from rune_layout.geom import Line, asz_max_content
 from rune_layout.length import GridTrack, GridPlacement
 from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow, AlignItems, AlignItemsKeyword
@@ -406,6 +405,34 @@ def test_p2_03_uniform_grid_shrink_recomputes_overflow_bounds() raises:
     # Cell 1 is at x=100..130, y=0..15; cell 0 is at x=0..40, y=0..20.
     approx(st.content_size(root2).width, 130)
     approx(st.content_size(root2).height, 20)
+
+
+def test_p2_04_detailed_grid_info_item_lines_are_one_based() raises:
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var s = LayoutStyle.rune_base(FlexDirection.Row)
+    s.set_grid_place(0, 1, 0, 2)
+    var c = add_leaf(st, 2, s^)
+    var gs = fixed_style(200, 100)
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((Float32(100), Float32(0)))
+    cols.append((Float32(100), Float32(0)))
+    gs.set_grid_columns(cols)
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(40), Float32(0)))
+    rows.append((Float32(60), Float32(0)))
+    gs.set_grid_rows(rows)
+    var root = add_node(st, 1, gs^, kids(c))
+    st.finish_flatten()
+    compute_layout(st, root, asz_max_content())
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    var item = info.value().items[0]
+    assert_equal(Int(item.row_start), 1)
+    assert_equal(Int(item.row_end), 3)
+    assert_equal(Int(item.column_start), 1)
+    assert_equal(Int(item.column_end), 2)
 
 
 def main() raises:
