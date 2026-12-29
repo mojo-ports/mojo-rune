@@ -5,6 +5,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 from rune_text.engine.breaker.align import IsolateCursor, apply_line_l1, slice_advance
 from rune_text.engine.breaker.mod import BreakParams, BreakReason, BreakerScratch, BrokenParagraph, LineConstraint, PendingItem
 from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph, ShapedRare, ShapedRun
+from rune_text.engine.spans import SpanStyleMetrics
 from rune_text.engine.unicode import Whitespace
 from rune_text.engine.breaker.step import break_lines
 from rune_text_types.engine_types import BidiLevel
@@ -189,6 +190,111 @@ def test_isolate_cursor_non_monotonic_backward_and_empty_queries() raises:
         var items = List[PendingItem]()
         items.append(PendingItem.Text(0, 0, UInt32(ends[step]), BidiLevel(0)))
         assert_equal(cursor.has_unclosed(events, items), expected[step])
+
+
+def test_nested_unclosed_isolate_and_mixed_direction_line_reset() raises:
+    var shaped = ShapedParagraph(4, BidiLevel(0), False)
+    shaped.clusters.append(
+        ShapedCluster.new(0, 1, 1.0, 0, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(1, 1, 1.0, 1, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(2, 1, 1.0, 2, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(3, 1, 1.0, 3, 1, True, Whitespace.Space, False, False, False, True)
+    )
+    shaped.runs.append(
+        ShapedRun(0, 2, 0, 2, 0, 2, 0, 0, 12.0, 2.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0)
+    )
+    shaped.runs.append(
+        ShapedRun(2, 4, 2, 4, 2, 4, 0, 0, 12.0, 2.0, 0.0, 0, 0, 0, BidiLevel(1), False, 0)
+    )
+    shaped.run_style_indices.append(0)
+    shaped.run_style_indices.append(0)
+    shaped.isolate_events.append((UInt32(0), Int8(-1)))
+    shaped.isolate_events.append((UInt32(1), Int8(1)))
+    shaped.isolate_events.append((UInt32(2), Int8(1)))
+    shaped.isolate_events.append((UInt32(3), Int8(-1)))
+
+    var cursor = IsolateCursor()
+    var wrapped: List[PendingItem] = [
+        PendingItem.Text(0, 0, 2, BidiLevel(0)),
+        PendingItem.Text(1, 2, 4, BidiLevel(1)),
+    ]
+    assert_true(apply_line_l1(shaped, wrapped, BidiLevel(0), True, cursor))
+    assert_equal(len(wrapped), 2)
+    match wrapped[1]:
+        case PendingItem.Text(_, _, _, level):
+            assert_true(level == BidiLevel(1))
+        case _:
+            assert_true(False, "expected RTL text to remain inside the nested unclosed isolate")
+
+    # Explicit line ends apply L1 even when the isolate remains open; only its trailing space resets.
+    var explicit: List[PendingItem] = [
+        PendingItem.Text(0, 0, 2, BidiLevel(0)),
+        PendingItem.Text(1, 2, 4, BidiLevel(1)),
+    ]
+    assert_true(apply_line_l1(shaped, explicit, BidiLevel(0), False, cursor))
+    assert_equal(len(explicit), 3)
+    match explicit[1]:
+        case PendingItem.Text(_, start, end, level):
+            assert_equal(start, 2)
+            assert_equal(end, 3)
+            assert_true(level == BidiLevel(1))
+        case _:
+            assert_true(False, "expected RTL content before trailing whitespace")
+    match explicit[2]:
+        case PendingItem.Text(_, start, end, level):
+            assert_equal(start, 3)
+            assert_equal(end, 4)
+            assert_true(level == BidiLevel(0))
+        case _:
+            assert_true(False, "expected trailing whitespace reset to paragraph level")
+
+
+def test_multi_span_run_emits_ordered_style_slices() raises:
+    var shaped = ShapedParagraph(4, BidiLevel(0), False)
+    for idx in range(4):
+        shaped.clusters.append(
+            ShapedCluster.new(
+                UInt32(idx), 1, 1.0, UInt32(idx), 1, True, Whitespace.None_,
+                False, False, False, True,
+            )
+        )
+    shaped.runs.append(
+        ShapedRun(0, 4, 0, 4, 0, 4, 0, 0, 12.0, 4.0, 0.0, 0, 0, 0, BidiLevel(0), False, 1)
+    )
+    shaped.run_style_indices.append(0)
+    shaped.span_metrics.append(SpanStyleMetrics.default())
+    shaped.span_metrics.append(SpanStyleMetrics.default())
+    var rare = ShapedRare()
+    rare.cluster_style_indices.append(0)
+    rare.cluster_style_indices.append(1)
+    rare.cluster_style_indices.append(1)
+    rare.cluster_style_indices.append(0)
+    shaped.rare = Optional[ShapedRare](rare^)
+
+    var broken = BrokenParagraph.empty()
+    var scratch = BreakerScratch()
+    broken.rebreak_into(shaped^, BreakParams.default(), scratch)
+    assert_equal(len(broken.lines), 1)
+    assert_equal(len(broken.items), 3)
+    assert_equal(len(broken.glyph_slices), 3)
+    assert_equal(broken.glyph_slices[0].cluster_start, UInt32(0))
+    assert_equal(broken.glyph_slices[0].cluster_end, UInt32(1))
+    assert_equal(broken.glyph_slices[1].cluster_start, UInt32(1))
+    assert_equal(broken.glyph_slices[1].cluster_end, UInt32(3))
+    assert_equal(broken.glyph_slices[2].cluster_start, UInt32(3))
+    assert_equal(broken.glyph_slices[2].cluster_end, UInt32(4))
+    assert_equal(broken.items[0].advance, 1.0)
+    assert_equal(broken.items[1].advance, 2.0)
+    assert_equal(broken.items[2].advance, 1.0)
+    assert_equal(broken.items[0].kind_and_meta & 0x00FF_FFFF, UInt32(0))
+    assert_equal(broken.items[1].kind_and_meta & 0x00FF_FFFF, UInt32(1))
+    assert_equal(broken.items[2].kind_and_meta & 0x00FF_FFFF, UInt32(0))
 
 
 def test_char_cap_keeps_intact_ligature_atom_advance() raises:
