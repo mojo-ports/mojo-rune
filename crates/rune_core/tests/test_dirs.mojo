@@ -1,11 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/dirs_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Ports 4 of the 6 tests of dirs_tests.rs (macOS branch). Not ported: the two tests that round-trip
-# the process-wide Android directory store (`android_dir_store_round_trips_...` and
-# `set_android_dirs_if_unset_...`), because the store is not ported (see dirs.mojo).
+# Ports the macOS folder tests and both Android directory-store tests from dirs_tests.rs. The
+# process-wide Rust store is an explicit caller-owned AndroidDirs value in this port.
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_core.dirs import (
     AppDirs,
+    AndroidDirs,
     Bases,
     ROOT_ENV,
     config_base,
@@ -99,6 +99,59 @@ def test_app_dirs_resolves_for_the_current_platform() raises:
     assert_equal(dirs.downloads().value(), "/h/Downloads")
     assert_equal(dirs.home().value(), "/h")
     assert_equal(config_base(_env(["HOME"], ["/h"])).value(), "/h/Library/Application Support")
+
+
+def test_android_dir_store_round_trips_independent_slots() raises:
+    var dirs = AndroidDirs()
+    assert_true(not dirs.files())
+    assert_true(not dirs.cache())
+    assert_true(not dirs.home())
+    assert_false(dirs.is_set())
+    assert_true(dirs.set_files(Optional[String](_ABS_FILES)))
+    assert_true(dirs.set_cache(Optional[String](_ABS_CACHE)))
+    assert_true(dirs.set_home(Optional[String]("/data/user/0/com.example")))
+    assert_equal(dirs.files().value(), _ABS_FILES)
+    assert_equal(dirs.cache().value(), _ABS_CACHE)
+    assert_equal(dirs.home().value(), "/data/user/0/com.example")
+    var app = dirs.app("com.example.notes").value()
+    assert_equal(app.data(), _ABS_FILES + "/data/com.example.notes")
+    assert_equal(app.cache(), _ABS_CACHE + "/com.example.notes")
+
+
+def test_android_dir_store_validates_atomic_updates_and_fills_unset_slots() raises:
+    var dirs = AndroidDirs()
+    assert_false(dirs.set_files(Optional[String]("relative/files")))
+    assert_false(dirs.set_cache(Optional[String](String("/cache\u0000bad"))))
+    assert_true(dirs.set_files(Optional[String](_ABS_FILES)))
+
+    # The host bootstrap fills missing slots independently and returns only a newly installed cache.
+    assert_equal(
+        dirs.set_if_unset(
+            Optional[String]("/ignored/files"),
+            Optional[String](_ABS_CACHE),
+            Optional[String]("/data/user/0/com.example"),
+        ).value(),
+        _ABS_CACHE,
+    )
+    assert_equal(dirs.files().value(), _ABS_FILES)
+    assert_equal(dirs.cache().value(), _ABS_CACHE)
+    assert_equal(dirs.home().value(), "/data/user/0/com.example")
+    assert_true(not dirs.set_if_unset(Optional[String]("/other/files"), Optional[String]("/other/cache"), None))
+    assert_equal(dirs.files().value(), _ABS_FILES)
+    assert_equal(dirs.cache().value(), _ABS_CACHE)
+
+    # set_dirs is transactional: one invalid field leaves every stored slot untouched.
+    assert_false(dirs.set_dirs(Optional[String]("relative"), Optional[String]("/new/cache"), None))
+    assert_equal(dirs.files().value(), _ABS_FILES)
+    assert_equal(dirs.cache().value(), _ABS_CACHE)
+    assert_true(dirs.set_dirs(Optional[String]("/new/files"), Optional[String]("/new/cache"), None))
+    assert_equal(dirs.files().value(), "/new/files")
+    assert_equal(dirs.cache().value(), "/new/cache")
+    assert_true(not dirs.home())
+    dirs.clear()
+    assert_false(dirs.is_set())
+    assert_true(not dirs.files())
+    assert_true(not dirs.cache())
 
 
 def main() raises:

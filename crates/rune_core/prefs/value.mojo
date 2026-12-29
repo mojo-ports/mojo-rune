@@ -1,12 +1,12 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/prefs/value.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Typed JSON conversions for `Prefs`, and the sorted entry list that backs a `Prefs` store.
+"""Typed JSON conversions for Prefs, and the sorted entry list that backs a Prefs store.
 
-Upstream uses the traits `ToPrefsValue` / `FromPrefsValue`. Mojo 1.3 cannot add trait conformance to
-builtin types (Int64, Bool, String), so the conversions are plain functions: `encode_*` returns a
-`rune_json.Value`, `decode_*` returns `None` on a shape or range mismatch. `prefs/mod.mojo` exposes
-one typed `set_*` / `get_*` pair per type. Not ported: `Option`, lists, maps, tuples and `char`
-(generic containers); their upstream tests are named in the part's State.
+Upstream uses ToPrefsValue / FromPrefsValue traits. Mojo 1.3 cannot add trait conformance to builtin
+types, so scalar conversions are explicit functions. Container adapters use rune_json.Value and
+cover optional values, string lists, String-to-u8 maps, JSON values and the audited nested Placement
+tuple. A new arbitrary builtin type still needs an explicit adapter; generic trait dispatch is not
+available.
 """
 
 from std.collections import Optional
@@ -242,3 +242,217 @@ def write_map_compact(values: PrefsEntries) raises -> String:
 def write_map_pretty(values: PrefsEntries) raises -> String:
     """A pretty-printed JSON object in sorted key order."""
     return to_string_pretty(Value.object(values.keys.copy(), values.vals.copy()))
+
+
+def encode_optional_value(value: Optional[Value]) -> Value:
+    """Encodes an optional JSON value; None is JSON null."""
+    if not value:
+        return Value.null()
+    return value.value().copy()
+
+
+def decode_optional_value(value: Value) -> Optional[Value]:
+    """Decodes a JSON value as optional; JSON null maps to None."""
+    if value.is_null():
+        return None
+    return Optional[Value](value.copy())
+
+
+def encode_values(values: List[Value]) -> Value:
+    """Encodes a list of arbitrary JSON values as a JSON array."""
+    var items = List[Value]()
+    for item in values:
+        items.append(item.copy())
+    return Value.array(items^)
+
+
+def decode_values(value: Value) -> Optional[List[Value]]:
+    """Decodes only a JSON array, copying its elements into a list."""
+    if not value.is_array():
+        return None
+    var out = List[Value]()
+    for item in value.items:
+        out.append(item.copy())
+    return Optional[List[Value]](out^)
+
+
+def encode_entries(values: PrefsEntries) -> Value:
+    """Encodes sorted unique Prefs entries as a JSON object."""
+    return Value.object(values.keys.copy(), values.vals.copy())
+
+
+def decode_entries(value: Value) -> Optional[PrefsEntries]:
+    """Decodes a JSON object into sorted unique entries; duplicate keys keep the last value."""
+    if not value.is_object():
+        return None
+    return Optional[PrefsEntries](PrefsEntries.from_entries(value.keys, value.items))
+
+
+def encode_pair(first: Value, second: Value) -> Value:
+    """Encodes a two-item tuple as the JSON array used by the upstream conversion."""
+    var items = List[Value]()
+    items.append(first.copy())
+    items.append(second.copy())
+    return Value.array(items^)
+
+
+def decode_pair(value: Value) -> Optional[Tuple[Value, Value]]:
+    """Decodes a JSON array of exactly two items as a tuple."""
+    if not value.is_array() or len(value.items) != 2:
+        return None
+    return Optional[Tuple[Value, Value]]((value.items[0].copy(), value.items[1].copy()))
+
+
+def encode_strings(values: List[String]) -> Value:
+    """Encodes Vec<String> as a JSON array."""
+    var items = List[Value]()
+    for value in values:
+        items.append(Value.string(value))
+    return Value.array(items^)
+
+
+def decode_strings(value: Value) -> Optional[List[String]]:
+    """Decodes a JSON array only when every element is a string."""
+    if not value.is_array():
+        return None
+    var out = List[String]()
+    for item in value.items:
+        var text = decode_string(item)
+        if not text:
+            return None
+        out.append(text.value())
+    return Optional[List[String]](out^)
+
+
+def encode_string_u8_map(values: Dict[String, UInt8]) -> Value:
+    """Encodes a String-to-u8 map in sorted key order."""
+    var entries = PrefsEntries()
+    for item in values.items():
+        entries.insert(item.key, Value.int(Int64(item.value)))
+    return encode_entries(entries)
+
+
+def decode_string_u8_map(value: Value) -> Optional[Dict[String, UInt8]]:
+    """Decodes a String-to-u8 map; wrong shapes and values outside 0..255 fail."""
+    var entries = decode_entries(value)
+    if not entries:
+        return None
+    var out = Dict[String, UInt8]()
+    for i in range(len(entries.value().keys)):
+        var decoded = decode_u8(entries.value().vals[i])
+        if not decoded:
+            return None
+        out[entries.value().keys[i]] = decoded.value()
+    return Optional[Dict[String, UInt8]](out^)
+
+
+def encode_optional_u32(value: Optional[UInt32]) -> Value:
+    """Encodes Option<u32> as a JSON integer or null."""
+    if not value:
+        return Value.null()
+    return Value.int(Int64(value.value()))
+
+
+def decode_optional_u32(value: Value) -> Tuple[Bool, Optional[UInt32]]:
+    """Returns (valid, value); JSON null is valid None and a bad number is invalid."""
+    if value.is_null():
+        return (True, None)
+    var decoded = decode_u32(value)
+    if not decoded:
+        return (False, None)
+    return (True, decoded)
+
+
+def encode_placement(
+    value: Tuple[
+        Tuple[Int32, Int32],
+        Tuple[UInt32, UInt32],
+        Float64,
+        Bool,
+        Bool,
+        Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]],
+    ]
+) raises -> Value:
+    """Encodes the nested Placement tuple used by prefs conversion parity tests."""
+    var fields = List[Value]()
+    fields.append(encode_pair(Value.int(Int64(value[0][0])), Value.int(Int64(value[0][1]))))
+    fields.append(encode_pair(encode_u64(UInt64(value[1][0])), encode_u64(UInt64(value[1][1]))))
+    fields.append(encode_f64(value[2]))
+    fields.append(Value.boolean(value[3]))
+    fields.append(Value.boolean(value[4]))
+    if value[5]:
+        var rect = value[5].value()
+        var rect_fields = List[Value]()
+        rect_fields.append(encode_pair(Value.int(Int64(rect[0][0])), Value.int(Int64(rect[0][1]))))
+        rect_fields.append(encode_pair(encode_u64(UInt64(rect[1][0])), encode_u64(UInt64(rect[1][1]))))
+        fields.append(Value.array(rect_fields^))
+    else:
+        fields.append(Value.null())
+    return Value.array(fields^)
+
+
+def decode_placement(
+    value: Value,
+) -> Optional[
+    Tuple[
+        Tuple[Int32, Int32],
+        Tuple[UInt32, UInt32],
+        Float64,
+        Bool,
+        Bool,
+        Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]],
+    ]
+]:
+    """Decodes the nested Placement tuple, rejecting any shape or numeric range mismatch."""
+    if not value.is_array() or len(value.items) != 6:
+        return None
+    var pos = decode_pair(value.items[0])
+    var size = decode_pair(value.items[1])
+    var scale = decode_f64(value.items[2])
+    var required = decode_bool(value.items[3])
+    var enabled = decode_bool(value.items[4])
+    if not pos or not size or not scale or not required or not enabled:
+        return None
+    var x = decode_i32(pos.value()[0])
+    var y = decode_i32(pos.value()[1])
+    var width = decode_u32(size.value()[0])
+    var height = decode_u32(size.value()[1])
+    if not x or not y or not width or not height:
+        return None
+    var rect: Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]] = None
+    var rect_value = value.items[5].copy()
+    if not rect_value.is_null():
+        if not rect_value.is_array() or len(rect_value.items) != 2:
+            return None
+        var rect_pos = decode_pair(rect_value.items[0])
+        var rect_size = decode_pair(rect_value.items[1])
+        if not rect_pos or not rect_size:
+            return None
+        var rx = decode_i32(rect_pos.value()[0])
+        var ry = decode_i32(rect_pos.value()[1])
+        var rw = decode_u32(rect_size.value()[0])
+        var rh = decode_u32(rect_size.value()[1])
+        if not rx or not ry or not rw or not rh:
+            return None
+        rect = Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]](
+            ((rx.value(), ry.value()), (rw.value(), rh.value()))
+        )
+    return Optional[
+        Tuple[
+            Tuple[Int32, Int32],
+            Tuple[UInt32, UInt32],
+            Float64,
+            Bool,
+            Bool,
+            Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]],
+        ]
+    ](
+        (
+            (x.value(), y.value()),
+            (width.value(), height.value()),
+            scale.value(),
+            required.value(),
+            enabled.value(),
+            rect,
+        )
+    )

@@ -1,18 +1,16 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/prefs.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""A small store for an app's settings (JSON in the platform config directory).
+"""A small store for an app's settings (JSON in a platform config directory or string store).
 
-Native file backend only, on macOS. Ported here: `Prefs.memory`, `Prefs.at` (a JSON file),
-`Prefs.open` (config directory from `RUNE_PREFS_DIR`, then `RUNE_DIRS_ROOT`, then `HOME`), typed
-`set_*`/`get_*` pairs, `remove`, `clear`, `reload`, `contains`, and the advisory `flock` sibling lock
-(`prefs.json.lock`). Every change re-reads the file under the write lock, applies only its key,
-and rewrites the file through a temp file and rename. A file that doesn't parse is moved to
-`prefs.json.bad` and the store starts empty.
+The native file backend uses an advisory flock sibling lock (prefs.json.lock); every change
+re-reads the file under that lock, applies only its key, and rewrites through a temp file and
+rename. A file that does not parse is moved to prefs.json.bad. The portable StringStore backend
+uses a caller-owned value and the same per-app JSON key.
 
-Not ported in this part (named in the part's State): the web `localStorage` backend and its
-`StringStore` (prefs/store.rs, part 57.12), `storage.rs` (navigator.storage, 57.12), and the
-`Prefs::in_store` constructor those tests use. Errors are `PrefsError` values, not `Result`: the
-setters return `Optional[PrefsError]` (None = saved).
+Ported backends are memory, a native file, and a caller-owned StringStore value bound through Keyed.
+The latter models local-storage key semantics without the unavailable wasm localStorage API or a
+trait object. Errors are PrefsError values, not Result: setters return Optional[PrefsError].
+Generic Rust conversion traits are represented by scalar helpers and explicit JSON-container APIs.
 """
 
 from std.collections import Optional
@@ -22,9 +20,18 @@ from rune_core.env import var_
 from rune_core.fs import rename_replace, write_atomic, create_dir_all
 from rune_core.prefs.value import (
     PrefsEntries,
+    contains_non_finite,
+    decode_entries,
+    decode_pair,
+    decode_optional_value,
+    decode_values,
     decode_bool,
     decode_f32,
     decode_f64,
+    decode_optional_u32,
+    decode_placement,
+    decode_string_u8_map,
+    decode_strings,
     decode_i16,
     decode_i32,
     decode_i64,
@@ -34,15 +41,25 @@ from rune_core.prefs.value import (
     decode_u32,
     decode_u64,
     decode_u8,
+    encode_entries,
+    encode_pair,
+    encode_optional_value,
+    encode_values,
     encode_bool,
     encode_f32,
     encode_f64,
+    encode_optional_u32,
+    encode_placement,
+    encode_string_u8_map,
+    encode_strings,
     encode_i64,
     encode_string,
     encode_u64,
     parse_map_bytes,
+    write_map_compact,
     write_map_pretty,
 )
+from rune_core.prefs.store import Keyed, StringStore
 from rune_json.value import Value
 
 comptime FILE = "prefs.json"
@@ -54,6 +71,7 @@ comptime ERR_IO = 3
 
 comptime BACKEND_MEMORY = 0
 comptime BACKEND_FILE = 1
+comptime BACKEND_STORE = 2
 
 comptime _O_RDONLY: Int32 = 0
 comptime _O_RDWR: Int32 = 2
@@ -337,6 +355,7 @@ struct Prefs(Copyable, Movable):
     var values: PrefsEntries
     var backend: Int
     var file_path: String
+    var keyed: Keyed
     var storage_blocked: Bool
     var last_save_ok_: Bool
 
@@ -344,6 +363,7 @@ struct Prefs(Copyable, Movable):
         self.values = values.copy()
         self.backend = backend
         self.file_path = file_path
+        self.keyed = Keyed(StringStore(), "")
         self.storage_blocked = False
         self.last_save_ok_ = True
 
@@ -378,11 +398,31 @@ struct Prefs(Copyable, Movable):
         """Settings that live only as long as this value."""
         return Prefs(PrefsEntries(), BACKEND_MEMORY, "")
 
+    @staticmethod
+    def in_store(app_id: String, var store: StringStore) -> Prefs:
+        """Settings stored as one JSON entry in the supplied owned StringStore value."""
+        var keyed = Keyed(store^, app_id)
+        var loaded = keyed.try_load()
+        var prefs = Prefs(loaded, BACKEND_STORE, "")
+        prefs.keyed = keyed^
+        return prefs^
+
     def path(self) -> Optional[String]:
         """The file this store saves to, if it has one."""
         if self.backend == BACKEND_FILE:
             return Optional[String](self.file_path)
         return None
+
+    def store_snapshot(self) -> StringStore:
+        """Returns the owned StringStore value for an explicit handoff to another handle."""
+        return self.keyed.snapshot()
+
+    def reload_from_store(mut self, var store: StringStore) -> Bool:
+        """Installs a refreshed owned store snapshot and reloads its app entry."""
+        if self.backend != BACKEND_STORE:
+            return False
+        self.keyed.replace_store(store^)
+        return self.reload()
 
     def is_persistent(self) -> Bool:
         return self.backend != BACKEND_MEMORY and not self.storage_blocked
@@ -405,12 +445,25 @@ struct Prefs(Copyable, Movable):
         if self.backend == BACKEND_MEMORY:
             _ = op.apply(self.values)
             res = None
+        elif self.backend == BACKEND_STORE:
+            var changed = op.apply(self.values)
+            if changed:
+                try:
+                    self.keyed.set(write_map_compact(self.values))
+                    res = None
+                except e:
+                    res = PrefsError(ERR_SERIALIZE, String(e))
+            else:
+                res = None
         else:
             res = _mutate_file(self.file_path, self.values, op)
         self._record(res)
         return res
 
     def _set_value(mut self, key: String, var value: Value) -> Optional[PrefsError]:
+        if contains_non_finite(value):
+            self.last_save_ok_ = False
+            return PrefsError(ERR_SERIALIZE, "JSON number is not finite (NaN or infinity)")
         return self._mutate(Mutation(True, key, value^))
 
     def set_bool(mut self, key: String, value: Bool) -> Optional[PrefsError]:
@@ -439,6 +492,111 @@ struct Prefs(Copyable, Movable):
     def set_string(mut self, key: String, value: String) -> Optional[PrefsError]:
         return self._set_value(key, encode_string(value))
 
+    def set_value(mut self, key: String, var value: Value) -> Optional[PrefsError]:
+        """Stores any rune_json.Value, including nested containers."""
+        return self._set_value(key, value^)
+
+    def get_value(self, key: String) -> Optional[Value]:
+        return self.values.get(key)
+
+    def set_optional_value(mut self, key: String, value: Optional[Value]) -> Optional[PrefsError]:
+        return self._set_value(key, encode_optional_value(value))
+
+    def get_optional_value(self, key: String) -> Tuple[Bool, Optional[Value]]:
+        var value = self.values.get(key)
+        if not value:
+            return (False, None)
+        return (True, decode_optional_value(value.value()))
+
+    def set_array(mut self, key: String, values: List[Value]) -> Optional[PrefsError]:
+        return self._set_value(key, encode_values(values))
+
+    def get_array(self, key: String) -> Optional[List[Value]]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_values(value.value())
+
+    def set_object(mut self, key: String, entries: PrefsEntries) -> Optional[PrefsError]:
+        return self._set_value(key, encode_entries(entries))
+
+    def get_object(self, key: String) -> Optional[PrefsEntries]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_entries(value.value())
+
+    def set_pair(mut self, key: String, first: Value, second: Value) -> Optional[PrefsError]:
+        return self._set_value(key, encode_pair(first, second))
+
+    def get_pair(self, key: String) -> Optional[Tuple[Value, Value]]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_pair(value.value())
+
+    def set_strings(mut self, key: String, values: List[String]) -> Optional[PrefsError]:
+        return self._set_value(key, encode_strings(values))
+
+    def get_strings(self, key: String) -> Optional[List[String]]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_strings(value.value())
+
+    def set_u8_map(mut self, key: String, values: Dict[String, UInt8]) -> Optional[PrefsError]:
+        return self._set_value(key, encode_string_u8_map(values))
+
+    def get_u8_map(self, key: String) -> Optional[Dict[String, UInt8]]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_string_u8_map(value.value())
+
+    def set_optional_u32(mut self, key: String, value: Optional[UInt32]) -> Optional[PrefsError]:
+        return self._set_value(key, encode_optional_u32(value))
+
+    def get_optional_u32(self, key: String) -> Tuple[Bool, Optional[UInt32]]:
+        var value = self.values.get(key)
+        if not value:
+            return (False, None)
+        return decode_optional_u32(value.value())
+
+    def set_placement(
+        mut self,
+        key: String,
+        value: Tuple[
+            Tuple[Int32, Int32],
+            Tuple[UInt32, UInt32],
+            Float64,
+            Bool,
+            Bool,
+            Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]],
+        ],
+    ) -> Optional[PrefsError]:
+        try:
+            return self._set_value(key, encode_placement(value))
+        except e:
+            self.last_save_ok_ = False
+            return PrefsError(ERR_SERIALIZE, String(e))
+
+    def get_placement(
+        self, key: String
+    ) -> Optional[
+        Tuple[
+            Tuple[Int32, Int32],
+            Tuple[UInt32, UInt32],
+            Float64,
+            Bool,
+            Bool,
+            Optional[Tuple[Tuple[Int32, Int32], Tuple[UInt32, UInt32]]],
+        ]
+    ]:
+        var value = self.values.get(key)
+        if not value:
+            return None
+        return decode_placement(value.value())
+
     def remove(mut self, key: String) -> Optional[PrefsError]:
         return self._mutate(Mutation(False, key, Value()))
 
@@ -447,14 +605,22 @@ struct Prefs(Copyable, Movable):
         var res: Optional[PrefsError] = None
         if self.backend == BACKEND_FILE:
             res = _clear_file(self.file_path, self.values)
+        elif self.backend == BACKEND_STORE:
+            self.keyed.clear()
         self._record(res)
         return res
 
     def reload(mut self) -> Bool:
-        """Reloads from the backing file; True when a value changed."""
+        """Reloads from the backing file or string store; True when a value changed."""
         if self.backend == BACKEND_MEMORY:
             return False
         try:
+            if self.backend == BACKEND_STORE:
+                var fresh = self.keyed.try_load()
+                var changed = not _entries_equal(fresh, self.values)
+                self.values = fresh.copy()
+                self._record(None)
+                return changed
             var got = _try_load_shared(self.file_path)
             self.storage_blocked = False
             var fresh = PrefsEntries()

@@ -2,10 +2,9 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Ports the 2 storage tests of prefs_storage_tests.rs: storage_estimate_parses_valid_and_rejects_malformed_counts
 # and durable_storage_helpers_return_none_on_non_browser_targets.
-# Deferred: js_storage_errors_classify_quota_blocked_and_other (needs prefs/store.rs classifiers and web_storage.rs, not ported);
-# native_disk_full_io_errors_classify_as_quota_exceeded (needs classify_io_error, not ported);
-# is_persistent_flips_on_blocked_storage_but_not_on_quota_failure and open_time_storage_blocked_retains_store_surfaces_errors_and_recovers
-# (need the MemStore StringStore backend and Prefs::in_store, not ported).
+# Deferred: browser storage error classifiers and navigator.storage are wasm-only; file-system quota
+# error classification needs native error mapping. Caller-owned StringStore behavior is tested in
+# test_prefs_store.mojo, but it has no injected blocked/quota failure mode.
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_core.prefs.storage import (
     StorageEstimate,

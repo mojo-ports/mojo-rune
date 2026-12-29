@@ -1,18 +1,125 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/prefs/store.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Prefs kept as one JSON entry in a string key-value store (the web's `localStorage`).
+"""Owned string-store values and the per-app key used by the Prefs store backend.
 
-Partly ported. Ported: `key(app_id)`, the entry name `rune.prefs.<app id>`.
-Not ported (named in the part's State): the `StringStore` trait and `Keyed` holder (upstream stores a
-`Box<dyn StringStore>`, and Mojo 1.3 has no trait objects), `try_load`/`save`/`clear` over it, the
-`classify_*` error helpers (they need `prefs/web_storage.rs`, not ported), and `LocalStorage`
-(wasm32 only, no native equivalent).
+Mojo 1.3 cannot hold an upstream Box<dyn StringStore>, so this port uses a concrete, copyable
+StringStore value. Passing it into Prefs transfers an owned snapshot; callers can take a snapshot
+back from Prefs, modify it, and install that value in another Prefs handle.
 """
 
+from std.collections import Optional
 from rune_core.dirs import sanitize
+from rune_core.prefs.value import PrefsEntries, parse_map_str
 
 
 def key(app_id: String) -> String:
-    """The key an app's settings sit under: `rune.prefs.<app id>`, the id cleaned as a folder name
-    would be so it matches the native store's folder."""
+    """The key an app's settings sit under: rune.prefs.<sanitized app id>."""
     return "rune.prefs." + sanitize(app_id)
+
+
+struct StringStore(Copyable, Defaultable):
+    """A small deterministic in-memory implementation of the upstream StringStore interface."""
+
+    var keys: List[String]
+    var values: List[String]
+
+    def __init__(out self):
+        self.keys = List[String]()
+        self.values = List[String]()
+
+    def len(self) -> Int:
+        return len(self.keys)
+
+    def is_empty(self) -> Bool:
+        return len(self.keys) == 0
+
+    def _index_of(self, name: String) -> Int:
+        var lo = 0
+        var hi = len(self.keys)
+        while lo < hi:
+            var mid = (lo + hi) // 2
+            if self.keys[mid] == name:
+                return mid
+            if self.keys[mid] < name:
+                lo = mid + 1
+            else:
+                hi = mid
+        return -lo - 1
+
+    def contains(self, name: String) -> Bool:
+        return self._index_of(name) >= 0
+
+    def get(self, name: String) -> Optional[String]:
+        var i = self._index_of(name)
+        if i < 0:
+            return None
+        return Optional[String](self.values[i])
+
+    def set(mut self, name: String, value: String):
+        var i = self._index_of(name)
+        if i >= 0:
+            self.values[i] = value
+            return
+        var at = -i - 1
+        self.keys.insert(at, name)
+        self.values.insert(at, value)
+
+    def remove(mut self, name: String) -> Optional[String]:
+        var i = self._index_of(name)
+        if i < 0:
+            return None
+        var old = self.values[i]
+        _ = self.keys.pop(i)
+        _ = self.values.pop(i)
+        return Optional[String](old)
+
+    def clear(mut self):
+        self.keys = List[String]()
+        self.values = List[String]()
+
+
+struct Keyed(Copyable, Movable):
+    """One StringStore entry bound to the same sanitized per-app key as native Prefs."""
+
+    var store: StringStore
+    var name: String
+
+    def __init__(out self, var store: StringStore, app_id: String):
+        self.store = store^
+        self.name = key(app_id)
+
+    def entry_key(self) -> String:
+        return self.name
+
+    def get(self) -> Optional[String]:
+        return self.store.get(self.name)
+
+    def try_load(mut self) -> PrefsEntries:
+        """Loads this entry or quarantines malformed JSON to the sibling .bad key."""
+        var raw = self.get()
+        if not raw:
+            return PrefsEntries()
+        var parsed = parse_map_str(raw.value())
+        if parsed:
+            return parsed.value().copy()
+        self.store.set(self.name + ".bad", raw.value())
+        _ = self.store.remove(self.name)
+        return PrefsEntries()
+
+    def set(mut self, value: String):
+        self.store.set(self.name, value)
+
+    def remove(mut self) -> Optional[String]:
+        return self.store.remove(self.name)
+
+    def clear(mut self):
+        var raw = self.get()
+        if raw and not parse_map_str(raw.value()):
+            self.store.set(self.name + ".bad", raw.value())
+        self.store.set(self.name, "{}")
+
+    def snapshot(self) -> StringStore:
+        return self.store.copy()
+
+    def replace_store(mut self, var store: StringStore):
+        self.store = store^

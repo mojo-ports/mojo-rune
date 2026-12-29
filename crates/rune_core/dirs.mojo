@@ -8,8 +8,9 @@ Differences from upstream (see the part's State):
 - The environment is a `Dict[String, String]` passed in, not a closure (Mojo 1.3 has no closures).
   `AppDirs.new` fills the dict from the process environment for the keys it reads.
 - Paths are `String`s; `Path` accessors return `String`, `Option<&Path>` returns `Optional[String]`.
-- The Android directory store (`ANDROID_DIRS`, a process-wide `RwLock`) is not ported: Mojo 1.3 has
-  no process-wide mutable state here. `validate_android_dir` and `Bases.android` are pure and are ported.
+- The Android directory store is a caller-owned `AndroidDirs` value because Mojo 1.3 does not
+  expose this module's process-wide mutable singleton. It keeps independent path setters, an atomic
+  three-path setter, clear, and upstream set-if-unset behavior.
 - `sanitize` lives here (upstream: `prefs::sanitize`) so that `prefs` can import `dirs` without a cycle.
 """
 
@@ -85,6 +86,127 @@ def validate_android_dir(path: String) -> Optional[String]:
     if not path.startswith("/"):
         return None
     return Optional[String](path)
+
+
+struct AndroidDirs(Copyable, ImplicitlyCopyable):
+    """Caller-owned value form of upstream's Android directory store.
+
+    Independent setters replace a single slot; set_dirs validates the whole update before changing
+    any slot. set_if_unset fills missing slots independently and returns only a newly stored cache
+    path, matching the native host bootstrap behavior. No process-global state is used.
+    """
+
+    var files_: Optional[String]
+    var cache_: Optional[String]
+    var home_: Optional[String]
+
+    def __init__(out self):
+        self.files_ = None
+        self.cache_ = None
+        self.home_ = None
+
+    def is_set(self) -> Bool:
+        return Bool(self.files_) or Bool(self.cache_) or Bool(self.home_)
+
+    def set_files(mut self, value: Optional[String]) -> Bool:
+        if value:
+            var valid = validate_android_dir(value.value())
+            if not valid:
+                return False
+            self.files_ = valid
+        else:
+            self.files_ = None
+        return True
+
+    def set_cache(mut self, value: Optional[String]) -> Bool:
+        if value:
+            var valid = validate_android_dir(value.value())
+            if not valid:
+                return False
+            self.cache_ = valid
+        else:
+            self.cache_ = None
+        return True
+
+    def set_home(mut self, value: Optional[String]) -> Bool:
+        if value:
+            var valid = validate_android_dir(value.value())
+            if not valid:
+                return False
+            self.home_ = valid
+        else:
+            self.home_ = None
+        return True
+
+    def set_dirs(
+        mut self,
+        files: Optional[String],
+        cache: Optional[String],
+        home: Optional[String],
+    ) -> Bool:
+        var next_files: Optional[String] = None
+        var next_cache: Optional[String] = None
+        var next_home: Optional[String] = None
+        if files:
+            next_files = validate_android_dir(files.value())
+            if not next_files:
+                return False
+        if cache:
+            next_cache = validate_android_dir(cache.value())
+            if not next_cache:
+                return False
+        if home:
+            next_home = validate_android_dir(home.value())
+            if not next_home:
+                return False
+        self.files_ = next_files
+        self.cache_ = next_cache
+        self.home_ = next_home
+        return True
+
+    def set_if_unset(
+        mut self,
+        files: Optional[String],
+        cache: Optional[String],
+        home: Optional[String],
+    ) -> Optional[String]:
+        if files and not self.files_:
+            _ = self.set_files(files)
+        var installed_cache: Optional[String] = None
+        if cache and not self.cache_:
+            var valid_cache = validate_android_dir(cache.value())
+            if valid_cache:
+                self.cache_ = valid_cache
+                installed_cache = valid_cache
+        if home:
+            if not self.home_:
+                _ = self.set_home(home)
+        return installed_cache
+
+    def clear(mut self):
+        self.files_ = None
+        self.cache_ = None
+        self.home_ = None
+
+    def files(self) -> Optional[String]:
+        return self.files_.copy()
+
+    def cache(self) -> Optional[String]:
+        return self.cache_.copy()
+
+    def home(self) -> Optional[String]:
+        return self.home_.copy()
+
+    def bases(self) -> Optional[Bases]:
+        if not self.files_ or not self.cache_:
+            return None
+        return Bases.android(self.files_, self.cache_, self.home_)
+
+    def app(self, app_id: String) -> Optional[AppDirs]:
+        var resolved = self.bases()
+        if not resolved:
+            return None
+        return Optional[AppDirs](resolved.value().app(app_id))
 
 
 struct Place(Copyable, ImplicitlyCopyable, Movable):

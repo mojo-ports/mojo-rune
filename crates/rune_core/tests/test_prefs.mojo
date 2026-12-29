@@ -1,11 +1,8 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/prefs_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Ports the file and memory tests of prefs_tests.rs that need no string store. Deferred (not
-# ported here): the store-backed tests (`Prefs::in_store`, MemStore, prefs/store.rs, 57.12),
-# `concurrent_writers_do_not_clobber_temp_files` and `prefs_cross_threads` (threads),
-# `remove_clears_stale_siblings_when_backing_store_disappears` (its store half),
-# `prefs_value_conversions_*` and `prefs_nested_maps_*` (tuples, Vec and maps are not ported). `values_round_trip_through_the_file`
-# is partial: the tuple and Vec cases are not ported.
+# Ports file and memory tests of prefs_tests.rs. Store-backed tests are in test_prefs_store.mojo,
+# while the portable value and container cases are in test_prefs_fast.mojo. Threaded concurrent file
+# writer tests remain excluded because this suite uses the native synchronous lock path.
 from std.ffi import external_call
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_core.dirs import sanitize, xdg_config_home
