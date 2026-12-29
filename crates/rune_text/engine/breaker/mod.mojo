@@ -6,6 +6,8 @@ from std.collections import List
 from std.sys import size_of
 from rune_text.bidi import reorder_visual
 from rune_text.engine.breaker.align import (
+    TotalFitConfig,
+    TotalFitScratch,
     IsolateCursor,
     align_lines,
     apply_line_l1,
@@ -291,9 +293,12 @@ struct BreakParams(Movable):
     var y_frac: Float64
     var line_gaps: List[Tuple[Int, Float64]]
     var line_boxes: List[Tuple[Int, Int, Float32, Float32]]
+    var line_constraints: List[Tuple[Int, Int, LineConstraint]]
     var first_indent: Float32
     var hanging_indent: Float32
     var wrap_anywhere: Bool
+    var total_fit_text: Optional[String]
+    var total_fit: Optional[TotalFitConfig]
 
     def __init__(out self):
         self.max_width = None
@@ -302,9 +307,12 @@ struct BreakParams(Movable):
         self.y_frac = 0.0
         self.line_gaps = List[Tuple[Int, Float64]]()
         self.line_boxes = List[Tuple[Int, Int, Float32, Float32]]()
+        self.line_constraints = List[Tuple[Int, Int, LineConstraint]]()
         self.first_indent = 0.0
         self.hanging_indent = 0.0
         self.wrap_anywhere = False
+        self.total_fit_text = None
+        self.total_fit = None
 
     @staticmethod
     def default() -> BreakParams:
@@ -772,16 +780,19 @@ struct LineSink(Movable):
 struct BreakerScratch(Movable):
     var raw_items: List[PendingItem]
     var sub_slices: List[Tuple[UInt32, UInt32, UInt32]]
+    var total_fit: TotalFitScratch
     var inline_bytes: List[UInt32]
 
     def __init__(out self):
         self.raw_items = List[PendingItem]()
         self.sub_slices = List[Tuple[UInt32, UInt32, UInt32]]()
+        self.total_fit = TotalFitScratch()
         self.inline_bytes = List[UInt32]()
 
     def clear_and_shrink(mut self):
         self.raw_items.clear()
         self.sub_slices.clear()
+        self.total_fit.clear()
         self.inline_bytes.clear()
 
 

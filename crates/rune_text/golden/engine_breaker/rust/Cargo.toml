@@ -1,0 +1,9 @@
+[package]
+name = "rune-text-breaker-golden"
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+rune-text = { path = "../../../../../upstream/src/crates/rune-text", default-features = false, features = ["text-full"] }

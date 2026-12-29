@@ -1,0 +1,10 @@
+greedy|0|Regular|1084227584|0|3
+greedy|1|None|1082130432|3|5
+total-fit|0|Regular|1084227584|0|3
+total-fit|1|None|1082130432|3|5
+char-cap|0|Emergency|1073741824|0|2
+char-cap|1|Emergency|1073741824|2|4
+char-cap|2|Emergency|1073741824|4|6
+explicit|0|Explicit|1036831949|0|2
+explicit|1|Explicit|0|2|3
+explicit|2|None|0|3|3

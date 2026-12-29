@@ -3,7 +3,7 @@
 """Greedy width-dependent line breaking over shaped runs and clusters."""
 
 from std.collections import List
-from rune_text.engine.breaker.align import align_lines
+from rune_text.engine.breaker.align import FitLine, align_lines, plan_total_fit_vec
 from rune_text.engine.breaker.mod import (
     BreakParams,
     BreakerCursor,
@@ -11,9 +11,10 @@ from rune_text.engine.breaker.mod import (
     LineConstraint,
     LineSink,
 )
-from rune_text.engine.shaped.mod import LogicalItem, ShapedParagraph
+from rune_text.engine.shaped.mod import LogicalItem, ShapedInlineBox, ShapedParagraph
 from rune_text.engine.unicode import Whitespace
 from rune_text_types.engine_types import BreakReason, InlineBoxKind
+from rune_text_types.engine_types import Alignment
 
 
 def _is_horizontal_ws(ws: Whitespace) -> Bool:
@@ -168,7 +169,15 @@ def _next_break_at_index(
     return (False, False, False)
 
 
-def _constraint(params: BreakParams, paragraph_idx: Int, line_idx: Int) -> LineConstraint:
+def _constraint(
+    params: BreakParams,
+    paragraph_idx: Int,
+    line_idx: Int,
+    fit_plan: List[Tuple[Tuple[Int, Int], FitLine]],
+) -> LineConstraint:
+    for entry in params.line_constraints:
+        if entry[0] == paragraph_idx and entry[1] == line_idx:
+            return entry[2]
     var indent = Float32(0.0)
     if paragraph_idx == 0 and line_idx == 0:
         indent = params.first_indent
@@ -176,6 +185,7 @@ def _constraint(params: BreakParams, paragraph_idx: Int, line_idx: Int) -> LineC
         indent = params.hanging_indent
     var line_x = Float32(0.0)
     var break_max = Float32(3.4028234663852886e38)
+    var align_width: Optional[Float32] = None
     if params.max_width:
         break_max = params.max_width.value()
     for box in params.line_boxes:
@@ -183,7 +193,12 @@ def _constraint(params: BreakParams, paragraph_idx: Int, line_idx: Int) -> LineC
             line_x = box[2]
             break_max = box[3]
             break
-    return LineConstraint(line_x, break_max, None, indent, None)
+    for entry in fit_plan:
+        if entry[0][0] == paragraph_idx and entry[0][1] == line_idx:
+            break_max = entry[1].cap + indent
+            align_width = Optional[Float32](entry[1].width + indent)
+            break
+    return LineConstraint(line_x, break_max, align_width, indent, None)
 
 
 def _consume_cluster(
@@ -217,11 +232,32 @@ def _consume_cluster(
     cur.cluster_idx = UInt32(cluster_end)
 
 
+def _consume_inline_box(mut cur: BreakerCursor, shaped_box: ShapedInlineBox, width: Float32):
+    cur.x += width
+    cur.flags |= 1
+    cur.max_over = max(cur.max_over, shaped_box.ascent + shaped_box.baseline_offset)
+    cur.max_under = max(cur.max_under, shaped_box.descent - shaped_box.baseline_offset)
+    cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
+    cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
+    cur.item_idx += 1
+
+
 def break_lines(
     shaped: ShapedParagraph,
     params: BreakParams,
     mut scratch: BreakerScratch,
 ) -> LineSink:
+    var fit_plan = List[Tuple[Tuple[Int, Int], FitLine]]()
+    if params.total_fit and params.total_fit_text:
+        fit_plan = plan_total_fit_vec(
+            shaped,
+            StringSpan(params.total_fit_text.value()),
+            params.total_fit.value(),
+            params.max_width,
+            params.first_indent,
+            params.hanging_indent,
+            scratch.total_fit,
+        )
     var sink = LineSink(params.y_frac)
     var cur = BreakerCursor()
     cur.reset_for_line(shaped)
@@ -229,8 +265,9 @@ def break_lines(
     var start_cluster = UInt32(0)
     var paragraph_idx = 0
     var line_idx = 0
+    var line_chars = UInt32(0)
     var available = Float32(3.4028234663852886e38)
-    var constraint = _constraint(params, paragraph_idx, line_idx)
+    var constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
     if params.max_width:
         available = constraint.break_max - constraint.indent
     var soft_break: Optional[BreakerCursor] = None
@@ -270,7 +307,7 @@ def break_lines(
                     and overflow_wrap_at_index and not next_hangs_ws
                 )
                 var recorded_transparent_break = False
-                if cur.x != 0.0 and cur.text_wrap():
+                if not constraint.char_cap and cur.x != 0.0 and cur.text_wrap():
                     if can_break_before:
                         soft_break = Optional[BreakerCursor](cur)
                         if transparent:
@@ -279,14 +316,29 @@ def break_lines(
                         emergency_break = Optional[BreakerCursor](cur)
                         recorded_transparent_break = True
                 var next_x = cur.x + box.width
-                if not cur.text_wrap() or next_x <= available or (transparent and box.width == 0.0):
-                    cur.x = next_x
-                    cur.flags |= 1
-                    cur.max_over = max(cur.max_over, shaped_box.ascent + shaped_box.baseline_offset)
-                    cur.max_under = max(cur.max_under, shaped_box.descent - shaped_box.baseline_offset)
-                    cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
-                    cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
-                    cur.item_idx += 1
+                var char_ok = True
+                if constraint.char_cap:
+                    char_ok = line_chars < constraint.char_cap.value()
+                var fits = char_ok if constraint.char_cap else (
+                    not cur.text_wrap() or next_x <= available or (transparent and box.width == 0.0)
+                )
+                if fits:
+                    _consume_inline_box(cur, shaped_box, box.width)
+                    if constraint.char_cap:
+                        line_chars += 1
+                        if line_chars >= constraint.char_cap.value():
+                            sink.commit(
+                                shaped, cur, start_item, start_cluster, BreakReason.Emergency,
+                                constraint.line_x, constraint.break_max, constraint.indent,
+                                constraint.align_width, scratch, params.line_gaps,
+                            )
+                            line_idx += 1
+                            line_chars = 0
+                            constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
+                            available = constraint.break_max - constraint.indent
+                            soft_break = None
+                            emergency_break = None
+                            continue
                     if box.keep_with_next:
                         cur.set_no_break_after(True)
                     elif transparent:
@@ -296,6 +348,27 @@ def break_lines(
                         cur.set_no_break_after(False)
                         if cur.text_wrap() and not keep_prev.at(shaped, cur.item_idx, 0):
                             soft_break = Optional[BreakerCursor](cur)
+                elif constraint.char_cap:
+                    if cur.x == 0.0:
+                        _consume_inline_box(cur, shaped_box, box.width)
+                        line_chars += 1
+                        sink.commit(
+                            shaped, cur, start_item, start_cluster, BreakReason.Emergency,
+                            constraint.line_x, constraint.break_max, constraint.indent,
+                            constraint.align_width, scratch, params.line_gaps,
+                        )
+                    else:
+                        sink.commit(
+                            shaped, cur, start_item, start_cluster, BreakReason.Regular,
+                            constraint.line_x, constraint.break_max, constraint.indent,
+                            constraint.align_width, scratch, params.line_gaps,
+                        )
+                    line_idx += 1
+                    line_chars = 0
+                    constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
+                    available = constraint.break_max - constraint.indent
+                    soft_break = None
+                    emergency_break = None
                 elif soft_break:
                     cur = soft_break.value()
                     emergency_break = None
@@ -305,7 +378,8 @@ def break_lines(
                         constraint.align_width, scratch, params.line_gaps,
                     )
                     line_idx += 1
-                    constraint = _constraint(params, paragraph_idx, line_idx)
+                    line_chars = 0
+                    constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
                     available = constraint.break_max - constraint.indent
                     soft_break = None
                 elif emergency_break:
@@ -316,17 +390,12 @@ def break_lines(
                         constraint.align_width, scratch, params.line_gaps,
                     )
                     line_idx += 1
-                    constraint = _constraint(params, paragraph_idx, line_idx)
+                    line_chars = 0
+                    constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
                     available = constraint.break_max - constraint.indent
                     emergency_break = None
                 else:
-                    cur.x = next_x
-                    cur.flags |= 1
-                    cur.max_over = max(cur.max_over, shaped_box.ascent + shaped_box.baseline_offset)
-                    cur.max_under = max(cur.max_under, shaped_box.descent - shaped_box.baseline_offset)
-                    cur.content_over = max(cur.content_over, shaped_box.ascent + shaped_box.baseline_offset)
-                    cur.content_under = max(cur.content_under, shaped_box.descent - shaped_box.baseline_offset)
-                    cur.item_idx += 1
+                    _consume_inline_box(cur, shaped_box, box.width)
                     if box.keep_with_next:
                         cur.set_no_break_after(True)
                     elif transparent:
@@ -356,7 +425,11 @@ def break_lines(
                     cur.set_text_wrap(shaped.span_text_wrap(style_idx))
                     var overflow_wrap = params.wrap_anywhere or shaped.span_overflow_wrap(style_idx)
                     if whitespace == Whitespace.Newline:
-                        _consume_cluster(cur, shaped, run_idx, cluster_idx, cluster_end, has_zero_keep_next)
+                        if style_idx != cur.last_style_idx:
+                            cur.add_span_box(shaped, style_idx)
+                            cur.last_style_idx = style_idx
+                        cur.flags |= 1
+                        cur.cluster_idx = UInt32(cluster_end)
                         if cluster_end >= Int(run.cluster_end):
                             cur.item_idx += 1
                         sink.commit(
@@ -366,7 +439,8 @@ def break_lines(
                         )
                         line_idx = 0
                         paragraph_idx += 1
-                        constraint = _constraint(params, paragraph_idx, line_idx)
+                        line_chars = 0
+                        constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
                         available = constraint.break_max - constraint.indent
                         soft_break = None
                         emergency_break = None
@@ -374,6 +448,29 @@ def break_lines(
                         broke = True
                         break
                     trailing_explicit = False
+                    if constraint.char_cap:
+                        var atom_clusters = UInt32(cluster_end - cluster_idx)
+                        _consume_cluster(
+                            cur, shaped, run_idx, cluster_idx, cluster_end, has_zero_keep_next
+                        )
+                        line_chars += atom_clusters
+                        if line_chars >= constraint.char_cap.value():
+                            if cur.cluster_idx >= run.cluster_end:
+                                cur.item_idx += 1
+                            sink.commit(
+                                shaped, cur, start_item, start_cluster, BreakReason.Emergency,
+                                constraint.line_x, constraint.break_max, constraint.indent,
+                                constraint.align_width, scratch, params.line_gaps,
+                            )
+                            line_idx += 1
+                            line_chars = 0
+                            constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
+                            available = constraint.break_max - constraint.indent
+                            soft_break = None
+                            emergency_break = None
+                            broke = True
+                            break
+                        continue
                     var byte_range = shaped.cluster_byte_range(cluster_idx)
                     var suppress_before = False
                     if _is_horizontal_ws(whitespace) and keep_prev.at(shaped, cur.item_idx, UInt32(cluster_idx)):
@@ -408,7 +505,8 @@ def break_lines(
                             constraint.align_width, scratch, params.line_gaps,
                         )
                         line_idx += 1
-                        constraint = _constraint(params, paragraph_idx, line_idx)
+                        line_chars = 0
+                        constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
                         available = constraint.break_max - constraint.indent
                         soft_break = None
                         broke = True
@@ -421,7 +519,8 @@ def break_lines(
                             constraint.align_width, scratch, params.line_gaps,
                         )
                         line_idx += 1
-                        constraint = _constraint(params, paragraph_idx, line_idx)
+                        line_chars = 0
+                        constraint = _constraint(params, paragraph_idx, line_idx, fit_plan)
                         available = constraint.break_max - constraint.indent
                         emergency_break = None
                         broke = True
@@ -452,8 +551,17 @@ def break_lines(
             hanging = extra.hanging_advance
         width = max(width, x0 + indent + line.advance - hanging)
         full_width = max(full_width, x0 + indent + line.advance)
+    if not params.max_width:
+        for extra_idx in range(len(sink.line_extras)):
+            if sink.line_extras[extra_idx].inline_max_coord >= Float32(3.4028234663852886e38) * 0.5:
+                sink.line_extras[extra_idx].inline_max_coord = (
+                    sink.line_extras[extra_idx].inline_min_coord + width
+                )
     var align_width = params.max_width.value() if params.max_width else width
-    align_lines(shaped, sink.lines, sink.line_extras, align_width, params.alignment, params.alignment_options)
+    var alignment_options = params.alignment_options
+    if len(fit_plan) > 0:
+        alignment_options.last_line_alignment = Optional[Alignment](Alignment.Justify)
+    align_lines(shaped, sink.lines, sink.line_extras, align_width, params.alignment, alignment_options)
     sink.width = width
     sink.full_width = full_width
     return sink^
