@@ -3,8 +3,9 @@
 """Synchronous task-idle schedule state for the later task-pool port.
 
 This module keeps the upstream idle intervals and `Tidy` transition logic as caller-owned values.
-The worker pool, queues, reply channels, callbacks and future executor are in later Step 57 parts;
-Mojo 1.3 has no Future/Waker protocol or runtime closures with which to reproduce `block_on`.
+The worker pool, callbacks and future executor remain outside this explicit-state port; queue and one-shot
+reply state are in `queue.mojo` and `reply.mojo`. Mojo 1.3 has no thread-safe Future/Waker protocol or
+runtime closures with which to reproduce `block_on`.
 Timestamps and intervals are unsigned nanoseconds from the caller's monotonic clock.
 """
 
