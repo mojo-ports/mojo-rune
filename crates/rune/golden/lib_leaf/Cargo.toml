@@ -1,0 +1,15 @@
+[package]
+name = "lib-leaf-golden"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "lib-leaf-golden"
+path = "golden_rust.rs"
+
+[dependencies]
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+rune-motion = { path = "../../../../upstream/src/crates/rune-motion" }
+rune-shape = { path = "../../../../upstream/src/crates/rune-shape" }
+
+[workspace]

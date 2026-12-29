@@ -2,11 +2,34 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Golden driver: prints the same lines as golden_rust.rs, through the rune.lib facade."""
 from std.math import floor
-from rune.lib import Color, hex, oklch, rubber_band, rubber_band_with, rubber_band_clamp, FlingRule, fling_commits, Spring
+from rune.lib import (
+    Color,
+    hex,
+    oklch,
+    rubber_band,
+    rubber_band_with,
+    rubber_band_clamp,
+    FlingRule,
+    fling_commits,
+    Spring,
+    VelocityTracker,
+    Transition,
+    Shape,
+    LineCap,
+)
+from rune_motion.value import F32
 
 
 def q(x: Float32) -> Int:
     return Int(floor(Float64(x) * 1000000.0 + 0.5))
+
+
+def cap_name(c: LineCap) -> String:
+    if c == LineCap.Butt:
+        return "Butt"
+    if c == LineCap.Round:
+        return "Round"
+    return "Square"
 
 
 def main():
@@ -45,3 +68,23 @@ def main():
     var s = Spring(0.5, 0.2)
     print("spring omega = " + String(q(s.omega())))
     print("spring zeta = " + String(q(s.zeta())))
+    var vt = VelocityTracker[F32]()
+    var s0 = F32()
+    var s1 = F32()
+    s1.v = 10.0
+    var s2 = F32()
+    s2.v = 30.0
+    vt.add(0.0, s0)
+    vt.add(0.1, s1)
+    vt.add(0.2, s2)
+    print("velocity_tracker = " + String(q(vt.velocity().v)))
+    var tr = Transition.opacity()
+    print(
+        "transition insertion_opacity = " + String(q(tr.insertion.opacity)) + " removal_opacity = "
+        + String(q(tr.removal.opacity)) + " pop_layout = " + ("true" if tr.pop_layout else "false")
+    )
+    var sh = Shape.new().rect(SIMD[DType.float32, 4](0.0, 0.0, 10.0, 5.0), Color.srgb(0x3B63FB)).line(
+        SIMD[DType.float32, 2](0.0, 0.0), SIMD[DType.float32, 2](10.0, 0.0), 2.0, LineCap.Butt, Color.BLACK()
+    )
+    print("shape ops = " + String(len(sh.ops)))
+    print("line_cap = " + cap_name(LineCap.Square))

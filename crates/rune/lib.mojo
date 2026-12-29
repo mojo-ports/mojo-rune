@@ -7,11 +7,12 @@
 # Ported re-exports (leaf crates only): rune_core color (Color, parse_hex as hex, oklch family);
 # rune_core machine (Effects); rune_shape (Shape, Path, LineCap, LineJoin, StrokeStyle); rune_vector
 # (Affine2, Transform2D); rune_motion (Anim, Effect, FlingRule, Spring, SpringPair, Transition, Vec2,
-# VelocityTracker, fling_commits, rubber_band, rubber_band_clamp, rubber_band_with).
+# VelocityTracker, fling_commits, rubber_band, rubber_band_clamp, rubber_band_with); rune_el core subset
+# (El, el, row, col, text, spacer; step 129.68 part A11).
 #
 # Deferred: module re-exports (`pub use rune_core::{color, machine, ...}`, `pub use rune_shape as shape`,
 # `pub use rune_vector as vector`) need Mojo module aliasing; the remaining rune_core, rune_shape and
-# rune_motion names wait for their upstream modules; everything from rune-el (El, Tx, handlers, Drag,
+# rune_motion names wait for their upstream modules; the rest of rune-el (Tx, handlers, Drag,
 # Phase, Direction, DragAutoScroll, SwipeEdge, StateAccess) is step 129.68.
 """Crate root: re-exports only. Importing this module starts nothing."""
 
@@ -42,3 +43,4 @@ from rune_motion.gesture import (
     rubber_band_clamp,
     rubber_band_with,
 )
+from rune_el.el_el import El, el, row, col, text, spacer

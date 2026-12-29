@@ -1,0 +1,14 @@
+[package]
+name = "el-core-golden"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "el-core-golden"
+path = "golden_rust.rs"
+
+[dependencies]
+rune-el = { path = "../../../../upstream/src/crates/rune-el", default-features = false }
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+
+[workspace]
