@@ -21,6 +21,7 @@ def test_extract_move_and_undo_are_atomic() raises:
     assert_equal(edit.text, "adbc")
     assert_equal(edit.selected(), "bc")
     assert_equal(edit.history_len(), (1, 0))
+    assert_equal(len(edit.undo_stack[0].changes), 2)
     edit.undo()
     assert_equal(edit.text, "abcd")
 

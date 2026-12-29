@@ -40,6 +40,7 @@ def test_insert_all_replaces_each_selection_in_one_undo_step() raises:
     assert_true(edit.primary == Caret.at(3))
     assert_true(edit.carets()[1] == Caret.at(1))
     assert_equal(edit.history_len(), (1, 0))
+    assert_equal(len(edit.undo_stack[0].changes), 2)
 
     edit.undo()
     assert_equal(edit.text, "alpha beta")
@@ -48,6 +49,21 @@ def test_insert_all_replaces_each_selection_in_one_undo_step() raises:
     edit.redo()
     assert_equal(edit.text, "x x")
     assert_true(edit.primary == Caret.at(3))
+
+
+def test_multi_caret_history_stores_disjoint_changes() raises:
+    var edit = MultiCaretEdit("alpha beta gamma")
+    edit.set_carets(List[Caret]([Caret(0, 5), Caret(11, 16)]))
+    edit.insert_all("X")
+    assert_equal(edit.text, "X beta X")
+    assert_equal(len(edit.undo_stack), 1)
+    assert_equal(len(edit.undo_stack[0].changes), 2)
+    edit.undo()
+    assert_equal(edit.text, "alpha beta gamma")
+    assert_true(edit.primary == Caret(0, 5))
+    assert_true(edit.carets()[1] == Caret(11, 16))
+    edit.redo()
+    assert_equal(edit.text, "X beta X")
 
 
 def test_multiple_carets_delete_extended_graphemes_and_merge() raises:

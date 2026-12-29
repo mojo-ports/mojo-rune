@@ -1,7 +1,13 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/input_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
-from rune_edit.budget import InputBudget, LengthUnit, BudgetScope, chars, utf16_user
+from rune_edit.budget import (
+    InputBudget,
+    LengthUnit,
+    BudgetScope,
+    chars,
+    utf16_user,
+)
 from rune_edit.single_line import Key, TextEdit
 
 
@@ -85,7 +91,9 @@ def test_input_budget_limits_whole_graphemes_after_selection_replacement() raise
     assert_equal(edit.text, "éb")
     assert_equal(edit.focus, 2)
 
-    var room = TextEdit("a").with_input_budget(InputBudget(4, LengthUnit.Chars, BudgetScope.AllEdits))
+    var room = TextEdit("a").with_input_budget(
+        InputBudget(4, LengthUnit.Chars, BudgetScope.AllEdits)
+    )
     room.paste("👩‍🔬x")
     assert_equal(room.text, "a👩‍🔬")
 
@@ -186,6 +194,23 @@ def test_adjacent_deletes_and_following_typing_join_one_undo_step() raises:
     assert_equal(edit.history_len(), (1, 0))
     edit.undo()
     assert_equal(edit.text, "abcd")
+
+
+def test_history_keeps_only_changed_ranges_across_a_joined_typing_run() raises:
+    var edit = TextEdit("prefix and an unchanged suffix")
+    edit.set_caret(6)
+    edit.insert_typed("x")
+    edit.insert_typed("y")
+    assert_equal(len(edit.undo_stack), 1)
+    assert_equal(len(edit.undo_stack[0].changes), 2)
+    assert_equal(edit.undo_stack[0].changes[0].removed, "")
+    assert_equal(edit.undo_stack[0].changes[0].inserted, "x")
+    assert_equal(edit.undo_stack[0].changes[1].removed, "")
+    assert_equal(edit.undo_stack[0].changes[1].inserted, "y")
+    edit.undo()
+    assert_equal(edit.text, "prefix and an unchanged suffix")
+    edit.redo()
+    assert_equal(edit.text, "prefixxy and an unchanged suffix")
 
 
 def test_history_byte_limit_keeps_newest_large_step() raises:

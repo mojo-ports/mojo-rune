@@ -2,17 +2,26 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_edit.secure import SecureInput
+from rune_edit.single_line import Key
 
 
 def test_hidden_display_masks_length_and_multiline_shape() raises:
     var single = SecureInput("abc")
     assert_equal(single.masked_display(), "•••")
+    assert_equal(single.display(), "•••")
     assert_false("abc" in single.__repr__())
+    var visibility = single.toggle_visibility()
+    assert_true(visibility.is_revealed())
+    assert_equal(single.display(), "abc")
+    visibility = single.toggle_visibility()
+    assert_false(visibility.is_revealed())
+    assert_equal(single.display(), "•••")
 
     var multi = SecureInput("a\nb\nc", multiline=True)
     assert_equal(multi.masked_display(), "••••••••••••")
     multi.clear()
     assert_equal(multi.masked_display(), "")
+    assert_false(multi.visibility().is_revealed())
 
 
 def test_selection_insert_and_grapheme_safe_deletion() raises:
@@ -43,6 +52,30 @@ def test_secure_input_normalizes_line_breaks_by_field_kind() raises:
     var multi = SecureInput("", multiline=True)
     assert_true(multi.insert("a\r\nb\rc"))
     assert_equal(multi.expose_secret(), "a\nb\nc")
+
+
+def test_secure_key_routes_selection_and_move_out() raises:
+    var input = SecureInput("a👩‍🔬b")
+    input.set_caret(1)
+    _ = input.key(Key.Delete)
+    assert_equal(input.expose_secret(), "ab")
+    assert_equal(input.focus, 1)
+    input.set_revealed(True)
+    var moved = input.take_secret()
+    assert_equal(moved.expose_secret(), "ab")
+    assert_equal(input.expose_secret(), "")
+    assert_false(input.revealed)
+
+    var single = SecureInput("x")
+    var enter = single.key(Key.Enter)
+    assert_true(enter.submit)
+    var escape = single.key(Key.Escape)
+    assert_true(escape.blur)
+
+    var multi = SecureInput("a", multiline=True)
+    multi.set_caret(1)
+    _ = multi.key(Key.Enter)
+    assert_equal(multi.expose_secret(), "a\n")
 
 
 def main() raises:

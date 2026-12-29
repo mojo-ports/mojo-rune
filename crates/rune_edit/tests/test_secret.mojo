@@ -40,5 +40,20 @@ def test_replace_range_uses_utf8_boundaries_and_clear_wipes() raises:
     assert_equal(secret.byte_length(), 0)
 
 
+def test_secret_buffer_reuses_capacity_and_moves_without_copying() raises:
+    var secret = SecretString("abc")
+    var initial_capacity = secret.capacity()
+    secret.replace_str("xy")
+    assert_equal(secret.capacity(), initial_capacity)
+    assert_true(secret.expose_secret() == "xy")
+    secret.push_str("🔐")
+    assert_true(secret.expose_secret() == "xy🔐")
+    var moved = secret.take()
+    assert_true(secret.is_empty())
+    assert_true(moved.expose_secret() == "xy🔐")
+    moved.clear_and_shrink()
+    assert_equal(moved.capacity(), 0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

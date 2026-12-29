@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Owned secret UTF-8 bytes with redacted formatting and explicit zeroization."""
 
+from std.ffi import external_call
 from std.memory import Pointer
-from rune_core.wipe import wipe_bytes
 from rune_unicode.grapheme import ClusterState
 from rune_unicode.lookup import lookup
 from rune_unicode.utf8 import cp_at, floor_boundary, is_boundary, utf8_len
@@ -11,6 +11,17 @@ from rune_unicode.utf8 import cp_at, floor_boundary, is_boundary, utf8_len
 
 def multiline_secret_mask() -> String:
     return "••••••••••••"
+
+
+def _wipe_secret_allocation(mut bytes: List[UInt8]):
+    """Volatile-zero the full allocation, including bytes past the current list length.
+    """
+    var allocation = bytes.capacity()
+    if allocation == 0:
+        return
+    _ = external_call["memset_s", Int32, Int, Int, Int32, Int](
+        Int(bytes.unsafe_ptr()), allocation, Int32(0), allocation
+    )
 
 
 struct SecretString(Movable):
@@ -22,7 +33,7 @@ struct SecretString(Movable):
         self._bytes = List[UInt8]()
 
     def __init__(out self, text: String):
-        self._bytes = List[UInt8]()
+        self._bytes = List[UInt8](capacity=text.byte_length())
         for byte in text.as_bytes():
             self._bytes.append(byte)
 
@@ -31,6 +42,11 @@ struct SecretString(Movable):
 
     def is_empty(self) -> Bool:
         return len(self._bytes) == 0
+
+    def capacity(self) -> Int:
+        """Allocated bytes, all of which are wiped before this buffer is released.
+        """
+        return self._bytes.capacity()
 
     def char_count(self) -> Int:
         var count = 0
@@ -104,15 +120,58 @@ struct SecretString(Movable):
         return diff == 0
 
     def clear(mut self):
-        wipe_bytes(self._bytes)
+        _wipe_secret_allocation(self._bytes)
         self._bytes.clear()
 
+    def clear_and_shrink(mut self):
+        """Wipes the full allocation and releases it."""
+        _wipe_secret_allocation(self._bytes)
+        self._bytes = List[UInt8]()
+
     def replace(mut self, text: String):
-        var next = List[UInt8]()
+        var next = List[UInt8](capacity=text.byte_length())
         for byte in text.as_bytes():
             next.append(byte)
-        wipe_bytes(self._bytes)
+        _wipe_secret_allocation(self._bytes)
         self._bytes = next^
+
+    def replace_str(mut self, text: String):
+        """Wipes the old allocation, then reuses it when the new value fits."""
+        if text.byte_length() <= self._bytes.capacity():
+            _wipe_secret_allocation(self._bytes)
+            self._bytes.clear()
+            for byte in text.as_bytes():
+                self._bytes.append(byte)
+            return
+        self.replace(text)
+
+    def push_str(mut self, text: String):
+        """Append without allowing a buffer reallocation to strand plaintext bytes.
+        """
+        var extra = text.byte_length()
+        if extra == 0:
+            return
+        var needed = len(self._bytes) + extra
+        if needed <= self._bytes.capacity():
+            for byte in text.as_bytes():
+                self._bytes.append(byte)
+            return
+        var next_capacity = max(self._bytes.capacity() * 2, needed)
+        var next = List[UInt8](capacity=next_capacity)
+        for byte in self._bytes:
+            next.append(byte)
+        for byte in text.as_bytes():
+            next.append(byte)
+        _wipe_secret_allocation(self._bytes)
+        self._bytes = next^
+
+    def take(mut self) -> SecretString:
+        """Move the secret buffer out, leaving this value empty without wiping it.
+        """
+        var result = SecretString()
+        result._bytes = self._bytes^
+        self._bytes = List[UInt8]()
+        return result^
 
     def replace_range(
         mut self, start: Int, end: Int, replacement: String
@@ -127,14 +186,18 @@ struct SecretString(Movable):
             return False
         if start == end and replacement.byte_length() == 0:
             return True
-        var next = List[UInt8]()
+        var next = List[UInt8](
+            capacity=len(self._bytes)
+            - (end - start)
+            + replacement.byte_length()
+        )
         for i in range(start):
             next.append(self._bytes[i])
         for byte in replacement.as_bytes():
             next.append(byte)
         for i in range(end, len(self._bytes)):
             next.append(self._bytes[i])
-        wipe_bytes(self._bytes)
+        _wipe_secret_allocation(self._bytes)
         self._bytes = next^
         return True
 
@@ -158,7 +221,7 @@ struct SecretString(Movable):
         if start == end and replacement.byte_length() == 0:
             return True
         var source = replacement.as_bytes()
-        var next = List[UInt8]()
+        var next = List[UInt8](capacity=len(self._bytes) + len(source))
         for i in range(start):
             next.append(self._bytes[i])
         var i = 0
@@ -185,7 +248,7 @@ struct SecretString(Movable):
                 i += step
         for i in range(end, len(self._bytes)):
             next.append(self._bytes[i])
-        wipe_bytes(self._bytes)
+        _wipe_secret_allocation(self._bytes)
         self._bytes = next^
         return True
 
@@ -198,4 +261,4 @@ struct SecretString(Movable):
         return "SecretString(***)"
 
     def __deinit__(deinit self):
-        wipe_bytes(self._bytes)
+        _wipe_secret_allocation(self._bytes)

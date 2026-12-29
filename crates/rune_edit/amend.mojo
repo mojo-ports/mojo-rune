@@ -2,7 +2,12 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Undo-aware post-edit text shaping for plain `TextEdit` buffers."""
 
-from rune_edit.single_line import EditSnapshot, TextEdit, changed_byte_cost
+from rune_edit.single_line import (
+    EditHunk,
+    EditSnapshot,
+    TextEdit,
+    changed_byte_cost,
+)
 from rune_unicode.utf8 import floor_boundary, utf8_len
 
 
@@ -94,18 +99,29 @@ def amend_text(mut edit: TextEdit, next: String):
         old_bytes, new_bytes, pre, old_mid, new_mid, edit.focus
     )
     var joins_open_run = edit.history_run != 0 and len(edit.undo_stack) != 0
+    var removed = String(old[byte = pre : pre + old_mid])
+    var inserted = String(next[byte = pre : pre + new_mid])
+    var change_cost = changed_byte_cost(removed, inserted)
     if joins_open_run:
-        edit.undo_stack[len(edit.undo_stack) - 1].after_anchor = mapped_anchor
-        edit.undo_stack[len(edit.undo_stack) - 1].after_focus = mapped_focus
+        var entry = len(edit.undo_stack) - 1
+        edit.undo_stack[entry].changes.append(
+            EditHunk(pre, removed^, inserted^)
+        )
+        edit.undo_stack[entry].cost += change_cost
+        edit.undo_stack[entry].after_anchor = mapped_anchor
+        edit.undo_stack[entry].after_focus = mapped_focus
+        edit._trim_history()
     else:
+        var changes = List[EditHunk]()
+        changes.append(EditHunk(pre, removed^, inserted^))
         edit.undo_stack.append(
             EditSnapshot(
-                old,
+                changes^,
                 edit.anchor,
                 edit.focus,
                 mapped_anchor,
                 mapped_focus,
-                changed_byte_cost(old, next),
+                change_cost,
             )
         )
         if len(edit.undo_stack) > edit.history_capacity():

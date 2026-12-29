@@ -5,7 +5,11 @@
 from rune_unicode.enums import GeneralCategory
 from rune_unicode.lib import general_category
 from rune_unicode.utf8 import cp_at, floor_boundary, utf8_len
-from rune_text_types.tt_segmenter import word_ends
+from rune_text_types.tt_segmenter import (
+    WORD_WINDOW_HALF,
+    word_ends,
+    word_window,
+)
 
 
 enum RunKind(Copyable, Equatable, ImplicitlyCopyable):
@@ -153,6 +157,27 @@ def caret_runs(text: String) -> List[CaretRun]:
     return out^
 
 
+def _line_window_runs(text: String, at: Int) -> List[CaretRun]:
+    """Segment only the safe word window around `at` in its hard line."""
+    var bytes = text.as_bytes()
+    var line_start = at
+    while line_start > 0 and bytes[line_start - 1] != 10:
+        line_start -= 1
+    var line_end = at
+    while line_end < len(bytes) and bytes[line_end] != 10:
+        line_end += 1
+    if line_end > line_start and bytes[line_end - 1] == 13:
+        line_end -= 1
+    var line = String(text[byte=line_start:line_end])
+    var relative = min(at - line_start, line.byte_length())
+    var window = word_window(line, relative, WORD_WINDOW_HALF)
+    var out = List[CaretRun]()
+    _push_line_runs(
+        String(line[byte = window[0] : window[1]]), line_start + window[0], out
+    )
+    return out^
+
+
 def _snap_back_crlf(bytes: Span[UInt8, _], at: Int) -> Int:
     if at > 0 and at < len(bytes) and bytes[at - 1] == 13 and bytes[at] == 10:
         return at - 1
@@ -170,8 +195,8 @@ def prev_word_in(text: String, index: Int) -> Int:
     """
     var bytes = text.as_bytes()
     var at = _snap_back_crlf(bytes, floor_boundary(bytes, max(0, index)))
-    var runs = caret_runs(text)
     while at > 0:
+        var runs = _line_window_runs(text, at)
         var found = False
         for run in runs:
             if run.start < at and at <= run.end:
@@ -188,7 +213,12 @@ def prev_word_in(text: String, index: Int) -> Int:
                 found = True
                 break
         if not found:
-            return 0
+            if bytes[at - 1] == 10:
+                at -= 1
+                if at > 0 and bytes[at - 1] == 13:
+                    at -= 1
+            else:
+                return 0
     return 0
 
 
@@ -199,7 +229,11 @@ def next_word_in(text: String, index: Int, macos: Bool = False) -> Int:
     var at = _snap_forward_crlf(bytes, floor_boundary(bytes, max(0, index)))
     if at >= len(bytes):
         return len(bytes)
-    var runs = caret_runs(text)
+    if bytes[at] == 10:
+        return at + 1
+    if bytes[at] == 13 and at + 1 < len(bytes) and bytes[at + 1] == 10:
+        return at + 2
+    var runs = _line_window_runs(text, at)
     var current_index = -1
     for i in range(len(runs)):
         if runs[i].start <= at and at < runs[i].end:

@@ -326,6 +326,33 @@ def _crosses_line_break(text: String, start: Int, end: Int) -> Bool:
     return False
 
 
+def _visual_line_edge(
+    layout: EditLayout, offset: Int, end: Bool, fallback: Int
+) -> Int:
+    """Return the visual line boundary for an offset, using hard-line logic only
+    when the supplied layout does not contain that offset.
+
+    At a wrapped boundary the same byte offset is the end of one row and start
+    of the next. Beginning commands choose the row that starts there; ending
+    commands choose the row that ends there.
+    """
+    if end:
+        for i in range(len(layout.lines)):
+            ref line = layout.lines[i]
+            if line.end == offset:
+                return line.end
+    else:
+        for i in range(len(layout.lines)):
+            ref line = layout.lines[i]
+            if line.start == offset:
+                return line.start
+    for i in range(len(layout.lines)):
+        ref line = layout.lines[i]
+        if line.start <= offset and offset <= line.end:
+            return line.end if end else line.start
+    return fallback
+
+
 def apply_command(
     mut edit: TextEdit,
     command: EditCmd,
@@ -572,8 +599,7 @@ def apply_command_with_layout(
     page_lines: Int = 10,
     composition_active: Bool = False,
 ) -> EditOutcome:
-    """Apply a command using visual caret stops for Up, Down and page movement.
-    """
+    """Apply commands using visual rows for movement, selection and deletion."""
     if secure:
         navigation.reset()
         return apply_command(
@@ -585,6 +611,72 @@ def apply_command_with_layout(
             macos,
             composition_active,
         )
+    if read_only and not command.is_read_only_safe():
+        return EditOutcome(False, False)
+
+    var kind = command.kind
+    var n = edit.text.byte_length()
+    if (
+        kind == EditCmdKind.MoveToBeginningOfLine
+        or kind == EditCmdKind.MoveToLeftEndOfLine
+    ):
+        navigation.reset()
+        var target = _visual_line_edge(
+            layout, edit.focus, False, line_edge(edit.text, edit.focus, False)
+        )
+        edit.set_selection(edit.anchor if command.extend else target, target)
+        return EditOutcome(False, False)
+    if (
+        kind == EditCmdKind.MoveToEndOfLine
+        or kind == EditCmdKind.MoveToRightEndOfLine
+    ):
+        navigation.reset()
+        var target = _visual_line_edge(
+            layout, edit.focus, True, line_edge(edit.text, edit.focus, True)
+        )
+        edit.set_selection(edit.anchor if command.extend else target, target)
+        return EditOutcome(False, False)
+    if kind == EditCmdKind.DeleteToBeginningOfLine:
+        navigation.reset()
+        var bounds = edit.range()
+        var start = _visual_line_edge(
+            layout, bounds[0], False, line_edge(edit.text, bounds[0], False)
+        )
+        _delete_range(edit, start, bounds[1], kill_buffer, False)
+        return EditOutcome(False, False)
+    if kind == EditCmdKind.DeleteToEndOfLine:
+        navigation.reset()
+        var bounds = edit.range()
+        var end = _visual_line_edge(
+            layout, bounds[1], True, line_edge(edit.text, bounds[1], True)
+        )
+        var bytes = edit.text.as_bytes()
+        if bounds[0] == bounds[1] and end == bounds[1] and end < n:
+            if bytes[end] == 13 and end + 1 < n and bytes[end + 1] == 10:
+                end += 2
+            elif bytes[end] == 10:
+                end += 1
+        _delete_range(edit, bounds[0], end, kill_buffer, False)
+        return EditOutcome(False, False)
+    if kind == EditCmdKind.SelectLine:
+        navigation.reset()
+        var start = _visual_line_edge(
+            layout, edit.focus, False, line_edge(edit.text, edit.focus, False)
+        )
+        var end = _visual_line_edge(
+            layout, edit.focus, True, line_edge(edit.text, edit.focus, True)
+        )
+        # With no stored wrap affinity, select the first visual row containing
+        # the caret when it lies on a shared soft-wrap boundary.
+        for i in range(len(layout.lines)):
+            ref line = layout.lines[i]
+            if line.start <= edit.focus and edit.focus <= line.end:
+                start = line.start
+                end = line.end
+                break
+        edit.set_selection(start, end)
+        return EditOutcome(False, False)
+
     if command.kind == EditCmdKind.MoveUp:
         navigation.move_vertical(edit, layout, False, command.extend)
         return EditOutcome(False, False)

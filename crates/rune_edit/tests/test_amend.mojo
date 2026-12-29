@@ -12,6 +12,7 @@ def test_amend_joins_open_typing_undo_step() raises:
     assert_equal(edit.text, "İ")
     assert_equal(edit.focus, 2)
     assert_equal(edit.history_len(), (1, 0))
+    assert_equal(len(edit.undo_stack[0].changes), 2)
     edit.undo()
     assert_equal(edit.text, "")
 

@@ -413,5 +413,102 @@ def test_layout_selector_batch_keeps_goal_column_between_commands() raises:
     assert_equal(edit.focus, 5)
 
 
+def test_line_commands_use_visual_wrap_boundaries() raises:
+    var layout = EditLayout()
+    layout.add_line(
+        0,
+        5,
+        List[CaretStop](
+            [
+                CaretStop(0, 0),
+                CaretStop(1, 1),
+                CaretStop(2, 2),
+                CaretStop(3, 3),
+                CaretStop(4, 4),
+                CaretStop(5, 5),
+            ]
+        ),
+    )
+    layout.add_line(
+        5,
+        10,
+        List[CaretStop](
+            [
+                CaretStop(5, 0),
+                CaretStop(6, 1),
+                CaretStop(7, 2),
+                CaretStop(8, 3),
+                CaretStop(9, 4),
+                CaretStop(10, 5),
+            ]
+        ),
+    )
+    var killed = String()
+    var navigation = LayoutNavigator()
+    var edit = TextEdit("abcdefghij")
+
+    edit.set_caret(7)
+    _ = apply_command_with_layout(
+        edit,
+        EditCmd(EditCmdKind.MoveToBeginningOfLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(edit.focus, 5)
+    edit.set_caret(7)
+    _ = apply_command_with_layout(
+        edit,
+        EditCmd(EditCmdKind.MoveToEndOfLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(edit.focus, 10)
+
+    edit.set_caret(7)
+    _ = apply_command_with_layout(
+        edit,
+        EditCmd(EditCmdKind.SelectLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(edit.range(), (5, 10))
+
+    edit.set_caret(5)
+    _ = apply_command_with_layout(
+        edit,
+        EditCmd(EditCmdKind.SelectLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(edit.range(), (0, 5))
+
+    edit.set_caret(7)
+    _ = apply_command_with_layout(
+        edit,
+        EditCmd(EditCmdKind.DeleteToBeginningOfLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(edit.text, "abcdehij")
+    assert_equal(killed, "fg")
+
+    var tail = TextEdit("abcdefghij")
+    tail.set_caret(7)
+    _ = apply_command_with_layout(
+        tail,
+        EditCmd(EditCmdKind.DeleteToEndOfLine, False),
+        killed,
+        layout,
+        navigation,
+    )
+    assert_equal(tail.text, "abcdefg")
+    assert_equal(killed, "hij")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

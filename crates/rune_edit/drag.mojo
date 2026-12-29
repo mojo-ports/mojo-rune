@@ -4,7 +4,12 @@
 
 from rune_edit.budget import EditOrigin
 from rune_edit.replace import TextReplacement, apply_replacements
-from rune_edit.single_line import EditSnapshot, TextEdit, changed_byte_cost
+from rune_edit.single_line import (
+    EditHunk,
+    EditSnapshot,
+    TextEdit,
+    changed_byte_cost,
+)
 from rune_unicode.utf8 import floor_boundary
 
 
@@ -32,17 +37,46 @@ def extract_drag_slice(
 
 
 def _commit_dragged_text(
-    mut edit: TextEdit, var next: String, start: Int, end: Int
+    mut edit: TextEdit,
+    var next: String,
+    start: Int,
+    end: Int,
+    replacements: List[TextReplacement],
 ):
-    var old = edit.text.copy()
+    var order = List[Int]()
+    for i in range(len(replacements)):
+        var at = len(order)
+        while (
+            at > 0 and replacements[order[at - 1]].start < replacements[i].start
+        ):
+            at -= 1
+        order.insert(at, i)
+    var working = edit.text.copy()
+    var changes = List[EditHunk]()
+    var cost = 0
+    for i in order:
+        ref replacement = replacements[i]
+        var removed = String(
+            working[byte = replacement.start : replacement.end]
+        )
+        changes.append(
+            EditHunk(replacement.start, removed.copy(), replacement.text.copy())
+        )
+        cost += changed_byte_cost(removed, replacement.text)
+        var updated = (
+            String(working[byte = : replacement.start])
+            + replacement.text
+            + String(working[byte = replacement.end :])
+        )
+        working = updated^
     edit.undo_stack.append(
         EditSnapshot(
-            old,
+            changes^,
             edit.anchor,
             edit.focus,
             start,
             end,
-            changed_byte_cost(old, next),
+            cost,
         )
     )
     if len(edit.undo_stack) > edit.history_capacity():
@@ -99,7 +133,11 @@ def drag_selection_to(
     if next == edit.text:
         return False
     _commit_dragged_text(
-        edit, next^, inserted_at, inserted_at + payload.byte_length()
+        edit,
+        next^,
+        inserted_at,
+        inserted_at + payload.byte_length(),
+        replacements,
     )
     return True
 
@@ -127,7 +165,7 @@ def delete_drag_source(
     if not next:
         return False
     var next_text = next.take()
-    _commit_dragged_text(edit, next_text^, current[0], current[0])
+    _commit_dragged_text(edit, next_text^, current[0], current[0], replacements)
     return True
 
 

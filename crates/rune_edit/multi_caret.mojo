@@ -4,6 +4,7 @@
 
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_unicode.utf8 import floor_boundary
+from rune_edit.single_line import EditHunk
 
 
 @fieldwise_init
@@ -24,8 +25,18 @@ struct Caret(Copyable, Equatable, ImplicitlyCopyable):
 
 @fieldwise_init
 struct CaretSnapshot(Movable):
-    var text: String
-    var carets: List[Caret]
+    var changes: List[EditHunk]
+    var before_carets: List[Caret]
+    var after_carets: List[Caret]
+
+
+def _replace_bytes(
+    text: String, at: Int, remove_len: Int, insert: String
+) -> String:
+    var result = (
+        String(text[byte=:at]) + insert + String(text[byte = at + remove_len :])
+    )
+    return result^
 
 
 def _overlap(left: Caret, right: Caret) -> Bool:
@@ -180,8 +191,12 @@ struct MultiCaretEdit(Movable):
             kept[at] = item
         self.secondary = kept^
 
-    def _save_history(mut self):
-        self.undo_stack.append(CaretSnapshot(self.text.copy(), self.carets()))
+    def _save_history(
+        mut self, var changes: List[EditHunk], var after_carets: List[Caret]
+    ):
+        self.undo_stack.append(
+            CaretSnapshot(changes^, self.carets(), after_carets^)
+        )
         if len(self.undo_stack) > 128:
             _ = self.undo_stack.pop(0)
         self.redo_stack = List[CaretSnapshot]()
@@ -203,10 +218,12 @@ struct MultiCaretEdit(Movable):
         var cursor = 0
         var mapped_primary = Caret.at(0)
         var mapped_secondary = List[Caret]()
+        var applied = List[Caret]()
         for caret in sorted:
             var r = caret.range()
             if r[0] < cursor:
                 continue
+            applied.append(caret)
             result += self.text[byte = cursor : r[0]]
             result += replacement
             var destination = result.byte_length()
@@ -217,7 +234,24 @@ struct MultiCaretEdit(Movable):
             cursor = r[1]
         result += self.text[byte=cursor:]
         if result != self.text:
-            self._save_history()
+            var changes = List[EditHunk]()
+            var edit_index = len(applied)
+            while edit_index > 0:
+                edit_index -= 1
+                var caret = applied[edit_index]
+                var r = caret.range()
+                changes.append(
+                    EditHunk(
+                        r[0],
+                        String(self.text[byte = r[0] : r[1]]),
+                        replacement.copy(),
+                    )
+                )
+            var after_carets = List[Caret]()
+            after_carets.append(mapped_primary)
+            for caret in mapped_secondary:
+                after_carets.append(caret)
+            self._save_history(changes^, after_carets^)
             self.text = result^
             self.primary = mapped_primary
             self.secondary = mapped_secondary^
@@ -264,14 +298,24 @@ struct MultiCaretEdit(Movable):
         if len(self.undo_stack) == 0:
             return
         var previous = self.undo_stack.pop()
-        self.redo_stack.append(CaretSnapshot(self.text.copy(), self.carets()))
-        self.text = previous.text.copy()
-        self.set_carets(previous.carets)
+        var i = len(previous.changes)
+        while i > 0:
+            i -= 1
+            var at = previous.changes[i].at
+            var remove_len = previous.changes[i].inserted.byte_length()
+            var removed = previous.changes[i].removed.copy()
+            self.text = _replace_bytes(self.text, at, remove_len, removed)
+        self.set_carets(previous.before_carets)
+        self.redo_stack.append(previous^)
 
     def redo(mut self):
         if len(self.redo_stack) == 0:
             return
         var next = self.redo_stack.pop()
-        self.undo_stack.append(CaretSnapshot(self.text.copy(), self.carets()))
-        self.text = next.text.copy()
-        self.set_carets(next.carets)
+        for i in range(len(next.changes)):
+            var at = next.changes[i].at
+            var remove_len = next.changes[i].removed.byte_length()
+            var inserted = next.changes[i].inserted.copy()
+            self.text = _replace_bytes(self.text, at, remove_len, inserted)
+        self.set_carets(next.after_carets)
+        self.undo_stack.append(next^)

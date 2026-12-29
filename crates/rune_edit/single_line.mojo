@@ -8,7 +8,14 @@ Text and selection indices use UTF-8 bytes, with indices clamped to scalar bound
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_unicode.lookup import lookup
 from rune_unicode.utf8 import cp_at, floor_boundary, prev_cp_start, utf8_len
-from rune_edit.budget import BudgetScope, EditOrigin, InputBudget, LengthUnit, chars, fit_prefix
+from rune_edit.budget import (
+    BudgetScope,
+    EditOrigin,
+    InputBudget,
+    LengthUnit,
+    chars,
+    fit_prefix,
+)
 
 
 enum Key(Copyable, ImplicitlyCopyable):
@@ -26,8 +33,20 @@ enum Key(Copyable, ImplicitlyCopyable):
 
 
 @fieldwise_init
+struct EditHunk(Movable):
+    """One replacement, addressed in the document state immediately before it.
+    """
+
+    var at: Int
+    var removed: String
+    var inserted: String
+
+
+@fieldwise_init
 struct EditSnapshot(Movable):
-    var text: String
+    """One undo step as a sequence of changed ranges, never a document copy."""
+
+    var changes: List[EditHunk]
     var anchor: Int
     var focus: Int
     var after_anchor: Int
@@ -99,11 +118,14 @@ def prev_backspace(text: String, at: Int) -> Int:
 
 
 def changed_byte_cost(before: String, after: String) -> Int:
-    """Count the changed UTF-8 hunk, trimming common prefix and suffix like Rust history."""
+    """Count the changed UTF-8 hunk, trimming common prefix and suffix like Rust history.
+    """
     var old = before.as_bytes()
     var new = after.as_bytes()
     var prefix = 0
-    while prefix < len(old) and prefix < len(new) and old[prefix] == new[prefix]:
+    while (
+        prefix < len(old) and prefix < len(new) and old[prefix] == new[prefix]
+    ):
         prefix += 1
     prefix = min(floor_boundary(old, prefix), floor_boundary(new, prefix))
     var suffix = 0
@@ -121,6 +143,15 @@ def changed_byte_cost(before: String, after: String) -> Int:
     var removed = len(old) - prefix - suffix
     var inserted = len(new) - prefix - suffix
     return max(1, removed + inserted)
+
+
+def _replace_bytes(
+    text: String, at: Int, remove_len: Int, insert: String
+) -> String:
+    var result = (
+        String(text[byte=:at]) + insert + String(text[byte = at + remove_len :])
+    )
+    return result^
 
 
 struct TextEdit:
@@ -149,7 +180,8 @@ struct TextEdit:
         self.line_home_end = enabled
 
     def replace_text(mut self, text: String):
-        """Replace the document and discard undo history, preserving the active input budget."""
+        """Replace the document and discard undo history, preserving the active input budget.
+        """
         self.text = text.copy()
         self.anchor = self.text.byte_length()
         self.focus = self.anchor
@@ -164,7 +196,9 @@ struct TextEdit:
     def preedit_cursor(self) -> Optional[Tuple[Int, Int]]:
         if self.composition and self.composition.value().has_cursor:
             ref state = self.composition.value()
-            return Optional[Tuple[Int, Int]]((state.cursor_start, state.cursor_end))
+            return Optional[Tuple[Int, Int]](
+                (state.cursor_start, state.cursor_end)
+            )
         return None
 
     def ime_preedit(
@@ -227,15 +261,16 @@ struct TextEdit:
         if len(self.undo_stack) == 0:
             return
         var snapshot = self.undo_stack.pop()
-        self.redo_stack.append(
-            EditSnapshot(
-                self.text.copy(), snapshot.anchor, snapshot.focus,
-                snapshot.after_anchor, snapshot.after_focus, snapshot.cost
-            )
-        )
-        self.text = snapshot.text.copy()
+        var i = len(snapshot.changes)
+        while i > 0:
+            i -= 1
+            var at = snapshot.changes[i].at
+            var remove_len = snapshot.changes[i].inserted.byte_length()
+            var restored = snapshot.changes[i].removed.copy()
+            self.text = _replace_bytes(self.text, at, remove_len, restored)
         self.anchor = snapshot.anchor
         self.focus = snapshot.focus
+        self.redo_stack.append(snapshot^)
 
     def redo(mut self):
         self.history_run = 0
@@ -245,15 +280,14 @@ struct TextEdit:
         if len(self.redo_stack) == 0:
             return
         var snapshot = self.redo_stack.pop()
-        self.undo_stack.append(
-            EditSnapshot(
-                self.text.copy(), snapshot.anchor, snapshot.focus,
-                snapshot.after_anchor, snapshot.after_focus, snapshot.cost
-            )
-        )
-        self.text = snapshot.text.copy()
+        for i in range(len(snapshot.changes)):
+            var at = snapshot.changes[i].at
+            var remove_len = snapshot.changes[i].removed.byte_length()
+            var inserted = snapshot.changes[i].inserted.copy()
+            self.text = _replace_bytes(self.text, at, remove_len, inserted)
         self.anchor = snapshot.after_anchor
         self.focus = snapshot.after_focus
+        self.undo_stack.append(snapshot^)
 
     def set_input_budget(mut self, budget: Optional[InputBudget]):
         self.input_budget = budget
@@ -274,7 +308,10 @@ struct TextEdit:
     def max_len(self) -> Optional[Int]:
         if self.input_budget:
             var budget = self.input_budget.value()
-            if budget.unit == LengthUnit.Chars and budget.scope == BudgetScope.AllEdits:
+            if (
+                budget.unit == LengthUnit.Chars
+                and budget.scope == BudgetScope.AllEdits
+            ):
                 return Optional[Int](budget.max())
         return None
 
@@ -299,7 +336,7 @@ struct TextEdit:
 
     def selected(self) -> String:
         var bounds = self.range()
-        return String(self.text[byte=bounds[0]:bounds[1]])
+        return String(self.text[byte = bounds[0] : bounds[1]])
 
     def _replace(
         mut self,
@@ -316,7 +353,9 @@ struct TextEdit:
         if self.input_budget:
             var budget = self.input_budget.value()
             if budget.applies_to(origin):
-                var retained = String(self.text[byte=:start]) + self.text[byte=end:]
+                var retained = (
+                    String(self.text[byte=:start]) + self.text[byte=end:]
+                )
                 var used = budget.measure(retained)
                 var room = max(0, budget.max() - used)
                 accepted = fit_prefix(text, room, budget.unit)
@@ -328,18 +367,34 @@ struct TextEdit:
             if not joins_open_run:
                 var removed = String(self.text[byte=start:end])
                 var change_cost = changed_byte_cost(removed, accepted)
+                var changes = List[EditHunk]()
+                changes.append(EditHunk(start, removed.copy(), accepted.copy()))
                 self.undo_stack.append(
                     EditSnapshot(
-                        self.text.copy(), self.anchor, self.focus,
-                        start + accepted.byte_length(), start + accepted.byte_length(),
-                        change_cost
+                        changes^,
+                        self.anchor,
+                        self.focus,
+                        start + accepted.byte_length(),
+                        start + accepted.byte_length(),
+                        change_cost,
                     )
                 )
                 if len(self.undo_stack) > 128:
                     _ = self.undo_stack.pop(0)
                 self._trim_history()
+            else:
+                var removed = String(self.text[byte=start:end])
+                var entry = len(self.undo_stack) - 1
+                self.undo_stack[entry].changes.append(
+                    EditHunk(start, removed.copy(), accepted.copy())
+                )
+                self.undo_stack[entry].cost += changed_byte_cost(
+                    removed, accepted
+                )
             self.redo_stack = List[EditSnapshot]()
-            var replaced = String(self.text[byte=:start]) + accepted + self.text[byte=end:]
+            var replaced = (
+                String(self.text[byte=:start]) + accepted + self.text[byte=end:]
+            )
             self.text = replaced^
             self.history_run = history_kind
             if joins_open_run and len(self.undo_stack) > 0:
@@ -358,12 +413,14 @@ struct TextEdit:
         self._replace(bounds[0], bounds[1], text, EditOrigin.Programmatic)
 
     def insert_user(mut self, text: String):
-        """Replace the selection with user-origin text without single-line sanitizing."""
+        """Replace the selection with user-origin text without single-line sanitizing.
+        """
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.User)
 
     def insert_typed(mut self, text: String):
-        """Insert user text as a coalescible typing or line-break history run."""
+        """Insert user text as a coalescible typing or line-break history run.
+        """
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.User, 1)
 
@@ -391,11 +448,9 @@ struct TextEdit:
             self.set_caret(bounds[1] if right else bounds[0])
         else:
             var focus = max(0, self.focus)
-            var target = (
-                next_grapheme_boundary(self.text, focus)
-                if right
-                else prev_grapheme_boundary(self.text, focus)
-            )
+            var target = next_grapheme_boundary(
+                self.text, focus
+            ) if right else prev_grapheme_boundary(self.text, focus)
             self.set_selection(self.anchor if extend else target, target)
 
     def _line_edge(self, end: Bool) -> Int:
