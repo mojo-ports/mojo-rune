@@ -11,9 +11,27 @@ from rune_text.engine.breaker.glyph_masks import (
     MaskEpochStamp,
     PackedMask,
 )
-from rune_text.engine.breaker.mod import BrokenParagraph, LineExtra, LineRecord, VisualItem
+from rune_text.engine.breaker.align import (
+    IsolateCursor,
+    align_lines,
+    apply_line_l1,
+    compute_hanging_whitespace,
+    slice_advance,
+)
+from rune_text.engine.breaker.mod import (
+    BreakerCursor,
+    BrokenParagraph,
+    LineConstraint,
+    LineExtra,
+    LineRecord,
+    PendingItem,
+    VisualItem,
+)
+from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph
+from rune_text.engine.spans import SpanStyleMetrics
 from rune_text_raster.atlas.mod import AtlasGlyph, ColorGlyph
-from rune_text_types.engine_types import BidiLevel, BreakReason
+from rune_text.engine.unicode import Whitespace
+from rune_text_types.engine_types import Alignment, AlignmentOptions, BidiLevel, BreakReason
 
 
 def test_packed_mask_roundtrips_atlas_empty_color_and_rejects_oversized() raises:
@@ -78,6 +96,45 @@ def test_breaker_line_and_visual_records_roundtrip_packed_fields() raises:
     var item_range = paragraph.line_item_range(0)
     assert_equal(item_range[0], 7)
     assert_equal(item_range[1], 10)
+    var cursor = BreakerCursor()
+    cursor.reset_for_line(paragraph.shaped)
+    assert_true(cursor.text_wrap())
+    var constraint = LineConstraint.default()
+    assert_equal(constraint.line_x, 0.0)
+    assert_true(constraint.break_max > 1.0e30)
+    paragraph.shaped.span_metrics.append(SpanStyleMetrics(8.0, 2.0, 9.0, 3.0, 1.0, 0.0, 0.0))
+    cursor.add_span_box(paragraph.shaped, 0)
+    assert_equal(cursor.max_over, 10.0)
+    assert_equal(cursor.max_under, 2.0)
+
+
+def test_line_l1_hanging_whitespace_and_alignment_helpers() raises:
+    var shaped = ShapedParagraph(2, BidiLevel(0), False)
+    shaped.clusters.append(
+        ShapedCluster.new(0, 1, 2.0, 0, 1, True, Whitespace.None_, False, False, False, True)
+    )
+    shaped.clusters.append(
+        ShapedCluster.new(1, 1, 1.0, 0, 1, True, Whitespace.Space, False, False, False, True)
+    )
+    var pending: List[PendingItem] = [PendingItem.Text(0, 0, 2, BidiLevel(1))]
+    var isolate_cursor = IsolateCursor()
+    assert_true(apply_line_l1(shaped, pending, BidiLevel(0), False, isolate_cursor))
+    assert_equal(len(pending), 2)
+    match pending[1]:
+        case PendingItem.Text(_, _, _, level):
+            assert_true(level == BidiLevel(0))
+        case _:
+            assert_true(False, "expected trailing text slice")
+    assert_equal(slice_advance(shaped, 0, 2), 3.0)
+    var hanging = compute_hanging_whitespace(shaped, pending, BidiLevel(0), 0.5)
+    assert_equal(hanging[0], 0.5)
+    var lines: List[LineRecord] = [
+        LineRecord.new(0, 1, BreakReason.Regular, 0.0, 8.0, 10.0, 3.0).with_byte_range(0, 2)
+    ]
+    var extras = List[LineExtra]()
+    align_lines(shaped, lines, extras, 8.0, Alignment.End, AlignmentOptions.default())
+    assert_equal(lines[0].extra_pos(0, extras).value(), 0)
+    assert_equal(extras[0].offset, 5.0)
 
 
 def main() raises:

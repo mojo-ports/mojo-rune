@@ -6,7 +6,8 @@ from std.collections import List
 from std.sys import size_of
 from rune_text.engine.breaker.glyph_masks import InlineGlyphStorage
 from rune_text.engine.shaped.mod import ShapedParagraph
-from rune_text_types.engine_types import Alignment, BidiLevel, BreakReason, InlineBoxKind
+from rune_text.engine.spans import SPAN_FLAG_VA_BOTTOM, SPAN_FLAG_VA_TOP, SpanStyleMetrics
+from rune_text_types.engine_types import Alignment, BidiLevel, BreakReason
 
 
 comptime LF_REASON_MASK: UInt16 = 0b11
@@ -215,10 +216,57 @@ struct BreakerCursor(Copyable, ImplicitlyCopyable):
         else:
             self.flags &= ~BC_NO_BREAK_AFTER
 
+    def reset_for_line(mut self, shaped: ShapedParagraph):
+        var root = SpanStyleMetrics.default()
+        if len(shaped.span_metrics) > 0:
+            root = shaped.span_metrics[0]
+        self.x = 0.0
+        self.max_over = root.over
+        self.max_under = root.under
+        self.content_over = root.ascent
+        self.content_under = root.descent
+        self.top_height = 0.0
+        self.bottom_height = 0.0
+        self.num_word_separators = 0
+        self.last_style_idx = 0xFFFF_FFFF
+        self.flags = 0
+        if shaped.span_text_wrap(0):
+            self.flags |= BC_TEXT_WRAP
+
+    def add_span_box(mut self, shaped: ShapedParagraph, style_idx: UInt32):
+        if Int(style_idx) >= len(shaped.span_metrics):
+            return
+        var metrics = shaped.span_metrics[Int(style_idx)]
+        var flags = UInt8(0)
+        if Int(style_idx) < len(shaped.span_flags):
+            flags = shaped.span_flags[Int(style_idx)]
+        if (flags & SPAN_FLAG_VA_TOP) != 0:
+            self.top_height = max(self.top_height, metrics.over + metrics.under)
+        elif (flags & SPAN_FLAG_VA_BOTTOM) != 0:
+            self.bottom_height = max(self.bottom_height, metrics.over + metrics.under)
+        else:
+            self.max_over = max(self.max_over, metrics.over + metrics.baseline_offset)
+            self.max_under = max(self.max_under, metrics.under - metrics.baseline_offset)
+            self.content_over = max(self.content_over, metrics.ascent + metrics.baseline_offset)
+            self.content_under = max(self.content_under, metrics.descent - metrics.baseline_offset)
+
 
 union PendingItem(Copyable, ImplicitlyCopyable):
     case Text(UInt32, UInt32, UInt32, BidiLevel)
     case Box(UInt32, UInt32, BidiLevel, Float32)
+
+
+@fieldwise_init
+struct LineConstraint(Copyable, ImplicitlyCopyable):
+    var line_x: Float32
+    var break_max: Float32
+    var align_width: Optional[Float32]
+    var indent: Float32
+    var char_cap: Optional[UInt32]
+
+    @staticmethod
+    def default() -> LineConstraint:
+        return LineConstraint(0.0, Float32(3.4028234663852886e38), None, 0.0, None)
 
 
 struct BreakerScratch(Movable):
