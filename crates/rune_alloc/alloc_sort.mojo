@@ -176,6 +176,50 @@ def sift_down_erased[S: Sortable](root_in: Int, end: Int, mut items: S):
         root = largest
 
 
+def small_sort_unstable_by[T: Copyable](mut items: List[T], lt: def(T, T) thin -> Bool):
+    """`small_sort_unstable_by`: insertion sort up to 20 items, heapsort above.
+
+    Unstable for len > 20 (same algorithm and swap sequence as upstream, so tie order matches).
+    """
+    var length = len(items)
+    if length < 2:
+        return
+    if length <= INSERTION_THRESHOLD:
+        var i = 1
+        while i < length:
+            var j = i
+            while j > 0 and lt(items[j], items[j - 1]):
+                items.swap_elements(j - 1, j)
+                j -= 1
+            i += 1
+        return
+    var start = length // 2
+    while start > 0:
+        start -= 1
+        _sift_down_by(items, start, length, lt)
+    var end = length
+    while end > 1:
+        end -= 1
+        items.swap_elements(0, end)
+        _sift_down_by(items, 0, end, lt)
+
+
+def _sift_down_by[T: Copyable](mut items: List[T], root_in: Int, end: Int, lt: def(T, T) thin -> Bool):
+    var root = root_in
+    while True:
+        var left = root * 2 + 1
+        if left >= end:
+            break
+        var largest = left
+        var right = left + 1
+        if right < end and lt(items[left], items[right]):
+            largest = right
+        if not lt(items[root], items[largest]):
+            break
+        items.swap_elements(root, largest)
+        root = largest
+
+
 def sort_by_u64_key_stable[T: Copyable](mut data: List[T], keys: List[UInt64]) raises:
     """Stable sort of `data` by `keys[i]` (keys[i] is the key of data[i])."""
     var length = len(data)

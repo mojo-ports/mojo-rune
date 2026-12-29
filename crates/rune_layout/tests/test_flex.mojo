@@ -2,27 +2,28 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """CSS Flexbox solver integration tests (fixed-size measures; see golden harness for the rest).
 
-Step 60.4 (upstream flex.rs, 17 tests): 12 of 17 ported here. Ported in step 60.4: fast_col_auto_width_ignores_percent,
-fast_path_auto_main_conflicting_min_max, safety_modified_stretch_matches, and scroll_cull_defers_offscreen_rows
-(culled_count and row offset only).
-Not ported (reason: each needs a per-context baseline or a measure closure that varies with the available space or
-counts probes. The measure table (`set_measure_size`) is fixed and has no baseline, and Mojo 1.3 has no closures):
+Step 60.4 (upstream flex.rs, 17 tests): 14 of 17 ported here. Ported in step 60.4: fast_col_auto_width_ignores_percent,
+fast_path_auto_main_conflicting_min_max, safety_modified_stretch_matches, scroll_cull_defers_offscreen_rows
+(culled_count and row offset only), fit_content_row_clamps_shrinkable_child_to_available_width (measure closure passed
+down as `LeafMeasure`), and the final-height part of indefinite_cross_and_intrinsic_keywords_do_not_prefill_stretch.
+Not ported (reason: each needs a per-context baseline or counts probes. The measure table (`set_measure_size`) is fixed
+and has no baseline; the measure closure receives only `known` and `avail`, not the probe's `run_mode`/`axis`, and
+cannot count calls since Mojo 1.3 closures cannot mutate captured state):
   - flex_baseline_alignment_and_contain_suppression (per-ctx baselines)
-  - fit_content_row_clamps_shrinkable_child_to_available_width (measure varies with available width)
   - fast_row_and_col_handle_stretched_bordered_hidden_scrollbar_and_non_leaf_children (ctx-keyed baseline 17)
-  - indefinite_cross_and_intrinsic_keywords_do_not_prefill_stretch (measure closure, probe asserts)
   - safe_baseline_overflow_clamps_to_start_edge (per-ctx baselines)
+  - indefinite_cross_and_intrinsic_keywords_do_not_prefill_stretch: the `known_dimensions.height` and probe-shape asserts
   - scroll_cull_defers_offscreen_rows: the `measured < 20` probe-count assertion (measure closure counting)
 """
 from std.testing import assert_equal, assert_true, TestSuite
-from rune_layout.geom import Opt, ASz, AvailableSpace, asz_max_content
+from rune_layout.geom import Opt, ASz, AvailableSpace, Sz, asz_max_content
 from rune_layout.length import Len, LenRect
 from rune_layout.types import (
     FlexDirection, FlexWrap, AlignItems, AlignItemsKeyword, AlignContent, AlignContentKeyword, Direction,
     BoxSizing, Overflow, Contain, AlignmentSafety, BoxLayout,
 )
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
+from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget, MeasureArgs, LeafMeasure
 from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, auto_, px, pct, fixed_style, add_node, add_leaf, kids, layout_max, layout_def
 
@@ -264,6 +265,82 @@ def test_flex_scrollable_overflow_content_size() raises:
     var cs = st.content_size(root)
     approx(cs.width, 300)
     approx(cs.height, 140)
+
+
+def measure_by_avail_width(a: MeasureArgs) -> Sz:
+    """Leaf ctx 1: width follows the available width (min-content 30, definite clamped to 300, max-content 300)."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    var w: Float32 = 300.0
+    if a.avail.width.is_min_content():
+        w = 30.0
+    elif a.avail.width.is_definite():
+        w = min(a.avail.width.v, 300.0)
+    return Sz(w, 20.0)
+
+
+def measure_fixed_height(a: MeasureArgs) -> Sz:
+    """Leaf ctx 1: height 20, width 60 under min-content width probes and 120 otherwise."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    var w: Float32 = 120.0
+    if a.avail.width.is_min_content():
+        w = 60.0
+    return Sz(w, 20.0)
+
+
+def test_fit_content_row_clamps_shrinkable_child_to_available_width() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var cs = LayoutStyle.rune_base(FlexDirection.Row)
+    cs.set_flex_shrink(1)
+    cs.set_min_width(px(0))
+    var leaf = add_leaf(st, 3, cs^, measure=1)
+    var row = add_node(st, 2, LayoutStyle.rune_base(FlexDirection.Row), kids(leaf))
+    var col_s = fixed_style(120, 100)
+    col_s.set_flex_direction(FlexDirection.Column)
+    col_s.set_align_items(AlignItems.new(AlignItemsKeyword.FlexStart))
+    var root = add_node(st, 1, col_s^, kids(row))
+    st.set_leaf_measure(LeafMeasure(measure_by_avail_width))
+    compute_layout(st, root, asz_max_content())
+    approx(st.box_layout(row).w, 120)
+    approx(st.box_layout(leaf).w, 120)
+
+
+def test_intrinsic_cross_keywords_do_not_prefill_stretch_heights() raises:
+    """Final-height part of upstream indefinite_cross_and_intrinsic_keywords_do_not_prefill_stretch.
+
+    The `known_dimensions.height` and `run_mode`/`axis` probe asserts are not ported: `MeasureArgs` carries
+    `known` and `avail` only, so the probe shape is not visible to the measure closure.
+    """
+    var child_hs = List[Len]()
+    child_hs.append(Len.min_content())
+    child_hs.append(Len.max_content())
+    child_hs.append(Len.fit_content_px(80.0))
+    child_hs.append(auto_())
+    var exp_hs = List[Float32]()
+    exp_hs.append(20.0)
+    exp_hs.append(20.0)
+    exp_hs.append(20.0)
+    exp_hs.append(200.0)
+    st_leaf_measure_check(child_hs, exp_hs)
+
+
+def st_leaf_measure_check(child_hs: List[Len], exp_hs: List[Float32]) raises:
+    for i in range(len(child_hs)):
+        var st = LayoutStore()
+        st.begin_commit()
+        var ls = LayoutStyle.rune_base(FlexDirection.Row)
+        ls.set_height(child_hs[i])
+        ls.set_flex_grow(1)
+        ls.set_flex_shrink(1)
+        var leaf = add_leaf(st, 2, ls^, measure=1)
+        var rs = LayoutStyle.rune_base(FlexDirection.Row)
+        rs.set_height(px(200))
+        var root = add_node(st, 1, rs^, kids(leaf))
+        st.set_leaf_measure(LeafMeasure(measure_fixed_height))
+        compute_layout(st, root, asz_max_content())
+        approx(st.box_layout(leaf).h, exp_hs[i])
 
 
 def fb_style(var s: LayoutStyle, fallback: Bool) -> LayoutStyle:

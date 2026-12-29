@@ -11,6 +11,7 @@ from rune_alloc.alloc_sort import (
     sort_by_u64_key_stable,
     sort_u64_u32_pairs,
     sort_u32_pairs,
+    small_sort_unstable_by,
     apply_u64_key_permutation,
     PairU64U32,
 )
