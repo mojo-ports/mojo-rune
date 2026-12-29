@@ -1,0 +1,11 @@
+[package]
+name = "bidi_conformance_golden"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+rune-text = { path = "../../../../upstream/src/crates/rune-text" }
+rune-unicode = { path = "../../../../upstream/src/crates/rune-unicode" }
