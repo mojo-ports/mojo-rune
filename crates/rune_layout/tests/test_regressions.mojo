@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
 
-Ported: 12 of 16: p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+Ported: 13 of 16: p1_01 (hide and unhide clears descendant caches and restores grandchildren), p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
 fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
 nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
 p1_08 (scroll cull bails out on conflicting flex-basis and relative inset; nested list_top), p1_09 (block content-box
@@ -12,7 +12,6 @@ with empty implicit tracks), p2_06 (empty flow-root leaf does not collapse throu
 Deviation: p1_08 leaves use the testkit `add_node` convention (sync index = key).
 
 Not ported (reason):
-  - p1_01_hide_show_clears_descendant_caches...: needs `has_cached_layout` (the cache API is added by 60.11 to 60.16).
   - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
   - p2_04_detailed_grid_info_...: needs `set_retain_grid_info` and `detailed_grid_info` (not in the Mojo store).
   - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
@@ -26,6 +25,37 @@ from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
 from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, px, auto_, inset_rect, fixed_style, add_node, add_leaf, kids, layout_max
+
+
+def test_p1_01_hide_show_clears_descendant_caches_and_restores_grandchildren() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var gc = add_leaf(st, 4, fixed_style(40, 20))
+    var mid = add_node(st, 3, LayoutStyle.rune_base(FlexDirection.Row), kids(gc))
+    var panel_s = LayoutStyle.rune_base(FlexDirection.Row)
+    panel_s.set_padding_all(5.0)
+    var panel = add_node(st, 2, panel_s.copy(), kids(mid))
+    var root = add_node(st, 1, fixed_style(200, 200), kids(panel))
+    st.finish_flatten()
+    compute_layout(st, root, asz_max_content())
+    approx(st.box_layout(gc).w, 40)
+    assert_true(st.has_cached_layout(mid))
+
+    # Hide panel: clears boxes and caches of mid and gc.
+    var hidden = panel_s.copy()
+    hidden.set_hidden(True)
+    st.set_style_and_mark_ancestors(panel, hidden^)
+    compute_layout(st, root, asz_max_content())
+    approx(st.box_layout(gc).w, 0)
+    assert_false(st.has_cached_layout(mid))
+    assert_false(st.has_cached_layout(gc))
+
+    # Unhide panel: grandchild must restore to 40x20, not stay 0x0 from a stale cache.
+    st.set_style_and_mark_ancestors(panel, panel_s^)
+    compute_layout(st, root, asz_max_content())
+    approx(st.box_layout(gc).w, 40)
+    approx(st.box_layout(gc).h, 20)
+    approx(st.box_layout(panel).w, 50)
 
 
 def test_p1_02_flex_linear_oof_collection_preserves_order_and_scales() raises:
