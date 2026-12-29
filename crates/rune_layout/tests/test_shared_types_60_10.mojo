@@ -7,6 +7,7 @@ Upstream has no inline tests for these types; the checks cover the empty-state c
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_layout.store.shared_types_60_10 import FullCommitUndo, PartialCommitLog, shrink_vec
 from rune_layout.store.tables import UNMOUNTED, detailed_grid_info_bytes, key_map_usable_cap, remap_key_map
+from rune_layout.store.uniform import UniformGridCache
 from rune_layout.types import DetailedGridInfo
 from rune_layout.geom import Line
 
@@ -56,6 +57,21 @@ def test_full_commit_undo_starts_empty() raises:
     assert_equal(len(f.slot_undo), 0)
     assert_equal(len(f.grid_info_undo), 0)
     assert_equal(len(f.popped_child_frees), 0)
+
+
+def test_uniform_grid_undo_journals_record_absence() raises:
+    var f = FullCommitUndo()
+    var p = PartialCommitLog()
+    assert_equal(len(f.uniform_grid_undo), 0)
+    assert_equal(len(p.uniform_grid_undo), 0)
+    # An entry with no prior cache (key was absent before the change) keeps the key and a None value.
+    f.uniform_grid_undo.append((UInt64(7), Optional[UniformGridCache]()))
+    p.uniform_grid_undo.append((UInt64(9), Optional[UniformGridCache]()))
+    assert_equal(len(f.uniform_grid_undo), 1)
+    assert_equal(f.uniform_grid_undo[0][0], UInt64(7))
+    assert_false(Bool(f.uniform_grid_undo[0][1]))
+    assert_equal(p.uniform_grid_undo[0][0], UInt64(9))
+    assert_false(Bool(p.uniform_grid_undo[0][1]))
 
 
 def test_partial_commit_log_starts_empty() raises:

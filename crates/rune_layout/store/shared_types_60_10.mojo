@@ -3,15 +3,16 @@
 """Undo journals and the capacity helper shared by the partial-commit, full-commit and trim steps (60.10).
 
 Ported: `shrink_vec` (trim.rs line 24), `PartialSlotUndo`, `PartialCacheUndo`, `FullCommitUndo` and
-`PartialCommitLog` (partial.rs). Not ported yet: `uniform_grid_undo` in both journals (needs
-`UniformGridCache`, step S8), and the `begin` / `clear` / `trim` / `heap_bytes` methods (they come with the
-partial and full commit steps, S9 and S13). `DetailedLayoutInfo::None` has no form here, so a grid-info
-undo entry records absence with `GridInfoUndo.present`.
+`PartialCommitLog` (partial.rs), including the `uniform_grid_undo` journal in both (S8, uses
+`UniformGridCache` from store/uniform.mojo). Not ported yet: the `begin` / `clear` / `trim` / `heap_bytes`
+methods (they come with the partial and full commit steps, S9 and S13). `DetailedLayoutInfo::None` has no
+form here, so a grid-info undo entry records absence with `GridInfoUndo.present`.
 """
 from rune_layout.style import LayoutStyle
 from rune_layout.types import BoxLayout, DetailedGridInfo
 from rune_layout.cache import NodeCache, FinalOut, MeasEntry
 from rune_layout.store.slot import SlotMeta
+from rune_layout.store.uniform import UniformGridCache
 
 
 def shrink_vec[T: Copyable & Deinitable](mut v: List[T], idle_rest: Bool, cap: Int):
@@ -91,6 +92,7 @@ struct FullCommitUndo(Copyable):
     var style_undo: List[Tuple[UInt32, LayoutStyle]]
     var child_undo: List[Tuple[UInt32, UInt32]]
     var grid_info_undo: List[GridInfoUndo]
+    var uniform_grid_undo: List[Tuple[UInt64, Optional[UniformGridCache]]]
     var deferred_child_frees: List[Tuple[UInt32, UInt32]]
     var popped_child_frees: List[Tuple[UInt8, UInt32]]
 
@@ -107,6 +109,7 @@ struct FullCommitUndo(Copyable):
         self.style_undo = List[Tuple[UInt32, LayoutStyle]]()
         self.child_undo = List[Tuple[UInt32, UInt32]]()
         self.grid_info_undo = List[GridInfoUndo]()
+        self.uniform_grid_undo = List[Tuple[UInt64, Optional[UniformGridCache]]]()
         self.deferred_child_frees = List[Tuple[UInt32, UInt32]]()
         self.popped_child_frees = List[Tuple[UInt8, UInt32]]()
 
@@ -144,6 +147,7 @@ struct PartialCommitLog(Copyable):
     var child_undo: List[Tuple[UInt32, UInt32]]
     var cache_undo: List[PartialCacheUndo]
     var grid_info_undo: List[GridInfoUndo]
+    var uniform_grid_undo: List[Tuple[UInt64, Optional[UniformGridCache]]]
     var deferred_overflow_releases: List[UInt32]
     var deferred_child_frees: List[Tuple[UInt32, UInt32]]
     var born_slots: List[UInt32]
@@ -180,6 +184,7 @@ struct PartialCommitLog(Copyable):
         self.child_undo = List[Tuple[UInt32, UInt32]]()
         self.cache_undo = List[PartialCacheUndo]()
         self.grid_info_undo = List[GridInfoUndo]()
+        self.uniform_grid_undo = List[Tuple[UInt64, Optional[UniformGridCache]]]()
         self.deferred_overflow_releases = List[UInt32]()
         self.deferred_child_frees = List[Tuple[UInt32, UInt32]]()
         self.born_slots = List[UInt32]()
