@@ -2,15 +2,16 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.math import nan, inf
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
+from rune_el.el_el import ElAlign
 from rune_el.shared_types_86_1 import Anchor, Side, F4, ANCHOR_DEFAULT_MARGIN
 
 
 def keyed(key: String, margin: Float32) -> Anchor:
-    return Anchor(key, False, F4(0), Side.Top, 4.0, margin, False, False, False, False, True, True, True)
+    return Anchor(key, False, F4(0), Side.Top, ElAlign.Start, 4.0, margin, False, False, False, False, True, True, True)
 
 
 def rect_anchor(x: Float32, y: Float32, w: Float32, h: Float32) -> Anchor:
-    return Anchor("", True, F4(x, y, w, h), Side.Bottom, 0.0, ANCHOR_DEFAULT_MARGIN, False, False, False, False, True, True, True)
+    return Anchor("", True, F4(x, y, w, h), Side.Bottom, ElAlign.Center, 0.0, ANCHOR_DEFAULT_MARGIN, False, False, False, False, True, True, True)
 
 
 def test_default_margin_and_sanitize() raises:

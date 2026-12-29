@@ -2,15 +2,16 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Shared types of the rune-el import cycle, part 86.1 (partial).
 
-Ported here: `Side` and `Anchor` (without `align`), with the methods that need nothing from later parts.
-Not yet ported, named in the part's State: `Anchor.align` (upstream `el::Align`, no Mojo type in rune_el yet);
-the `anchored_*` builders (they are `El` methods, owned by the el builder parts); the other 16 upstream
+Ported here: `Side` and `Anchor` (with `align`, typed `ElAlign` from `el_el`, the rune_el mirror of
+`rune_image::Align`), with the methods that need nothing from later parts.
+Not yet ported: the `anchored_*` builders (they are `El` methods, owned by the el builder parts); the other 16 upstream
 files of this part (a11y/roles, app_drag, el/data, el/drop, el/focus, ...), which need the `Rc<dyn Fn>`
 handler types and `States`/`Tx` from later parts.
 
 `rect` is `[x, y, w, h]` in window points; `has_rect` is False for keyed anchors (upstream `rect: None`).
 """
 from std.math import isfinite
+from rune_el.el_el import ElAlign
 
 comptime F4 = SIMD[DType.float32, 4]
 comptime ANCHOR_DEFAULT_MARGIN: Float32 = 8.0
@@ -31,6 +32,7 @@ struct Anchor(Copyable, ImplicitlyCopyable):
     var has_rect: Bool
     var rect: F4
     var side: Side
+    var align: ElAlign
     var gap: Float32
     var margin: Float32
     var fit: Bool
