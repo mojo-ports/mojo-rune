@@ -1,0 +1,79 @@
+input_err invalid audio input config: bad rate
+input_err audio input device not found: mic0
+input_err microphone permission denied: denied
+input_err live audio input isn't supported on this platform yet
+input_err couldn't open audio input: busy
+input_state running
+input_state stopped
+input_state device_lost unplugged
+fmt bytes=2
+fmt bytes=4
+out_err invalid audio output spec: zero rate
+out_err audio output device not found: spk
+out_err audio output isn't supported on this platform yet
+out_err couldn't open audio output: nope
+push_err audio output buffer is full
+push_err audio output is draining or ended
+push_err audio output device was lost
+push_err sample format mismatch
+push_err PCM slice length is not aligned to whole frames
+push_err cannot push PCM into a pull-mode audio output stream
+ring_new req=0 ch=1 cap=1 len=0 dropped=0
+ring_new req=5 ch=2 cap=6 len=0 dropped=0
+ring_new req=24000 ch=2 cap=24000 len=0 dropped=0
+ring_new req=7 ch=3 cap=9 len=0 dropped=0
+ring_new req=2000000 ch=1 cap=1048576 len=0 dropped=0
+ring_new req=10 ch=0 cap=10 len=0 dropped=0
+ring_new req=1 ch=4 cap=4 len=0 dropped=0
+push a dropped=0 len=8 total=0
+push b dropped=2 len=12 total=2
+read n=4 3f000000 3f400000 3f800000 3fa00000
+push c dropped=10 len=12 total=12
+push odd dropped=0 len=12 total=12
+push trailing dropped=2 len=12 total=14
+record_dropped total=21
+read2 n=12 40a00000 40c00000 40e00000 41000000 41100000 41200000 41300000 41400000 41500000 41600000 3f000000 3f400000
+read3 n=0
+cleared len=0 cap=12
+rms_peak 00000000 00000000
+rms_peak 3f000000 3f000000
+rms_peak 3f13cd3a 3f800000
+rms_peak 3f800000 3f800000
+rms_peak 3e8c378c 3ecccccd
+decode 3fc00000 00030201 00be8000
+bounded sr=48000 fb=8 ms=2500 frames=120000
+bounded sr=48000 fb=8 ms=50 frames=4800
+bounded sr=48000 fb=8 ms=20000 frames=480000
+bounded sr=8000 fb=2 ms=100 frames=800
+bounded sr=44100 fb=0 ms=2500 frames=110250
+bounded sr=1000000 fb=4 ms=10000 frames=4194304
+quantum sr=0 frames=64
+quantum sr=8000 frames=80
+quantum sr=44100 frames=441
+quantum sr=48000 frames=480
+quantum sr=96000 frames=960
+quantum sr=1000000 frames=2048
+pcm new queued=0 free=8 free_bytes=64 empty=true
+push_f32 Ok(3) queued=3 free=5
+push_f32 odd Err(Unaligned)
+push_i16 mismatch Err(FormatMismatch)
+push_f32 empty Ok(0)
+push_f32 fill Ok(5) queued=8 free=0
+push_f32 full Err(Full)
+peek half n=2 bytes=0000803e000080be0000003e000000be
+peek muted n=2 bytes=00000000000000000000000000000000
+commit queued=6 free=2
+rewind n=1 queued=7 free=1
+peek after rewind n=2 bytes=0000803e000080be0000803f000080bf
+clear queued=0 empty=true
+pcm i16 push Ok(3)
+pcm i16 f32 mismatch Err(FormatMismatch)
+pcm i16 bytes unaligned Err(Unaligned)
+pcm i16 bytes Ok(2)
+i16 peek n=4 bytes=32009cff00400100
+empty queued=0 free=0 free_bytes=0
+gain i16 0.333 4d01b3fe9f2a60d5
+gain i16 muted 00000000
+gain f32 0.5 0000c03e00000000000080bf
+gain f32 inf 0000000000000000
+gain f32 unity 0000403f
