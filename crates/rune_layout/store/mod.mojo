@@ -10,6 +10,7 @@ from rune_layout.geom import Opt, Rc, Sz
 from rune_layout.style import LayoutStyle
 from rune_layout.types import BoxLayout, DetailedGridInfo, Display
 from rune_layout.cache import LayoutCache
+from rune_layout.store.uniform import UniformDirtyEvent, UniformGridCache, invalidate_uniform_grid_ancestor
 
 comptime NO_SLOT: UInt32 = 0xFFFFFFFF
 comptime STATE_FREE: UInt8 = 0
@@ -147,6 +148,7 @@ struct LayoutStore(Movable):
     var scroll_cull_targets: List[ScrollCullTarget]
     var grid_infos: Dict[UInt64, DetailedGridInfo]  # key = slot id
     var retain_grid_info: Bool
+    var uniform_grids: Dict[UInt64, UniformGridCache]  # key = slot id
 
     def __init__(out self):
         self.styles = List[LayoutStyle]()
@@ -180,6 +182,7 @@ struct LayoutStore(Movable):
         self.scroll_cull_targets = List[ScrollCullTarget]()
         self.grid_infos = Dict[UInt64, DetailedGridInfo]()
         self.retain_grid_info = False
+        self.uniform_grids = Dict[UInt64, UniformGridCache]()
 
     def clear_all_caches(mut self):
         for i in range(len(self.styles)):
@@ -248,6 +251,7 @@ struct LayoutStore(Movable):
         self.scroll_cull_targets.clear()
         self.grid_infos = Dict[UInt64, DetailedGridInfo]()
         self.retain_grid_info = False
+        self.uniform_grids = Dict[UInt64, UniformGridCache]()
         self.curr_children.clear()
         self.child_scratch.clear()
         self.dead_children = 0
@@ -304,6 +308,11 @@ struct LayoutStore(Movable):
         self.cache_flags[i] = 255
         if len(self.grid_infos) > 0:
             var _ = self.grid_infos.pop(UInt64(id), DetailedGridInfo())
+        if len(self.uniform_grids) > 0:
+            try:
+                _ = self.uniform_grids.pop(UInt64(id))
+            except:
+                pass
         self.free_slots.append(id)
         self.live -= 1
 
@@ -486,6 +495,30 @@ struct LayoutStore(Movable):
         if r:
             return r.value().copy()
         return None
+
+    def insert_uniform_grid(mut self, key: UInt64, var cache: UniformGridCache):
+        """`LayoutStore::insert_uniform_grid` (partial.rs line 364), without the undo record."""
+        # TODO(S9): record uniform_grid_undo
+        self.uniform_grids[key] = cache^
+
+    def invalidate_uniform_grid_ancestor_slot(mut self, slot: UInt32, is_oof: Bool) raises:
+        """Drops the entry for an out-of-flow ancestor, or steps an in-flow one to `Overflow` (partial.rs line 377)."""
+        # TODO(S9): record_uniform_grid_existing(slot)
+        invalidate_uniform_grid_ancestor(self.uniform_grids, slot, is_oof)
+
+    def overflow_uniform_grids(mut self, except_key: Optional[UInt64]):
+        """Steps every cached uniform grid to `Overflow`, except `except_key` (mod.rs line 592)."""
+        if len(self.uniform_grids) == 0:
+            return
+        var keys = List[UInt64]()
+        for k in self.uniform_grids.keys():
+            keys.append(k)
+        for k in keys:
+            if except_key and except_key.value() == k:
+                continue
+            var ug = self.uniform_grids[k].copy()
+            ug.dirty.step(UniformDirtyEvent.overflow())
+            self.uniform_grids[k] = ug^
 
     def set_style_and_mark_ancestors(mut self, id: SlotId, var style: LayoutStyle):
         self.styles[id.idx()] = style^
