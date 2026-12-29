@@ -3,8 +3,9 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Shared items of the rune-image import cycle (part 72.1), first slice.
 
-Ported so far: `LruKey`, `NO_HEAP`, `SlotKey`, `SlotExposure`. The rest of 72.1 (`Slot`, `Slots`,
-`HeadArena`, `IndexedMinHeap`, `AnimTrack`, `PendingData`, `PendingWrite`, `TailPageMeta`, the svg
+Ported so far: `LruKey`, `NO_HEAP`, `SlotKey`, `SlotExposure`, `TailPageMeta` (with
+`tail_page_dimensions`, `tail_page_logical_bytes`). The rest of 72.1 (`Slot`, `Slots`,
+`HeadArena`, `IndexedMinHeap`, `AnimTrack`, `PendingData`, `PendingWrite`, the svg
 and gpu items) is not ported here; see the markers at the end of this file.
 
 Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no trait objects):
@@ -18,6 +19,8 @@ Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no
 """
 
 from std.hash import Hashable, Hasher
+
+from rune_image.blocks import BlockFormat, BlockKind, block_dimensions, level_byte_len
 
 
 comptime NO_HEAP: UInt32 = UInt32(4294967295)
@@ -145,6 +148,58 @@ struct SlotExposure(Copyable, ImplicitlyCopyable, Equatable):
             self = SlotExposure.settled(on_screen)
 
 
+@fieldwise_init
+struct TailPageMeta(Copyable, ImplicitlyCopyable, Equatable):
+    """Rust `enum TailPageMeta` (shelf/tail.rs): `Rgba8` or `Block { format, srgb, premultiplied }`.
+
+    `is_block` is the variant tag. For `Rgba8` the `format`, `srgb` and `premultiplied` fields
+    are unused and hold fixed defaults, so equal Rust values give equal Mojo values.
+    """
+
+    var is_block: Bool
+    var format: BlockFormat
+    var srgb: Bool
+    var premultiplied: Bool
+
+    @staticmethod
+    def rgba8() -> TailPageMeta:
+        return TailPageMeta(False, BlockFormat(BlockKind.Bc7, 4, 4), False, False)
+
+    @staticmethod
+    def block(format: BlockFormat, srgb: Bool, premultiplied: Bool) -> TailPageMeta:
+        return TailPageMeta(True, format, srgb, premultiplied)
+
+    def __eq__(self, other: TailPageMeta) -> Bool:
+        if self.is_block != other.is_block:
+            return False
+        if not self.is_block:
+            return True
+        return self.format == other.format and self.srgb == other.srgb and self.premultiplied == other.premultiplied
+
+
+def tail_page_dimensions(meta: TailPageMeta) -> Tuple[Int, Int]:
+    """Rust `tail_page_dimensions`: fixed `(width, height)` of one shared tail page of `meta`."""
+    if not meta.is_block:
+        return (256, 256)
+    var d = block_dimensions(meta.format)
+    var bw = d[0]
+    var bh = d[1]
+    var w = max((512 // bw) * bw, bw)
+    var h = max((512 // bh) * bh, bh)
+    return (w, h)
+
+
+def tail_page_logical_bytes(meta: TailPageMeta) -> Int:
+    """Rust `tail_page_logical_bytes`: GPU byte size of one shared tail page (`unwrap_or(0)` for blocks)."""
+    var d = tail_page_dimensions(meta)
+    if not meta.is_block:
+        return d[0] * d[1] * 4
+    var n = level_byte_len(meta.format, d[0], d[1])
+    if n < 0:
+        return 0
+    return n
+
+
 # Markers: items of 72.1 still to port (each needs a closure, a trait object, Arc or a
 # type from a later part):
 # - closure-based: IndexedMinHeap (push/pop/update_key take `set_pos: impl FnMut`),
@@ -154,5 +209,5 @@ struct SlotExposure(Copyable, ImplicitlyCopyable, Equatable):
 # - Arc/Weak-based: AnimTrack (Weak<StreamMotion>), PendingData::StreamFrame (Arc<[Mip]>),
 #   SvgRasterOptions and DefaultSvgFonts (Arc<[u8]>, Arc<FontSet>), GpuUploadPayload, GpuPinSet.
 # - depend on later parts: Slot (FrameInner, ImagePage), PendingData::Frame (FrameData),
-#   TailPageMeta, PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
+#   PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
 #   from_url items, set_default_svg_fonts and the other svg_* functions.

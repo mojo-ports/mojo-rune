@@ -1,9 +1,9 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-image/src/slots.rs and
 # crates/rune-image/src/residency/heap.rs. Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Shared-types check for part 72.1, first slice (LruKey, NO_HEAP, SlotKey, SlotExposure).
+"""Shared-types check for part 72.1, first slice (LruKey, NO_HEAP, SlotKey, SlotExposure, TailPageMeta).
 
-The sweep replays the scratch Rust printer (a verbatim copy of `SlotExposure` and of the tuple
-ordering of `LruKey`). The printer writes 772 lines; the test rebuilds the same lines and checks
+The sweeps replay scratch Rust printers (verbatim copies of `SlotExposure`, of the tuple ordering of
+`LruKey`, and of `TailPageMeta` with `BlockFormat::level_byte_len`). The printer writes 772 lines; the test rebuilds the same lines and checks
 their count and FNV-1a 64 hash against the printer's output. Equal hashes mean identical text.
 
 Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_1.mojo):
@@ -12,13 +12,22 @@ Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_
 - Arc/Weak-based: AnimTrack, PendingData::StreamFrame, SvgRasterOptions, DefaultSvgFonts,
   GpuUploadPayload, GpuPinSet.
 - need later parts: Slot and Slots struct (FrameInner, ImagePage), PendingData::Frame,
-  TailPageMeta, PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
+  PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
   from_url items, set_default_svg_fonts and the other svg_* functions.
 Upstream tests: none are listed for 72.1 in the plan, so no upstream test is ported here.
 """
 
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
-from rune_image.shared_types_72_1 import LruKey, NO_HEAP, SlotExposure, SlotKey
+from rune_image.blocks import BlockFormat, astc_format, bc7_format
+from rune_image.shared_types_72_1 import (
+    LruKey,
+    NO_HEAP,
+    SlotExposure,
+    SlotKey,
+    TailPageMeta,
+    tail_page_dimensions,
+    tail_page_logical_bytes,
+)
 
 
 def name(e: SlotExposure) -> String:
@@ -99,6 +108,70 @@ def sweep_text() -> String:
                             )
     out += "NO_HEAP=" + String(NO_HEAP) + "\n"
     return out
+
+
+def tail_meta_text() -> String:
+    """Replays the scratch Rust printer of `TailPageMeta` (69 lines): Rgba8, then 17 block formats
+    (14 valid ASTC, 2 invalid ASTC, BC7) times the (srgb, premultiplied) flags."""
+    var out = String()
+    var r = TailPageMeta.rgba8()
+    var rd = tail_page_dimensions(r)
+    out += "rgba8 " + String(rd[0]) + " " + String(rd[1]) + " " + String(tail_page_logical_bytes(r)) + "\n"
+    var sizes = List[Tuple[Int, Int]]()
+    sizes.append((4, 4))
+    sizes.append((5, 4))
+    sizes.append((5, 5))
+    sizes.append((6, 5))
+    sizes.append((6, 6))
+    sizes.append((8, 5))
+    sizes.append((8, 6))
+    sizes.append((8, 8))
+    sizes.append((10, 5))
+    sizes.append((10, 6))
+    sizes.append((10, 8))
+    sizes.append((10, 10))
+    sizes.append((12, 10))
+    sizes.append((12, 12))
+    sizes.append((3, 3))
+    sizes.append((7, 7))
+    for i in range(len(sizes) + 1):
+        var label: String
+        var fmt: BlockFormat
+        if i == len(sizes):
+            label = "bc7"
+            fmt = bc7_format()
+        else:
+            var w = sizes[i][0]
+            var h = sizes[i][1]
+            label = "astc " + String(w) + "x" + String(h)
+            fmt = astc_format(w, h)
+        for sbi in range(2):
+            for pbi in range(2):
+                var m = TailPageMeta.block(fmt, sbi == 1, pbi == 1)
+                var d = tail_page_dimensions(m)
+                out += (
+                    label + " s" + String(sbi) + " p" + String(pbi) + " " + String(d[0]) + " "
+                    + String(d[1]) + " " + String(tail_page_logical_bytes(m)) + "\n"
+                )
+    return out
+
+
+def test_tail_page_meta_matches_rust_printer() raises:
+    var text = tail_meta_text()
+    var lines = 0
+    for b in text.as_bytes():
+        if b == UInt8(10):
+            lines += 1
+    assert_equal(lines, 69)
+    assert_equal(String(fnv1a(text)), String(UInt64(0x59644040745C7D44)))
+
+
+def test_tail_page_meta_equality() raises:
+    var a = TailPageMeta.block(astc_format(4, 4), True, False)
+    assert_true(a == TailPageMeta.block(astc_format(4, 4), True, False))
+    assert_false(a == TailPageMeta.block(astc_format(4, 4), False, False))
+    assert_false(a == TailPageMeta.rgba8())
+    assert_true(TailPageMeta.rgba8() == TailPageMeta.rgba8())
 
 
 def test_sweep_matches_rust_printer() raises:
