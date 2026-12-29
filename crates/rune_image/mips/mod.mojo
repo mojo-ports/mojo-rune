@@ -9,15 +9,18 @@ already exist in sibling modules, and adds the two non-alive mip builders (`buil
 Deviations:
 - The Rust `alive: &dyn Fn() -> bool` cancellation hooks are not ported (Mojo 1.3 has no closures).
   Only the `always alive` entry points exist here: `build_sub_mips` and `build_mip1_straight`.
-- Not ported in this file (NotPorted until their owners land): `mip_chain_with_options(_alive)`,
-  `mip_chain_from_owned_alive`, `mip_chain_from_pixmap_alive`, `mip_chain_eager`,
-  `maybe_downsample_rgba(_with_max_source)`, `downsample_rgb_to_rgba(_with_max_source_alive)`,
+- Always-alive entry points added in 72.5: `mip_chain_with_options` (Rust `mip_chain_with_options_alive`
+  with `alive` always true), `mip_chain_from_owned` (Rust `mip_chain_from_owned_alive`, always alive),
+  `find_non_opaque_offset` (Rust `find_non_opaque_chunk` without the poll), `rgba_chunk_bytes`, and
+  `downsample_rgb_to_rgba_with_max_source` (identity sizes only; the area path raises NotPorted).
+- Not ported in this file (NotPorted until their owners land): `mip_chain_from_pixmap_alive`, `mip_chain_eager`,
+  `maybe_downsample_rgba(_with_max_source)`, the cancellable `*_alive` variants,
   `take_sub_mip_builds_on_current_thread` (test hook), `MipSteps`, and `finish_mips_from_straight`.
   Their owners are the alive-closure parts of step 72 (72.7 to 72.30) and the decode steps 73.
 - `byte` and the `srgb_table` shared helpers come from `shared_types_72_3` and `mips.srgb`.
 """
 
-from rune_image.decoded import Mip
+from rune_image.decoded import Mip, Decoded, MipChain, mip_chain_from_mip0, mip_chain_from_mip0_only, mip_chain_from_mip0_and_mip1
 from rune_image.mips.srgb import Srgb, srgb_table
 from rune_image.mips.halve import downsample_mip_rows
 from rune_image.mips.dims import (
@@ -28,7 +31,8 @@ from rune_image.mips.dims import (
     pick_mip_level_for_size,
 )
 from rune_image.mips.resize import ResizeTarget, resized_dimensions
-from rune_image.mips.build import build_mip0
+from rune_image.mips.build import build_mip0, premul_rgba_in_place, validate_mip0_bytes
+from rune_image.lib import ColorGamut, MAX_SIDE, not_ported
 from rune_image.mips.convert import (
     convert_straight_p3_to_srgb,
     convert_straight_bt2020_to_srgb,
@@ -114,3 +118,97 @@ def is_opaque_swar(bytes: List[UInt8]) -> Bool:
             return False
         i += 4
     return True
+
+
+def rgba_chunk_bytes(width: Int) -> Int:
+    """Rust `rgba_chunk_bytes`: bytes of one 64-row polling chunk (affects only the poll interval)."""
+    return max(width * 64, 1) * 4
+
+
+def find_non_opaque_offset(bytes: List[UInt8], chunk_bytes: Int) -> Int:
+    """Rust `find_non_opaque_chunk` without the cancellation poll.
+
+    Returns the byte offset of the first chunk holding a non-opaque alpha, or -1 when every chunk is
+    opaque (Rust `Some(None)`). A chunk is opaque exactly when `is_opaque_swar` says so.
+    """
+    var start = 0
+    var n = len(bytes)
+    while start < n:
+        var end = min(start + chunk_bytes, n)
+        var p = start
+        while p < end:
+            if bytes[p + 3] != 255:
+                return start
+            p += 4
+        start = end
+    return -1
+
+
+def _finish_decoded(w: Int, h: Int, bytes: List[UInt8], var mip0: Mip, has_alpha: Bool, gamut: ColorGamut, with_mips: Bool) raises -> Decoded:
+    """Rust `finish_mips_from_straight` plus the `Decoded` fields of `mip_chain_with_options_alive`."""
+    var chain: MipChain
+    if not with_mips:
+        chain = mip_chain_from_mip0_only(mip0^)
+    elif (w > 1 or h > 1) and has_alpha:
+        var mip1 = build_mip1_straight(w, h, bytes)
+        chain = mip_chain_from_mip0_and_mip1(mip0^, mip1^)
+    else:
+        chain = mip_chain_from_mip0(mip0^)
+    var d = Decoded(chain^, gamut)
+    d.opaque = not has_alpha
+    return d^
+
+
+def mip_chain_with_options(w: Int, h: Int, bytes: List[UInt8], gamut: ColorGamut, with_mips: Bool) raises -> Decoded:
+    """Rust `mip_chain_with_options` (always alive): mip 0 from straight-alpha `bytes`, borrowed copy."""
+    var built = build_mip0(w, h, bytes)
+    var mip0 = built[0].copy()
+    return _finish_decoded(w, h, bytes, mip0^, built[1], gamut, with_mips)
+
+
+def mip_chain_from_owned(w: Int, h: Int, var bytes: List[UInt8], gamut: ColorGamut, with_mips: Bool) raises -> Decoded:
+    """Rust `mip_chain_from_owned_alive` (always alive): premultiplies the owned `bytes` into mip 0 in place.
+
+    When mips are wanted and the image has an alpha tail, mip 1 is built from the straight bytes
+    before premultiplication. Premultiplying the whole buffer equals the Rust tail-only pass,
+    because the opaque head is unchanged by premultiplication.
+    """
+    validate_mip0_bytes(w, h, len(bytes))
+    if with_mips and (w > 1 or h > 1):
+        var off = find_non_opaque_offset(bytes, rgba_chunk_bytes(w))
+        if off < 0:
+            var d0 = Decoded(mip_chain_from_mip0(Mip(width=w, height=h, pixels=bytes^)), gamut)
+            d0.opaque = True
+            return d0^
+        var mip1 = build_mip1_straight(w, h, bytes)
+        var has_alpha = premul_rgba_in_place(bytes)
+        var chain = mip_chain_from_mip0_and_mip1(Mip(width=w, height=h, pixels=bytes^), mip1^)
+        var d1 = Decoded(chain^, gamut)
+        d1.opaque = not has_alpha
+        return d1^
+    var has_alpha2 = premul_rgba_in_place(bytes)
+    var mip0 = Mip(width=w, height=h, pixels=bytes^)
+    var chain2: MipChain
+    if with_mips:
+        chain2 = mip_chain_from_mip0(mip0^)
+    else:
+        chain2 = mip_chain_from_mip0_only(mip0^)
+    var d2 = Decoded(chain2^, gamut)
+    d2.opaque = not has_alpha2
+    return d2^
+
+
+def downsample_rgb_to_rgba_with_max_source(w: Int, h: Int, bytes: List[UInt8], nw: Int, nh: Int, max_source_side: Int) raises -> Tuple[Int, Int, List[UInt8]]:
+    """Rust `downsample_rgb_to_rgba_with_max_source_alive` (always alive).
+
+    Validation and the identity size (`1:1` RGB to RGBA expansion with alpha 255) are ported. The
+    area downscale of RGB input is not ported yet and raises NotPorted.
+    """
+    if w == 0 or h == 0 or nw == 0 or nh == 0 or w > max_source_side or h > max_source_side or nw > MAX_SIDE or nh > MAX_SIDE or len(bytes) != w * h * 3:
+        raise Error("ImageError(\"RGB image dimensions or byte length are invalid\")")
+    if nw != w or nh != h:
+        raise not_ported("RGB area downscale (mips.rs downsample_rgb_to_rgba_with_max_source_alive, non-identity sizes)")
+    var out = List[UInt8](capacity=w * h * 4)
+    for p in range(w * h):
+        out.extend([bytes[p * 3], bytes[p * 3 + 1], bytes[p * 3 + 2], UInt8(255)])
+    return (w, h, out^)

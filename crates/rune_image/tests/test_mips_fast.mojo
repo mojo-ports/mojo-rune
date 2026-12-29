@@ -1,30 +1,42 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-image/src/mips_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Part 72.5: `mips` fast-path tests (6 upstream tests, 2 ported here, 4 markers left).
+"""Part 72.5: `mips` fast-path tests (6 upstream tests, 4 ported here, 2 not ported).
 
 Ported: `alpha_pair_opaque_mask_and_swar_lane_coverage` (uses `ALPHA_PAIR_OPAQUE` and
-`is_opaque_swar` from `mips/mod.mojo`) and `premul_swar_matches_scalar_all_alphas_and_pair_combinations`. It uses the always-alive
-`build_mip0` and the one-argument `premul_rgba_in_place` from `mips/build.mojo`. The Rust
-`premul_rgba_in_place(buf, 4, alive)` stride and `alive` arguments are dropped (Mojo 1.3 has no
-closures, and the Mojo path is always alive). The scalar oracle `ref_premul_rgba` follows the
-Rust one line for line, using the `srgb_table` helpers, so it shares their arithmetic.
+`is_opaque_swar` from `mips/mod.mojo`), `premul_swar_matches_scalar_all_alphas_and_pair_combinations`
+(the always-alive `build_mip0` and the one-argument `premul_rgba_in_place` from `mips/build.mojo`),
+`mip_chain_and_rgb_expansion_reject_invalid_dimensions` and
+`mip_chain_from_owned_parity_across_shapes_and_alpha_patterns` (the always-alive
+`mip_chain_with_options` and `mip_chain_from_owned` in `mips/mod.mojo`). The Rust `alive` arguments
+are dropped (Mojo 1.3 has no closures, and the Mojo path is always alive). The parity test compares
+levels 2 and up by building them with `build_sub_mips` from mip 1 (when eager) or mip 0, since the
+Mojo chain builds those levels lazily. The scalar oracle `ref_premul_rgba` follows the Rust one line
+for line, using the `srgb_table` helpers, so it shares their arithmetic.
 
-Not ported (4 markers, each with its reason):
-- `mip_chain_and_rgb_expansion_reject_invalid_dimensions`: needs `mip_chain_from_owned_alive` and
-  `downsample_rgb_to_rgba_with_max_source_alive`, which are not in `mips/mod.mojo` yet (the
-  alive-closure entry points, parts 72.7 to 72.30).
-- `mip_chain_from_owned_parity_across_shapes_and_alpha_patterns`: needs `mip_chain_from_owned_alive`.
+Not ported (2 tests, each with its reason):
 - `mip_chain_from_owned_alive_cancellation_stops_early`: needs an `alive` closure; Mojo 1.3 has none.
-- `downsample_rgb_to_rgba_identity_matches_scalar_and_cancels`: needs `downsample_rgb_to_rgba_with_max_source_alive`
-  and cancellation polls via `AtomicUsize`, which need threads or an alive closure.
+- `downsample_rgb_to_rgba_identity_matches_scalar_and_cancels`: needs cancellation polls via
+  `AtomicUsize` (threads or an alive closure), and the non-identity area path of RGB input is not ported.
 
 Run with `pixi run mojo run --Werror --fp-mode contract=off -I crates -I port` on this file.
 """
 
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
+from rune_image.lib import ColorGamut, MAX_SIDE
+from rune_image.decoded import Mip, MipChain
 from rune_image.mips.build import build_mip0, premul_rgba_in_place
 from rune_image.mips.srgb import srgb_table
-from rune_image.mips.mod import ALPHA_PAIR_OPAQUE, is_opaque_swar, le_u64_at
+from rune_image.mips.mod import (
+    ALPHA_PAIR_OPAQUE,
+    is_opaque_swar,
+    le_u64_at,
+    build_sub_mips,
+    downsample_rgb_to_rgba_with_max_source,
+    find_non_opaque_offset,
+    mip_chain_from_owned,
+    mip_chain_with_options,
+    rgba_chunk_bytes,
+)
 
 
 def next_byte(mut state: UInt64) -> UInt8:
@@ -156,6 +168,123 @@ def test_alpha_pair_opaque_mask_and_swar_lane_coverage() raises:
             wrap_add_mod255(v, 9), wrap_add_mod255(v, 10), wrap_add_mod255(v, 11), 255,
         ]
         assert_true(is_opaque_swar(block), "false non-opaque hit for RGB seed")
+
+
+def zero_bytes(n: Int) -> List[UInt8]:
+    var out = List[UInt8](capacity=n)
+    for _ in range(n):
+        out.append(UInt8(0))
+    return out^
+
+
+def chain_level(chain: MipChain, lv: Int) raises -> Mip:
+    """Level `lv` of a chain: stored levels 0 and 1, lower levels built with `build_sub_mips`."""
+    if lv == 0:
+        return chain.mip0.copy()
+    if chain.has_mip1:
+        if lv == 1:
+            return chain.mip1.copy()
+        var from_mip1 = build_sub_mips(chain.mip1)
+        return from_mip1[lv - 2].copy()
+    var from_mip0 = build_sub_mips(chain.mip0)
+    return from_mip0[lv - 1].copy()
+
+
+def test_mip_chain_and_rgb_expansion_reject_invalid_dimensions() raises:
+    var cases: List[Tuple[Int, Int, Int]] = [(0, 0, 0), (0, 4, 0), (4, 0, 0), (2, 2, 12), (2, 2, 20)]
+    for with_mips in [False, True]:
+        for c in cases:
+            var raised = False
+            try:
+                _ = mip_chain_from_owned(c[0], c[1], zero_bytes(c[2]), ColorGamut.Srgb, with_mips)
+            except:
+                raised = True
+            assert_true(raised, "expected Err for owned chain")
+
+    var raised_mip0 = False
+    try:
+        _ = build_mip0(0, 0, List[UInt8]())
+    except:
+        raised_mip0 = True
+    assert_true(raised_mip0, "expected Err for build_mip0 of an empty image")
+
+    var rgb_cases: List[Tuple[Int, Int, Int]] = [(0, 0, 0), (0, 1, 0), (1, 0, 0), (3, 1, 6), (3, 1, 12)]
+    for c in rgb_cases:
+        var raised_rgb = False
+        try:
+            _ = downsample_rgb_to_rgba_with_max_source(c[0], c[1], zero_bytes(c[2]), c[0], c[1], MAX_SIDE)
+        except:
+            raised_rgb = True
+        assert_true(raised_rgb, "expected RGB Err")
+
+
+def test_mip_chain_from_owned_parity_across_shapes_and_alpha_patterns() raises:
+    var shapes: List[Tuple[Int, Int]] = [(1, 1), (3, 1), (5, 1), (4, 4), (7, 5), (17, 13), (8, 130)]
+    var seed: UInt64 = 0xD1B5_4A32_D192_ED03
+    for shape in shapes:
+        var w = shape[0]
+        var h = shape[1]
+        var n_px = w * h
+        var opaque = List[UInt8]()
+        for i in range(n_px):
+            opaque.extend([UInt8(i & 254), UInt8((i * 7) & 254), UInt8(0xFE), UInt8(255)])
+        var transparent_dirty = List[UInt8]()
+        for _ in range(n_px):
+            transparent_dirty.extend([UInt8(100), UInt8(150), UInt8(200), UInt8(0)])
+
+        var split_alpha = opaque.copy()
+        var split_row = 64 if h > 64 else h // 2
+        var split_px = split_row * w
+        for i in range(split_px, n_px):
+            split_alpha[i * 4 + 3] = UInt8((i % 254) + 1)
+
+        var last_px_alpha = opaque.copy()
+        last_px_alpha[n_px * 4 - 1] = 254
+
+        var all_alphas = List[UInt8]()
+        for i in range(n_px):
+            var a: UInt8
+            if i < 256:
+                a = UInt8(i)
+            else:
+                var sel = next_byte(seed) % 4
+                if sel == 0:
+                    a = 0
+                elif sel == 1:
+                    a = 255
+                else:
+                    a = next_byte(seed)
+            all_alphas.extend([next_byte(seed), next_byte(seed), next_byte(seed), a])
+
+        var patterns: List[List[UInt8]] = [opaque^, transparent_dirty^, split_alpha^, last_px_alpha^, all_alphas^]
+        for pat_idx in range(len(patterns)):
+            var src = patterns[pat_idx].copy()
+            var ref_px = ref_premul_rgba(src)
+            for with_mips in [False, True]:
+                var borrowed = mip_chain_with_options(w, h, src, ColorGamut.Srgb, with_mips)
+                var owned = mip_chain_from_owned(w, h, src.copy(), ColorGamut.Srgb, with_mips)
+                assert_equal(owned.opaque, not ref_px[1])
+                assert_equal(owned.opaque, borrowed.opaque)
+                assert_equal(owned.mips.is_single_level(), not with_mips)
+                assert_equal(owned.mips.len(), borrowed.mips.len())
+                assert_true(same_bytes(owned.mips.mip0.pixels, ref_px[0]), "owned mip 0 differs from reference")
+                for lv in range(borrowed.mips.len()):
+                    var ol = chain_level(owned.mips, lv)
+                    var bl = chain_level(borrowed.mips, lv)
+                    assert_equal(ol.width, bl.width)
+                    assert_equal(ol.height, bl.height)
+                    assert_true(same_bytes(ol.pixels, bl.pixels), "owned and borrowed level pixels differ")
+
+    # Exact chunk-offset detection for find_non_opaque_chunk.
+    var stride = rgba_chunk_bytes(8)
+    var img = List[UInt8](capacity=8 * 130 * 4)
+    for _ in range(8 * 130 * 4):
+        img.append(UInt8(255))
+    assert_equal(find_non_opaque_offset(img, stride), -1)
+    img[2 * stride + 3] = 200
+    assert_equal(find_non_opaque_offset(img, stride), 2 * stride)
+    img[stride + 7] = 0
+    assert_equal(find_non_opaque_offset(img, stride), stride)
 
 
 def main() raises:
