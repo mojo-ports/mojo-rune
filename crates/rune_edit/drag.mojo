@@ -76,6 +76,8 @@ def _commit_dragged_text(
             edit.focus,
             start,
             end,
+            edit.secondary.copy(),
+            List[Tuple[Int, Int]](),
             cost,
         )
     )
@@ -86,6 +88,7 @@ def _commit_dragged_text(
     edit.text = next^
     edit.anchor = start
     edit.focus = end
+    edit.secondary = List[Tuple[Int, Int]]()
     edit.history_run = 0
 
 

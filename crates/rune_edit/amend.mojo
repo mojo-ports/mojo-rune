@@ -98,6 +98,19 @@ def amend_text(mut edit: TextEdit, next: String):
     var mapped_focus = _map_offset(
         old_bytes, new_bytes, pre, old_mid, new_mid, edit.focus
     )
+    var before_secondary = edit.secondary.copy()
+    var after_secondary = List[Tuple[Int, Int]]()
+    for caret in before_secondary:
+        after_secondary.append(
+            (
+                _map_offset(
+                    old_bytes, new_bytes, pre, old_mid, new_mid, caret[0]
+                ),
+                _map_offset(
+                    old_bytes, new_bytes, pre, old_mid, new_mid, caret[1]
+                ),
+            )
+        )
     var joins_open_run = edit.history_run != 0 and len(edit.undo_stack) != 0
     var removed = String(old[byte = pre : pre + old_mid])
     var inserted = String(next[byte = pre : pre + new_mid])
@@ -110,6 +123,7 @@ def amend_text(mut edit: TextEdit, next: String):
         edit.undo_stack[entry].cost += change_cost
         edit.undo_stack[entry].after_anchor = mapped_anchor
         edit.undo_stack[entry].after_focus = mapped_focus
+        edit.undo_stack[entry].after_secondary = after_secondary.copy()
         edit._trim_history()
     else:
         var changes = List[EditHunk]()
@@ -121,6 +135,8 @@ def amend_text(mut edit: TextEdit, next: String):
                 edit.focus,
                 mapped_anchor,
                 mapped_focus,
+                before_secondary.copy(),
+                after_secondary.copy(),
                 change_cost,
             )
         )
@@ -133,3 +149,4 @@ def amend_text(mut edit: TextEdit, next: String):
     edit.text = next.copy()
     edit.anchor = mapped_anchor
     edit.focus = mapped_focus
+    edit.secondary = after_secondary^

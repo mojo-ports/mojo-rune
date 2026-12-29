@@ -51,7 +51,33 @@ struct EditSnapshot(Movable):
     var focus: Int
     var after_anchor: Int
     var after_focus: Int
+    var before_secondary: List[Tuple[Int, Int]]
+    var after_secondary: List[Tuple[Int, Int]]
     var cost: Int
+
+
+def _caret_range(caret: Tuple[Int, Int]) -> Tuple[Int, Int]:
+    return (min(caret[0], caret[1]), max(caret[0], caret[1]))
+
+
+def _carets_overlap(left: Tuple[Int, Int], right: Tuple[Int, Int]) -> Bool:
+    var a = _caret_range(left)
+    var b = _caret_range(right)
+    if a[0] == a[1] and b[0] == b[1]:
+        return a[0] == b[0]
+    if a[0] < a[1] and b[0] < b[1]:
+        return max(a[0], b[0]) < min(a[1], b[1])
+    return max(a[0], b[0]) <= min(a[1], b[1])
+
+
+def _union_carets(
+    primary: Tuple[Int, Int], other: Tuple[Int, Int]
+) -> Tuple[Int, Int]:
+    var a = _caret_range(primary)
+    var b = _caret_range(other)
+    var start = min(a[0], b[0])
+    var end = max(a[1], b[1])
+    return (start, end) if primary[0] <= primary[1] else (end, start)
 
 
 @fieldwise_init
@@ -158,6 +184,7 @@ struct TextEdit:
     var text: String
     var anchor: Int
     var focus: Int
+    var secondary: List[Tuple[Int, Int]]
     var input_budget: Optional[InputBudget]
     var undo_stack: List[EditSnapshot]
     var redo_stack: List[EditSnapshot]
@@ -168,6 +195,7 @@ struct TextEdit:
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
         self.focus = self.anchor
+        self.secondary = List[Tuple[Int, Int]]()
         self.text = text^
         self.input_budget = None
         self.undo_stack = List[EditSnapshot]()
@@ -185,6 +213,7 @@ struct TextEdit:
         self.text = text.copy()
         self.anchor = self.text.byte_length()
         self.focus = self.anchor
+        self.secondary = List[Tuple[Int, Int]]()
         self.clear_history()
         self.composition = None
 
@@ -270,6 +299,7 @@ struct TextEdit:
             self.text = _replace_bytes(self.text, at, remove_len, restored)
         self.anchor = snapshot.anchor
         self.focus = snapshot.focus
+        self.secondary = snapshot.before_secondary.copy()
         self.redo_stack.append(snapshot^)
 
     def redo(mut self):
@@ -287,6 +317,7 @@ struct TextEdit:
             self.text = _replace_bytes(self.text, at, remove_len, inserted)
         self.anchor = snapshot.after_anchor
         self.focus = snapshot.after_focus
+        self.secondary = snapshot.after_secondary.copy()
         self.undo_stack.append(snapshot^)
 
     def set_input_budget(mut self, budget: Optional[InputBudget]):
@@ -329,14 +360,276 @@ struct TextEdit:
         var bytes = self.text.as_bytes()
         var next_anchor = floor_boundary(bytes, max(0, anchor))
         var next_focus = floor_boundary(bytes, max(0, focus))
-        if next_anchor != self.anchor or next_focus != self.focus:
+        if (
+            next_anchor != self.anchor
+            or next_focus != self.focus
+            or len(self.secondary) != 0
+        ):
             self.history_run = 0
         self.anchor = next_anchor
         self.focus = next_focus
+        self.secondary = List[Tuple[Int, Int]]()
+
+    def carets(self) -> List[Tuple[Int, Int]]:
+        var out = List[Tuple[Int, Int]]()
+        out.append((self.anchor, self.focus))
+        for caret in self.secondary:
+            out.append((caret[0], caret[1]))
+        return out^
+
+    def snapshot_carets(self) -> List[Tuple[Int, Int]]:
+        return self.carets()
+
+    def restore_carets(mut self, saved: List[Tuple[Int, Int]]):
+        if len(saved) != 0:
+            self.set_carets(saved)
+
+    def set_carets(mut self, carets: List[Tuple[Int, Int]]):
+        if len(carets) == 0:
+            return
+        var bytes = self.text.as_bytes()
+        self.anchor = floor_boundary(
+            bytes, min(len(bytes), max(0, carets[0][0]))
+        )
+        self.focus = floor_boundary(
+            bytes, min(len(bytes), max(0, carets[0][1]))
+        )
+        var candidates = List[Tuple[Int, Int]]()
+        for i in range(1, len(carets)):
+            var a = floor_boundary(bytes, min(len(bytes), max(0, carets[i][0])))
+            var f = floor_boundary(bytes, min(len(bytes), max(0, carets[i][1])))
+            var item = (a, f)
+            var at = len(candidates)
+            while at > 0 and _caret_range(candidates[at - 1])[0] > min(a, f):
+                at -= 1
+            candidates.insert(at, item)
+
+        var kept = List[Tuple[Int, Int]]()
+        for candidate in candidates:
+            var merged = candidate
+            var i = 0
+            while i < len(kept):
+                if _carets_overlap(kept[i], merged):
+                    merged = _union_carets(kept[i], merged)
+                    _ = kept.pop(i)
+                    i = 0
+                else:
+                    i += 1
+            if _carets_overlap((self.anchor, self.focus), merged):
+                var primary = _union_carets((self.anchor, self.focus), merged)
+                self.anchor = primary[0]
+                self.focus = primary[1]
+                var changed = True
+                while changed:
+                    changed = False
+                    i = 0
+                    while i < len(kept):
+                        if _carets_overlap((self.anchor, self.focus), kept[i]):
+                            primary = _union_carets(
+                                (self.anchor, self.focus), kept[i]
+                            )
+                            self.anchor = primary[0]
+                            self.focus = primary[1]
+                            _ = kept.pop(i)
+                            changed = True
+                            break
+                        i += 1
+            else:
+                kept.append(merged)
+        for i in range(1, len(kept)):
+            var item = kept[i]
+            var at = i
+            while (
+                at > 0 and _caret_range(kept[at - 1])[0] > _caret_range(item)[0]
+            ):
+                kept[at] = kept[at - 1]
+                at -= 1
+            kept[at] = item
+        self.secondary = kept^
+        self.history_run = 0
+
+    def add_caret(mut self, byte: Int) -> Bool:
+        var before = self.carets()
+        var all = self.carets()
+        all.append((byte, byte))
+        self.set_carets(all)
+        var after = self.carets()
+        if len(after) != len(before):
+            return True
+        for i in range(len(after)):
+            if after[i] != before[i]:
+                return True
+        return False
+
+    def switch_primary(mut self, index: Int) -> Bool:
+        var all = self.carets()
+        if index <= 0 or index >= len(all):
+            return False
+        var reordered = List[Tuple[Int, Int]]()
+        reordered.append(all[index])
+        reordered.append(all[0])
+        for i in range(1, len(all)):
+            if i != index:
+                reordered.append(all[i])
+        self.set_carets(reordered)
+        return True
+
+    def clear_secondary(mut self):
+        self.secondary = List[Tuple[Int, Int]]()
+        self.history_run = 0
+
+    def remove_collapsed_caret_at(mut self, byte: Int) -> Bool:
+        var at = floor_boundary(self.text.as_bytes(), max(0, byte))
+        if len(self.secondary) == 0:
+            return False
+        if self.anchor == self.focus and self.focus == at:
+            var promoted = self.secondary.pop()
+            self.anchor = promoted[0]
+            self.focus = promoted[1]
+            self.history_run = 0
+            return True
+        for i in range(len(self.secondary)):
+            if self.secondary[i][0] == at and self.secondary[i][1] == at:
+                _ = self.secondary.pop(i)
+                self.history_run = 0
+                return True
+        return False
 
     def selected(self) -> String:
         var bounds = self.range()
         return String(self.text[byte = bounds[0] : bounds[1]])
+
+    def _replace_all(
+        mut self,
+        text: String,
+        origin: EditOrigin,
+        history_kind: Int,
+        var editing_carets: List[Tuple[Int, Int]],
+    ):
+        """Replace disjoint primary/secondary ranges in one history step."""
+        if len(editing_carets) == 0:
+            return
+        self.composition = None
+        if history_kind == 0:
+            self.history_run = 0
+        var entries = List[Tuple[Int, Int, Bool]]()
+        for i in range(len(editing_carets)):
+            var bounds = (
+                min(editing_carets[i][0], editing_carets[i][1]),
+                max(editing_carets[i][0], editing_carets[i][1]),
+            )
+            entries.append((bounds[0], bounds[1], i == 0))
+        for i in range(1, len(entries)):
+            var item = entries[i]
+            var at = i
+            while at > 0 and entries[at - 1][0] > item[0]:
+                entries[at] = entries[at - 1]
+                at -= 1
+            entries[at] = item
+
+        var accepted = text.copy()
+        if self.input_budget:
+            var budget = self.input_budget.value()
+            if budget.applies_to(origin):
+                var retained = String()
+                var scan = 0
+                for entry in entries:
+                    retained += self.text[byte = scan : entry[0]]
+                    scan = entry[1]
+                retained += self.text[byte=scan:]
+                var room = max(0, budget.max() - budget.measure(retained))
+                accepted = fit_prefix(text, room // len(entries), budget.unit)
+
+        var result = String()
+        var cursor = 0
+        var primary_after = 0
+        var secondary_after = List[Tuple[Int, Int]]()
+        var removed = List[String]()
+        for entry in entries:
+            result += self.text[byte = cursor : entry[0]]
+            result += accepted
+            var target = result.byte_length()
+            if entry[2]:
+                primary_after = target
+            else:
+                secondary_after.append((target, target))
+            removed.append(String(self.text[byte = entry[0] : entry[1]]))
+            cursor = entry[1]
+        result += self.text[byte=cursor:]
+
+        if result != self.text:
+            var changes = List[EditHunk]()
+            var cost = 0
+            var i = len(entries)
+            while i > 0:
+                i -= 1
+                var old = removed[i]
+                changes.append(
+                    EditHunk(entries[i][0], old.copy(), accepted.copy())
+                )
+                cost += changed_byte_cost(old, accepted)
+            var all_collapsed = self.anchor == self.focus
+            for caret in self.secondary:
+                all_collapsed = all_collapsed and caret[0] == caret[1]
+            var joins_open_run = all_collapsed and (
+                (history_kind == 1 and self.history_run != 0)
+                or (history_kind == 2 and self.history_run == 2)
+            )
+            if joins_open_run and len(self.undo_stack) != 0:
+                var undo_at = len(self.undo_stack) - 1
+                for i in range(len(changes)):
+                    ref change = changes[i]
+                    self.undo_stack[undo_at].changes.append(
+                        EditHunk(
+                            change.at,
+                            change.removed.copy(),
+                            change.inserted.copy(),
+                        )
+                    )
+                self.undo_stack[undo_at].cost += cost
+                self.undo_stack[undo_at].after_anchor = primary_after
+                self.undo_stack[undo_at].after_focus = primary_after
+                self.undo_stack[
+                    undo_at
+                ].after_secondary = secondary_after.copy()
+                self._trim_history()
+            else:
+                self.undo_stack.append(
+                    EditSnapshot(
+                        changes^,
+                        self.anchor,
+                        self.focus,
+                        primary_after,
+                        primary_after,
+                        self.secondary.copy(),
+                        secondary_after.copy(),
+                        cost,
+                    )
+                )
+                if len(self.undo_stack) > self.history_capacity():
+                    _ = self.undo_stack.pop(0)
+                self._trim_history()
+            self.redo_stack = List[EditSnapshot]()
+            self.text = result^
+            self.history_run = history_kind
+
+        self.anchor = primary_after
+        self.focus = primary_after
+        self.secondary = secondary_after^
+
+    def _erase_all(mut self, backward: Bool):
+        var all = self.carets()
+        var bytes = self.text.as_bytes()
+        for i in range(len(all)):
+            var start = min(all[i][0], all[i][1])
+            var end = max(all[i][0], all[i][1])
+            if start == end:
+                if backward and start > 0:
+                    start = prev_backspace(self.text, start)
+                elif not backward and end < len(bytes):
+                    end = next_grapheme_boundary(self.text, end)
+            all[i] = (start, end)
+        self._replace_all("", EditOrigin.User, 2, all^)
 
     def _replace(
         mut self,
@@ -376,6 +669,8 @@ struct TextEdit:
                         self.focus,
                         start + accepted.byte_length(),
                         start + accepted.byte_length(),
+                        self.secondary.copy(),
+                        self.secondary.copy(),
                         change_cost,
                     )
                 )
@@ -409,18 +704,30 @@ struct TextEdit:
 
     def insert(mut self, text: String):
         """Replace the selection with programmatic text."""
+        if len(self.secondary) != 0:
+            var all = self.carets()
+            self._replace_all(text, EditOrigin.Programmatic, 0, all^)
+            return
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.Programmatic)
 
     def insert_user(mut self, text: String):
         """Replace the selection with user-origin text without single-line sanitizing.
         """
+        if len(self.secondary) != 0:
+            var all = self.carets()
+            self._replace_all(text, EditOrigin.User, 0, all^)
+            return
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.User)
 
     def insert_typed(mut self, text: String):
         """Insert user text as a coalescible typing or line-break history run.
         """
+        if len(self.secondary) != 0:
+            var all = self.carets()
+            self._replace_all(text, EditOrigin.User, 1, all^)
+            return
         var bounds = self.range()
         self._replace(bounds[0], bounds[1], text, EditOrigin.User, 1)
 
@@ -443,22 +750,27 @@ struct TextEdit:
             i += utf8_len(bytes[i])
 
     def _move_h(mut self, right: Bool, extend: Bool):
-        var bounds = self.range()
-        if not extend and bounds[0] != bounds[1]:
-            self.set_caret(bounds[1] if right else bounds[0])
-        else:
-            var focus = max(0, self.focus)
-            var target = next_grapheme_boundary(
-                self.text, focus
-            ) if right else prev_grapheme_boundary(self.text, focus)
-            self.set_selection(self.anchor if extend else target, target)
+        var all = self.carets()
+        for i in range(len(all)):
+            var caret = all[i]
+            var bounds = _caret_range(caret)
+            if not extend and bounds[0] != bounds[1]:
+                var target = bounds[1] if right else bounds[0]
+                all[i] = (target, target)
+            else:
+                var focus = max(0, caret[1])
+                var target = next_grapheme_boundary(
+                    self.text, focus
+                ) if right else prev_grapheme_boundary(self.text, focus)
+                all[i] = (caret[0] if extend else target, target)
+        self.set_carets(all)
 
-    def _line_edge(self, end: Bool) -> Int:
+    def _line_edge_at(self, focus: Int, end: Bool) -> Int:
         # Programmatically supplied text may contain line breaks.
         if not self.line_home_end:
             return self.text.byte_length() if end else 0
         var bytes = self.text.as_bytes()
-        var i = floor_boundary(bytes, max(0, self.focus))
+        var i = floor_boundary(bytes, max(0, focus))
         if 0 < i < len(bytes) and bytes[i - 1] == 13 and bytes[i] == 10:
             i -= 1
         if end:
@@ -470,6 +782,17 @@ struct TextEdit:
             while i > 0 and bytes[i - 1] != 10:
                 i -= 1
         return i
+
+    def _line_edge(self, end: Bool) -> Int:
+        return self._line_edge_at(self.focus, end)
+
+    def _move_edge(mut self, end: Bool, extend: Bool):
+        var all = self.carets()
+        for i in range(len(all)):
+            var caret = all[i]
+            var target = self._line_edge_at(caret[1], end)
+            all[i] = (caret[0] if extend else target, target)
+        self.set_carets(all)
 
     def key(mut self, key: Key, shift: Bool = False) -> EditOutcome:
         """Apply a key in the layout-free, non-Mac path, with optional Shift."""
@@ -488,17 +811,24 @@ struct TextEdit:
             case Key.Right:
                 self._move_h(True, shift)
             case Key.Up:
-                self.set_selection(self.anchor if shift else 0, 0)
+                var all = self.carets()
+                for i in range(len(all)):
+                    all[i] = (all[i][0] if shift else 0, 0)
+                self.set_carets(all)
             case Key.Down:
                 var end = self.text.byte_length()
-                self.set_selection(self.anchor if shift else end, end)
+                var all = self.carets()
+                for i in range(len(all)):
+                    all[i] = (all[i][0] if shift else end, end)
+                self.set_carets(all)
             case Key.Home:
-                var target = self._line_edge(False)
-                self.set_selection(self.anchor if shift else target, target)
+                self._move_edge(False, shift)
             case Key.End:
-                var target = self._line_edge(True)
-                self.set_selection(self.anchor if shift else target, target)
+                self._move_edge(True, shift)
             case Key.Backspace:
+                if len(self.secondary) != 0:
+                    self._erase_all(True)
+                    return EditOutcome(False, False)
                 var bounds = self.range()
                 var start = bounds[0]
                 if start != bounds[1] or start > 0:
@@ -506,6 +836,9 @@ struct TextEdit:
                         start = prev_backspace(self.text, start)
                     self._replace(start, bounds[1], "", EditOrigin.User, 2)
             case Key.Delete:
+                if len(self.secondary) != 0:
+                    self._erase_all(False)
+                    return EditOutcome(False, False)
                 var bounds = self.range()
                 var end = bounds[1]
                 if bounds[0] != end or end < self.text.byte_length():
