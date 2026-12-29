@@ -1,0 +1,9 @@
+[package]
+name = "rune-text-raster-shared-shelf-golden"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rune-text-raster = { path = "../../../../../upstream/src/crates/rune-text-raster", default-features = false }
+
+[workspace]
