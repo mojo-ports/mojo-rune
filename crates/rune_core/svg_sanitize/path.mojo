@@ -46,6 +46,35 @@ def _pow10_f64(idx: Int) -> Float64:
     return table[idx]
 
 
+def debug_str(s: String) -> String:
+    """Rust `{:?}` on a `&str` (the quote, backslash and control escapes; other bytes as-is)."""
+    var out = String("\"")
+    var b = s.as_bytes()
+    for k in range(len(b)):
+        var c = Int(b[k])
+        if c == 34:
+            out += "\\\""
+        elif c == 92:
+            out += "\\\\"
+        elif c == 10:
+            out += "\\n"
+        elif c == 13:
+            out += "\\r"
+        elif c == 9:
+            out += "\\t"
+        else:
+            out += String(unsafe_from_utf8=b[k : k + 1])
+    out += "\""
+    return out^
+
+
+def display_f32(v: Float32) -> String:
+    """Rust `{}` on an `f32` for the bounds and channel values in messages (integers without `.0`)."""
+    if abs(v) < 1e15 and Float32(Int(v)) == v:
+        return String(Int(v))
+    return String(v)
+
+
 def _is_finite64(v: Float64) -> Bool:
     return v == v and v <= 1.7976931348623157e308 and v >= -1.7976931348623157e308
 
@@ -286,15 +315,20 @@ struct PathParser(Movable):
             if not _is_finite64(v) or not _is_finite32(v):
                 return (
                     0.0,
-                    _path_limit("non-finite number " + raw + " in SVG path d attribute"),
+                    _path_limit("non-finite number " + debug_str(raw) + " in SVG path d attribute"),
                 )
             return (v, None)
         except:
-            return (0.0, _path_invalid("invalid number " + raw + " in SVG path d attribute"))
+            return (
+                0.0,
+                _path_invalid("invalid number " + debug_str(raw) + " in SVG path d attribute"),
+            )
 
     def check_coord(self, v: Float64) -> Optional[SvgDiagnostic]:
         if not _is_finite64(v) or not _is_finite32(v) or abs(v) > self.max_c:
-            return _path_limit("SVG path coordinate exceeds limit")
+            return _path_limit(
+                "SVG path coordinate exceeds ±" + display_f32(Float32(self.max_c)) + " limit"
+            )
         return None
 
     def read_coord(mut self, allow_comma: Bool) -> Tuple[Float64, Optional[SvgDiagnostic]]:

@@ -17,10 +17,11 @@ Replacement notes:
 """
 
 from std.collections import List
-from std.math import hypot, sin, cos, tan, round
+from std.ffi import external_call
+from std.math import hypot, sin, cos, round
 from rune_core.svg_limits import SvgLimits
 from rune_core.svg_sanitize_types import SvgDiagnostic, SvgDiagnosticKind
-from rune_core.svg_sanitize.path import parse_fast_f32
+from rune_core.svg_sanitize.path import debug_str, display_f32, parse_fast_f32
 from rune_core.svg_sanitize.scratch import AttrBuf
 from rune_core.svg_sanitize.shared_types_57_13 import identity_ctm, push_fmt_num
 
@@ -120,7 +121,7 @@ def _enum_attr(
     for a in allowed:
         if t == a:
             return (t, SvgFail.none())
-    return ("", bad_attr(tag, attr, "invalid " + attr + " " + val + " on <" + tag + ">"))
+    return ("", bad_attr(tag, attr, "invalid " + attr + " " + debug_str(val) + " on <" + tag + ">"))
 
 
 def _words(*items: String) -> List[String]:
@@ -167,6 +168,11 @@ def _to_radians(deg: Float64) -> Float64:
     return deg * (PI_F64 / 180.0)
 
 
+def _libm_tan(x: Float64) -> Float64:
+    # Rust `f64::tan` calls the platform libm; `std.math.tan` can differ by one ulp from it.
+    return external_call["tan", Float64, Float64](x)
+
+
 def _op_affine(op: String, nums: List[Float32]) -> List[Float64]:
     var n = len(nums)
     if op == "matrix":
@@ -198,9 +204,9 @@ def _op_affine(op: String, nums: List[Float32]) -> List[Float64]:
             cy - sn * cx - cs * cy,
         ]
     if op == "skewX":
-        return [1.0, 0.0, tan(_to_radians(Float64(nums[0]))), 1.0, 0.0, 0.0]
+        return [1.0, 0.0, _libm_tan(_to_radians(Float64(nums[0]))), 1.0, 0.0, 0.0]
     if op == "skewY":
-        return [1.0, tan(_to_radians(Float64(nums[0]))), 0.0, 1.0, 0.0, 0.0]
+        return [1.0, _libm_tan(_to_radians(Float64(nums[0]))), 0.0, 1.0, 0.0, 0.0]
     return identity_ctm()
 
 
@@ -303,7 +309,7 @@ def validate_presentation_into(
         else:
             return (
                 PresOutcome.Emitted,
-                bad_attr(tag, name, "invalid display " + val + " on <" + tag + ">"),
+                bad_attr(tag, name, "invalid display " + debug_str(val) + " on <" + tag + ">"),
             )
     else:
         return (PresOutcome.Unknown, SvgFail.none())
@@ -341,7 +347,7 @@ def validate_safe_style(
         var colon = decl.find(":").or_else(-1)
         if colon < 0:
             return bad_attr(
-                tag, "style", "malformed style declaration " + decl + " on <" + tag + ">"
+                tag, "style", "malformed style declaration " + debug_str(decl) + " on <" + tag + ">"
             )
         var prop = String(_slice(decl, 0, colon).strip())
         var val = String(_slice(decl, colon + 1, decl.byte_length()).strip())
@@ -362,7 +368,7 @@ def validate_safe_style(
                 SvgDiagnosticKind.DisallowedCssProperty,
                 tag,
                 prop,
-                "disallowed CSS property " + prop + " in style on <" + tag + ">",
+                "disallowed CSS property " + debug_str(prop) + " in style on <" + tag + ">",
             )
     return SvgFail.none()
 
@@ -422,7 +428,7 @@ def _validate_paint_into(
         if (n == 3 or n == 4 or n == 6 or n == 8) and all_hex:
             out += t
         else:
-            return bad_attr(tag, attr, "invalid hex color " + t + " in " + attr + " on <" + tag + ">")
+            return bad_attr(tag, attr, "invalid hex color " + debug_str(t) + " in " + attr + " on <" + tag + ">")
     elif t.startswith("rgb(") and t.endswith(")"):
         return _parse_rgb_hex_into(
             tag, attr, _slice(t, 4, t.byte_length() - 1), False, out, nums
@@ -432,7 +438,7 @@ def _validate_paint_into(
             tag, attr, _slice(t, 5, t.byte_length() - 1), True, out, nums
         )
     else:
-        return bad_attr(tag, attr, "disallowed paint value " + t + " in " + attr + " on <" + tag + ">")
+        return bad_attr(tag, attr, "disallowed paint value " + debug_str(t) + " in " + attr + " on <" + tag + ">")
     return SvgFail.none()
 
 
@@ -457,7 +463,7 @@ def _parse_rgb_hex_into(
             return bad_attr(
                 tag,
                 attr,
-                "rgb channel " + String(v) + " out of [0, 255] in " + attr + " on <" + tag + ">",
+                "rgb channel " + display_f32(v) + " out of [0, 255] in " + attr + " on <" + tag + ">",
             )
         chans.append(Int(round(Float64(v))))
     if with_alpha:
@@ -481,7 +487,6 @@ def _validate_dasharray_into(
     var count = 0
     var sum = Float32(0.0)
     var parts = _split_on(t, True)
-    var nums = List[Float32]()
     for part in parts:
         if UInt(count) >= limits.max_dash_entries:
             return limit_attr(
@@ -499,7 +504,7 @@ def _validate_dasharray_into(
         count += 1
     if count == 0 or sum < limits.min_dash_sum:
         return bad_attr(
-            tag, "stroke-dasharray", "stroke-dasharray " + raw + " invalid or too fine on <" + tag + ">"
+            tag, "stroke-dasharray", "stroke-dasharray " + debug_str(raw) + " invalid or too fine on <" + tag + ">"
         )
     return SvgFail.none()
 
@@ -512,7 +517,7 @@ def _validate_paint_order_into(tag: String, raw: String, mut out: String) -> Svg
     var kept = List[String]()
     for tok in _split_on(t, False):
         if not (tok == "fill" or tok == "stroke" or tok == "markers") or tok in kept:
-            return bad_attr(tag, "paint-order", "invalid paint-order " + raw + " on <" + tag + ">")
+            return bad_attr(tag, "paint-order", "invalid paint-order " + debug_str(raw) + " on <" + tag + ">")
         kept.append(tok)
     if len(kept) == 0:
         return bad_attr(tag, "paint-order", "empty paint-order on <" + tag + ">")
@@ -525,7 +530,7 @@ def _validate_paint_order_into(tag: String, raw: String, mut out: String) -> Svg
 
 def validate_preserve_aspect_ratio(raw: String) -> SvgFail:
     var parts = _split_on(raw, False)
-    var err = bad_attr("svg", "preserveAspectRatio", "invalid preserveAspectRatio " + raw + " on <svg>")
+    var err = bad_attr("svg", "preserveAspectRatio", "invalid preserveAspectRatio " + debug_str(raw) + " on <svg>")
     if len(parts) == 0 or len(parts) > 2:
         return err
     var first = parts[0]
@@ -559,7 +564,7 @@ def parse_root_dim(
             return (
                 0.0,
                 False,
-                limit_attr("svg", attr, attr + " percentage " + raw + " out of bounds on <svg>"),
+                limit_attr("svg", attr, attr + " percentage " + debug_str(raw) + " out of bounds on <svg>"),
             )
         return (0.0, False, SvgFail.none())
     var r = parse_length("svg", attr, t, limits.min_view_dim, limits.max_view_dim)
@@ -610,12 +615,12 @@ def validate_transform_into(
             return (ctm^, limit_attr(tag, "transform", "too many transform operations on <" + tag + ">"))
         var open_at = rest.find("(").or_else(-1)
         if open_at < 0:
-            return (ctm^, bad_attr(tag, "transform", "malformed transform " + raw + " on <" + tag + ">"))
+            return (ctm^, bad_attr(tag, "transform", "malformed transform " + debug_str(raw) + " on <" + tag + ">"))
         var name = _slice(rest, 0, open_at)
         var after = _slice(rest, open_at + 1, rest.byte_length())
         var close_at = after.find(")").or_else(-1)
         if close_at < 0:
-            return (ctm^, bad_attr(tag, "transform", "unclosed transform " + raw + " on <" + tag + ">"))
+            return (ctm^, bad_attr(tag, "transform", "unclosed transform " + debug_str(raw) + " on <" + tag + ">"))
         var args = _slice(after, 0, close_at)
         var tail = _slice(after, close_at + 1, after.byte_length())
         var op = String(_trim_leading_commas(String(name.strip())).strip())
@@ -645,12 +650,12 @@ def validate_transform_into(
         else:
             return (
                 ctm^,
-                bad_attr(tag, "transform", "disallowed transform function " + op + " on <" + tag + ">"),
+                bad_attr(tag, "transform", "disallowed transform function " + debug_str(op) + " on <" + tag + ">"),
             )
         if not valid_arity:
             return (
                 ctm^,
-                bad_attr(tag, "transform", "invalid transform " + op + " arguments on <" + tag + ">"),
+                bad_attr(tag, "transform", "invalid transform " + debug_str(op) + " arguments on <" + tag + ">"),
             )
         ctm = _mul_affine(ctm, _op_affine(op, nums))
         var cerr = _check_ctm(tag, ctm, limits)
@@ -723,13 +728,13 @@ def parse_finite(tag: String, attr: String, s: String) -> Tuple[Float32, SvgFail
         if not (v == v and abs(v) <= 3.4028234663852886e38):
             return (
                 Float32(0.0),
-                bad_attr(tag, attr, "non-finite number " + s + " in " + attr + " on <" + tag + ">"),
+                bad_attr(tag, attr, "non-finite number " + debug_str(s) + " in " + attr + " on <" + tag + ">"),
             )
         return (v, SvgFail.none())
     except:
         return (
             Float32(0.0),
-            bad_attr(tag, attr, "invalid number " + s + " in " + attr + " on <" + tag + ">"),
+            bad_attr(tag, attr, "invalid number " + debug_str(s) + " in " + attr + " on <" + tag + ">"),
         )
 
 
@@ -742,7 +747,7 @@ def parse_coord(
     if not (r[0] >= -limits.max_coord and r[0] <= limits.max_coord):
         return (
             Float32(0.0),
-            limit_attr(tag, attr, attr + " coordinate " + s + " out of bounds on <" + tag + ">"),
+            limit_attr(tag, attr, attr + " coordinate " + debug_str(s) + " out of bounds on <" + tag + ">"),
         )
     return r
 
@@ -754,7 +759,7 @@ def parse_nonneg(
     if r[1]:
         return r
     if r[0] < 0.0:
-        return (Float32(0.0), bad_attr(tag, attr, "negative " + attr + " " + s + " on <" + tag + ">"))
+        return (Float32(0.0), bad_attr(tag, attr, "negative " + attr + " " + debug_str(s) + " on <" + tag + ">"))
     return r
 
 
@@ -770,7 +775,17 @@ def parse_length(
             limit_attr(
                 tag,
                 attr,
-                "dimension " + s + " out of bounds in " + attr + " on <" + tag + ">",
+                "dimension "
+                + debug_str(s)
+                + " out of ["
+                + display_f32(min)
+                + ", "
+                + display_f32(max)
+                + "] in "
+                + attr
+                + " on <"
+                + tag
+                + ">",
             ),
         )
     return r
@@ -817,3 +832,15 @@ def _push_fmt_num_list(mut out: String, nums: List[Float32]):
         if i > 0:
             out += " "
         push_fmt_num(out, nums[i])
+
+
+def validate_dasharray_into(
+    tag: String, raw: String, limits: SvgLimits, mut out: String
+) -> SvgFail:
+    """Public entry for anim.mojo (Rust `pub(super) validate_dasharray_into`)."""
+    return _validate_dasharray_into(tag, raw, limits, out)
+
+
+def push_fmt_num_list(mut out: String, nums: List[Float32]):
+    """Public entry for anim.mojo (Rust `pub(super) push_fmt_num_list`)."""
+    _push_fmt_num_list(out, nums)
