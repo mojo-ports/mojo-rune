@@ -8,10 +8,11 @@ non-finite floats to `null`.
 Deviations from Rust:
 - Object helpers take parallel `keys` / `items` lists (the layout of `rune_json.Value`) instead of
   `Vec<(String, Value)>`.
-- `parse_doc_slice` (flat-tape `Document`) is not ported; `parse_slice` and `parse_str` return an
-  owned `Value` through `rune_json.parse_with`.
-- Streaming writes (`IoJsonSink`, `write_line` into a `Write`) are not ported: `json_line` builds the
-  whole text in a `String` and the caller prints it. The bytes are the same.
+- `parse_doc_slice` returns the flat `Tape` (the tape is the document in `rune_json`); `parse_slice`
+  returns an owned `Value` through `rune_json.parse_with`.
+- Streaming writes (`IoJsonSink`, `write_line` into a `Write`) are not ported: `rune_json`'s writer
+  only targets a `String` (no sink trait in Mojo 1.3), so `json_line` builds the whole text and the
+  caller prints it. The bytes are the same.
 - The `json!` macro and the `ToJson` trait are not ported: callers use `rune_json.json_object` /
   `json_array` and `Value.string`, `Value.int`, `Value.float`, `Value.boolean`, `Value.null`.
 - `DisplayValue` is `rune_json.display_value`.
@@ -20,6 +21,7 @@ Deviations from Rust:
 
 from rune_json.parser import ParseOptions, parse_with
 from rune_json.cursor import node_to_value
+from rune_json.tape import Tape
 from rune_json.value import Value, value_eq
 from rune_json.writer import to_string, to_string_pretty
 
@@ -154,6 +156,16 @@ def normalize_value(mut value: Value):
     elif value.is_array():
         for i in range(len(value.items)):
             normalize_value(value.items[i])
+
+
+def parse_doc_slice(bytes: List[UInt8]) raises -> Tape:
+    """Parses a UTF-8 JSON byte buffer into a flat `Tape` (the zero-copy `Document`). Invalid UTF-8
+    is rejected before parsing, as upstream's `std::str::from_utf8` does."""
+    try:
+        _ = String(from_utf8=Span(bytes))
+    except e:
+        raise Error(String(e))
+    return parse_with(bytes, ParseOptions())
 
 
 def parse_slice(bytes: List[UInt8]) raises -> Value:
