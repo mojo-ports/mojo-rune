@@ -1,0 +1,9 @@
+[package]
+name = "split-error-golden"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-core = { path = "../../../../upstream/src/crates/rune-core" }
+
+[workspace]
