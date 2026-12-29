@@ -18,7 +18,13 @@ from rune_text.engine.spans import (
 from rune_text.engine.unicode import Whitespace
 from rune_text_fonts.fonts_blob import FontBlob
 from rune_text_fonts.collection import FamilyId
-from rune_text_types.engine_types import BidiLevel, FontMetrics, InlineBox
+from rune_text_types.engine_types import (
+    AlignmentBaseline,
+    BaselineShift,
+    BidiLevel,
+    FontMetrics,
+    InlineBox,
+)
 from rune_text_types.tt_locale import Synthesis
 
 
@@ -397,3 +403,301 @@ struct ShapedParagraph(Movable):
         total += self.inline_boxes.capacity() * size_of[ShapedInlineBox]()
         total += self.l1_resettable_clusters.capacity() * size_of[UInt32]()
         return total
+
+
+struct ShapedParagraphBuilder(Movable):
+    """Mutable Stage-1 arrays finalized into one shaped paragraph."""
+
+    var text_len: UInt32
+    var base_level: BidiLevel
+    var quantize: Bool
+    var has_notdef: Bool
+    var runs: List[ShapedRun]
+    var run_style_indices: List[UInt32]
+    var clusters: List[ShapedCluster]
+    var glyphs: List[Glyph]
+    var faces: List[ShapedFace]
+    var font_metrics: List[FontMetrics]
+    var normalized_coords: List[Int16]
+    var span_metrics: List[SpanStyleMetrics]
+    var span_flags: List[UInt8]
+    var style_span_ids: List[UInt32]
+    var cluster_style_indices: List[UInt32]
+    var has_multi_span_cluster: Bool
+    var expected_clusters: UInt32
+    var ligature_advances: List[Tuple[UInt32, Float32]]
+    var large_cluster_byte_lens: List[Tuple[UInt32, UInt32]]
+    var large_cluster_glyph_lens: List[Tuple[UInt32, UInt32]]
+    var large_run_coords: List[Tuple[UInt32, UInt32, UInt32]]
+    var para_base_levels: List[Tuple[UInt32, BidiLevel]]
+    var l1_resettable_clusters: List[UInt32]
+    var isolate_events: List[Tuple[UInt32, Int8]]
+
+    def __init__(out self, text_len: UInt32, base_level: BidiLevel, quantize: Bool):
+        self.text_len = text_len
+        self.base_level = base_level
+        self.quantize = quantize
+        self.has_notdef = False
+        self.runs = List[ShapedRun]()
+        self.run_style_indices = List[UInt32]()
+        self.clusters = List[ShapedCluster]()
+        self.glyphs = List[Glyph]()
+        self.faces = List[ShapedFace]()
+        self.font_metrics = List[FontMetrics]()
+        self.normalized_coords = List[Int16]()
+        self.span_metrics = List[SpanStyleMetrics]()
+        self.span_flags = List[UInt8]()
+        self.style_span_ids = List[UInt32]()
+        self.cluster_style_indices = List[UInt32]()
+        self.has_multi_span_cluster = False
+        self.expected_clusters = 0
+        self.ligature_advances = List[Tuple[UInt32, Float32]]()
+        self.large_cluster_byte_lens = List[Tuple[UInt32, UInt32]]()
+        self.large_cluster_glyph_lens = List[Tuple[UInt32, UInt32]]()
+        self.large_run_coords = List[Tuple[UInt32, UInt32, UInt32]]()
+        self.para_base_levels = List[Tuple[UInt32, BidiLevel]]()
+        self.l1_resettable_clusters = List[UInt32]()
+        self.isolate_events = List[Tuple[UInt32, Int8]]()
+
+    @staticmethod
+    def new(text_len: UInt32, base_level: BidiLevel, quantize: Bool) -> ShapedParagraphBuilder:
+        return ShapedParagraphBuilder(text_len, base_level, quantize)
+
+    def push_cluster_style(
+        mut self,
+        track_styles: Bool,
+        cluster_idx: Int,
+        run_style_idx: UInt32,
+        cluster_style_idx: UInt32,
+        mut run_multi_span: Bool,
+    ):
+        if cluster_style_idx != run_style_idx:
+            run_multi_span = True
+            if not self.has_multi_span_cluster:
+                if track_styles:
+                    self.enable_cluster_styles(cluster_idx, run_style_idx)
+                else:
+                    self.has_multi_span_cluster = True
+        if track_styles and self.has_multi_span_cluster:
+            self.cluster_style_indices.append(cluster_style_idx)
+
+    def enable_cluster_styles(mut self, cur_clusters: Int, cur_run_style: UInt32):
+        """Backfill completed runs and the active run before recording per-cluster styles."""
+        for ri in range(len(self.runs)):
+            var end = Int(self.runs[ri].cluster_end)
+            var style = UInt32(0)
+            if ri < len(self.run_style_indices):
+                style = self.run_style_indices[ri]
+            while len(self.cluster_style_indices) < end:
+                self.cluster_style_indices.append(style)
+        while len(self.cluster_style_indices) < cur_clusters:
+            self.cluster_style_indices.append(cur_run_style)
+        self.has_multi_span_cluster = True
+
+    def _cluster_byte_len(self, cluster_idx: Int) -> Int:
+        var raw = Int(self.clusters[cluster_idx].byte_len)
+        if raw < 0xFFFF:
+            return raw
+        for item in self.large_cluster_byte_lens:
+            if Int(item[0]) == cluster_idx:
+                return Int(item[1])
+        return raw
+
+    def _snap_box_index(self, raw: Int) -> Int:
+        var index = max(0, min(raw, Int(self.text_len)))
+        if index == 0 or index == Int(self.text_len) or len(self.clusters) == 0:
+            return index
+        var cluster_idx = -1
+        for i in range(len(self.clusters)):
+            if Int(self.clusters[i].byte_start) > index:
+                break
+            cluster_idx = i
+        if cluster_idx < 0:
+            return 0
+        var cluster = self.clusters[cluster_idx]
+        var end = Int(cluster.byte_start) + self._cluster_byte_len(cluster_idx)
+        if index >= end:
+            return end
+        while cluster_idx > 0 and not self.clusters[cluster_idx].is_grapheme_start():
+            cluster_idx -= 1
+        return Int(self.clusters[cluster_idx].byte_start)
+
+    def intern_face(mut self, var face: ShapedFace) -> UInt32:
+        for i in range(len(self.faces)):
+            if (
+                self.faces[i].blob.id() == face.blob.id() and self.faces[i].index == face.index
+                and self.faces[i].synthesis.var0.tag == face.synthesis.var0.tag
+                and self.faces[i].synthesis.var0.value == face.synthesis.var0.value
+                and self.faces[i].synthesis.var1.tag == face.synthesis.var1.tag
+                and self.faces[i].synthesis.var1.value == face.synthesis.var1.value
+                and self.faces[i].synthesis.var2.tag == face.synthesis.var2.tag
+                and self.faces[i].synthesis.var2.value == face.synthesis.var2.value
+                and self.faces[i].synthesis.len == face.synthesis.len
+                and self.faces[i].synthesis._embolden == face.synthesis._embolden
+                and self.faces[i].synthesis._skew == face.synthesis._skew
+            ):
+                return UInt32(i)
+        var id = UInt32(len(self.faces))
+        self.faces.append(face^)
+        return id
+
+    def intern_metrics(mut self, metrics: FontMetrics) -> UInt32:
+        for i in range(len(self.font_metrics)):
+            var old = self.font_metrics[i]
+            if (
+                old.ascent == metrics.ascent and old.descent == metrics.descent
+                and old.leading == metrics.leading and old.underline_offset == metrics.underline_offset
+                and old.underline_size == metrics.underline_size
+                and old.strikethrough_offset == metrics.strikethrough_offset
+                and old.strikethrough_size == metrics.strikethrough_size
+                and old.cap_height == metrics.cap_height and old.x_height == metrics.x_height
+            ):
+                return UInt32(i)
+        var id = UInt32(len(self.font_metrics))
+        self.font_metrics.append(metrics)
+        return id
+
+    def push_coords(mut self, run_idx: UInt32, coords: Span[Int16, _]) -> Tuple[UInt16, UInt16]:
+        var start = len(self.normalized_coords)
+        var n = len(coords)
+        for coord in coords:
+            self.normalized_coords.append(coord)
+        if start < 0xFFFF and n <= 0xFFFF:
+            return (UInt16(start), UInt16(n))
+        self.large_run_coords.append((run_idx, UInt32(start), UInt32(n)))
+        return (UInt16(0xFFFF), UInt16(0))
+
+    def finish(mut self, boxes: Span[InlineBox, _]) -> ShapedParagraph:
+        var ordered_boxes = List[InlineBox]()
+        for box in boxes:
+            var snapped = box
+            snapped.index = self._snap_box_index(box.index)
+            var insert_at = len(ordered_boxes)
+            while insert_at > 0 and ordered_boxes[insert_at - 1].index > snapped.index:
+                insert_at -= 1
+            ordered_boxes.append(snapped)
+            for i in range(len(ordered_boxes) - 1, insert_at, -1):
+                ordered_boxes[i] = ordered_boxes[i - 1]
+            ordered_boxes[insert_at] = snapped
+
+        var out = ShapedParagraph(self.text_len, self.base_level, self.quantize)
+        out.has_notdef = self.has_notdef
+        out.runs = self.runs^
+        self.runs = List[ShapedRun]()
+        out.run_style_indices = self.run_style_indices^
+        self.run_style_indices = List[UInt32]()
+        out.clusters = self.clusters^
+        self.clusters = List[ShapedCluster]()
+        out.glyphs = self.glyphs^
+        self.glyphs = List[Glyph]()
+        out.faces = self.faces^
+        self.faces = List[ShapedFace]()
+        out.font_metrics = self.font_metrics^
+        self.font_metrics = List[FontMetrics]()
+        out.normalized_coords = self.normalized_coords^
+        self.normalized_coords = List[Int16]()
+        out.span_metrics = self.span_metrics^
+        self.span_metrics = List[SpanStyleMetrics]()
+        out.span_flags = self.span_flags^
+        self.span_flags = List[UInt8]()
+        out.style_span_ids = self.style_span_ids^
+        self.style_span_ids = List[UInt32]()
+        out.para_base_levels = self.para_base_levels^
+        self.para_base_levels = List[Tuple[UInt32, BidiLevel]]()
+        out.isolate_events = self.isolate_events^
+        self.isolate_events = List[Tuple[UInt32, Int8]]()
+        out.l1_resettable_clusters = self.l1_resettable_clusters^
+        self.l1_resettable_clusters = List[UInt32]()
+        var rare = ShapedRare()
+        rare.cluster_style_indices = self.cluster_style_indices^
+        self.cluster_style_indices = List[UInt32]()
+        rare.ligature_advances = self.ligature_advances^
+        self.ligature_advances = List[Tuple[UInt32, Float32]]()
+        rare.large_cluster_byte_lens = self.large_cluster_byte_lens^
+        self.large_cluster_byte_lens = List[Tuple[UInt32, UInt32]]()
+        rare.large_cluster_glyph_lens = self.large_cluster_glyph_lens^
+        self.large_cluster_glyph_lens = List[Tuple[UInt32, UInt32]]()
+        rare.large_run_coords = self.large_run_coords^
+        self.large_run_coords = List[Tuple[UInt32, UInt32, UInt32]]()
+        if len(ordered_boxes) == 0 and rare.is_empty():
+            out.rare = None
+        else:
+            var bi = 0
+            for ri in range(len(out.runs)):
+                var previous_level = out.base_level
+                if ri > 0:
+                    previous_level = out.runs[ri - 1].bidi_level
+                var byte_at = out.runs[ri].byte_start
+                while bi < len(ordered_boxes) and UInt32(ordered_boxes[bi].index) <= byte_at:
+                    out.inline_boxes.append(
+                        _place_inline_box(ordered_boxes[bi], previous_level, out.span_metrics, out.quantize)
+                    )
+                    if not ordered_boxes[bi].is_transparent_overlay():
+                        rare.logical_items.append(LogicalItem.InlineBox(UInt32(bi)))
+                    bi += 1
+                rare.logical_items.append(LogicalItem.TextRun(UInt32(ri)))
+            var last_level = out.base_level
+            if len(out.runs) > 0:
+                last_level = out.runs[len(out.runs) - 1].bidi_level
+            while bi < len(ordered_boxes):
+                out.inline_boxes.append(
+                    _place_inline_box(ordered_boxes[bi], last_level, out.span_metrics, out.quantize)
+                )
+                if len(out.runs) == 0 or not ordered_boxes[bi].is_transparent_overlay():
+                    rare.logical_items.append(LogicalItem.InlineBox(UInt32(bi)))
+                bi += 1
+            out.rare = Optional[ShapedRare](rare^)
+        return out^
+
+
+def _round_away(x: Float32) -> Float32:
+    if x != x or abs(x) >= Float32(2147483648.0):
+        return x
+    if x == 0.0:
+        return x
+    var magnitude = abs(x)
+    var rounded = Float32(Int(magnitude))
+    if magnitude - rounded >= 0.5:
+        rounded += 1.0
+    if x < 0.0:
+        return -rounded
+    return rounded
+
+
+def _place_inline_box(
+    box: InlineBox,
+    bidi_level: BidiLevel,
+    span_metrics: List[SpanStyleMetrics],
+    quantize: Bool,
+) -> ShapedInlineBox:
+    var ascent = box.height
+    if box.baseline:
+        ascent = box.baseline.value()
+    var descent = box.height - ascent
+    var parent = SpanStyleMetrics.default()
+    if len(span_metrics) > 0:
+        parent = span_metrics[0]
+    var align_shift = Float32(0.0)
+    match box.vertical_align.alignment:
+        case AlignmentBaseline.TextTop:
+            align_shift = parent.ascent - ascent
+        case AlignmentBaseline.TextBottom:
+            align_shift = descent - parent.descent
+        case AlignmentBaseline.Middle:
+            align_shift = (parent.ascent * 0.56) / 2.0 - (ascent - descent) / 2.0
+        case _:
+            pass
+    var base_shift = Float32(0.0)
+    match box.vertical_align.shift:
+        case BaselineShift.Length(length):
+            base_shift = length
+        case BaselineShift.Sub():
+            base_shift = -(parent.ascent / 4.0)
+        case BaselineShift.Super():
+            base_shift = parent.ascent / 2.5
+        case _:
+            pass
+    var baseline_offset = parent.baseline_offset + align_shift + base_shift
+    if quantize:
+        baseline_offset = _round_away(baseline_offset)
+    return ShapedInlineBox(box, bidi_level, 0, ascent, descent, baseline_offset)
