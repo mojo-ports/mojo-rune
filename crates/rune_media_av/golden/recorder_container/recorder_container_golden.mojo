@@ -123,7 +123,8 @@ def main() raises:
     for i in range(1000):
         var q = Float32(Int((i * 37) % 201)) - Float32(100.0)
         block.append(q / Float32(100.0) * Float32(1.3))
-    w.write_pcm(block)
+    for _ in range(40):
+        w.write_pcm(block)
     var head17 = List[Float32]()
     for i in range(17):
         head17.append(block[i])

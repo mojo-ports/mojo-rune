@@ -74,7 +74,9 @@ fn main() {
     for i in 0..1000u32 {
         block.push((((i * 37) % 201) as f32 - 100.0) / 100.0 * 1.3);
     }
-    w.write_pcm(&block).unwrap();
+    for _ in 0..40 {
+        w.write_pcm(&block).unwrap();
+    }
     w.write_pcm(&block[..17]).unwrap();
     w.write_pcm(&[]).unwrap();
     let wav = w.finalize().unwrap().unwrap();
