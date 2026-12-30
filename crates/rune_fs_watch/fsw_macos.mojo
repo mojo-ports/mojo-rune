@@ -308,7 +308,8 @@ struct MacosWatcher(Movable):
         var is_dir = (Int(stat(key).st_mode) & 0o170000) == 0o040000
         var filter: MacosFilter
         if is_dir:
-            var canonical = key
+            # FSEvents needs an absolute, canonical path; a relative root never delivers events.
+            var canonical = _realpath(key)
             filter = MacosFilter(canonical, True, key, mode == RecursiveMode.Recursive, String(""))
         else:
             var parent = String(".")
