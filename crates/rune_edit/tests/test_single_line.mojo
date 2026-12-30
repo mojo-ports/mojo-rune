@@ -275,5 +275,55 @@ def test_ime_cancel_and_undo_cancel_preedit_without_editing_text() raises:
     assert_equal(edit.preedit_text(), None)
 
 
+def test_text_edit_multi_caret_typing_undo_redo_restores_carets() raises:
+    var edit = TextEdit("alpha beta")
+    edit.set_carets(List[Tuple[Int, Int]]([(5, 5), (10, 10)]))
+    edit.insert_typed("X")
+    assert_equal(edit.text, "alphaX betaX")
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(6, 6), (12, 12)]))
+    edit.insert_typed("Y")
+    assert_equal(edit.text, "alphaXY betaXY")
+    assert_equal(edit.history_len(), (1, 0))
+    assert_equal(len(edit.undo_stack[0].changes), 4)
+
+    edit.undo()
+    assert_equal(edit.text, "alpha beta")
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(5, 5), (10, 10)]))
+    edit.redo()
+    assert_equal(edit.text, "alphaXY betaXY")
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(7, 7), (14, 14)]))
+
+
+def test_text_edit_multi_caret_delete_and_budget_apply_to_every_caret() raises:
+    var edit = TextEdit("ab cd")
+    edit.set_carets(List[Tuple[Int, Int]]([(2, 2), (5, 5)]))
+    _ = edit.key(Key.Backspace)
+    assert_equal(edit.text, "a c")
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(1, 1), (3, 3)]))
+    edit.undo()
+    assert_equal(edit.text, "ab cd")
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(2, 2), (5, 5)]))
+
+    var limited = TextEdit("a b").with_input_budget(chars(5))
+    limited.set_carets(List[Tuple[Int, Int]]([(1, 1), (3, 3)]))
+    limited.insert_user("xy")
+    assert_equal(limited.text, "ax bx")
+
+
+def test_text_edit_multi_caret_normalization_motion_and_restore() raises:
+    var edit = TextEdit("abcdefgh")
+    edit.set_carets(List[Tuple[Int, Int]]([(4, 2), (1, 3), (7, 7), (7, 7)]))
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(4, 1), (7, 7)]))
+    var saved = edit.snapshot_carets()
+    assert_true(edit.switch_primary(1))
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(7, 7), (4, 1)]))
+    edit.restore_carets(saved)
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(4, 1), (7, 7)]))
+    _ = edit.key(Key.Right)
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(4, 4), (8, 8)]))
+    edit.set_caret(3)
+    assert_equal(edit.carets(), List[Tuple[Int, Int]]([(3, 3)]))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
