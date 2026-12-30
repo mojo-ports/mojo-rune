@@ -19,7 +19,14 @@ from rune_text.layout.pretty import (
     with_caps,
 )
 from rune_text.layout.rich.mod import RichLayoutOptions
-from rune_text.analyze_core import Analysis, Analyzer
+from rune_text.analyze import analyze_with
+from rune_text.analyze_core import (
+    Analysis,
+    AnalysisMode,
+    Analyzer,
+    LineBreakConfig,
+    NoWrapRange,
+)
 from rune_text.engine.breaker.mod import (
     BrokenParagraph,
     GlyphSliceRecord,
@@ -29,9 +36,36 @@ from rune_text.engine.breaker.mod import (
 from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph, ShapedRun
 from rune_text.engine.unicode import Whitespace
 from rune_text.segmenter_os import OsSegmenter
-from rune_text_types.engine_types import Alignment, BidiLevel, BreakReason
+from rune_text_types.engine_types import Alignment, BaseDirection, BidiLevel, BreakReason
 from rune_text_types.tt_direction import Direction, Flow, TextDir
 from rune_text_types.tt_span import LineHeightMode
+from rune_unicode.utf8 import cp_at, cp_len
+
+
+def engine_soft_breaks(text: String) -> List[Int]:
+    var analyzer = Analyzer()
+    var analysis = Analysis()
+    var segmenter = OsSegmenter()
+    analyze_with(
+        analyzer,
+        text,
+        BaseDirection.Auto,
+        AnalysisMode.default(),
+        LineBreakConfig.default(),
+        List[NoWrapRange](),
+        analysis,
+        segmenter,
+    )
+    var out = List[Int]()
+    var bytes = text.as_bytes()
+    var pos = 0
+    var ci = 0
+    while pos < len(bytes) and ci < len(analysis.info):
+        if analysis.info[ci].is_soft_wrap_before():
+            out.append(pos)
+        pos += cp_len(cp_at(bytes, pos))
+        ci += 1
+    return out^
 
 
 def test_line_breaks_are_repeatable_and_interior() raises:
@@ -163,6 +197,26 @@ def test_sea_breaker_skips_non_sea_reuses_and_clears_analysis() raises:
         )
         assert_equal(len(analysis.info) > 0, True)
     assert_equal(analyzer.analyze_calls, 3)
+    var samples: List[String] = [
+        "ภาษาไทยเป็นภาษาประจำชาติของประเทศไทย",
+        "ພາສາລາວເປັນພາສາທາງການຂອງປະເທດລາວ",
+        "ភាសាខ្មែរជាភាសាផ្លូវការរបស់ប្រទេសកម្ពុជា",
+        "မြန်မာဘာသာစကားသည်မြန်မာနိုင်ငံ၏ရုံးသုံးဘာသာစကားဖြစ်သည်",
+    ]
+    for i in range(len(samples)):
+        var pretty = line_breaks(samples[i], 0, samples[i].byte_length(), none)
+        var engine = engine_soft_breaks(samples[i])
+        assert_equal(pretty, engine)
+        assert_true(len(pretty) > 0)
+    var thai_all = line_breaks(samples[0], 0, samples[0].byte_length(), none)
+    if len(thai_all) > 0:
+        var no_wrap = List[Tuple[Int, Int]]()
+        no_wrap.append((0, thai_all[0] + 3))
+        var suppressed = line_breaks(
+            samples[0], 0, samples[0].byte_length(), no_wrap
+        )
+        for i in range(len(suppressed)):
+            assert_true(suppressed[i] != thai_all[0])
 
 
 def test_with_caps_empty_layout_is_empty() raises:

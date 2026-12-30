@@ -1,8 +1,12 @@
 from std.collections import List, Optional
-from rune_text.layout.pretty import Candidate, optimal
+from rune_text.layout.pretty import Candidate, PrettyScratch, optimal, with_caps
 from rune_text.layout.rich.mod import RichLayoutOptions, keep_cache
 from rune_text.shared_types_47_1 import Keep
+from rune_text.engine.breaker.mod import BrokenParagraph, GlyphSliceRecord, LineRecord, VisualItem
+from rune_text.engine.shaped.mod import ShapedCluster, ShapedParagraph, ShapedRun
+from rune_text.engine.unicode import Whitespace
 from rune_text_types.engine_types import Alignment
+from rune_text_types.engine_types import BidiLevel, BreakReason
 from rune_text_types.tt_direction import Direction, Flow, TextDir
 from rune_text_types.tt_locale import Language
 from rune_text_types.tt_span import LineHeightMode
@@ -164,3 +168,96 @@ def main():
             + "|"
             + cache_name
         )
+
+    var text = "alpha bravo charlie delta echo foxtrot golf x"
+    var shaped = ShapedParagraph.empty()
+    var total: Float32 = 0.0
+    var bytes = text.as_bytes()
+    for i in range(len(bytes)):
+        var is_space = bytes[i] == 32
+        var advance = Float32(2.0) if is_space else Float32(5.0)
+        total += advance
+        shaped.clusters.append(
+            ShapedCluster.new(
+                UInt32(i),
+                UInt16(1),
+                advance,
+                UInt32(bytes[i]),
+                UInt8(1),
+                False,
+                Whitespace.Space if is_space else Whitespace.None_,
+                False,
+                False,
+                False,
+                True,
+            )
+        )
+    shaped.runs.append(
+        ShapedRun(
+            0,
+            UInt32(len(bytes)),
+            0,
+            UInt32(len(bytes)),
+            0,
+            UInt32(len(bytes)),
+            0,
+            0,
+            14.0,
+            total,
+            0.0,
+            0,
+            0,
+            0,
+            BidiLevel(0),
+            False,
+            0,
+        )
+    )
+    var layout = BrokenParagraph.empty()
+    layout.shaped = shaped^
+    layout.width = 80.0
+    layout.max_width = Optional[Float32](80.0)
+    var starts: List[Int] = [0, 12, 26, 44]
+    var ends: List[Int] = [12, 26, 44, 45]
+    for i in range(4):
+        var advance: Float32 = 0.0
+        for ci in range(starts[i], ends[i]):
+            advance += layout.shaped.clusters[ci].advance
+        layout.lines.append(
+            LineRecord.new(
+                UInt32(i),
+                UInt16(1),
+                BreakReason.Regular,
+                Float32(i * 16),
+                Float32(i * 16 + 12),
+                Float32(i * 16 + 16),
+                advance,
+            ).with_byte_range(UInt32(starts[i]), UInt32(ends[i]))
+        )
+        layout.glyph_slices.append(
+            GlyphSliceRecord(0, UInt32(starts[i]), UInt32(ends[i]))
+        )
+        layout.items.append(
+            VisualItem.text_run(0.0, advance, UInt32(i), 0, BidiLevel(0))
+        )
+    var scratch = PrettyScratch()
+    var rooms = with_caps(
+        layout,
+        text,
+        List[Tuple[Int, Int]](),
+        14.0,
+        1.0,
+        80.0,
+        scratch,
+    )
+    var room_text = String("")
+    for i in range(len(rooms)):
+        if i > 0:
+            room_text += ";"
+        room_text += (
+            "0:"
+            + String(rooms[i][0][1])
+            + ":"
+            + String(rooms[i][1])
+        )
+    print("caps|" + room_text)

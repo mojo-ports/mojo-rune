@@ -175,4 +175,52 @@ fn main() {
             if i % 2 == 0 { "cached" } else { "secret" },
         );
     }
+
+    let text = "alpha bravo charlie delta echo foxtrot golf x";
+    let mut clusters = Vec::new();
+    let mut x = 0.0f32;
+    for (at, byte) in text.bytes().enumerate() {
+        let advance = if byte == b' ' { 2.0 } else { 5.0 };
+        clusters.push((at, x, advance, byte == b' '));
+        x += advance;
+    }
+    let end_before = |end: usize| {
+        clusters[..end]
+            .iter()
+            .rev()
+            .find(|cluster| !cluster.3)
+            .map_or(0.0, |cluster| cluster.1 + cluster.2)
+    };
+    let mut cands = vec![Candidate { at: 0, no_break: 0.0, if_break: 0.0, penalty: 0.0 }];
+    for at in [6usize, 12, 20, 26, 31, 39, 44] {
+        let i = clusters.partition_point(|cluster| cluster.0 < at);
+        if i < clusters.len() && clusters[i].0 == at {
+            cands.push(Candidate {
+                at,
+                no_break: clusters[i].1,
+                if_break: end_before(i),
+                penalty: 0.0,
+            });
+        }
+    }
+    let end_x = end_before(clusters.len());
+    cands.push(Candidate { at: text.len(), no_break: end_x, if_break: end_x, penalty: 0.0 });
+    let orphan = cands.len() - 2;
+    cands[orphan].penalty += 10_000.0;
+    let mut scores = Vec::new();
+    let chosen = optimal(&cands, 80.0 + 1.0 / 64.0, 0.0, 0.0, 80.0 * 14.0 * 4.0, 4, &mut scores)
+        .expect("four-line parity fixture");
+    let mut rooms = Vec::new();
+    let mut from = 0;
+    for k in 0..3 {
+        let b = chosen[k];
+        rooms.push((k, (cands[b].if_break - cands[from].no_break) + 0.5));
+        from = b;
+    }
+    let room_text = rooms
+        .iter()
+        .map(|(line, room)| format!("0:{line}:{room:.1}"))
+        .collect::<Vec<_>>()
+        .join(";");
+    println!("caps|{room_text}");
 }
