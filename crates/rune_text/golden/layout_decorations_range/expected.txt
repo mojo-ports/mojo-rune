@@ -1,0 +1,19 @@
+indent 3225419776
+indent 2147483648
+indent 0
+indent 1073741824
+indent 0
+indent 0
+line 1101004800 1117126656 0
+line 1086324736 1118961664 0
+line 1092616192 1118437376 1
+line 1092616192 1117782016 0
+snap 0 7
+snap 2 3
+snap 4 4
+eligible 1
+eligible 0
+eligible 0
+eligible 0
+eligible 0
+eligible 0
