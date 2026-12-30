@@ -3,6 +3,7 @@
 from std.collections import List, Optional
 from std.testing import TestSuite, assert_equal, assert_true
 from rune_text.layout import pill_chips as pills_mod
+from rune_text.layout import justify
 from rune_text.layout.decorations import range as range_mod
 from rune_text.engine.breaker.mod import (
     BrokenParagraph,
@@ -10,6 +11,7 @@ from rune_text.engine.breaker.mod import (
     LineRecord,
     VisualItem,
 )
+from rune_text.engine.breaker.align import TotalFitScratch
 from rune_text.engine.shaped.mod import (
     ShapedCluster,
     ShapedInlineBox,
@@ -21,7 +23,7 @@ from rune_text_types.engine_types import BidiLevel, BreakReason, FontMetrics, In
 from rune_text_types.tt_icon import Icon
 from rune_text_types.tt_pill import BareIcon, PillChip, Replace
 from rune_core.color import Color
-from rune_text_types.tt_span import PILL_BOX
+from rune_text_types.tt_span import PILL_BARE, PILL_BOX
 
 
 def make_pill(start: UInt32, end: UInt32, bare: Bool) -> PillChip[Int]:
@@ -405,10 +407,21 @@ def test_chip_paint_interface_emits_leading_monochrome_icon() raises:
     assert_equal(len(window_paint), len(paint))
     assert_equal(len(window_icons), len(icons))
     for i in range(len(paint)):
+        assert_equal(window_paint[i].x.to_bits(), paint[i].x.to_bits())
+        assert_equal(window_paint[i].y.to_bits(), paint[i].y.to_bits())
+        assert_equal(window_paint[i].width.to_bits(), paint[i].width.to_bits())
+        assert_equal(window_paint[i].height.to_bits(), paint[i].height.to_bits())
+        assert_equal(window_paint[i].box_y0.to_bits(), paint[i].box_y0.to_bits())
+        assert_equal(window_paint[i].box_y1.to_bits(), paint[i].box_y1.to_bits())
         assert_equal(window_paint[i].line_index, paint[i].line_index)
         assert_equal(window_paint[i].byte, paint[i].byte)
         assert_equal(window_paint[i].start_byte, paint[i].start_byte)
         assert_equal(window_paint[i].end_byte, paint[i].end_byte)
+    for i in range(len(icons)):
+        assert_equal(window_icons[i].px, icons[i].px)
+        assert_equal(window_icons[i].at[0].to_bits(), icons[i].at[0].to_bits())
+        assert_equal(window_icons[i].at[1].to_bits(), icons[i].at[1].to_bits())
+        assert_equal(window_icons[i].start, icons[i].start)
 
     var image_pill = PillChip[Int](0, 8)
     image_pill.image = Optional[Int](42)
@@ -427,6 +440,81 @@ def test_chip_paint_interface_emits_leading_monochrome_icon() raises:
     assert_equal(images[0].pixels, 42)
     assert_equal(images[0].size, 13.0)
     assert_equal(images[0].start, UInt32(0))
+
+    var full_image_paint = List[pills_mod.PillChipPaint]()
+    var full_image_icons = List[pills_mod.PillIcon]()
+    var full_images = List[pills_mod.PillChipImage[Int]]()
+    pills_mod.pill_chips_with_images(
+        layout, image_pills, 14.0, 1.0, (Float32(0.0), Float32(0.0)),
+        Color.BLACK(), full_image_paint, full_image_icons, full_images,
+    )
+    assert_equal(len(full_image_paint), len(paint))
+    assert_equal(len(full_image_icons), len(icons))
+    assert_equal(len(full_images), len(images))
+    assert_equal(full_images[0].pixels, images[0].pixels)
+    assert_equal(full_images[0].size.to_bits(), images[0].size.to_bits())
+    assert_equal(full_images[0].at[0].to_bits(), images[0].at[0].to_bits())
+    assert_equal(full_images[0].at[1].to_bits(), images[0].at[1].to_bits())
+    assert_equal(full_images[0].start, images[0].start)
+
+    ref leading_box = layout.shaped.inline_boxes[0]
+    leading_box.inline_box.id = PILL_BOX | PILL_BARE
+    var bare_pills = List[PillChip[Int]]()
+    bare_pills.append(make_pill(0, 8, True))
+    var all_bare = List[Tuple[Int, Tuple[Float32, Float32], Tuple[Float32, Float32]]]()
+    var window_bare = List[Tuple[Int, Tuple[Float32, Float32], Tuple[Float32, Float32]]]()
+    pills_mod.bare_icons(layout, bare_pills, 1.0, (Float32(0.0), Float32(0.0)), all_bare)
+    for li in range(len(layout.lines)):
+        pills_mod.bare_icons_in_lines(
+            layout, li, li + 1, bare_pills, 1.0,
+            (Float32(0.0), Float32(0.0)), window_bare,
+        )
+    assert_equal(len(all_bare), 1)
+    assert_equal(window_bare, all_bare)
+
+
+def test_justify_uses_per_paragraph_first_and_continuation_rooms() raises:
+    var shaped = ShapedParagraph(11, BidiLevel(0), False)
+    var advances: List[Float32] = [
+        6.0, 3.0, 6.0, 0.0, 8.0, 3.0, 8.0, 0.0, 4.0, 3.0, 4.0,
+    ]
+    for i in range(11):
+        var ws = Whitespace.None_
+        if i == 1 or i == 5 or i == 9:
+            ws = Whitespace.Space
+        elif i == 3 or i == 7:
+            ws = Whitespace.Newline
+        shaped.clusters.append(
+            ShapedCluster.new(
+                UInt32(i), 1, advances[i], UInt32(i), 1,
+                ws != Whitespace.Newline, ws, False, False, False, True,
+            )
+        )
+    shaped.runs.append(
+        ShapedRun(
+            0, 11, 0, 11, 0, 11, 0, 0, 12.0, 45.0, 0.0,
+            0, 0, 0, BidiLevel(0), False, 0,
+        )
+    )
+    shaped.run_style_indices.append(0)
+    var no_wrap = List[Tuple[Int, Int]]()
+    var rooms = List[Tuple[Optional[Float32], Optional[Float32]]]()
+    rooms.append((Optional[Float32](10.0), Optional[Float32](8.0)))
+    rooms.append((Optional[Float32](20.0), Optional[Float32](20.0)))
+    rooms.append((Optional[Float32](), Optional[Float32]()))
+    var scratch = TotalFitScratch()
+    var plan = justify.plan(
+        shaped, StringSpan("a b\nc d\ne f"), no_wrap, 0.0, rooms, scratch
+    )
+    assert_equal(len(plan), 4)
+    assert_equal(plan[0][0], (0, 0))
+    assert_equal(plan[1][0], (0, 1))
+    assert_equal(plan[2][0], (1, 0))
+    assert_equal(plan[3][0], (2, 0))
+    assert_equal(plan[0][1].width, 6.0)
+    assert_equal(plan[1][1].width, 6.0)
+    assert_equal(plan[2][1].width, 19.0)
+    assert_equal(plan[3][1].width, 11.0)
 
 
 def main() raises:

@@ -8,7 +8,7 @@ from rune_text.engine.breaker.align import (
     FitLine,
     TotalFitConfig,
     TotalFitScratch,
-    plan_total_fit_vec,
+    plan_total_fit_vec_with_rooms,
 )
 from rune_text.engine.shaped.mod import ShapedParagraph
 from rune_text_types.engine_types import Alignment, AlignmentOptions, BaseDirection
@@ -85,22 +85,18 @@ def config(base: Float32, no_wrap: List[Tuple[Int, Int]]) -> TotalFitConfig:
     return TotalFitConfig(base, copied^)
 
 
-# Mojo has no closures. The Rust `room(para, first)` callback is represented by the
-# layout's uniform maximum width and the two resolved indentation values.
+# Mojo has no closures. Pass the two room values for each source paragraph explicitly; each tuple
+# holds `(first_line_room, continuation_room)`, with `None` preserving Rust's unconstrained case.
 def plan(
     shaped: ShapedParagraph,
     text: StringSpan,
     no_wrap: List[Tuple[Int, Int]],
     base: Float32,
-    max_width: Optional[Float32],
-    first_indent: Float32,
-    hanging_indent: Float32,
+    rooms: List[Tuple[Optional[Float32], Optional[Float32]]],
     mut scratch: TotalFitScratch,
 ) -> List[Tuple[Tuple[Int, Int], FitLine]]:
     var cfg = config(base, no_wrap)
-    return plan_total_fit_vec(
-        shaped, text, cfg, max_width, first_indent, hanging_indent, scratch
-    )
+    return plan_total_fit_vec_with_rooms(shaped, text, cfg, rooms, scratch)
 
 
 def alignment(fit: Bool) -> AlignmentOptions:

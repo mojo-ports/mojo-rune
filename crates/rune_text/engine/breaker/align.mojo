@@ -337,6 +337,99 @@ def plan_total_fit_vec(
     return out^
 
 
+# Focused 47.2 extension: Rune's pinned layout/justify.rs accepts `room(para, first)` and
+# BreakSpec can return distinct widths for each paragraph. The older 50.12 helper above only
+# models one uniform width plus one global first/hanging indent. Keep that API for its callers;
+# this overload receives the resolved room pair for every source paragraph explicitly.
+def plan_total_fit_vec_with_rooms(
+    shaped: ShapedParagraph,
+    text: StringSpan,
+    cfg: TotalFitConfig,
+    rooms: List[Tuple[Optional[Float32], Optional[Float32]]],
+    mut scratch: TotalFitScratch,
+) -> List[Tuple[Tuple[Int, Int], FitLine]]:
+    var out = List[Tuple[Tuple[Int, Int], FitLine]]()
+    if shaped.logical_item_count() == 0:
+        return out^
+    scratch.reset()
+    scratch.prepare_no_wrap(cfg.no_wrap_ranges)
+    var para_idx = 0
+    var glue_next = False
+    var keep_prev = KeepPrevCursor(shaped)
+    var has_zero_keep_next = False
+    for shaped_box in shaped.inline_boxes:
+        var box = shaped_box.inline_box
+        if box.is_transparent_overlay() and box.keep_with_next:
+            has_zero_keep_next = True
+            break
+    var bytes = text.as_bytes()
+    for item_pos in range(shaped.logical_item_count()):
+        match shaped.logical_item(item_pos):
+            case LogicalItem.InlineBox(box_idx):
+                var box = shaped.inline_boxes[Int(box_idx)].inline_box
+                if box.kind == InlineBoxKind.OutOfFlow or box.is_transparent_overlay():
+                    continue
+                scratch.ink(box.width)
+                if box.keep_with_next:
+                    glue_next = True
+                elif not box.transparent_break:
+                    glue_next = False
+            case LogicalItem.TextRun(run_idx):
+                var run = shaped.runs[Int(run_idx)]
+                var cluster_idx = Int(run.cluster_start)
+                var run_end = Int(run.cluster_end)
+                while cluster_idx < run_end:
+                    var atom_end = cluster_idx + 1
+                    while atom_end < run_end and shaped.clusters[atom_end].is_ligature_cont():
+                        atom_end += 1
+                    var cluster = shaped.clusters[cluster_idx]
+                    var advance = shaped.atom_raw_advance(cluster_idx, atom_end)
+                    if cluster.is_hard_line_break():
+                        var room = (Optional[Float32](), Optional[Float32]())
+                        if para_idx < len(rooms):
+                            room = rooms[para_idx]
+                        scratch.finish(
+                            para_idx, cfg.base_narrowing, cfg.options,
+                            room[0], room[1], out,
+                        )
+                        para_idx += 1
+                        glue_next = False
+                    elif cluster.is_space_or_nbsp():
+                        var byte_range = shaped.cluster_byte_range(cluster_idx)
+                        if has_zero_keep_next and _has_zero_keep_next_in(
+                            shaped, Int(byte_range[0]), Int(byte_range[1])
+                        ):
+                            glue_next = True
+                        var at = Int(byte_range[0])
+                        var ascii_space = at >= 0 and at < len(bytes) and bytes[at] == UInt8(32)
+                        var no_wrap = scratch.contains_no_wrap_space(at)
+                        var breaks = (
+                            not glue_next and ascii_space and not no_wrap
+                            and not keep_prev.at(shaped, UInt32(item_pos), UInt32(atom_end))
+                        )
+                        scratch.space(advance, breaks, cfg.base_narrowing)
+                    elif _is_horizontal_ws(cluster.whitespace()):
+                        if has_zero_keep_next:
+                            var byte_range = shaped.cluster_byte_range(cluster_idx)
+                            if _has_zero_keep_next_in(
+                                shaped, Int(byte_range[0]), Int(byte_range[1])
+                            ):
+                                glue_next = True
+                        scratch.ink(advance)
+                    else:
+                        scratch.ink(advance)
+                        glue_next = False
+                    cluster_idx = atom_end
+    var final_room = (Optional[Float32](), Optional[Float32]())
+    if para_idx < len(rooms):
+        final_room = rooms[para_idx]
+    scratch.finish(
+        para_idx, cfg.base_narrowing, cfg.options,
+        final_room[0], final_room[1], out,
+    )
+    return out^
+
+
 struct IsolateCursor(Movable):
     var next_event: Int
     var depth: Int
