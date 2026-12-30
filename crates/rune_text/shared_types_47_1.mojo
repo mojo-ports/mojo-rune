@@ -59,13 +59,13 @@ struct NonZeroU64(Copyable, Equatable, ImplicitlyCopyable):
 
 
 @fieldwise_init
-struct Cell[T: Copyable](Copyable, ImplicitlyCopyable):
-    var value: T
+struct Cell[T: ImplicitlyCopyable & Deinitable](Movable):
+    var value: Self.T
 
-    def get(self) -> T:
+    def get(self) -> Self.T:
         return self.value
 
-    def set(mut self, value: T):
+    def set(mut self, value: Self.T):
         self.value = value
 
 
@@ -820,7 +820,7 @@ struct ParagraphLayout(Movable):
 
 
 @fieldwise_init
-struct ShiftDelta(Copyable, ImplicitlyCopyable):
+struct ShiftDelta(Copyable, Equatable, ImplicitlyCopyable):
     var d_byte: Int32
     var d_y: Int32
     var d_line: Int32
@@ -851,7 +851,7 @@ struct ShiftDelta(Copyable, ImplicitlyCopyable):
 
 
 @fieldwise_init
-struct ShiftSpan(Copyable, ImplicitlyCopyable):
+struct ShiftSpan(Copyable, Equatable, ImplicitlyCopyable):
     # Rust names this field `from`; `from_index` avoids a Mojo keyword collision.
     var from_index: UInt32
     var d_byte: Int32
@@ -868,7 +868,7 @@ struct ShiftSpan(Copyable, ImplicitlyCopyable):
 
 union ShiftTable(Movable):
     # `Many` is an owned list standing in for Rust's immutable `Rc<[ShiftSpan]>`.
-    case Empty
+    case Empty()
     case One(ShiftSpan)
     case Many(List[ShiftSpan])
 
@@ -900,12 +900,17 @@ union ShiftTable(Movable):
                     return span.delta()
                 return ShiftDelta.zero()
             case ShiftTable.Many(spans):
-                var current = ShiftDelta.zero()
-                for i in range(len(spans)):
-                    if index < UInt(spans[i].from_index):
-                        break
-                    current = spans[i].delta()
-                return current
+                var lo = 0
+                var hi = len(spans)
+                while lo < hi:
+                    var mid = lo + (hi - lo) // 2
+                    if UInt(spans[mid].from_index) <= index:
+                        lo = mid + 1
+                    else:
+                        hi = mid
+                if lo == 0:
+                    return ShiftDelta.zero()
+                return spans[lo - 1].delta()
 
 
 @fieldwise_init

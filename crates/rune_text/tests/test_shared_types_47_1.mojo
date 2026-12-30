@@ -1,6 +1,7 @@
 # Shared declaration checks for rune-text plan step 47.1.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-from std.collections import List
+from std.collections import Dict, List
+from std.memory import Pointer
 from std.sys import size_of
 from std.testing import TestSuite, assert_equal, assert_true
 from rune_text import shared_types_47_1 as shared
@@ -11,12 +12,16 @@ from rune_text.engine.shaped.mod import ShapedParagraph
 from rune_text_types.tt_boxes import SpanBox, SpanBoxRun
 from rune_text_types.tt_span import Span
 from rune_text_types.tt_pill import PillChip
-from rune_text_types.engine_types import BreakReason
+from rune_text_types.engine_types import Alignment, BreakReason
+from rune_text_types.tt_block import CodeBlockLayout
+from rune_text_types.tt_direction import Flow
 from rune_text_types.tt_edit_hint_records import (
     DisplaySplice,
     EditHintRecord,
     EditSplice,
 )
+from rune_text_types.tt_span_proof import SpanProof
+from rune_text_types.tt_spec import HangingIndent, LineLayout
 
 
 def test_keep_and_line_end_variants() raises:
@@ -262,6 +267,164 @@ def test_measured_text_bounds_ignore_negative_and_nonfinite_values() raises:
     assert_equal(measured.width(), 0.0)
     assert_equal(measured.full_width(), 7.0)
     assert_equal(measured.height(), 6.0)
+
+
+def test_nonzero_wrappers_cell_and_layout_id_source() raises:
+    assert_true(not shared.NonZeroU8.new(0))
+    var tab_columns = shared.NonZeroU8.new(4)
+    assert_true(Bool(tab_columns))
+    assert_equal(tab_columns.value().get(), UInt8(4))
+    assert_true(not shared.NonZeroU64.new(0))
+
+    var id = shared.ParagraphLayoutId.new(81)
+    assert_true(Bool(id))
+    assert_equal(id.value().get().get(), UInt64(81))
+    assert_true(not shared.ParagraphLayoutId.new(0))
+
+    var source = shared.ParagraphLayoutIdSource.new()
+    assert_equal(source.next().get().get(), UInt64(1))
+    assert_equal(source.next().get().get(), UInt64(2))
+    var wrapping = shared.ParagraphLayoutIdSource(UInt64.max)
+    assert_equal(wrapping.next().get().get(), UInt64.max)
+    assert_equal(wrapping.next().get().get(), UInt64(1))
+
+    var cell = shared.Cell[UInt32](7)
+    assert_equal(cell.get(), UInt32(7))
+    cell.set(UInt32(9))
+    assert_equal(cell.get(), UInt32(9))
+
+
+def assert_delta_equal(actual: shared.ShiftDelta, expected: shared.ShiftDelta) raises:
+    assert_equal(actual.d_byte, expected.d_byte)
+    assert_equal(actual.d_y, expected.d_y)
+    assert_equal(actual.d_line, expected.d_line)
+
+
+def test_shift_delta_span_and_table_variants() raises:
+    var zero = shared.ShiftDelta.zero()
+    assert_true(zero.is_zero())
+    var delta = shared.ShiftDelta(12, -3, 2)
+    assert_true(not delta.is_zero())
+    var sum = delta.checked_add(shared.ShiftDelta(-5, 7, 1))
+    assert_true(Bool(sum))
+    assert_equal(sum.value().d_byte, Int32(7))
+    assert_equal(sum.value().d_y, Int32(4))
+    assert_equal(sum.value().d_line, Int32(3))
+    assert_true(
+        not shared.ShiftDelta(Int32(2147483647), 0, 0).checked_add(
+            shared.ShiftDelta(1, 0, 0)
+        )
+    )
+
+    var span = shared.ShiftSpan.new(UInt32(3), delta)
+    assert_equal(span.from_index, UInt32(3))
+    assert_equal(span.delta().d_byte, delta.d_byte)
+    assert_equal(span.delta().d_y, delta.d_y)
+    assert_equal(span.delta().d_line, delta.d_line)
+
+    var empty = shared.ShiftTable.empty()
+    assert_true(empty.is_empty())
+    assert_delta_equal(empty.delta_at(UInt(3)), zero)
+    var one = shared.ShiftTable.one(span)
+    assert_true(not one.is_empty())
+    assert_delta_equal(one.delta_at(UInt(2)), zero)
+    assert_delta_equal(one.delta_at(UInt(3)), delta)
+    var spans = List[shared.ShiftSpan]()
+    spans.append(shared.ShiftSpan.new(UInt32(1), delta))
+    spans.append(shared.ShiftSpan.new(UInt32(4), shared.ShiftDelta(8, 6, -2)))
+    var many = shared.ShiftTable.many(spans^)
+    assert_delta_equal(many.delta_at(UInt(0)), zero)
+    assert_delta_equal(many.delta_at(UInt(2)), delta)
+    assert_delta_equal(many.delta_at(UInt(4)), shared.ShiftDelta(8, 6, -2))
+
+
+def test_range_box_cache_preserves_nested_lookup_type() raises:
+    var cache = shared.RangeBoxCache(
+        Dict[Tuple[UInt, UInt], shared.CachedBoxLine](),
+        Dict[UInt, Optional[Dict[UInt64, Tuple[UInt, Bool]]]](),
+        List[Tuple[Float64, Float64, Float64, Float64]](),
+    )
+    var lookup = Dict[UInt64, Tuple[UInt, Bool]]()
+    lookup[UInt64(42)] = (UInt(5), True)
+    cache.pill_lookups[UInt(3)] = Optional[
+        Dict[UInt64, Tuple[UInt, Bool]]
+    ](lookup^)
+    assert_equal(cache.pill_lookups[UInt(3)].value()[UInt64(42)], (UInt(5), True))
+
+
+def test_lazy_meta_and_keyed_cell_shapes() raises:
+    var features = List[Tuple[UInt8, UInt8, UInt8, UInt8, UInt16]]()
+    features.append((UInt8(1), UInt8(2), UInt8(3), UInt8(4), UInt16(5)))
+    var meta = shared.LazyMeta(
+        TextStyle(12.0, 400.0),
+        Optional[Flow](Flow.Rtl),
+        features^,
+        shared.NonZeroU8.new(4).value(),
+        True,
+        False,
+        True,
+        False,
+        True,
+    )
+    var evict_state: Optional[
+        Tuple[
+            Tuple[UInt64, UInt32, UInt32, UInt64, UInt32],
+            UInt,
+            UInt32,
+            UInt16,
+        ]
+    ] = Optional[
+        Tuple[
+            Tuple[UInt64, UInt32, UInt32, UInt64, UInt32],
+            UInt,
+            UInt32,
+            UInt16,
+        ]
+    ](((UInt64(10), UInt32(11), UInt32(12), UInt64(13), UInt32(14)), UInt(15), UInt32(16), UInt16(17)))
+    var key = shared.Keyed(
+        Optional[String]("abc"),
+        Optional[UInt64](7),
+        shared.Cell[Optional[UInt64]](Optional[UInt64](8)),
+        9,
+        Optional[DisplaySplice](),
+        UInt(10),
+        Optional[List[Span]](),
+        True,
+        11,
+        Flow.Ltr,
+        Optional[Flow](Flow.Rtl),
+        shared.Top2Width.default(),
+        shared.Top2Width.default(),
+        True,
+        shared.ShiftTable.empty(),
+        Optional[Pointer[UInt8, MutUntrackedOrigin]](),
+        UInt32(12),
+        shared.Cell[UInt32](13),
+        shared.Cell[Optional[Tuple[UInt, UInt]]](
+            Optional[Tuple[UInt, UInt]]((UInt(14), UInt(15)))
+        ),
+        shared.Cell[UInt32](16),
+        17,
+        Optional[shared.LazyMeta](meta^),
+        shared.Cell[Optional[
+            Tuple[
+                Tuple[UInt64, UInt32, UInt32, UInt64, UInt32],
+                UInt,
+                UInt32,
+                UInt16,
+            ]
+        ]](evict_state),
+        shared.Cell[Optional[Float32]](Optional[Float32](18.0)),
+    )
+    assert_equal(key.rev.get().value(), UInt64(8))
+    assert_equal(key.cost_units.get(), UInt32(13))
+    assert_equal(key.cost_shaped.get().value(), (UInt(14), UInt(15)))
+    assert_equal(key.tracked_bytes.get(), UInt32(16))
+    assert_equal(key.evict_state.get().value()[0][0], UInt64(10))
+    assert_equal(key.evict_state.get().value()[1], UInt(15))
+    assert_equal(key.recent_narrow_width.get().value(), Float32(18.0))
+    assert_equal(key.lazy_meta.value().element_features[0][3], UInt8(4))
+    assert_equal(key.lazy_meta.value().mono_tab_columns.get(), UInt8(4))
 
 
 def main() raises:

@@ -1,6 +1,7 @@
-// Rust printer for the pure shared range helpers ported from
-// rune-text/src/paragraphs/types/piece.rs. The helper bodies mirror upstream's
-// shaped, inside, spans_in, pills_in, no_wrap_ranges_in, and span_boxes_in.
+// Rust printer for rune-text shared declarations and paragraph range helpers.
+// The representative type snapshots exercise corrected shared field shapes.
+use std::collections::HashMap;
+use std::num::NonZeroU8;
 
 #[derive(Clone, Copy)]
 enum Keep { Cached, Owned, Secret }
@@ -10,6 +11,135 @@ enum LineEnd { SoftWrap, HardBreak, EndOfText }
 
 #[derive(Clone, Copy)]
 enum CaretSide { Upstream, Downstream }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ShiftDelta { d_byte: i32, d_y: i32, d_line: i32 }
+
+impl ShiftDelta {
+    fn zero() -> Self { Self { d_byte: 0, d_y: 0, d_line: 0 } }
+    fn is_zero(self) -> bool { self == Self::zero() }
+    fn checked_add(self, rhs: Self) -> Option<Self> {
+        Some(Self {
+            d_byte: self.d_byte.checked_add(rhs.d_byte)?,
+            d_y: self.d_y.checked_add(rhs.d_y)?,
+            d_line: self.d_line.checked_add(rhs.d_line)?,
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ShiftSpan { from: u32, d_byte: i32, d_y: i32, d_line: i32 }
+
+impl ShiftSpan {
+    fn new(from: u32, d: ShiftDelta) -> Self {
+        Self { from, d_byte: d.d_byte, d_y: d.d_y, d_line: d.d_line }
+    }
+    fn delta(self) -> ShiftDelta {
+        ShiftDelta { d_byte: self.d_byte, d_y: self.d_y, d_line: self.d_line }
+    }
+}
+
+enum ShiftTable { Empty, One(ShiftSpan), Many(Vec<ShiftSpan>) }
+
+impl ShiftTable {
+    fn delta_at(&self, index: usize) -> ShiftDelta {
+        match self {
+            Self::Empty => ShiftDelta::zero(),
+            Self::One(span) => if index >= span.from as usize { span.delta() } else { ShiftDelta::zero() },
+            Self::Many(spans) => spans.iter().take_while(|span| index >= span.from as usize)
+                .last().map_or_else(ShiftDelta::zero, |span| span.delta()),
+        }
+    }
+}
+
+struct PlainHitL0 {
+    text_buf: [u8; 64],
+    text_len: u8,
+    scale_bits: u32,
+    max_width_bits: Option<u32>,
+    family_features_hash: u64,
+    raw_sk: u64,
+    shape_key: u64,
+    layout_key: u64,
+}
+
+impl PlainHitL0 {
+    fn from_keys(text: &str, scale: f32, max_width: Option<f32>, family_features_hash: u64, raw_sk: u64, shape_key: u64, layout_key: u64) -> Self {
+        let mut text_buf = [0; 64];
+        text_buf[..text.len()].copy_from_slice(text.as_bytes());
+        Self {
+            text_buf,
+            text_len: text.len() as u8,
+            scale_bits: scale.to_bits(),
+            max_width_bits: max_width.map(f32::to_bits),
+            family_features_hash,
+            raw_sk,
+            shape_key,
+            layout_key,
+        }
+    }
+    fn matches(&self, text: &str, scale: f32, max_width: Option<f32>, family_features_hash: u64) -> bool {
+        usize::from(self.text_len) == text.len()
+            && &self.text_buf[..text.len()] == text.as_bytes()
+            && self.scale_bits == scale.to_bits()
+            && self.max_width_bits == max_width.map(f32::to_bits)
+            && self.family_features_hash == family_features_hash
+    }
+}
+
+struct CachedBoxLine {
+    clusters: Vec<(usize, f64, f64)>,
+    replaced_images: Vec<(usize, usize, usize, f64, f64, f64, f64)>,
+    newline: Option<(usize, f64, f64)>,
+    start: f64,
+    end: f64,
+    line_min: f64,
+    line_max: f64,
+}
+
+struct RangeBoxCache {
+    lines: HashMap<(usize, usize), CachedBoxLine>,
+    pill_lookups: HashMap<usize, Option<HashMap<u64, (usize, bool)>>>,
+    intervals: Vec<(f64, f64, f64, f64)>,
+}
+
+struct LazyMetaSnapshot {
+    style_size_bits: u32,
+    forced_rtl: bool,
+    element_features: Vec<([u8; 4], u16)>,
+    mono_tab_columns: NonZeroU8,
+    wrap_anywhere: bool,
+    byte_order: bool,
+    by_line: bool,
+    allow_fixed_wrap: bool,
+    redacted: bool,
+}
+
+struct KeyedSnapshot {
+    rev: std::cell::Cell<Option<u64>>,
+    cost_units: std::cell::Cell<u32>,
+    cost_shaped: std::cell::Cell<Option<(usize, usize)>>,
+    tracked_bytes: std::cell::Cell<u32>,
+    evict_state: std::cell::Cell<Option<((u64, u32, u32, u64, u32), usize, u32, u16)>>,
+    recent_narrow_width: std::cell::Cell<Option<f32>>,
+    lazy_meta: LazyMetaSnapshot,
+}
+
+struct ParagraphLayoutIdSource { next_value: u64 }
+
+impl ParagraphLayoutIdSource {
+    fn new() -> Self { Self { next_value: 1 } }
+    fn next(&mut self) -> std::num::NonZeroU64 {
+        let mut raw = self.next_value;
+        self.next_value = raw.wrapping_add(1);
+        if raw == 0 {
+            raw = self.next_value;
+            self.next_value = raw.wrapping_add(1);
+            if raw == 0 { raw = 1; self.next_value = 2; }
+        }
+        std::num::NonZeroU64::new(raw).unwrap()
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct Top2Width {
@@ -252,6 +382,115 @@ fn fmt_pairs(pairs: &[(u32, u32)]) -> String {
 }
 
 fn main() {
+    let plain_hit = PlainHitL0::from_keys("abc", 2.0, Some(80.0), 17, 23, 29, 31);
+    println!("plain-hit|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        plain_hit.text_len, plain_hit.text_buf[0], plain_hit.text_buf[1], plain_hit.text_buf[2],
+        plain_hit.scale_bits, plain_hit.max_width_bits.unwrap(), plain_hit.family_features_hash,
+        plain_hit.raw_sk, plain_hit.shape_key, plain_hit.layout_key,
+        plain_hit.matches("abc", 2.0, Some(80.0), 17) as u8,
+        plain_hit.matches("abd", 2.0, Some(80.0), 17) as u8,
+        plain_hit.matches("abc", 2.0, Some(81.0), 17) as u8);
+
+    let nz8 = std::num::NonZeroU8::new(4).unwrap();
+    let nz64 = std::num::NonZeroU64::new(81).unwrap();
+    let cell = std::cell::Cell::new(7u32);
+    cell.set(9);
+    let mut ids = ParagraphLayoutIdSource::new();
+    let id1 = ids.next().get();
+    let id2 = ids.next().get();
+    let mut wrapping_ids = ParagraphLayoutIdSource { next_value: u64::MAX };
+    let max_id = wrapping_ids.next().get();
+    let wrap_id = wrapping_ids.next().get();
+    println!("support|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        std::num::NonZeroU8::new(0).is_none() as u8, nz8.get(),
+        std::num::NonZeroU64::new(0).is_none() as u8, nz64.get(),
+        std::num::NonZeroU64::new(0).is_none() as u8,
+        id1, id2, max_id, wrap_id, cell.get());
+
+    let delta = ShiftDelta { d_byte: 12, d_y: -3, d_line: 2 };
+    let sum = delta.checked_add(ShiftDelta { d_byte: -5, d_y: 7, d_line: 1 }).unwrap();
+    let span = ShiftSpan::new(3, delta);
+    let empty = ShiftTable::Empty;
+    let one = ShiftTable::One(span);
+    let many = ShiftTable::Many(vec![span, ShiftSpan::new(4, ShiftDelta { d_byte: 8, d_y: 6, d_line: -2 })]);
+    let fmt_delta = |d: ShiftDelta| format!("{},{},{}", d.d_byte, d.d_y, d.d_line);
+    println!("shift|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        delta.is_zero() as u8, fmt_delta(sum),
+        delta.checked_add(ShiftDelta { d_byte: i32::MAX, d_y: 0, d_line: 0 }).is_none() as u8,
+        span.from, fmt_delta(span.delta()), fmt_delta(empty.delta_at(3)),
+        fmt_delta(one.delta_at(2)), fmt_delta(one.delta_at(3)),
+        fmt_delta(many.delta_at(0)), fmt_delta(many.delta_at(2)) + ";" + &fmt_delta(many.delta_at(4)));
+
+    let cached_line = CachedBoxLine {
+        clusters: vec![(7, 0.25, 8.5)],
+        replaced_images: vec![(8, 9, 10, 1.5, 2.5, 3.5, 4.5)],
+        newline: Some((11, 2.0, 4.0)),
+        start: 1.25,
+        end: 9.25,
+        line_min: 2.5,
+        line_max: 12.5,
+    };
+    let mut lines = HashMap::new();
+    lines.insert((2, 5), cached_line);
+    let mut lookups = HashMap::new();
+    lookups.insert(1, None);
+    lookups.insert(2, Some(HashMap::new()));
+    let mut lookup = HashMap::new();
+    lookup.insert(42, (5, true));
+    lookups.insert(3, Some(lookup));
+    let cache = RangeBoxCache {
+        lines,
+        pill_lookups: lookups,
+        intervals: vec![(1.5, 2.5, 3.5, 4.5)],
+    };
+    let line = &cache.lines[&(2, 5)];
+    let Some(Some(lookup)) = cache.pill_lookups.get(&3) else { unreachable!() };
+    println!("range-cache|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        cache.lines.len(), cache.pill_lookups.len(),
+        cache.pill_lookups.get(&1).unwrap().is_none() as u8,
+        cache.pill_lookups.get(&2).unwrap().as_ref().unwrap().len(),
+        lookup[&42].0, lookup[&42].1 as u8, cache.intervals.len(),
+        cache.intervals[0].0.to_bits(), cache.intervals[0].1.to_bits(),
+        cache.intervals[0].2.to_bits(), cache.intervals[0].3.to_bits(),
+        line.clusters.len(), line.clusters[0].0, line.clusters[0].1.to_bits(),
+        line.clusters[0].2.to_bits(), line.replaced_images[0].0,
+        line.replaced_images[0].1, line.replaced_images[0].2,
+        line.newline.unwrap().0, line.start.to_bits(), line.end.to_bits(),
+        line.line_min.to_bits(), line.line_max.to_bits());
+
+    let keyed = KeyedSnapshot {
+        rev: std::cell::Cell::new(Some(8)),
+        cost_units: std::cell::Cell::new(13),
+        cost_shaped: std::cell::Cell::new(Some((14, 15))),
+        tracked_bytes: std::cell::Cell::new(16),
+        evict_state: std::cell::Cell::new(Some(((10, 11, 12, 13, 14), 15, 16, 17))),
+        recent_narrow_width: std::cell::Cell::new(Some(18.0)),
+        lazy_meta: LazyMetaSnapshot {
+            style_size_bits: 12.0f32.to_bits(),
+            forced_rtl: true,
+            element_features: vec![([1, 2, 3, 4], 5)],
+            mono_tab_columns: NonZeroU8::new(4).unwrap(),
+            wrap_anywhere: true,
+            byte_order: false,
+            by_line: true,
+            allow_fixed_wrap: false,
+            redacted: true,
+        },
+    };
+    let evict = keyed.evict_state.get().unwrap();
+    let feature = keyed.lazy_meta.element_features[0];
+    let feature_bytes = format!("{},{},{},{}", feature.0[0], feature.0[1], feature.0[2], feature.0[3]);
+    println!("keyed|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        keyed.rev.get().unwrap(), keyed.cost_units.get(), keyed.cost_shaped.get().unwrap().0,
+        keyed.cost_shaped.get().unwrap().1, keyed.tracked_bytes.get(),
+        (evict.0).0, (evict.0).1, (evict.0).2, (evict.0).3, (evict.0).4,
+        evict.1, evict.2, evict.3, keyed.recent_narrow_width.get().unwrap().to_bits(),
+        keyed.lazy_meta.style_size_bits, keyed.lazy_meta.forced_rtl as u8,
+        feature_bytes, feature.1,
+        keyed.lazy_meta.mono_tab_columns.get(), keyed.lazy_meta.wrap_anywhere as u8,
+        keyed.lazy_meta.byte_order as u8, keyed.lazy_meta.by_line as u8,
+        keyed.lazy_meta.allow_fixed_wrap as u8, keyed.lazy_meta.redacted as u8);
+
     let keep = [Keep::Cached, Keep::Owned, Keep::Secret];
     let keep_names = ["Cached", "Owned", "Secret"];
     let ends = [LineEnd::SoftWrap, LineEnd::HardBreak, LineEnd::EndOfText];
