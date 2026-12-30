@@ -1,6 +1,15 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/history.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from rune_edit.single_line import Key, TextEdit
+from rune_edit.history import (
+    KIND_TEXT,
+    History,
+    HistMeta,
+    Prior,
+    change_between,
+)
+from rune_edit.history_rich import history_json
+from rune_json.writer import to_string
 
 
 def emit(label: String, edit: TextEdit):
@@ -23,7 +32,7 @@ def emit_len(label: String, edit: TextEdit):
     print(label + " " + String(edit.text.byte_length()) + " " + String(lengths[0]) + " " + String(lengths[1]))
 
 
-def main():
+def main() raises:
     var edit = TextEdit("ab")
     edit.set_caret(1)
     edit.paste("X")
@@ -91,3 +100,39 @@ def main():
     emit("replace-text", replaced)
     replaced.undo()
     emit("replace-text-undo", replaced)
+
+    var base = String("abcdefghij")
+    var middle = String("aXbcdefghij")
+    var after = String("aXbcdefgYhij")
+    var before_meta = HistMeta()
+    before_meta.anchor = 1
+    before_meta.focus = 1
+    var middle_meta = HistMeta()
+    middle_meta.anchor = 2
+    middle_meta.focus = 2
+    var after_meta = middle_meta.copy()
+    var first = change_between(
+        base.copy(), middle.copy(), before_meta.copy(), middle_meta.copy()
+    )
+    var second = change_between(
+        middle.copy(), after.copy(), middle_meta.copy(), after_meta.copy()
+    )
+    var history = History()
+    history.push_change(
+        False,
+        first^,
+        Prior(True, False, False, True),
+        KIND_TEXT,
+        middle.copy(),
+    )
+    history.push_change(
+        False,
+        second^,
+        Prior(True, True, False, True),
+        KIND_TEXT,
+        after.copy(),
+    )
+    var serialized = to_string(
+        history_json(after.copy(), history, 8, 1 << 20).value()
+    )
+    print("joined-history " + serialized)

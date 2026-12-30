@@ -253,6 +253,98 @@ def test_history_rich_multi_hunk_step_restores_and_redoes() raises:
     assert_equal(text, "1111X2222!")
 
 
+def test_history_rich_join_preserves_disjoint_hunks_and_merges_overlaps() raises:
+    var base = String("abcdefghij")
+    var middle = String("aXbcdefghij")
+    var after = String("aXbcdefgYhij")
+    var before_meta = HistMeta()
+    var middle_meta = HistMeta()
+    middle_meta.anchor = 2
+    middle_meta.focus = 2
+    var after_meta = HistMeta()
+    after_meta.anchor = 2
+    after_meta.focus = 2
+
+    var first = change_between(
+        base.copy(), middle.copy(), before_meta.copy(), middle_meta.copy()
+    )
+    var second = change_between(
+        middle.copy(), after.copy(), middle_meta.copy(), after_meta.copy()
+    )
+    var history = History()
+    history.push_change(
+        False,
+        first^,
+        _prior(True, False, False, True),
+        KIND_TEXT,
+        middle.copy(),
+    )
+    history.push_change(
+        False,
+        second^,
+        _prior(True, True, False, True),
+        KIND_TEXT,
+        after.copy(),
+    )
+
+    assert_equal(len(history.undo), 1)
+    assert_equal(history.undo[0].at, 1)
+    assert_equal(history.undo[0].removed, "")
+    assert_equal(history.undo[0].inserted, "X")
+    assert_equal(len(history.undo[0].extra), 1)
+    assert_equal(history.undo[0].extra[0].at, 7)
+    assert_equal(history.undo[0].extra[0].removed, "")
+    assert_equal(history.undo[0].extra[0].inserted, "Y")
+
+    var json = to_string(
+        history_json(after.copy(), history, 8, 1 << 20).value()
+    )
+    assert_true(
+        json.find(String('"h":[[1,"","X"],[7,"","Y"]]')).value() >= 0
+    )
+    var text = after.copy()
+    _undo_once(history, text)
+    assert_equal(text, base)
+    _redo_once(history, text)
+    assert_equal(text, after)
+
+    var overlapping_before = String("abc")
+    var overlapping_middle = String("aXbc")
+    var overlapping_after = String("aYbc")
+    var first_overlap = change_between(
+        overlapping_before.copy(),
+        overlapping_middle.copy(),
+        HistMeta(),
+        HistMeta(),
+    )
+    var second_overlap = change_between(
+        overlapping_middle.copy(),
+        overlapping_after.copy(),
+        HistMeta(),
+        HistMeta(),
+    )
+    var overlapping_history = History()
+    overlapping_history.push_change(
+        False,
+        first_overlap^,
+        _prior(True, False, False, True),
+        KIND_TEXT,
+        overlapping_middle.copy(),
+    )
+    overlapping_history.push_change(
+        False,
+        second_overlap^,
+        _prior(True, True, False, True),
+        KIND_TEXT,
+        overlapping_after.copy(),
+    )
+    assert_equal(len(overlapping_history.undo), 1)
+    assert_equal(len(overlapping_history.undo[0].extra), 0)
+    assert_equal(overlapping_history.undo[0].at, 1)
+    assert_equal(overlapping_history.undo[0].removed, "")
+    assert_equal(overlapping_history.undo[0].inserted, "Y")
+
+
 def test_history_rich_version_one_snapshots_restore() raises:
     # Ported from the version 1 case of restore_history_json_str_handles_escapes_growth_v1_and_multi_hunk.
     var v1 = String(

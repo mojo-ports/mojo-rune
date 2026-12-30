@@ -12,8 +12,6 @@
 #   can happen at a different step on heavily shared histories.
 # - No TransformShift (display_map). A Change carries no shifts, so the display-transform path
 #   of leads_to and apply is the plain-hunk path.
-# - join_with_after: Rust composes the two hunk sets. Here the joined before and after texts are
-#   re-diffed into one span. The undo and redo texts are the same; the stored hunk layout is not.
 # - Zeroization (Wipe, RangedBytes, volatile wipes) is not ported. Mojo frees without wiping.
 # - Group (undo_group), the secure flag and the edited tag are TextEdit state, not here.
 # - Run, EditKind and Record are Int constants.
@@ -364,17 +362,184 @@ def step(mut run: Int, kind: Int, into_empty: Bool) -> Int:
     return record
 
 
+def _make_trimmed_hunk(
+    at: Int, removed: String, inserted: String
+) -> Optional[Hunk]:
+    var parts = diff(removed, inserted)
+    if parts[1] == 0 and parts[2] == 0:
+        return None
+    return Optional[Hunk](
+        Hunk(
+            at + parts[0],
+            String(removed[byte = parts[0] : parts[0] + parts[1]]),
+            String(inserted[byte = parts[0] : parts[0] + parts[2]]),
+        )
+    )
+
+
+def _push_rebased_hunk(mut out: List[Hunk], h: Hunk, mid_delta: Int):
+    var at = shift_offset(h.at, -mid_delta)
+    if at < 0:
+        return
+    var trimmed = _make_trimmed_hunk(at, h.removed.copy(), h.inserted.copy())
+    if trimmed:
+        out.append(trimmed.value().copy())
+
+
+def _merge_hunk_cluster(
+    win_start: Int,
+    win_end: Int,
+    initial_delta: Int,
+    mid: String,
+    old_cluster: List[Tuple[Hunk, Int, Int]],
+    next_hunks: List[Hunk],
+    next_start: Int,
+    next_end: Int,
+) -> Optional[Hunk]:
+    var removed = String()
+    var cursor = win_start
+    for item in old_cluster:
+        var h = item[0].copy()
+        var h_start = item[1]
+        var h_end = item[2]
+        removed += mid[byte = cursor - win_start : h_start - win_start]
+        removed += h.removed
+        cursor = h_end
+    removed += mid[byte = cursor - win_start :]
+
+    var inserted = String()
+    cursor = win_start
+    for i in range(next_start, next_end):
+        var h = next_hunks[i].copy()
+        inserted += mid[byte = cursor - win_start : h.at - win_start]
+        inserted += h.inserted
+        cursor = h.at + h.removed.byte_length()
+    inserted += mid[byte = cursor - win_start :]
+    return _make_trimmed_hunk(
+        shift_offset(win_start, -initial_delta), removed.copy(), inserted.copy()
+    )
+
+
+def _compose_hunks(
+    old: List[Hunk], next: List[Hunk], mid: String
+) -> List[Hunk]:
+    """Compose old-document and mid-document hunks into one disjoint old-to-new set."""
+    var out = List[Hunk]()
+    var old_index = 0
+    var next_index = 0
+    var mid_delta = 0
+
+    while True:
+        var has_old = old_index < len(old)
+        var has_next = next_index < len(next)
+        var old_start = 0
+        var old_end = 0
+        var next_start = 0
+        var next_end = 0
+        if has_old:
+            old_start = shift_offset(old[old_index].at, mid_delta)
+            old_end = old_start + old[old_index].inserted.byte_length()
+        if has_next:
+            next_start = next[next_index].at
+            next_end = next_start + next[next_index].removed.byte_length()
+
+        if has_old and not has_next:
+            while old_index < len(old):
+                out.append(old[old_index].copy())
+                old_index += 1
+            break
+        if has_old and has_next and old_end < next_start:
+            var h = old[old_index].copy()
+            out.append(h.copy())
+            mid_delta += h.inserted.byte_length() - h.removed.byte_length()
+            old_index += 1
+            continue
+        if not has_old and has_next:
+            _push_rebased_hunk(out, next[next_index].copy(), mid_delta)
+            next_index += 1
+            continue
+        if has_old and has_next and next_end < old_start:
+            _push_rebased_hunk(out, next[next_index].copy(), mid_delta)
+            next_index += 1
+            continue
+        if not has_old and not has_next:
+            break
+
+        var cluster = List[Tuple[Hunk, Int, Int]]()
+        var initial_delta = mid_delta
+        var next_cluster_start = next_index
+        var win_start = min(old_start, next_start)
+        var win_end = max(old_end, next_end)
+
+        var first_old = old[old_index].copy()
+        cluster.append((first_old.copy(), old_start, old_end))
+        mid_delta += (
+            first_old.inserted.byte_length() - first_old.removed.byte_length()
+        )
+        old_index += 1
+        next_index += 1
+
+        while True:
+            var has_joining_old = old_index < len(old)
+            var has_joining_next = next_index < len(next)
+            var joining_old_start = 0
+            if has_joining_old:
+                joining_old_start = shift_offset(old[old_index].at, mid_delta)
+            if has_joining_old and joining_old_start <= win_end:
+                var h = old[old_index].copy()
+                var h_end = joining_old_start + h.inserted.byte_length()
+                win_end = max(win_end, h_end)
+                cluster.append((h.copy(), joining_old_start, h_end))
+                mid_delta += h.inserted.byte_length() - h.removed.byte_length()
+                old_index += 1
+                continue
+            if has_joining_next and next[next_index].at <= win_end:
+                win_end = max(
+                    win_end,
+                    next[next_index].at
+                    + next[next_index].removed.byte_length(),
+                )
+                next_index += 1
+                continue
+            break
+
+        var mid_window = String(mid[byte=win_start:win_end])
+        var merged = _merge_hunk_cluster(
+            win_start,
+            win_end,
+            initial_delta,
+            mid_window,
+            cluster.copy(),
+            next,
+            next_cluster_start,
+            next_index,
+        )
+        if merged:
+            out.append(merged.value().copy())
+    return out^
+
+
 def join_changes(last: Change, change: Change, after: String) -> Change:
-    """The one step that undoes `last` then `change`: both are re-applied in reverse on `after`
-    to recover the document before `last`, then the two are diffed as one span."""
+    """Compose joined history hunks without spanning untouched text between edits."""
     var mid = change.apply(after, True)
-    var first = last.apply(mid, True)
-    var parts = diff(first, after)
-    var at = parts[0]
+    var old_hunks = List[Hunk]()
+    for h in last.hunks():
+        if h.removed != h.inserted:
+            old_hunks.append(h.copy())
+    var next_hunks = List[Hunk]()
+    for h in change.hunks():
+        if h.removed != h.inserted:
+            next_hunks.append(h.copy())
+    var composed = _compose_hunks(
+        old_hunks.copy(), next_hunks.copy(), mid.copy()
+    )
     var out = Change()
-    out.at = at
-    out.removed = String(first[byte=at : at + parts[1]])
-    out.inserted = String(after[byte=at : at + parts[2]])
+    if len(composed) > 0:
+        out.at = composed[0].at
+        out.removed = composed[0].removed.copy()
+        out.inserted = composed[0].inserted.copy()
+        for i in range(1, len(composed)):
+            out.extra.append(composed[i].copy())
     out.len_before = last.len_before
     out.len_after = change.len_after
     out.before = last.before.copy()

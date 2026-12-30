@@ -79,4 +79,14 @@ fn main() {
     emit("replace-text", &replaced);
     replaced.undo();
     emit("replace-text-undo", &replaced);
+
+    let mut joined = TextEdit::new("abcdefghij");
+    joined.set_caret(1);
+    joined.key(
+        &KeyEvent { key: Key::Text("X".into()), mods: Mods::default() },
+        None,
+    );
+    joined.amend_text("aXbcdefgYhij");
+    let joined_history = joined.history_json(8, 1 << 20).expect("joined history");
+    println!("joined-history {joined_history}");
 }
