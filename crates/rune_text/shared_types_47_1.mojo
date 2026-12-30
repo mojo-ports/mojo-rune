@@ -721,6 +721,35 @@ struct ParagraphLayoutId(Copyable, Equatable, ImplicitlyCopyable):
         return self.value
 
 
+# Mojo has no module-global mutable state. A single caller-owned source carries
+# the process-wide monotonically increasing sequence used by Rust's `next()`.
+@fieldwise_init
+struct ParagraphLayoutIdSource(Movable):
+    var next_value: UInt64
+
+    @staticmethod
+    def new() -> ParagraphLayoutIdSource:
+        return ParagraphLayoutIdSource(1)
+
+    def next(mut self) -> ParagraphLayoutId:
+        var raw = self.next_value
+        if raw == UInt64.max:
+            self.next_value = 0
+        else:
+            self.next_value = raw + UInt64(1)
+        if raw == 0:
+            raw = self.next_value
+            if raw == UInt64.max:
+                self.next_value = 0
+            else:
+                self.next_value = raw + UInt64(1)
+            if raw == 0:
+                raw = 1
+                self.next_value = 2
+        var nonzero = NonZeroU64.new(raw)
+        return ParagraphLayoutId(nonzero.value())
+
+
 @fieldwise_init
 struct ParagraphExtra(Movable):
     var isolates: List[Tuple[UInt32, UInt32]]
