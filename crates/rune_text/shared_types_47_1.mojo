@@ -1,5 +1,10 @@
 # Shared declarations ported from Rune's rune-text layout and paragraph modules.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
+#
+# Mojo adaptations: `Rc`/`Arc` handles use `Pointer` stand-ins where ownership
+# belongs to later cache parts; `Vec`/`Box<[T]>`/`SmallVec` use `List[T]`; Rust
+# `usize` uses `UInt`; fixed small arrays use tuples. Non-zero and `Cell` fields
+# retain wrappers because their invariants affect callers.
 from std.collections import Dict, List, Optional
 from std.math import isfinite
 from std.memory import Pointer
@@ -25,6 +30,45 @@ from rune_text_types.engine_types import Alignment, BreakReason
 from rune_text_types.tt_pill import PillChip
 
 
+@fieldwise_init
+struct NonZeroU8(Copyable, Equatable, ImplicitlyCopyable):
+    var value: UInt8
+
+    @staticmethod
+    def new(value: UInt8) -> Optional[NonZeroU8]:
+        if value == 0:
+            return None
+        return Optional[NonZeroU8](NonZeroU8(value))
+
+    def get(self) -> UInt8:
+        return self.value
+
+
+@fieldwise_init
+struct NonZeroU64(Copyable, Equatable, ImplicitlyCopyable):
+    var value: UInt64
+
+    @staticmethod
+    def new(value: UInt64) -> Optional[NonZeroU64]:
+        if value == 0:
+            return None
+        return Optional[NonZeroU64](NonZeroU64(value))
+
+    def get(self) -> UInt64:
+        return self.value
+
+
+@fieldwise_init
+struct Cell[T: Copyable](Copyable, ImplicitlyCopyable):
+    var value: T
+
+    def get(self) -> T:
+        return self.value
+
+    def set(mut self, value: T):
+        self.value = value
+
+
 enum Keep(Copyable, Equatable, ImplicitlyCopyable):
     case Cached
     case Owned
@@ -37,8 +81,8 @@ union RetiredEntryMode(Copyable, ImplicitlyCopyable):
 
 
 union RetireTrackerMode(Copyable, ImplicitlyCopyable):
-    case ActivePerParagraph(Int)
-    case WholeLease(Int, Int, Int, Int, Bool)
+    case ActivePerParagraph(UInt)
+    case WholeLease(UInt, UInt, UInt, UInt, Bool)
 
 
 enum LineEnd(Copyable, Equatable, ImplicitlyCopyable):
@@ -593,13 +637,13 @@ def _optical_size_bits_eq(a: OpticalSize, b: OpticalSize) -> Bool:
 
 @fieldwise_init
 struct BrokenParagraphPool(Movable):
-    var slots: List[Tuple[Pointer[BrokenParagraph, MutUntrackedOrigin], Int]]
+    var slots: List[Tuple[Pointer[BrokenParagraph, MutUntrackedOrigin], UInt]]
     var shaped_slots: List[
-        Tuple[Pointer[ShapedParagraph, MutUntrackedOrigin], Int]
+        Tuple[Pointer[ShapedParagraph, MutUntrackedOrigin], UInt]
     ]
-    var bytes: Int
+    var bytes: UInt
     var gauge: Pointer[UInt8, MutUntrackedOrigin]
-    var owned_caps: Dict[UInt, Int]
+    var owned_caps: Dict[UInt, UInt]
 
 
 @fieldwise_init
@@ -623,7 +667,7 @@ struct RetiredBatch(Movable):
 @fieldwise_init
 struct ParagraphRetireQueue(Movable):
     var batches: List[RetiredBatch]
-    var queued_records: Int
+    var queued_records: UInt
     var lease: Pointer[UInt8, MutUntrackedOrigin]
     var tracker_handle: Pointer[UInt8, MutUntrackedOrigin]
     var stepped_in_frame: Bool
@@ -633,21 +677,25 @@ struct ParagraphRetireQueue(Movable):
 
 @fieldwise_init
 struct CachedBoxLine(Movable):
-    var clusters: List[Tuple[Int, Float64, Float64]]
+    var clusters: List[Tuple[UInt, Float64, Float64]]
     var replaced_images: List[
-        Tuple[Int, Int, Int, Float64, Float64, Float64, Float64]
+        Tuple[UInt, UInt, UInt, Float64, Float64, Float64, Float64]
     ]
-    var newline: Optional[Tuple[Int, Float64, Float64]]
+    var newline: Optional[Tuple[UInt, Float64, Float64]]
     var start: Float64
     var end: Float64
     var line_min: Float64
     var line_max: Float64
 
 
+# `FxHashMap` / `SmallVec` are represented by `Dict` / `List`; the nested optional
+# map retains the distinction between an unbuilt pill lookup and a built empty lookup.
 @fieldwise_init
 struct RangeBoxCache(Movable):
     var lines: Dict[Tuple[UInt, UInt], CachedBoxLine]
-    var pill_lookups: Dict[UInt, UInt]
+    var pill_lookups: Dict[
+        UInt, Optional[Dict[UInt64, Tuple[UInt, Bool]]]
+    ]
     var intervals: List[Tuple[Float64, Float64, Float64, Float64]]
 
 
@@ -660,7 +708,17 @@ struct PlacedLineWidget(Copyable, ImplicitlyCopyable):
 
 @fieldwise_init
 struct ParagraphLayoutId(Copyable, Equatable, ImplicitlyCopyable):
-    var value: UInt64
+    var value: NonZeroU64
+
+    @staticmethod
+    def new(value: UInt64) -> Optional[ParagraphLayoutId]:
+        var nonzero = NonZeroU64.new(value)
+        if not nonzero:
+            return None
+        return Optional[ParagraphLayoutId](ParagraphLayoutId(nonzero.value()))
+
+    def get(self) -> NonZeroU64:
+        return self.value
 
 
 @fieldwise_init
@@ -688,8 +746,10 @@ struct Paragraph(Movable):
     def is_blank(self) -> Bool:
         return self.raw_start == self.raw_end
 
-    def byte_len(self) -> Int:
-        return Int(self.raw_end - self.raw_start)
+    def byte_len(self) -> UInt:
+        if self.raw_end < self.raw_start:
+            return 0
+        return UInt(self.raw_end - self.raw_start)
 
     def flow(self) -> Flow:
         return Flow.Rtl if (self.flags & UInt8(1)) != 0 else Flow.Ltr
@@ -726,27 +786,108 @@ struct ParagraphLayout(Movable):
     var keyed: Optional[Keyed]
     var lazy: Optional[Pointer[UInt8, MutUntrackedOrigin]]
 
-    def len(self) -> Int:
-        return len(self.paragraphs)
+    def len(self) -> UInt:
+        return UInt(len(self.paragraphs))
 
 
 @fieldwise_init
 struct ShiftDelta(Copyable, ImplicitlyCopyable):
-    var from_index: UInt32
-    var bytes: Int32
+    var d_byte: Int32
+    var d_y: Int32
+    var d_line: Int32
+
+    @staticmethod
+    def zero() -> ShiftDelta:
+        return ShiftDelta(0, 0, 0)
+
+    def is_zero(self) -> Bool:
+        return self.d_byte == 0 and self.d_y == 0 and self.d_line == 0
+
+    def checked_add(self, rhs: ShiftDelta) -> Optional[ShiftDelta]:
+        var d_byte = Int64(self.d_byte) + Int64(rhs.d_byte)
+        var d_y = Int64(self.d_y) + Int64(rhs.d_y)
+        var d_line = Int64(self.d_line) + Int64(rhs.d_line)
+        if (
+            d_byte < Int64(-2147483648)
+            or d_byte > Int64(2147483647)
+            or d_y < Int64(-2147483648)
+            or d_y > Int64(2147483647)
+            or d_line < Int64(-2147483648)
+            or d_line > Int64(2147483647)
+        ):
+            return None
+        return Optional[ShiftDelta](
+            ShiftDelta(Int32(d_byte), Int32(d_y), Int32(d_line))
+        )
 
 
 @fieldwise_init
-struct ShiftTable(Movable):
-    var deltas: List[ShiftDelta]
+struct ShiftSpan(Copyable, ImplicitlyCopyable):
+    # Rust names this field `from`; `from_index` avoids a Mojo keyword collision.
+    var from_index: UInt32
+    var d_byte: Int32
+    var d_y: Int32
+    var d_line: Int32
+
+    @staticmethod
+    def new(from_index: UInt32, delta: ShiftDelta) -> ShiftSpan:
+        return ShiftSpan(from_index, delta.d_byte, delta.d_y, delta.d_line)
+
+    def delta(self) -> ShiftDelta:
+        return ShiftDelta(self.d_byte, self.d_y, self.d_line)
+
+
+union ShiftTable(Movable):
+    # `Many` is an owned list standing in for Rust's immutable `Rc<[ShiftSpan]>`.
+    case Empty
+    case One(ShiftSpan)
+    case Many(List[ShiftSpan])
+
+    @staticmethod
+    def empty() -> ShiftTable:
+        return ShiftTable.Empty()
+
+    @staticmethod
+    def one(span: ShiftSpan) -> ShiftTable:
+        return ShiftTable.One(span)
+
+    @staticmethod
+    def many(var spans: List[ShiftSpan]) -> ShiftTable:
+        return ShiftTable.Many(spans^)
+
+    def is_empty(self) -> Bool:
+        match self:
+            case ShiftTable.Empty():
+                return True
+            case _:
+                return False
+
+    def delta_at(self, index: UInt) -> ShiftDelta:
+        match self:
+            case ShiftTable.Empty():
+                return ShiftDelta.zero()
+            case ShiftTable.One(span):
+                if index >= UInt(span.from_index):
+                    return span.delta()
+                return ShiftDelta.zero()
+            case ShiftTable.Many(spans):
+                var current = ShiftDelta.zero()
+                for i in range(len(spans)):
+                    if index < UInt(spans[i].from_index):
+                        break
+                    current = spans[i].delta()
+                return current
 
 
 @fieldwise_init
 struct LazyMeta(Movable):
     var style: TextStyle
     var forced: Optional[Flow]
-    var element_features: List[Tuple[UInt32, UInt16]]
-    var mono_tab_columns: UInt8
+    # Rust's `([u8; 4], u16)` represented as a fixed tuple.
+    var element_features: List[
+        Tuple[UInt8, UInt8, UInt8, UInt8, UInt16]
+    ]
+    var mono_tab_columns: NonZeroU8
     var wrap_anywhere: Bool
     var byte_order: Bool
     var by_line: Bool
@@ -758,10 +899,10 @@ struct LazyMeta(Movable):
 struct Keyed(Movable):
     var content: Optional[String]
     var model_id: Optional[UInt64]
-    var rev: Optional[UInt64]
+    var rev: Cell[Optional[UInt64]]
     var text_hash: UInt64
     var preedit: Optional[DisplaySplice]
-    var doc_len: Int
+    var doc_len: UInt
     var spans: Optional[List[Span]]
     var disjoint_spans: Bool
     var style_key: UInt64
@@ -771,37 +912,44 @@ struct Keyed(Movable):
     var full_width_top2: Top2Width
     var exact_int_y: Bool
     var shifts: ShiftTable
-    var primary_face: Optional[UInt]
+    # Opaque stand-in for `Option<PrimaryFace>` until the fallback-retain type
+    # is available across this import cycle.
+    var primary_face: Optional[Pointer[UInt8, MutUntrackedOrigin]]
     var unclean_shaped: UInt32
-    var cost_units: UInt32
-    var cost_shaped: Optional[Tuple[Int, Int]]
-    var tracked_bytes: UInt32
+    var cost_units: Cell[UInt32]
+    var cost_shaped: Cell[Optional[Tuple[UInt, UInt]]]
+    var tracked_bytes: Cell[UInt32]
     var cache_key: UInt64
     var lazy_meta: Optional[LazyMeta]
-    var evict_state: Optional[
-        Tuple[UInt64, UInt32, UInt32, UInt64, UInt32, Int, UInt32, UInt16]
-    ]
-    var recent_narrow_width: Optional[Float32]
+    var evict_state: Cell[Optional[
+        Tuple[
+            Tuple[UInt64, UInt32, UInt32, UInt64, UInt32],
+            UInt,
+            UInt32,
+            UInt16,
+        ]
+    ]]
+    var recent_narrow_width: Cell[Optional[Float32]]
 
 
 @fieldwise_init
 struct Piece(Movable):
     var layout: Pointer[BrokenParagraph, MutUntrackedOrigin]
     var shared: Optional[Pointer[BrokenParagraph, MutUntrackedOrigin]]
-    var start: Int
-    var end: Int
+    var start: UInt
+    var end: UInt
     var x: Float32
     var y: Float32
     var height: Float32
     var flow: Flow
-    var index: Int
+    var index: UInt
     var shaped: Bool
     var pad: Tuple[Float32, Float32]
     var isolates: List[Tuple[UInt32, UInt32]]
     var disjoint_spans: Bool
     var whole: Bool
-    var line_start: Int
-    var line_end: Int
+    var line_start: UInt
+    var line_end: UInt
 
 
 union TextLayout(Copyable, ImplicitlyCopyable):
