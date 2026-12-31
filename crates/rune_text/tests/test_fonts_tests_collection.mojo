@@ -42,6 +42,25 @@ def test_engine_scratch_analyze_shape_and_break_paragraph() raises:
     assert_equal(len(shaped.clusters), 11)
     var broken = scratch.break_paragraph(shaped^, BreakParams.default())
     assert_true(len(broken.lines) > 0)
+    var families_again = FamilyStack()
+    families_again.push(family)
+    var span_again = SpanInput.plain(families_again^, 15.0)
+    var shaped_again = scratch.shape_paragraph(
+        "Hello world",
+        span_again,
+        List[SpanInput](),
+        List[InlineBox](),
+        List[NoWrapRange](),
+        BaseDirection.Auto,
+        AnalysisMode.default(),
+        LineBreakConfig.default(),
+        True,
+        collection,
+    )
+    scratch.rebreak_into(broken, shaped_again^, BreakParams.default())
+    assert_true(len(broken.lines) > 0)
+    scratch.clear_caches()
+    assert_equal(scratch.shaper.retained_cache_bytes(), 0)
 
 
 def main() raises:

@@ -15,9 +15,68 @@ from rune_text.engine.breaker.mod import BreakParams, BreakerScratch, BrokenPara
 from rune_text.engine.shaped.mod import ShapedParagraph, ShapedParagraphBuilder
 from rune_text.engine.shaper.mod import Shaper
 from rune_text.engine.shaper.span_metrics import finalize_span_metrics_cached
-from rune_text.engine.spans import SpanInput, SpanScratch, flatten_spans
+from rune_text.engine.spans import (
+    FlattenedSpans,
+    SpanInput,
+    SpanScratch,
+    flatten_spans,
+)
 from rune_text_fonts.collection import FontCollection
 from rune_text_types.engine_types import BaseDirection, InlineBox
+
+
+def _same_variations(left: SpanInput, right: SpanInput) -> Bool:
+    if len(left.variations) != len(right.variations):
+        return False
+    for i in range(len(left.variations)):
+        if (
+            left.variations[i].tag != right.variations[i].tag
+            or left.variations[i].value.to_bits()
+            != right.variations[i].value.to_bits()
+        ):
+            return False
+    return True
+
+
+def estimate_face_and_metric_counts(flattened: FlattenedSpans) -> Tuple[Int, Int]:
+    """Bounds first-face and metric reservation from at most eight active styles."""
+    var seen = List[Int]()
+    var faces = 0
+    var metrics = 0
+    for run_idx in range(len(flattened.runs)):
+        ref run = flattened.runs[run_idx]
+        if run.char_start >= run.char_end:
+            continue
+        var style_idx = Int(run.style_index)
+        var already_seen = False
+        for prior in seen:
+            if prior == style_idx:
+                already_seen = True
+                break
+        if already_seen or style_idx < 0 or style_idx >= len(flattened.styles):
+            continue
+        ref style = flattened.styles[style_idx]
+        var same_face = False
+        var same_metrics = False
+        for prior in seen:
+            ref previous = flattened.styles[prior]
+            if previous.same_font_query_as(style):
+                same_face = True
+                if (
+                    previous.font_size.to_bits() == style.font_size.to_bits()
+                    and _same_variations(previous, style)
+                ):
+                    same_metrics = True
+                    break
+        if not same_face:
+            faces += 1
+        if not same_metrics:
+            metrics += 1
+            if len(seen) < 8:
+                seen.append(style_idx)
+            else:
+                break
+    return (min(faces, 8), min(metrics, 8))
 
 
 struct EngineScratch(Movable):
@@ -81,6 +140,30 @@ struct EngineScratch(Movable):
         var builder = ShapedParagraphBuilder(
             UInt32(text.byte_length()), self.analysis.paragraph_level, quantize
         )
+        var char_count = self.analysis.char_len()
+        if char_count > 0:
+            builder.clusters.reserve(char_count)
+        var estimated_runs = len(flattened.runs) + len(inline_boxes)
+        if len(self.analysis.levels) > 0:
+            for i in range(1, len(self.analysis.levels)):
+                if self.analysis.levels[i] != self.analysis.levels[i - 1]:
+                    estimated_runs += 1
+        if estimated_runs > 0:
+            builder.runs.reserve(estimated_runs)
+            builder.run_style_indices.reserve(estimated_runs)
+        if self.analysis.l1_count > 0:
+            builder.l1_resettable_clusters.reserve(Int(self.analysis.l1_count))
+        if self.analysis.isolate_count > 0:
+            builder.isolate_events.reserve(Int(self.analysis.isolate_count))
+        if flattened.has_multiple_styles:
+            var estimates = estimate_face_and_metric_counts(flattened)
+            if estimates[0] > 0:
+                builder.faces.reserve(estimates[0])
+            if estimates[1] > 0:
+                builder.font_metrics.reserve(estimates[1])
+        elif char_count > 0:
+            builder.faces.reserve(1)
+            builder.font_metrics.reserve(1)
         for i in range(len(self.analysis.para_byte_levels)):
             builder.para_base_levels.append(
                 (
@@ -138,6 +221,14 @@ struct EngineScratch(Movable):
         var broken = BrokenParagraph.empty()
         broken.rebreak_into(shaped^, params, self.breaker_scratch)
         return broken^
+
+    def rebreak_into(
+        mut self,
+        mut target: BrokenParagraph,
+        var shaped: ShapedParagraph,
+        params: BreakParams,
+    ):
+        target.rebreak_into(shaped^, params, self.breaker_scratch)
 
     def clear_caches(mut self):
         self.shaper.clear_caches()
