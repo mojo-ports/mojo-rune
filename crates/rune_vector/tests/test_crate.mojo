@@ -158,6 +158,13 @@ def test_affine2_composition_inverse_and_parity_with_motion_transform() raises:
     assert_true(approx_pt(bad.to_affine().transform_point(SIMD[DType.float32, 2](3.0, 5.0)), SIMD[DType.float32, 2](3.0, 14.0), 1e-5))
 
 
+def test_affine2_storage_padding_lanes_are_zero() raises:
+    var raw = Affine2(2.0, -3.0, 4.0, 5.0, 6.0, -7.0).as_array()
+    assert_true(raw[0] == 2.0 and raw[1] == -3.0 and raw[2] == 4.0)
+    assert_true(raw[3] == 5.0 and raw[4] == 6.0 and raw[5] == -7.0)
+    assert_true(raw[6] == 0.0 and raw[7] == 0.0)
+
+
 def test_track_sampling_curves_out_of_order_and_step_discontinuities() raises:
     var linear = Track[Float32].at(0.0, 10.0).linear(1.0, 30.0)
     assert_true(approx(sample_f32_track(linear, -1.0), 10.0, 1e-6))
