@@ -139,6 +139,22 @@ struct SeekCoalescer(Movable):
             return False
         return offset - prev_end <= chunk_u64
 
+    def record_cache_hit(mut self, offset: UInt64, len: Int, chunk_size: Int):
+        """Rust `record_cache_hit`: updates sequential locality for a read served entirely from
+        cache. A non-sequential hit bumps the generation so stale lookahead is cancelled."""
+        if len == 0 or chunk_size == 0:
+            return
+        var chunk_u64 = UInt64(chunk_size)
+        var read_end = _sat_add(offset, UInt64(len))
+        if self._is_sequential(offset, chunk_u64):
+            if self.sequential_reads < 0xFFFF_FFFF:
+                self.sequential_reads = self.sequential_reads + 1
+        elif self.has_last:
+            self.generation = self.generation + 1
+            self.sequential_reads = 0
+        self.has_last = True
+        self.last_end = read_end
+
     def plan_read(
         mut self,
         offset: UInt64,

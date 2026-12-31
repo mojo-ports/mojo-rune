@@ -9,6 +9,7 @@
 # Not ported: tls_warm_reuse_caps_small_retention_and_rest_drop, tls_epoch_reentrancy_and_borrow_contention,
 # tls_unwind_discards_checked_out_scratch and tls_is_isolated_across_threads (thread-local scratch, rest and trim
 # hooks, borrow contention, unwinding and threads; Mojo 1.3 port is single-threaded with no TLS).
+# The thread-isolation test (tls_is_isolated_across_threads) is deferred to 57.15r (after 161).
 from std.memory import bitcast
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_core.svg_limits import SvgLimits
