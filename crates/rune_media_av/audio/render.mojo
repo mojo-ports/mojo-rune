@@ -3,9 +3,11 @@
 """Real-time pull / render timing types and zero-allocation PCM encoding for `AudioOutput`.
 
 Deviations: the Rust `AudioRenderCallback` alias (`Arc<dyn Fn(&mut [f32], AudioRenderInfo) -> usize>`)
-is not ported because Mojo 1.3 has no trait objects; callbacks are passed down as closures by the
-caller instead. Rust `Duration` values are total nanoseconds in `UInt128`. Rust `Option<Duration>`
-target latency is a `Bool` flag plus the nanosecond value. Rust `usize` quantum sizes are `Int`.
+is ported as `AudioRenderCallback`, a `rune_port_rt` `DynFn1Mut1` (type-erased, shareable through
+`RcDynFn1Mut1`). Its arguments are reordered to `(AudioRenderInfo, mut List[Float32]) -> Int`
+because `DynFn1Mut1` takes the `&mut` argument last. Rust `Duration` values are total nanoseconds in
+`UInt128`. Rust `Option<Duration>` target latency is a `Bool` flag plus the nanosecond value. Rust
+`usize` quantum sizes are `Int`.
 """
 
 from std.math import floor, isfinite
@@ -15,6 +17,7 @@ from rune_media_av.audio.buffer import quantum_frames
 from rune_media_av.audio.machine.mod import sat_add
 from rune_media_av.audio.types import SampleFormat
 from rune_media_surface.clock.rational import frames_to_duration
+from rune_port_rt.dyn_fn import DynFn1Mut1
 
 
 comptime MIN_TARGET_LATENCY_NANOS: UInt128 = UInt128(2_000_000)
@@ -27,6 +30,9 @@ comptime MIN_PULL_QUANTUM_FRAMES: Int = 32
 """Minimum pull-mode write quantum in frames."""
 comptime MAX_PULL_QUANTUM_FRAMES: Int = 2048
 """Maximum pull-mode write quantum in frames."""
+
+comptime AudioRenderCallback = DynFn1Mut1[AudioRenderInfo, List[Float32], Int]
+"""Render callback `(info, mut samples) -> frames rendered`, the type-erased `Arc<dyn Fn>` alias."""
 
 
 @fieldwise_init
