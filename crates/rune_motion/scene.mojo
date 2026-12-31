@@ -3858,7 +3858,12 @@ struct Scene(Movable):
         var prev_rest = self.rests[i]
         var prev_scale = self.presented_scale
         var silent = self.nodes[i].res and not Bool(prev)
-        var p = self.compute(i, scale, reduced, own, parent_dirty)
+        var plain = self.plain_active_frame(i)
+        var p = (
+            self.compute_plain(i, plain.value(), scale, own, parent_dirty)
+            if Bool(plain)
+            else self.compute(i, scale, reduced, own, parent_dirty)
+        )
         var id = p.node
         if cascades or not Bool(prev):
             self.nodes[i].cascaded_intent = UInt8(((p.flags >> 8) & 0xFF) | ((p.flags >> 16) & 0xFF))
@@ -4021,6 +4026,104 @@ struct Scene(Movable):
         var rest_x64 = world_x64 + Float64(applied_own.x) + Float64(s[2] + s[4] * world.w)
         var rest_y64 = world_y64 + Float64(applied_own.y) + Float64(s[3] + s[5] * world.h)
         return (Rect(Float32(rest_x64), Float32(rest_y64), world.w, world.h), rest_x64, rest_y64)
+
+    def plain_active_frame(self, i: Int) -> Optional[Rect]:
+        """frame.rs `plain_active_frame`: the local frame of an active node that has no track, path, reveal,
+        custom anchor, ride or presence look, while no node has a presence opacity track. For such a node
+        `compute_plain` gives the same presented value as `compute`, without the track and presence reads."""
+        ref n = self.nodes[i]
+        if (
+            n.track_mask != 0 or n.has_path() or Bool(n.reveal) or (not is_default_anchor(n.anchor))
+            or n.ride_trailing or n.has_ride_vertical() or n.presence.is_active()
+            or len(self.presence_opacity_tracks) > 0
+        ):
+            return Optional[Rect]()
+        var local = n.display_frame()
+        if isfinite(local.w) and isfinite(local.h):
+            return Optional[Rect](local)
+        return Optional[Rect]()
+
+    def update_plain_pose(
+        mut self, i: Int, local: Rect, own_dirty: Bool, parent_dirty: Bool
+    ) -> Tuple[Rect, UInt32]:
+        """Places plain active node `i` (see `plain_active_frame`): writes its world, origin and rest, and
+        returns its shown rect and its paint flags (frame.rs `update_plain_pose`)."""
+        var parent = self.nodes[i].parent
+        var parent_ox64 = Float64(0.0)
+        var parent_oy64 = Float64(0.0)
+        var parent_rx64 = Float64(0.0)
+        var parent_ry64 = Float64(0.0)
+        if parent != NONE:
+            var pr = self.rests[Int(parent)]
+            parent_ox64 = pr.origin_x
+            parent_oy64 = pr.origin_y
+            parent_rx64 = pr.rest_x
+            parent_ry64 = pr.rest_y
+        var wx64 = parent_ox64 + Float64(local.x)
+        var wy64 = parent_oy64 + Float64(local.y)
+        # `compute` adds `+ 0.0` (and `+ 0.0 * w`), which turns -0.0 into +0.0.
+        var shown_x64 = wx64 + 0.0
+        var shown_y64 = wy64 + 0.0
+        var shown = Rect(Float32(shown_x64), Float32(shown_y64), local.w, local.h)
+        var fl: UInt32 = 0
+        if own_dirty and not parent_dirty:
+            fl |= flags.ANIMATED
+        if parent_dirty:
+            fl |= flags.ANCESTOR_ANIMATED
+            fl |= self.nodes[Int(parent)].parent_intent_bits() << 16
+        var still = _dbits(parent_rx64) == _dbits(parent_ox64) and _dbits(parent_ry64) == _dbits(parent_oy64)
+        var rest_x64: Float64
+        var rest_y64: Float64
+        var moving: Bool
+        if still:
+            rest_x64 = shown_x64
+            rest_y64 = shown_y64
+            moving = isnan(shown.x) or isnan(shown.y)
+        else:
+            rest_x64 = parent_rx64 + Float64(local.x) + 0.0
+            rest_y64 = parent_ry64 + Float64(local.y) + 0.0
+            moving = Rect(Float32(rest_x64), Float32(rest_y64), local.w, local.h) != shown
+        self.nodes[i].world = Rect(Float32(wx64), Float32(wy64), local.w, local.h)
+        self.nodes[i].origin = Vec2(shown.x, shown.y)
+        self.rests[i] = Rest(shown_x64, shown_y64, rest_x64, rest_y64, local.w, local.h, moving)
+        return (shown, fl)
+
+    def compute_plain(
+        mut self, i: Int, local: Rect, scale: Float32, own_dirty: Bool, parent_dirty: Bool
+    ) -> Presented:
+        """`compute` for a node that `plain_active_frame` accepts (frame.rs `compute_plain`): the same presented
+        values, with the track, presence and mask reads dropped (the identity presence look and no tracks)."""
+        var placed = self.update_plain_pose(i, local, own_dirty, parent_dirty)
+        var shown = placed[0]
+        var fl = placed[1]
+        var s = fx_id()
+        var nid = self.nodes[i].id
+        var par = self.nodes[i].parent
+        var own_opacity = self.nodes[i].opacity
+        var node_anchor = self.nodes[i].anchor
+        var parent_id = Optional[NodeId]()
+        if par != NONE:
+            parent_id = Optional[NodeId](self.nodes[Int(par)].id)
+        var vis = self.node_visual(i)
+        var sc = max(Float32(1.0) * s[1], Float32(0.0))
+        var in_flow = (not self.presence_exiting(i)) or (not self.node_transition(i).pop_layout)
+        var anchor = Vec2(shown.x + node_anchor.x * shown.w, shown.y + node_anchor.y * shown.h)
+        return Presented(
+            nid,
+            parent_id,
+            snap_rect(shown, scale),
+            min(max(own_opacity * s[0], Float32(0.0)), Float32(1.0)),
+            Transform(Vec2.ZERO(), Vec2(sc, sc), Float32(0.0)),
+            anchor,
+            Float32(0.0),
+            vis[0],
+            vis[1],
+            Mask(),
+            self.presence_public(i),
+            in_flow,
+            fl,
+            min(max(s[8], Float32(0.0)), Float32(1.0)),
+        )
 
     def compute(
         mut self, i: Int, scale: Float32, reduced: Bool, own_dirty: Bool, parent_dirty: Bool

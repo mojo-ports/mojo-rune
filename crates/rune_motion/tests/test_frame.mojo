@@ -2,8 +2,9 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # DEFERRED (58.3 frame, updated 2026-12-31): none by name; 10 of 10 ported. same_paint_pose_compact keeps the scene-level
 # cases (test_same_paint_pose_matches_reference) and the storage cases (test_same_paint_pose_compact_storage_cases:
-# PrevPaintPose, has_extra via a non-base fill and an anchor change, Phase::Exiting generation, mask). Not applicable:
-# its compute_plain half (the port has no plain-active fast path); its PresentedExtra is built in the test from the
+# PrevPaintPose, has_extra via a non-base fill and an anchor change, Phase::Exiting generation, mask). Its compute_plain
+# half is ported (test_plain_active_fast_path_matches_compute; scene.mojo plain_active_frame / compute_plain). Not
+# applicable: its PresentedExtra is built in the test from the
 # last presented snapshot (the port keeps no presented_extras map and no snapshot_anchor_before_change).
 # exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 call replaced by the
 # separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port).
@@ -417,7 +418,8 @@ def test_same_paint_pose_matches_reference() raises:
     """Scene-level part of upstream same_paint_pose_compact_matches_reference_and_plain_active_fast_path.
     Mojo's `Scene.same_paint_pose` reads the current world, origin and rest from the scene, so each case
     sets `scene.rests[i]` for the current rest. The PrevPaintPose storage, anchor-snapshot and exiting-phase
-    cases, and the compute_plain fast-path half, are not ported (no storage module in the port)."""
+    cases are not ported (no storage module in the port). The compute_plain half is in
+    test_plain_active_fast_path_matches_compute."""
     var s = Scene()
     s.set_pixel_scale(1.0)
     var n = NodeId(1)
@@ -502,7 +504,7 @@ def test_same_paint_pose_compact_storage_cases() raises:
     """Storage half of upstream same_paint_pose_compact_matches_reference_and_plain_active_fast_path: the
     `scene_storage.same_paint_pose_compact` rules on a captured PrevPaintPose (scale change, non-base fill,
     rest.moving gates, has_extra with an anchor change, Phase::Exiting generation and mask). The
-    compute_plain half is not applicable (no plain-active fast path in the port)."""
+    compute_plain half is in test_plain_active_fast_path_matches_compute."""
     var s = Scene()
     s.set_pixel_scale(1.0)
     var n = NodeId(1)
@@ -801,6 +803,56 @@ def test_present_dirty_matches_full_walk_across_clean_paint_only_cascade_present
     var tr = reference.trace.value().contents()
     assert_true(tf.byte_length() > 0)
     assert_true(tf == tr, "JSONL motion trace matches")
+
+
+def _plain_setup(mut sc: Scene, parent: NodeId, child: NodeId, edge_rect: Rect) raises:
+    """A moving parent with a plain active child that sits on an edge-lane frame (the upstream fixture)."""
+    sc.set_pixel_scale(1.5)
+    sc.insert(parent, NodeSpec(Rect(5.0, 8.0, 200.0, 100.0)), Mount.Initial)
+    sc.insert(
+        child,
+        NodeSpec(Rect(0.0, 0.0, 10.0, 10.0)).with_parent(parent).with_opacity(0.75).with_radius(Corners.all(4.0)),
+        Mount.Initial,
+    )
+    _ = sc.frame_at(0.0)
+    sc.land_frame(child, edge_rect)
+    sc.set_frame(parent, Rect(60.0, 20.0, 200.0, 100.0), LayoutAnim.from_spring(Spring.smooth()))
+    sc.set_time(0.02)
+    sc.store.tick()
+
+
+def test_plain_active_fast_path_matches_compute() raises:
+    """Plain-active half of upstream same_paint_pose_compact_matches_reference_and_plain_active_fast_path:
+    `compute_plain` on a plain active child (edge-lane frame, moving parent) gives the same presented value
+    and the same rests as `compute` on an identical scene."""
+    var parent = NodeId(10)
+    var child = NodeId(11)
+    var edge_rect = Rect(1000.0, 0.0, 1e-4, 10.0)
+    var fast = Scene()
+    var reference = Scene()
+    _plain_setup(fast, parent, child, edge_rect)
+    _plain_setup(reference, parent, child, edge_rect)
+    var pi = Int(fast.slot(parent).value())
+    var ci = Int(fast.slot(child).value())
+    assert_true(fast.nodes[ci].edge_frame)
+    assert_false(Bool(fast.plain_active_frame(pi)))
+    var fp = fast.compute(pi, Float32(1.5), False, True, False)
+    fast.nodes[pi].last = Optional[Presented](fp)
+    var rp = reference.compute(pi, Float32(1.5), False, True, False)
+    reference.nodes[pi].last = Optional[Presented](rp)
+    var local = fast.plain_active_frame(ci)
+    assert_true(Bool(local))
+    var fpc = fast.compute_plain(ci, local.value(), Float32(1.5), False, True)
+    var rpc = reference.compute(ci, Float32(1.5), False, False, True)
+    assert_true(_presented_eq(fpc, rpc))
+    assert_equal(_b64(fast.rests[ci].origin_x), _b64(reference.rests[ci].origin_x))
+    assert_equal(_b64(fast.rests[ci].origin_y), _b64(reference.rests[ci].origin_y))
+    assert_equal(_b64(fast.rests[ci].rest_x), _b64(reference.rests[ci].rest_x))
+    assert_equal(_b64(fast.rests[ci].rest_y), _b64(reference.rests[ci].rest_y))
+    assert_equal(fast.rests[ci].moving, reference.rests[ci].moving)
+    assert_true(fast.rests[ci].moving)
+    assert_true(_rect_bits_eq(fast.nodes[ci].world, reference.nodes[ci].world))
+    assert_true(_vec_bits_eq(fast.nodes[ci].origin, reference.nodes[ci].origin))
 
 
 def main() raises:
