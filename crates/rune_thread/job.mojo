@@ -5,6 +5,12 @@
 # allocator block reuse across threads. The worker runs the closure inside try/except and
 # stores the value or the error text in a libc record. The JOINER drops the closure and frees
 # the box (captured Mojo-heap values are freed on the joining thread).
+#
+# Job bodies must not mutate an owned (`var x^`) heap capture such as a List: Mojo 1.3 at the
+# default optimization level miscompiles that (the capture's old buffer is freed twice, even with
+# no thread). Copy the capture into a local, or capture it by `mut`.
+# Under `--sanitize thread` on macOS the Mojo allocator is not intercepted: Mojo-heap blocks that
+# one thread frees and another reuses must be ordered by a lock the test holds (see test_thread).
 
 from std.ffi import external_call
 from std.sys import size_of

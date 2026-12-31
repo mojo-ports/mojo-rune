@@ -61,24 +61,29 @@ def test_mutex_counter_and_join_sums() raises:
     var sh = new_shared()
     var shared_addr = Int(sh)
     _ = Hits.get()  # rule G1: first touch on the main thread
-    var handles = List[ThreadHandle]()
+    var handles = List[ThreadHandle](capacity=N)  # no main-thread Mojo-heap reallocation while jobs run
     for i in range(N):
         var me = i
         def job() raises {var me, var shared_addr} -> Int:
             var s = Pointer[Shared, MutUntrackedOrigin](unsafe_from_address=shared_addr)
             _ = Hits.get()[].n.fetch_add(1)
+            # Every Mojo-heap allocation and free in the job runs under `m`. The Mojo allocator
+            # (tcmalloc in the runtime library) is not intercepted by TSan on macOS, so a block
+            # freed by one worker and reused by another is ordered for TSan only through `m`.
             var names = List[String]()
             for j in range(1000):
                 s[].m.lock()
                 s[].plain += 1
-                s[].m.unlock()
                 if j % 100 == 0:
                     names.append(String(me) + ":" + String(j))
+                s[].m.unlock()
             s[].m.lock()
+            var count = len(names)
+            _ = names^  # frees the buffer while `m` is held
             s[].done += 1
             s[].cv.notify_all()
             s[].m.unlock()
-            return me + len(names)
+            return me + count
         handles.append(spawn_job(job))
     sh[].m.lock()
     while sh[].done < N:
