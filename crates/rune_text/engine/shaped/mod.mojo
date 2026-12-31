@@ -32,6 +32,8 @@ comptime L1_ENTRY_X9_BIT: UInt32 = 0x8000_0000
 comptime L1_ENTRY_INDEX_MASK: UInt32 = 0x7FFF_FFFF
 comptime RUN_FLAG_HAS_MULTI_SPAN: UInt16 = 1
 comptime RUN_FLAG_IS_EMOJI: UInt16 = 2
+comptime RUN_FLAG_IS_CJK: UInt16 = 4
+comptime RUN_FLAG_HAS_MARK_POS: UInt16 = 8
 comptime CF_WS_MASK: UInt16 = 0b0000_0111
 comptime CF_INLINE_GLYPH: UInt16 = 1 << 3
 comptime CF_SOFT_WRAP_BEFORE: UInt16 = 1 << 4
@@ -42,7 +44,7 @@ comptime CF_GLYPH_LEN_SHIFT: Int = 8
 
 
 @fieldwise_init
-struct Glyph(Copyable, ImplicitlyCopyable, Equatable):
+struct Glyph(Copyable, Equatable, ImplicitlyCopyable):
     var id: UInt32
     var x: Float32
     var y: Float32
@@ -121,7 +123,7 @@ struct ShapedFace(Movable):
     var family: Optional[FamilyId]
 
 
-enum L1Class(Copyable, ImplicitlyCopyable, Equatable):
+enum L1Class(Copyable, Equatable, ImplicitlyCopyable):
     case Other
     case Resettable
     case X9Transparent
@@ -158,6 +160,15 @@ struct ShapedRun(Copyable, ImplicitlyCopyable):
 
     def has_multi_span(self) -> Bool:
         return (self.flags & RUN_FLAG_HAS_MULTI_SPAN) != 0
+
+    def is_emoji(self) -> Bool:
+        return (self.flags & RUN_FLAG_IS_EMOJI) != 0
+
+    def is_cjk(self) -> Bool:
+        return (self.flags & RUN_FLAG_IS_CJK) != 0
+
+    def has_mark_pos(self) -> Bool:
+        return (self.flags & RUN_FLAG_HAS_MARK_POS) != 0
 
 
 @fieldwise_init
@@ -209,6 +220,15 @@ struct ShapedRare(Movable):
         self.large_run_coords.clear()
         self.logical_items.clear()
 
+    def heap_bytes(self) -> Int:
+        var total = self.cluster_style_indices.capacity() * size_of[UInt32]()
+        total += self.ligature_advances.capacity() * size_of[Tuple[UInt32, Float32]]()
+        total += self.large_cluster_byte_lens.capacity() * size_of[Tuple[UInt32, UInt32]]()
+        total += self.large_cluster_glyph_lens.capacity() * size_of[Tuple[UInt32, UInt32]]()
+        total += self.large_run_coords.capacity() * size_of[Tuple[UInt32, UInt32, UInt32]]()
+        total += self.logical_items.capacity() * size_of[LogicalItem]()
+        return total
+
 
 struct ShapedParagraph(Movable):
     var text_len: UInt32
@@ -231,7 +251,9 @@ struct ShapedParagraph(Movable):
     var l1_resettable_clusters: List[UInt32]
     var rare: Optional[ShapedRare]
 
-    def __init__(out self, text_len: UInt32 = 0, base_level: BidiLevel = BidiLevel(0), quantize: Bool = False):
+    def __init__(
+        out self, text_len: UInt32 = 0, base_level: BidiLevel = BidiLevel(0), quantize: Bool = False
+    ):
         self.text_len = text_len
         self.base_level = base_level
         self.quantize = quantize
@@ -327,6 +349,21 @@ struct ShapedParagraph(Movable):
                 return Int(item[1])
         return raw
 
+    def run_coords(self, run_idx: Int) -> List[Int16]:
+        var run = self.runs[run_idx]
+        var start = Int(run.coords_start)
+        var count = Int(run.coords_len)
+        if run.coords_start == 0xFFFF and self.rare:
+            for item in self.rare.value().large_run_coords:
+                if Int(item[0]) == run_idx:
+                    start = Int(item[1])
+                    count = Int(item[2])
+                    break
+        var coords = List[Int16]()
+        for i in range(start, min(start + count, len(self.normalized_coords))):
+            coords.append(self.normalized_coords[i])
+        return coords^
+
     def paragraph_level_at_byte(self, byte_offset: UInt32) -> BidiLevel:
         var level = self.base_level
         for item in self.para_base_levels:
@@ -338,8 +375,11 @@ struct ShapedParagraph(Movable):
     def l1_class(self, cluster_idx: Int) -> L1Class:
         var ws = self.clusters[cluster_idx].whitespace()
         if (
-            ws == Whitespace.Space or ws == Whitespace.IdeographicSpace or ws == Whitespace.Tab
-            or ws == Whitespace.Newline or ws == Whitespace.ControlWhitespace
+            ws == Whitespace.Space
+            or ws == Whitespace.IdeographicSpace
+            or ws == Whitespace.Tab
+            or ws == Whitespace.Newline
+            or ws == Whitespace.ControlWhitespace
         ):
             return L1Class.Resettable
         if ws == Whitespace.NoBreakSpace:
@@ -402,6 +442,8 @@ struct ShapedParagraph(Movable):
         total += self.isolate_events.capacity() * size_of[Tuple[UInt32, Int8]]()
         total += self.inline_boxes.capacity() * size_of[ShapedInlineBox]()
         total += self.l1_resettable_clusters.capacity() * size_of[UInt32]()
+        if self.rare:
+            total += self.rare.value().heap_bytes()
         return total
 
 
@@ -525,7 +567,8 @@ struct ShapedParagraphBuilder(Movable):
     def intern_face(mut self, var face: ShapedFace) -> UInt32:
         for i in range(len(self.faces)):
             if (
-                self.faces[i].blob.id() == face.blob.id() and self.faces[i].index == face.index
+                self.faces[i].blob.id() == face.blob.id()
+                and self.faces[i].index == face.index
                 and self.faces[i].synthesis.var0.tag == face.synthesis.var0.tag
                 and self.faces[i].synthesis.var0.value == face.synthesis.var0.value
                 and self.faces[i].synthesis.var1.tag == face.synthesis.var1.tag
@@ -545,12 +588,15 @@ struct ShapedParagraphBuilder(Movable):
         for i in range(len(self.font_metrics)):
             var old = self.font_metrics[i]
             if (
-                old.ascent == metrics.ascent and old.descent == metrics.descent
-                and old.leading == metrics.leading and old.underline_offset == metrics.underline_offset
+                old.ascent == metrics.ascent
+                and old.descent == metrics.descent
+                and old.leading == metrics.leading
+                and old.underline_offset == metrics.underline_offset
                 and old.underline_size == metrics.underline_size
                 and old.strikethrough_offset == metrics.strikethrough_offset
                 and old.strikethrough_size == metrics.strikethrough_size
-                and old.cap_height == metrics.cap_height and old.x_height == metrics.x_height
+                and old.cap_height == metrics.cap_height
+                and old.x_height == metrics.x_height
             ):
                 return UInt32(i)
         var id = UInt32(len(self.font_metrics))
@@ -630,7 +676,9 @@ struct ShapedParagraphBuilder(Movable):
                 var byte_at = out.runs[ri].byte_start
                 while bi < len(ordered_boxes) and UInt32(ordered_boxes[bi].index) <= byte_at:
                     out.inline_boxes.append(
-                        _place_inline_box(ordered_boxes[bi], previous_level, out.span_metrics, out.quantize)
+                        _place_inline_box(
+                            ordered_boxes[bi], previous_level, out.span_metrics, out.quantize
+                        )
                     )
                     if not ordered_boxes[bi].is_transparent_overlay():
                         rare.logical_items.append(LogicalItem.InlineBox(UInt32(bi)))

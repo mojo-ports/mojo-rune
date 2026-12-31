@@ -12,17 +12,22 @@ from rune_text.engine.shaped.mod import (
     ShapedParagraphBuilder,
     ShapedRare,
     ShapedRun,
+    RUN_FLAG_HAS_MARK_POS,
+    RUN_FLAG_HAS_MULTI_SPAN,
+    RUN_FLAG_IS_CJK,
+    RUN_FLAG_IS_EMOJI,
 )
 from rune_text.engine.unicode import Whitespace
+from rune_text.engine.spans import SPAN_FLAG_OVERFLOW_WRAP
+from rune_text.engine.spans import SpanInput, SpanRange, SpanScratch, flatten_spans
+from rune_text.engine.family_stack import FamilyStack
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import BidiLevel, FontMetrics, InlineBox
 from rune_text_types.tt_locale import Synthesis
 
 
 def _cluster(byte_len: UInt16, glyph_len: UInt8, ws: Whitespace) -> ShapedCluster:
-    return ShapedCluster.new(
-        0, byte_len, 1.5, 77, glyph_len, False, ws, True, True, False, True
-    )
+    return ShapedCluster.new(0, byte_len, 1.5, 77, glyph_len, False, ws, True, True, False, True)
 
 
 def test_shaped_cluster_packs_flags_and_round_trips_values() raises:
@@ -136,6 +141,157 @@ def test_builder_snaps_and_interleaves_inline_boxes_in_stable_byte_order() raise
             assert_equal(idx, 2)
         case _:
             assert_true(False, "expected trailing inline box")
+
+
+def test_run_flags_and_direction_accessors() raises:
+    var run = ShapedRun(
+        1,
+        8,
+        2,
+        4,
+        0,
+        3,
+        0,
+        9,
+        14.0,
+        20.0,
+        0.0,
+        0,
+        0,
+        0,
+        BidiLevel(1),
+        False,
+        RUN_FLAG_HAS_MULTI_SPAN | RUN_FLAG_IS_EMOJI | RUN_FLAG_IS_CJK | RUN_FLAG_HAS_MARK_POS,
+    )
+    assert_equal(run.byte_range()[0], 1)
+    assert_equal(run.byte_range()[1], 8)
+    assert_equal(run.cluster_range()[0], 2)
+    assert_equal(run.cluster_range()[1], 4)
+    assert_true(run.is_rtl())
+    assert_true(run.has_multi_span())
+    assert_true(run.is_emoji())
+    assert_true(run.is_cjk())
+    assert_true(run.has_mark_pos())
+
+
+def test_run_coords_support_inline_and_overflow_tables() raises:
+    var builder = ShapedParagraphBuilder(0, BidiLevel(0), False)
+    var short_coords: List[Int16] = [-10, 12]
+    var short = builder.push_coords(0, short_coords)
+    assert_equal(short[0], 0)
+    assert_equal(short[1], 2)
+
+    var long_coords = List[Int16]()
+    for i in range(65536):
+        long_coords.append(Int16(i % 101))
+    var long = builder.push_coords(1, long_coords)
+    assert_equal(long[0], 0xFFFF)
+    assert_equal(long[1], 0)
+    builder.runs.append(
+        ShapedRun(
+            0, 0, 0, 0, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, short[0], short[1], BidiLevel(0), False, 0
+        )
+    )
+    builder.runs.append(
+        ShapedRun(
+            0, 0, 0, 0, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, long[0], long[1], BidiLevel(0), False, 0
+        )
+    )
+    var no_boxes = List[InlineBox]()
+    var para = builder.finish(no_boxes)
+    var short_result = para.run_coords(0)
+    assert_equal(len(short_result), 2)
+    assert_equal(short_result[0], -10)
+    assert_equal(short_result[1], 12)
+    var long_result = para.run_coords(1)
+    assert_equal(len(long_result), 65536)
+    assert_equal(long_result[0], 0)
+    assert_equal(long_result[65535], Int16(65535 % 101))
+
+
+def test_span_flag_defaults_and_overrides() raises:
+    var para = ShapedParagraph()
+    assert_true(para.span_text_wrap(0))
+    assert_true(not para.span_overflow_wrap(0))
+    assert_true(para.span_preserve_ws(0))
+    para.span_flags.append(SPAN_FLAG_OVERFLOW_WRAP)
+    assert_true(not para.span_text_wrap(0))
+    assert_true(para.span_overflow_wrap(0))
+    assert_true(not para.span_preserve_ws(0))
+
+
+def test_rare_heap_bytes_tracks_capacity_and_clear_keeps_it() raises:
+    var rare = ShapedRare()
+    rare.ligature_advances.append((UInt32(0), Float32(2.0)))
+    rare.logical_items.append(LogicalItem.TextRun(1))
+    var before = rare.heap_bytes()
+    assert_true(before > 0)
+    rare.clear()
+    assert_true(rare.is_empty())
+    assert_equal(rare.heap_bytes(), before)
+
+
+def test_flatten_spans_keeps_single_style_sentinel_when_no_override_is_live() raises:
+    var default = SpanInput.plain(FamilyStack(), 14.0)
+    default.span_id = 17
+    var scratch = SpanScratch()
+    var no_overrides = List[SpanInput]()
+    var flattened = flatten_spans("plain text", default.copy(), no_overrides, scratch)
+    assert_equal(len(flattened.styles), 1)
+    assert_equal(len(flattened.runs), 1)
+    assert_equal(flattened.runs[0].byte_start, 0)
+    assert_equal(flattened.runs[0].byte_end, 10)
+    assert_equal(flattened.runs[0].span_id, 17)
+    assert_equal(len(flattened.char_style_indices), 0)
+    assert_equal(flattened.char_style_index(4), 0)
+
+
+def test_flatten_spans_resolves_overlaps_with_last_writer_wins() raises:
+    var default = SpanInput.plain(FamilyStack(), 14.0)
+    var first = SpanInput.plain(FamilyStack(), 15.0)
+    first.range = SpanRange(1, 6)
+    first.span_id = 31
+    var second = SpanInput.plain(FamilyStack(), 16.0)
+    second.range = SpanRange(3, 8)
+    second.span_id = 32
+    var overrides = List[SpanInput]()
+    overrides.append(first^)
+    overrides.append(second^)
+    var scratch = SpanScratch()
+    var flattened = flatten_spans("abcdefgh", default, overrides, scratch)
+    assert_equal(len(flattened.styles), 3)
+    assert_equal(len(flattened.runs), 3)
+    assert_equal(flattened.char_style_index(0), 0)
+    assert_equal(flattened.char_style_index(1), 1)
+    assert_equal(flattened.char_style_index(2), 1)
+    assert_equal(flattened.char_style_index(3), 2)
+    assert_equal(flattened.char_style_index(7), 2)
+    assert_equal(flattened.runs[1].span_id, 31)
+    assert_equal(flattened.runs[2].span_id, 32)
+    assert_true(flattened.has_multiple_styles)
+
+
+def test_flatten_spans_snaps_utf8_ranges_and_reports_character_offsets() raises:
+    var default = SpanInput.plain(FamilyStack(), 14.0)
+    var override = SpanInput.plain(FamilyStack(), 18.0)
+    override.range = SpanRange(2, 7)
+    override.span_id = 41
+    var overrides = List[SpanInput]()
+    overrides.append(override^)
+    var scratch = SpanScratch()
+    var flattened = flatten_spans("aé日本", default, overrides, scratch)
+    assert_equal(flattened.runs[0].byte_start, 0)
+    assert_equal(flattened.runs[0].byte_end, 1)
+    assert_equal(flattened.runs[0].char_start, 0)
+    assert_equal(flattened.runs[0].char_end, 1)
+    assert_equal(flattened.runs[1].byte_start, 1)
+    assert_equal(flattened.runs[1].byte_end, 6)
+    assert_equal(flattened.runs[1].char_start, 1)
+    assert_equal(flattened.runs[1].char_end, 3)
+    assert_equal(flattened.runs[2].byte_start, 6)
+    assert_equal(flattened.runs[2].byte_end, 9)
+    assert_equal(flattened.runs[2].char_start, 3)
+    assert_equal(flattened.runs[2].char_end, 4)
 
 
 def main() raises:
