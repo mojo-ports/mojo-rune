@@ -1,33 +1,37 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/cache_invalidation.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Cache invalidation tests (upstream cache_invalidation.rs, 5 tests; step 60.2). Ported: 2 of 5.
+"""Cache invalidation tests (upstream cache_invalidation.rs, 5 tests; step 60.2). Ported: 3 of 5.
 
 Ported: `compact_cache_disambiguates_known_vs_negative_avail_non_finite_and_signed_parent_sizes`
 (on the standalone `rune_layout.compact_cache` port; its last-baseline output does not exist in
-the port, so the `Baselines::from_first` inputs carry only the first baseline) and
-`negative_parent_size_recomputes_child_boxes_and_nan_baseline_keeps_content_size`. The
-upstream leaf closure that returns its own `LayoutOutput` (overflow rect and a NaN first baseline)
+the port, so the `Baselines::from_first` inputs carry only the first baseline),
+`negative_parent_size_recomputes_child_boxes_and_nan_baseline_keeps_content_size`, and
+`pre_mutated_slot_without_ancestors_propagates_dirty_on_next_commit_in_flex_and_uniform_grid`.
+The upstream leaf closure that returns its own `LayoutOutput` (overflow rect and a NaN first baseline)
 is an erased `LeafLayout` passed down to the store; it counts its calls through an `ArcPointer`
 cell. `def_leaf`'s 10x10 measure is not needed: every leaf it would size has a definite size.
+The third test drops its `can_reuse(1, leaf)` assert: the port's `can_reuse` only checks the key
+map, while upstream also requires the slot to be unmounted and unmutated (store/mod.mojo).
+The store's commit-dirty flag now carries pre-mutations into `sync_node`: `set_style_and_mark_ancestors`
+sets it on the slot, `mark_dirty_and_ancestors` only on the ancestors, and `end_commit` and
+`finish_flatten` clear it.
 Not ported, with reasons:
-- `pre_mutated_slot_without_ancestors_propagates_dirty_on_next_commit_in_flex_and_uniform_grid`,
-  `unrelated_hidden_subtree_and_subtree_layout_preserve_sibling_uniform_grid_incremental_fast_path`,
+- `unrelated_hidden_subtree_and_subtree_layout_preserve_sibling_uniform_grid_incremental_fast_path`,
   `subtree_layout_partial_flatten_avoids_sibling_grid_and_invalidates_ancestor_and_nested`: need
-  the store-cached uniform-grid incremental fast path in the solver (upstream grid/uniform.rs,
-  step 60.11 S8c), the `ANCESTORS_STALE_BIT` dirty propagation of `set_style_and_mark_ancestors`
-  with no ancestors, partial flattening and slot compaction with remap (60.12 to 60.16).
-  `last_computed_nodes` and `compute_subtree_layout` are ported (store/mod.mojo, subtree.mojo).
+  hidden-cleared bits (S15), and partial flattening with slot compaction and remap (60.12 to 60.16).
+  `last_computed_nodes`, `compute_subtree_layout` and the uniform-grid dirty path are ported.
 """
 from std.memory import ArcPointer, bitcast
 from std.sys import size_of
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_layout.geom import Opt, Sz, Rc, OSz, BSz, Line, ASz, AvailableSpace, asz_max_content
 from rune_layout.length import Len
-from rune_layout.types import FlexDirection, LayoutOutput, LayoutInput, RunMode, SizingMode, RequestedAxis
+from rune_layout.types import AlignItems, AlignItemsKeyword, FlexDirection, LayoutOutput, LayoutInput, RunMode, SizingMode, RequestedAxis
 from rune_layout.compact_cache import CompactCache, CacheOverflowPool, NO_OVERFLOW
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId, LeafCall, LeafLayout
+from rune_layout.store import LayoutStore, SlotId, LeafCall, LeafLayout, LeafObserver
 from rune_layout.solver import compute_layout
+from rune_layout.subtree import compute_subtree_layout
 
 
 def _nan_bits(bits: UInt32) -> Float32:
@@ -398,6 +402,254 @@ def test_negative_parent_size_recomputes_child_boxes_and_nan_baseline_keeps_cont
     var cs2 = bst.content_size(leaf)
     assert_equal(cs2.width, 85.0)
     assert_equal(cs2.height, 42.0)
+
+
+struct Probe(Movable):
+    var ids: List[Int]
+
+    def __init__(out self):
+        self.ids = List[Int]()
+
+
+struct GridSync(Movable):
+    var grid: SlotId
+    var kids: List[SlotId]
+    var dirties: List[Bool]
+    var grid_dirty: Bool
+
+    def __init__(out self, grid: SlotId, var kids: List[SlotId], var dirties: List[Bool], grid_dirty: Bool):
+        self.grid = grid
+        self.kids = kids^
+        self.dirties = dirties^
+        self.grid_dirty = grid_dirty
+
+
+def _start_style() -> LayoutStyle:
+    var s = LayoutStyle.rune_base(FlexDirection.Row)
+    s.set_align_self(AlignItems.new(AlignItemsKeyword.Start))
+    s.set_justify_self(AlignItems.new(AlignItemsKeyword.Start))
+    return s^
+
+
+def _uniform_grid_style() -> LayoutStyle:
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_size(Len.length(200.0), Len.length(100.0))
+    var tc = List[Tuple[Float32, Float32]]()
+    tc.append((Float32(100), Float32(0)))
+    tc.append((Float32(100), Float32(0)))
+    gs.set_grid_columns(tc)
+    var tr = List[Tuple[Float32, Float32]]()
+    tr.append((Float32(50), Float32(0)))
+    tr.append((Float32(50), Float32(0)))
+    gs.set_grid_rows(tr)
+    return gs^
+
+
+def _sync_grid(mut store: LayoutStore, c2_style: LayoutStyle, base_cell: LayoutStyle, gs: LayoutStyle) raises -> GridSync:
+    """One commit of a 2x2 uniform grid of four measured cells (keys 10..13, node index 1..4) under key 100."""
+    store.begin_commit()
+    var kids = List[SlotId]()
+    var dirties = List[Bool]()
+    var any_dirty = False
+    for i in range(4):
+        var m = store.begin_children()
+        var s = c2_style.copy() if i == 2 else base_cell.copy()
+        var r = store.sync_node(UInt64(i + 10), UInt32(i + 1), s^, True, UInt64(1), False, m, False)
+        dirties.append(r.changed)
+        any_dirty = any_dirty or r.changed
+        kids.append(r.slot)
+    var gm = store.begin_children()
+    for c in kids:
+        store.push_child(c)
+    var gr = store.sync_node(100, 0, gs.copy(), False, 0, False, gm, any_dirty)
+    var grid = gr.slot
+    store.end_commit(grid)
+    return GridSync(grid, kids^, dirties^, gr.changed)
+
+
+def _measured_cells(mut st: LayoutStore, grid: SlotId) raises -> List[Int]:
+    """Node indices minus one of the cells whose leaf closure ran (upstream `measured.push(c - 1)`)."""
+    var probe = ArcPointer(Probe())
+
+    def observe(c: LeafCall) {var probe} -> Bool:
+        if c.has_ctx:
+            probe[].ids.append(Int(c.ctx) - 1)
+        return True
+
+    st.set_leaf_observer(LeafObserver(observe))
+    compute_layout(st, grid, asz_max_content())
+    st.clear_leaf_observer()
+    return probe[].ids.copy()
+
+
+def test_pre_mutated_slot_without_ancestors_propagates_dirty_on_next_commit_in_flex_and_uniform_grid() raises:
+    # Flex container: pre-mutating a leaf without ancestors propagates dirty on the next commit.
+    var st = LayoutStore()
+    var leaf_s = LayoutStyle.rune_base(FlexDirection.Row)
+    leaf_s.set_size(Len.length(40.0), Len.length(20.0))
+    var root_s = LayoutStyle.rune_base(FlexDirection.Row)
+    var no_anc = List[SlotId]()
+
+    st.begin_commit()
+    var lm = st.begin_children()
+    var ld = st.sync_node(1, 1, leaf_s.copy(), False, 0, False, lm, False)
+    var leaf = ld.slot
+    var rm = st.begin_children()
+    st.push_child(leaf)
+    var rr = st.sync_node(2, 0, root_s.copy(), False, 0, False, rm, ld.changed)
+    var root = rr.slot
+    st.end_commit(root)
+
+    compute_layout(st, root, asz_max_content())
+    assert_equal(st.box_layout(root).w, 40.0)
+
+    var wider = leaf_s.copy()
+    wider.set_width(Len.length(95.0))
+    st.set_style_and_mark_ancestors(leaf, wider.copy(), no_anc.copy())
+    assert_false(st.has_cached_layout(leaf))
+    assert_true(st.has_cached_layout(root))
+
+    st.begin_commit()
+    var lm2 = st.begin_children()
+    var ld2 = st.sync_node(1, 1, wider.copy(), False, 0, False, lm2, False)
+    var leaf2 = ld2.slot
+    assert_true(leaf2.eq(leaf))
+    assert_true(ld2.changed)
+    var rm2 = st.begin_children()
+    st.push_child(leaf2)
+    var rr2 = st.sync_node(2, 0, root_s.copy(), False, 0, False, rm2, ld2.changed)
+    var root2 = rr2.slot
+    assert_true(root2.eq(root))
+    assert_true(rr2.changed)
+    st.end_commit(root2)
+
+    compute_layout(st, root2, asz_max_content())
+    assert_equal(st.box_layout(leaf2).w, 95.0)
+    assert_equal(st.box_layout(root2).w, 95.0)
+
+    # Repopulating `leaf`'s cache via a subtree solve between `set_style_and_mark_ancestors` and
+    # `sync_node` must still propagate dirty to `root`, then clear on reconciliation.
+    var wider2 = wider.copy()
+    wider2.set_width(Len.length(130.0))
+    st.set_style_and_mark_ancestors(leaf2, wider2.copy(), no_anc.copy())
+    compute_subtree_layout(st, leaf2, asz_max_content())
+    assert_true(st.has_cached_layout(leaf2), "subtree solve repopulated leaf cache")
+    assert_true(st.has_cached_layout(root2))
+    assert_equal(st.box_layout(root2).w, 95.0)
+
+    st.begin_commit()
+    var lm3 = st.begin_children()
+    var ld3 = st.sync_node(1, 1, wider2.copy(), False, 0, False, lm3, False)
+    var leaf3 = ld3.slot
+    assert_true(leaf3.eq(leaf2))
+    assert_true(ld3.changed)
+    var rm3 = st.begin_children()
+    st.push_child(leaf3)
+    var rr3 = st.sync_node(2, 0, root_s.copy(), False, 0, False, rm3, ld3.changed)
+    var root3 = rr3.slot
+    assert_true(root3.eq(root2))
+    assert_true(rr3.changed)
+    st.finish_flatten()
+
+    compute_layout(st, root3, asz_max_content())
+    assert_equal(st.box_layout(leaf3).w, 130.0)
+    assert_equal(st.box_layout(root3).w, 130.0)
+
+    st.begin_commit()
+    var lm4 = st.begin_children()
+    var ld4 = st.sync_node(1, 1, wider2.copy(), False, 0, False, lm4, False)
+    var rm4 = st.begin_children()
+    st.push_child(leaf3)
+    var rr4 = st.sync_node(2, 0, root_s.copy(), False, 0, False, rm4, ld4.changed)
+    var root4 = rr4.slot
+    assert_false(ld4.changed or rr4.changed, "stale-ancestor flag must clear after reconciliation")
+    st.end_commit(root4)
+    compute_layout(st, root4, asz_max_content())
+    assert_equal(st.last_computed_nodes(), 0)
+
+    # Uniform grid: pre-mutating cell 2 without ancestors marks only cell 2 dirty on the next commit,
+    # while the unmutated empty-cache cell 1 stays clean (directly and after a subtree solve
+    # repopulates cell 2's cache).
+    var gst = LayoutStore()
+    for c in range(1, 5):
+        gst.set_measure_size(UInt64(c), 20.0, 10.0)
+    var base_cell = _start_style()
+    base_cell.set_size(Len.length(20.0), Len.length(10.0))
+    var gs = _uniform_grid_style()
+
+    var g1 = _sync_grid(gst, base_cell.copy(), base_cell.copy(), gs.copy())
+    compute_layout(gst, g1.grid, asz_max_content())
+    assert_equal(gst.box_layout(g1.kids[2]).w, 20.0)
+    gst.mark_dirty_and_ancestors(g1.kids[1], no_anc.copy())
+    assert_false(gst.has_cached_layout(g1.kids[1]))
+
+    var grown = _start_style()
+    grown.set_size(Len.length(70.0), Len.length(30.0))
+    gst.set_style_and_mark_ancestors(g1.kids[2], grown.copy(), no_anc.copy())
+
+    var g2 = _sync_grid(gst, grown.copy(), base_cell.copy(), gs.copy())
+    assert_true(g2.grid.eq(g1.grid))
+    assert_false(g2.dirties[0])
+    assert_false(g2.dirties[1])
+    assert_true(g2.dirties[2])
+    assert_false(g2.dirties[3])
+    assert_true(g2.grid_dirty)
+
+    var measured = _measured_cells(gst, g2.grid)
+    assert_equal(len(measured), 1)
+    assert_equal(measured[0], 2)
+    assert_equal(gst.box_layout(g2.kids[2]).w, 70.0)
+    assert_equal(gst.box_layout(g2.kids[2]).h, 30.0)
+
+    # Repopulating cell 2's cache via a subtree solve still marks only cell 2 dirty on sync.
+    var grown2 = _start_style()
+    grown2.set_size(Len.length(85.0), Len.length(35.0))
+    gst.set_style_and_mark_ancestors(g2.kids[2], grown2.copy(), no_anc.copy())
+    compute_subtree_layout(gst, g2.kids[2], asz_max_content())
+    assert_true(gst.has_cached_layout(g2.kids[2]), "subtree solve repopulated cell cache")
+
+    var g3 = _sync_grid(gst, grown2.copy(), base_cell.copy(), gs.copy())
+    assert_true(g3.grid.eq(g2.grid))
+    assert_false(g3.dirties[0])
+    assert_false(g3.dirties[1])
+    assert_true(g3.dirties[2])
+    assert_false(g3.dirties[3])
+    assert_true(g3.grid_dirty)
+
+    var measured3 = _measured_cells(gst, g3.grid)
+    assert_equal(len(measured3), 2)
+    assert_equal(measured3[0], 1)
+    assert_equal(measured3[1], 2)
+    assert_equal(gst.box_layout(g3.kids[2]).w, 85.0)
+    assert_equal(gst.box_layout(g3.kids[2]).h, 35.0)
+
+    # Unmutated `Display::None` descendant with an empty cache does not spuriously re-dirty.
+    var hst = LayoutStore()
+    var hidden_s = LayoutStyle.rune_base(FlexDirection.Row)
+    hidden_s.set_hidden(True)
+
+    hst.begin_commit()
+    var hm1 = hst.begin_children()
+    var hl1 = hst.sync_node(201, 1, base_cell.copy(), False, 0, False, hm1, False)
+    var hpm1 = hst.begin_children()
+    hst.push_child(hl1.slot)
+    var hp1 = hst.sync_node(200, 0, hidden_s.copy(), False, 0, False, hpm1, hl1.changed)
+    var hp = hp1.slot
+    hst.end_commit(hp)
+    compute_layout(hst, hp, asz_max_content())
+    assert_false(hst.has_cached_layout(hl1.slot))
+
+    hst.begin_commit()
+    var hm2 = hst.begin_children()
+    var hl2 = hst.sync_node(201, 1, base_cell.copy(), False, 0, False, hm2, False)
+    var hpm2 = hst.begin_children()
+    hst.push_child(hl2.slot)
+    var hp2 = hst.sync_node(200, 0, hidden_s.copy(), False, 0, False, hpm2, hl2.changed)
+    var hp2s = hp2.slot
+    assert_false(hl2.changed or hp2.changed)
+    hst.end_commit(hp2s)
+    compute_layout(hst, hp2s, asz_max_content())
+    assert_equal(hst.last_computed_nodes(), 0)
 
 
 def main() raises:

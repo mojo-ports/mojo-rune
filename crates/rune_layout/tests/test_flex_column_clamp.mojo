@@ -2,20 +2,18 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Column flex clamp regressions: scroll-container min-content sizing, max-height clamps, nested scroll min-heights.
 
-Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 12 of 13. The measured-bubble tests use the
+Step 60.4 (upstream flex_column_clamp.rs, 13 tests): all 13 ported here. The measured-bubble tests use the
 store's erased `LeafMeasure` (ctx = PARA_IDX), set once per store; `measure_bubble(false)` and `(true)` are the
-`measure_bubble_full` and `measure_bubble_short` defs.
-Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_tall`
-or a probe-counting or ctx-keyed measure. Mojo 1.3 has no closures, and `solver.measure_leaf_size` reads only a
-fixed measure table (`set_measure_size`), so a measured leaf cannot vary with the available space here):
-  - no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width (probe counting on a measure closure)
-  - remeasured_shrinkable_child_keeps_new_content_minimum_height (measure closures, RunMode/deferred min)
+`measure_bubble_full` and `measure_bubble_short` defs. remeasured_shrinkable_child_keeps_new_content_minimum_height
+is ported with two fixed leaf measures (`min_h` 80 and 30 as separate fns). no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width
+counts its ComputeSize probes with a measure closure that captures an unsafe pointer cell.
 """
-from std.testing import assert_true, TestSuite
+from std.memory.alloc import unsafe_alloc
+from std.testing import assert_equal, assert_true, TestSuite
 from std.math import ceil
 from rune_layout.geom import ASz, AvailableSpace, Opt, Sz, asz_max_content, asz_min_content
 from rune_layout.length import Len
-from rune_layout.types import FlexDirection, AlignItems, AlignItemsKeyword, Overflow, BoxSizing
+from rune_layout.types import FlexDirection, AlignItems, AlignItemsKeyword, Overflow, BoxSizing, BoxLayout, RunMode
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure
 from rune_layout.solver import compute_layout
@@ -554,6 +552,228 @@ def test_remeasured_column_updates_unstretched_aspect_ratio_sibling_width() rais
     approx(sl.h, 120.0)
     approx(sl.w, 60.0)
     approx(sl.x, 235.0)
+
+
+def build_unbreakable_face(mut st: LayoutStore, flex_shrink: Float32, min_height: Opt) raises -> SlotId:
+    """Upstream build_unbreakable_face: a paragraph and a 600 px wide leaf in a shrinkable body, inside a max-width face."""
+    var para = add_node(st, 10, LayoutStyle.rune_base(FlexDirection.Row), List[SlotId](), PARA_IDX)
+    var wide = add_node(st, 12, fixed_style(600.0, 40.0), List[SlotId]())
+    var body_s = LayoutStyle.rune_base(FlexDirection.Column)
+    body_s.set_width(pct(1.0))
+    body_s.set_flex_shrink(1.0)
+    body_s.set_min_width(px(0.0))
+    var body = add_node(st, 9, body_s^, kids(para, wide))
+    var marker = add_leaf(st, 8, fixed_style(20.0, 16.0))
+    var row_s = LayoutStyle.rune_base(FlexDirection.Row)
+    row_s.set_width(pct(1.0))
+    var row = add_node(st, 7, row_s^, kids(marker, body))
+    var md_s = LayoutStyle.rune_base(FlexDirection.Column)
+    md_s.set_width(pct(1.0))
+    var md = add_node(st, 6, md_s^, kids(row))
+    var face_s = LayoutStyle.rune_base(FlexDirection.Column)
+    face_s.set_max_width(pct(1.0))
+    face_s.set_flex_shrink(flex_shrink)
+    if min_height.is_some():
+        face_s.set_min_height(px(min_height.v))
+    # `min_height` is `Opt.none()` for `min-height: auto`, so the face keeps its content minimum.
+    face_s.set_pad_left(12.0)
+    face_s.set_pad_right(12.0)
+    face_s.set_pad_top(8.0)
+    face_s.set_pad_bottom(8.0)
+    return add_node(st, 5, face_s^, kids(md))
+
+
+def measure_keep_min_80(a: MeasureArgs) -> Sz:
+    """Leaf (ctx 1) for remeasured_shrinkable, `min_h` = 80: width `known.width` or 400; height 80 when width is known
+    (min-content height probes return `min_h`), else 20."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    if a.known.width.is_some():
+        return Sz(a.known.width.v, 80.0)
+    return Sz(400.0, 20.0)
+
+
+def measure_keep_min_30(a: MeasureArgs) -> Sz:
+    """Leaf (ctx 1) for remeasured_shrinkable, `min_h` = 30: as `measure_keep_min_80` with min-content height 30."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    if a.known.width.is_some():
+        var h: Float32 = 80.0
+        if a.avail.height.is_min_content():
+            h = 30.0
+        return Sz(a.known.width.v, h)
+    return Sz(400.0, 20.0)
+
+
+def test_remeasured_shrinkable_child_keeps_new_content_minimum_height() raises:
+    """Upstream remeasured_shrinkable_child_keeps_new_content_minimum_height."""
+    # `min-height: auto` keeps the wrapped 96 px minimum.
+    var st = LayoutStore()
+    st.begin_commit()
+    var face = build_unbreakable_face(st, 1.0, Opt.none())
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_size(px(295.0), px(60.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 4, lane_s^, kids(face))
+    st.finish_flatten()
+    st.set_leaf_measure(LeafMeasure(measure_bubble_full))
+    compute_layout(st, lane, asz_max_content())
+    approx(st.box_layout(face).h, 96.0)
+
+    # Explicit `min-height: 0` still permits shrinking.
+    var st_zero = LayoutStore()
+    st_zero.begin_commit()
+    var face_zero = build_unbreakable_face(st_zero, 1.0, Opt.of(0.0))
+    var lane_zero_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_zero_s.set_size(px(295.0), px(60.0))
+    lane_zero_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane_zero = add_node(st_zero, 4, lane_zero_s^, kids(face_zero))
+    st_zero.finish_flatten()
+    st_zero.set_leaf_measure(LeafMeasure(measure_bubble_full))
+    compute_layout(st_zero, lane_zero, asz_max_content())
+    approx(st_zero.box_layout(face_zero).h, 60.0)
+
+    # A leaf whose minimum main size was deferred takes its clamped min-content height (80 or 30).
+    for ci in range(2):
+        var lst = LayoutStore()
+        lst.begin_commit()
+        var leaf_s = LayoutStyle.rune_base(FlexDirection.Row)
+        leaf_s.set_max_width(px(200.0))
+        leaf_s.set_flex_shrink(1.0)
+        var leaf = add_node(lst, 2, leaf_s^, List[SlotId](), 1)
+        var sib = add_node(lst, 3, fixed_style(50.0, 50.0), List[SlotId]())
+        var ls = LayoutStyle.rune_base(FlexDirection.Column)
+        var lane_h: Float32 = 100.0
+        var expected_h: Float32 = 80.0
+        if ci == 1:
+            lane_h = 70.0
+            expected_h = 30.0
+        ls.set_size(px(300.0), px(lane_h))
+        ls.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+        var root = add_node(lst, 1, ls^, kids(leaf, sib))
+        lst.finish_flatten()
+        if ci == 0:
+            lst.set_leaf_measure(LeafMeasure(measure_keep_min_80))
+        else:
+            lst.set_leaf_measure(LeafMeasure(measure_keep_min_30))
+        compute_layout(lst, root, asz_max_content())
+        approx(lst.box_layout(leaf).h, expected_h)
+
+
+def probe_leaf_measure(
+    cnt: Pointer[Int, MutUntrackedOrigin], clamped: Pointer[Int, MutUntrackedOrigin], raw_w: Float32
+) -> LeafMeasure:
+    """Leaf (ctx 1) of no_extra_remeasure: a ComputeSize probe counts into `cnt`, and one with a known width into
+    `clamped`. Width `known.width` or `raw_w`; height 80 when the width is known, else 20."""
+
+    def m(a: MeasureArgs) {var cnt, var clamped, var raw_w} -> Sz:
+        if a.ctx != 1:
+            return Sz(0.0, 0.0)
+        if a.run_mode == RunMode.ComputeSize:
+            cnt[] = cnt[] + 1
+            if a.known.width.s:
+                clamped[] = clamped[] + 1
+        if a.known.width.is_some():
+            return Sz(a.known.width.v, 80.0)
+        return Sz(raw_w, 20.0)
+
+    return LeafMeasure(m)
+
+
+def no_extra_leaf_run(raw_w: Float32) raises -> Tuple[Int, Int, BoxLayout]:
+    """Returns (ComputeSize probes, probes with a known width, leaf box) for a 200-max-width leaf in a 300x200 lane."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var leaf_s = LayoutStyle.rune_base(FlexDirection.Row)
+    leaf_s.set_max_width(px(200.0))
+    var leaf = add_node(st, 2, leaf_s^, List[SlotId](), 1)
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_size(px(300.0), px(200.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 1, lane_s^, kids(leaf))
+    st.finish_flatten()
+    var cnt = unsafe_alloc[Int](1)
+    cnt[] = 0
+    var clamped = unsafe_alloc[Int](1)
+    clamped[] = 0
+    st.set_leaf_measure(probe_leaf_measure(cnt, clamped, raw_w))
+    compute_layout(st, lane, asz_max_content())
+    var out = (cnt[], clamped[], st.box_layout(leaf))
+    cnt.unsafe_free()
+    clamped.unsafe_free()
+    return out^
+
+
+def para_probe_measure(cnt: Pointer[Int, MutUntrackedOrigin]) -> LeafMeasure:
+    """Paragraph leaf (ctx PARA_IDX) of no_extra_remeasure: a fixed 40 x 20 line; counts its ComputeSize probes."""
+
+    def m(a: MeasureArgs) {var cnt} -> Sz:
+        if a.ctx != PARA_IDX:
+            return Sz(0.0, 0.0)
+        if a.run_mode == RunMode.ComputeSize:
+            cnt[] = cnt[] + 1
+        return Sz(40.0, 20.0)
+
+    return LeafMeasure(m)
+
+
+def container_probe_run(wide_w: Float32) raises -> Tuple[Int, BoxLayout]:
+    """Returns (paragraph ComputeSize probes, face box) for a paragraph beside a `wide_w` leaf in a 295 px lane."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var para = add_node(st, 10, LayoutStyle.rune_base(FlexDirection.Row), List[SlotId](), PARA_IDX)
+    var wide = add_node(st, 12, fixed_style(wide_w, 40.0), List[SlotId]())
+    var body_s = LayoutStyle.rune_base(FlexDirection.Column)
+    body_s.set_width(pct(1.0))
+    body_s.set_flex_shrink(1.0)
+    body_s.set_min_width(px(0.0))
+    var body = add_node(st, 9, body_s^, kids(para, wide))
+    var marker = add_leaf(st, 8, fixed_style(20.0, 16.0))
+    var row_s = LayoutStyle.rune_base(FlexDirection.Row)
+    row_s.set_width(pct(1.0))
+    var row = add_node(st, 7, row_s^, kids(marker, body))
+    var face_s = LayoutStyle.rune_base(FlexDirection.Column)
+    face_s.set_max_width(pct(1.0))
+    face_s.set_pad_left(12.0)
+    face_s.set_pad_right(12.0)
+    face_s.set_pad_top(8.0)
+    face_s.set_pad_bottom(8.0)
+    var face = add_node(st, 5, face_s^, kids(row))
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_width(px(295.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 4, lane_s^, kids(face))
+    st.finish_flatten()
+    var cnt = unsafe_alloc[Int](1)
+    cnt[] = 0
+    st.set_leaf_measure(para_probe_measure(cnt))
+    compute_layout(st, lane, asz_max_content())
+    var out = (cnt[], st.box_layout(face))
+    cnt.unsafe_free()
+    return out^
+
+
+def test_no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width() raises:
+    """Upstream no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width."""
+    var raws = List[Float32]()
+    raws.append(150.0)
+    raws.append(200.0)
+    for raw_w in raws:
+        var r = no_extra_leaf_run(raw_w)
+        assert_true(r[0] <= 2, String("raw_w=", raw_w, ": expected <= 2 probes, got ", r[0]))
+        assert_equal(r[1], 0)
+        approx(r[2].w, raw_w)
+        approx(r[2].h, 20.0)
+
+    var over = no_extra_leaf_run(250.0)
+    assert_true(over[1] > 0)
+    approx(over[2].w, 200.0)
+    approx(over[2].h, 80.0)
+
+    var under = container_probe_run(200.0)
+    var exact = container_probe_run(251.0)
+    approx(exact[1].w, 295.0)
+    assert_equal(exact[0], under[0])
 
 
 def main() raises:

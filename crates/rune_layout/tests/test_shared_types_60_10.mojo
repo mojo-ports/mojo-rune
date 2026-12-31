@@ -121,5 +121,47 @@ def test_shrink_vec_active_caps_capacity_and_keeps_elements() raises:
     assert_true(v.capacity() < 100)
 
 
+def test_full_commit_undo_begin_records_counts_and_empties_journals() raises:
+    var f = FullCommitUndo()
+    f.popped_child_frees.append((UInt8(1), UInt32(2)))
+    f.state_undo.append((UInt32(3), UInt8(4)))
+    f.begin(10, 5, 2, 7, True, True)
+    assert_equal(f.saved_meta_len, 10)
+    assert_equal(f.saved_curr_children_len, 5)
+    assert_equal(f.saved_dead_children, 2)
+    assert_equal(f.saved_mutated_slots_len, 7)
+    assert_true(f.saved_adopted_parked)
+    assert_true(f.saved_has_custom_node_idx)
+    assert_equal(len(f.popped_child_frees), 0)
+    assert_equal(len(f.state_undo), 0)
+
+
+def test_full_commit_undo_clear_zeroes_counts() raises:
+    var f = FullCommitUndo()
+    f.begin(10, 5, 2, 7, True, True)
+    f.parent_undo.append((UInt32(1), UInt32(2)))
+    f.clear()
+    assert_equal(f.saved_meta_len, 0)
+    assert_equal(f.saved_mutated_slots_len, 0)
+    assert_false(f.saved_adopted_parked)
+    assert_false(f.saved_has_custom_node_idx)
+    assert_equal(len(f.parent_undo), 0)
+
+
+def test_full_commit_undo_heap_bytes_counts_capacity() raises:
+    var f = FullCommitUndo()
+    assert_equal(f.heap_bytes(), 0)
+    f.parent_undo.reserve(100)
+    assert_true(f.heap_bytes() >= 100 * 8)
+
+
+def test_full_commit_undo_trim_idle_drops_empty_buffers() raises:
+    var f = FullCommitUndo()
+    f.parent_undo.reserve(100)
+    f.trim(True)
+    assert_equal(f.parent_undo.capacity(), 0)
+    assert_equal(f.heap_bytes(), 0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

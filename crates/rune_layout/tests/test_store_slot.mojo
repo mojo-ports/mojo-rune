@@ -2,15 +2,10 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Slot metadata bit budget and box helpers (upstream slot.rs `default_style_flags_and_bit_budget`, subset).
 
-Status of step 60.9 (upstream slot.rs inline tests, 2 total): 9 subset tests here pass (checked 9 of 9).
-0 of 2 upstream tests pass whole. Not ported, with reasons:
-- `default_style_flags_and_bit_budget` (part): needs `LayoutStyle::compute_style_flags`, not in
-  style.mojo (outside this part's Owns). solver.mojo `compute_style_cache_flags` covers only the
-  width, height and cache-ignore bits, not STYLE_SIMPLE_BOX, so the simple-box asserts cannot be ported.
-- `style_flags_stay_synced_across_mutations_aborts_and_compaction`: needs LayoutStore
-  begin_commit, sync_node, begin_children, push_child, set_style_and_mark_ancestors,
-  restore_style_after_subtree, begin_partial_commit, abort_full_commit, abort_partial_commit
-  and compact_slots_with_remap (60.11 to 60.16); not in store/mod.mojo.
+Status of step 60.9 (upstream slot.rs inline tests, 2 total): this file holds 9 subset tests, all pass.
+The two upstream tests are covered in other files: the cache-bit asserts and the mutation, abort and
+compaction sequence are in tests/test_store_slot_upstream.mojo (2 of 2 pass), and the STYLE_SIMPLE_BOX
+asserts are in tests/test_store_slot_meta.mojo (4 of 4 pass). Those files are outside this part's Owns.
 """
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_layout.store.slot import (

@@ -278,14 +278,16 @@ comptime NO_CTX_MEASURE: UInt64 = UInt64.max
 `ctx == None`). Node indices are `UInt32`, so no real context can equal it."""
 
 
-def measure_leaf_size(store: LayoutStore, slot: SlotId, known: OSz, avail: ASz) -> Sz:
+def measure_leaf_size(
+    store: LayoutStore, slot: SlotId, known: OSz, avail: ASz, run_mode: RunMode, axis: RequestedAxis
+) -> Sz:
     """Leaf measure. With an installed `leaf_measure`, every leaf is measured by it: leaves with a context
     get that context, contextless leaves get `NO_CTX_MEASURE` (upstream's `compute_leaf_layout` closure runs
     for both). Otherwise a context leaf uses its fixed size from `set_measure_size` (zero for contextless)."""
     var i = slot.idx()
     if store.leaf_measure:
         var c = store.ctx[i] if store.has_ctx[i] else NO_CTX_MEASURE
-        return store.leaf_measure.value()(MeasureArgs(c, known, avail))
+        return store.leaf_measure.value()(MeasureArgs(c, known, avail, run_mode, axis))
     if store.has_ctx[i]:
         var c = Int(store.ctx[i])
         if c < len(store.measure_tab):
@@ -944,7 +946,9 @@ def compute_child_layout_ex(
         cache_put(store, idx, input, hid)
         return hid^
     if store.child_len[idx] == 0:
-        var call = LeafCall(store.has_ctx[idx], UInt64(store.node_idx[idx]), input.run_mode, input.axis)
+        var call = LeafCall(
+            store.has_ctx[idx], UInt64(store.node_idx[idx]), input.run_mode, input.axis, input.known_dimensions, input.available_space
+        )
         if store.leaf_observer:
             _ = store.leaf_observer.value()(call)
         var custom: Optional[LayoutOutput] = None
@@ -1066,7 +1070,14 @@ def try_leaf_fast(store: LayoutStore, slot: SlotId, inputs: LayoutInput, mut out
         else:
             avail_h = ah
     var measured = finite_size_non_neg(
-        measure_leaf_size(store, slot, known_for_measure, ASz(AvailableSpace.definite(w), avail_h))
+        measure_leaf_size(
+            store,
+            slot,
+            known_for_measure,
+            ASz(AvailableSpace.definite(w), avail_h),
+            inputs.run_mode,
+            inputs.axis,
+        )
     )
     var resolved_h = kh.v if kh.s else measured.height
     out.size = Sz(w, resolved_h)
@@ -1179,7 +1190,7 @@ def compute_leaf(mut store: LayoutStore, slot: SlotId, inputs: LayoutInput) -> L
         sanitize_available_space(aw.clampo(min_size.width, max_size.width).subf(inset_sum.width).maxf(0.0)),
         sanitize_available_space(ah.clampo(min_size.height, max_size.height).subf(inset_sum.height).maxf(0.0)),
     )
-    var measured = finite_size_non_neg(measure_leaf_size(store, slot, known_for_measure, avail))
+    var measured = finite_size_non_neg(measure_leaf_size(store, slot, known_for_measure, avail, inputs.run_mode, inputs.axis))
     var measured_outer = Sz(
         known.width.v if known.width.s else fnn(measured.width + inset_sum.width),
         known.height.v if known.height.s else fnn(measured.height + inset_sum.height),
@@ -2296,6 +2307,10 @@ def flex_base_sizes(
         set_main(items[idx].hyp_outer, row, hyp_inner + r_main_sum(it.margin, row))
 
 
+comptime FLEX_WRAP_SLACK: Float32 = 1.0 / 256.0
+"""Upstream flex/basis.rs FLEX_WRAP_SLACK: line-breaking tolerance so a line that fits at max-content does not wrap on rounding."""
+
+
 def collect_flex_lines(c: AlgoConstants, avail: ASz, items: List[FlexItem]) -> List[FlexLine]:
     var lines = List[FlexLine]()
     var row = c.is_row
@@ -2322,16 +2337,16 @@ def collect_flex_lines(c: AlgoConstants, avail: ASz, items: List[FlexItem]) -> L
         for i in range(n):
             lines.append(FlexLine(i, i + 1, 0.0, 0.0))
     else:
-        var avail_main = main_avail.v
+        var limit = main_avail.v + FLEX_WRAP_SLACK
         var gap = main_ax(c.gap, row)
         var cursor = 0
         while cursor < n:
-            var length = Float32(0.0)
+            var items_main = Float32(0.0)
             var end = n
             for idx in range(cursor, n):
-                var g = Float32(0.0) if idx == cursor else gap
-                length += main_ax(items[idx].hyp_outer, row) + g
-                if length > avail_main and idx != cursor:
+                items_main += main_ax(items[idx].hyp_outer, row)
+                var length = items_main + sum_axis_gaps(gap, idx - cursor + 1)
+                if length > limit and idx != cursor:
                     end = idx
                     break
             lines.append(FlexLine(cursor, end, 0.0, 0.0))

@@ -5,9 +5,9 @@
 Ported: `SlotMeta` (8-byte hot topology word: child length, style flags and dirty bits), the
 style-flag constants it packs, `BoxLayout` helpers (`finite_inset_side`, `bit_eq`) and the
 quarter-octave capacity rule. Not ported here: `SlotId` (it lives in `rune_layout.store` until
-that module is split), `SlotChildIter` (the children arena is a `List` in `LayoutStore`), and the
-`LayoutStyle::compute_style_flags` derivation, which needs the 4-bit style encoding that the port
-does not have yet (`encode_style_flags` takes the already-computed mask).
+that module is split) and `SlotChildIter` (the children arena is a `List` in `LayoutStore`). The
+`LayoutStyle::compute_style_flags` derivation is `store.simple_box.style_flags_mask`; the store keeps
+one `SlotMeta` per slot in `LayoutStore.meta`, synced to its style (`slot_meta_synced`).
 """
 from std.memory import bitcast
 from rune_layout.types import BoxLayout

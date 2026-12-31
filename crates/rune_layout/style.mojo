@@ -319,6 +319,30 @@ struct LayoutStyle(Copyable):
         """True when no cold-tier (box-model / grid) field differs from the base style."""
         return False
 
+    def is_leaf_sized_by_style(self) -> Bool:
+        """Whether a leaf's `ComputeSize` probes are fully determined by style (`style/mod.rs`).
+
+        Upstream also rejects tables; `Display` has no table variant in this port.
+        """
+        # Finite and positive: `v - v == 0` is false for NaN and infinities.
+        var def_w = self.size_w.is_length() and self.size_w.value - self.size_w.value == 0.0 and self.size_w.value > 0.0
+        var def_h = self.size_h.is_length() and self.size_h.value - self.size_h.value == 0.0 and self.size_h.value > 0.0
+        if not def_w or not def_h or self._is_replaced or self._aspect_ratio.s:
+            return False
+        var basis_ok = self._flex_basis.is_auto() or (
+            self._flex_basis.is_length() and self._flex_basis.value - self._flex_basis.value == 0.0
+        )
+        if not basis_ok:
+            return False
+        if self.has_align_self and self._align_self.keyword == AlignItemsKeyword.Baseline:
+            return False
+        if self.has_justify_self and self._justify_self.keyword == AlignItemsKeyword.Baseline:
+            return False
+        return (
+            (not self.min_w.is_auto() or self.overflow_x.is_scroll_container())
+            and (not self.min_h.is_auto() or self.overflow_y.is_scroll_container())
+        )
+
     # ---------------------------------------------------------------- setters
     def set_width(mut self, d: Len):
         self.size_w = d

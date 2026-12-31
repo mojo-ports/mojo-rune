@@ -4,10 +4,12 @@
 
 Ported: `shrink_vec` (trim.rs line 24), `PartialSlotUndo`, `PartialCacheUndo`, `FullCommitUndo` and
 `PartialCommitLog` (partial.rs), including the `uniform_grid_undo` journal in both (S8, uses
-`UniformGridCache` from store/uniform.mojo). Not ported yet: the `begin` / `clear` / `trim` / `heap_bytes`
-methods (they come with the partial and full commit steps, S9 and S13). `DetailedLayoutInfo::None` has no
+`UniformGridCache` from store/uniform.mojo). `FullCommitUndo` begin, clear, trim and heap_bytes are ported
+here (they need nothing from later parts). Not ported yet: the clear, trim and heap_bytes methods of
+`PartialCommitLog`, which come with the partial commit step (S9). `DetailedLayoutInfo::None` has no
 form here, so a grid-info undo entry records absence with `GridInfoUndo.present`.
 """
+from std.sys import size_of
 from rune_layout.style import LayoutStyle
 from rune_layout.types import BoxLayout, DetailedGridInfo
 from rune_layout.cache import NodeCache, FinalOut, MeasEntry
@@ -112,6 +114,85 @@ struct FullCommitUndo(Copyable):
         self.uniform_grid_undo = List[Tuple[UInt64, Optional[UniformGridCache]]]()
         self.deferred_child_frees = List[Tuple[UInt32, UInt32]]()
         self.popped_child_frees = List[Tuple[UInt8, UInt32]]()
+
+    def begin(
+        mut self,
+        meta_len: Int,
+        curr_children_len: Int,
+        dead_children: Int,
+        mutated_slots_len: Int,
+        adopted_parked: Bool,
+        has_custom_node_idx: Bool,
+    ):
+        """`FullCommitUndo::begin` (partial.rs): records the saved counts and empties every journal."""
+        self.saved_meta_len = meta_len
+        self.saved_curr_children_len = curr_children_len
+        self.saved_dead_children = dead_children
+        self.saved_mutated_slots_len = mutated_slots_len
+        self.saved_adopted_parked = adopted_parked
+        self.saved_has_custom_node_idx = has_custom_node_idx
+        self.state_undo.clear()
+        self.slot_undo.clear()
+        self.parent_undo.clear()
+        self.style_undo.clear()
+        self.child_undo.clear()
+        self.grid_info_undo.clear()
+        self.uniform_grid_undo.clear()
+        self.deferred_child_frees.clear()
+        self.popped_child_frees.clear()
+
+    def clear(mut self):
+        """`FullCommitUndo::clear` (partial.rs): zeroes the saved counts; a journal above 4096 entries of
+        capacity is replaced by a fresh buffer with the floor capacity (Mojo has no in-place shrink)."""
+        self.saved_meta_len = 0
+        self.saved_curr_children_len = 0
+        self.saved_dead_children = 0
+        self.saved_mutated_slots_len = 0
+        self.saved_adopted_parked = False
+        self.saved_has_custom_node_idx = False
+        _clear_journal(self.state_undo, 32)
+        _clear_journal(self.slot_undo, 64)
+        _clear_journal(self.parent_undo, 64)
+        _clear_journal(self.style_undo, 32)
+        _clear_journal(self.child_undo, 32)
+        _clear_journal(self.grid_info_undo, 8)
+        _clear_journal(self.uniform_grid_undo, 8)
+        _clear_journal(self.deferred_child_frees, 32)
+        _clear_journal(self.popped_child_frees, 32)
+
+    def trim(mut self, idle_rest: Bool):
+        """`FullCommitUndo::trim` (partial.rs)."""
+        shrink_vec(self.state_undo, idle_rest, 32)
+        shrink_vec(self.slot_undo, idle_rest, 64)
+        shrink_vec(self.parent_undo, idle_rest, 64)
+        shrink_vec(self.style_undo, idle_rest, 32)
+        shrink_vec(self.child_undo, idle_rest, 32)
+        shrink_vec(self.grid_info_undo, idle_rest, 8)
+        shrink_vec(self.uniform_grid_undo, idle_rest, 8)
+        shrink_vec(self.deferred_child_frees, idle_rest, 32)
+        shrink_vec(self.popped_child_frees, idle_rest, 32)
+
+    def heap_bytes(self) -> Int:
+        """`FullCommitUndo::heap_bytes` (partial.rs): capacity times the element size of each journal.
+        Sizes are Mojo's, so the total is not the Rust byte count."""
+        return (
+            self.state_undo.capacity() * size_of[Tuple[UInt32, UInt8]]()
+            + (self.parent_undo.capacity() + self.child_undo.capacity() + self.deferred_child_frees.capacity())
+            * size_of[Tuple[UInt32, UInt32]]()
+            + self.slot_undo.capacity() * size_of[PartialSlotUndo]()
+            + self.style_undo.capacity() * size_of[Tuple[UInt32, LayoutStyle]]()
+            + self.grid_info_undo.capacity() * size_of[GridInfoUndo]()
+            + self.uniform_grid_undo.capacity() * size_of[Tuple[UInt64, Optional[UniformGridCache]]]()
+            + self.popped_child_frees.capacity() * size_of[Tuple[UInt8, UInt32]]()
+        )
+
+
+def _clear_journal[T: Copyable & Deinitable](mut v: List[T], floor: Int):
+    """Clears a journal; one above 4096 entries of capacity is replaced by a buffer reserved to `floor`."""
+    v.clear()
+    if v.capacity() > 4096:
+        v = List[T]()
+        v.reserve(floor)
 
 
 struct PartialCommitLog(Copyable):

@@ -3,8 +3,11 @@
 """Grid track bounds, `set_grid_cell` clamping and track-builder caps (upstream style_track_bounds.rs, step 60.7).
 
 Ported: `set_grid_cell_clamps_i16_boundary_and_usize_max_without_overflow_or_negative_lines` (full),
-and the first two thirds of `track_builders_and_repeat_count_cap_at_max_grid_tracks_without_oom`
-(builders, repeat caps and the uniform-grid implicit-row case).
+the first two thirds of `track_builders_and_repeat_count_cap_at_max_grid_tracks_without_oom`
+(builders, repeat caps and the uniform-grid implicit-row case), and
+`grid_measure_sanitizes_each_edge_before_summing` (both halves). Deviation in the second half: the erased
+`LeafMeasure` gets no run_mode, so the probe check uses the last measure call on context 1 that passes a known
+width (upstream checks the last ComputeSize call, which has one).
 
 Not ported, with reasons:
 - Raw `Style` / `from_style` / `from_style_ref` inputs (the tail of the track-builders test, and
@@ -14,17 +17,19 @@ Not ported, with reasons:
 - `multi_span_4096_...`: ported in two tests, the sparse-span part (`test_multi_span_4096_sparse_spans_...`) and
   the fit-content part (`test_multi_span_4096_staggered_fit_content_...`), whose width-dependent measure closure
   is passed as an erased `LeafMeasure` (`rune_port_rt.dyn_fn.DynFn1`) through `LayoutStore.set_leaf_measure`.
-- `grid_measure_sanitizes_...`, `zero_min_auto_repeat_...`: not ported yet (closure-based measure and
-  `from_style` inputs respectively).
+- `zero_min_auto_repeat_...`: not ported yet (`from_style` inputs).
 - `grid_negative_baseline_...`: needs a per-context baseline measure closure (Mojo 1.3 has no closures).
 - Auto-track setter caps in the track-builders test (`set_grid_auto_columns/rows` with more than
   `MAX_GRID_TRACKS` entries): the Mojo setters copy the list without clamping (style.mojo is not owned by
   this step), so those assertions are left out.
 - The `rejected` / `valid_fit` lists use `from_style`, so they are left out too.
 """
+from std.math import inf, nan
+from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, TestSuite
 from rune_layout.length import GridTrack, GridPlacement, GridPlacementKind, Line, MAX_GRID_TRACKS, evenly_sized_tracks
-from rune_layout.types import FlexDirection, Display
+from rune_layout.length import Len, LenRect
+from rune_layout.types import FlexDirection, Display, BoxSizing
 from rune_layout.style import LayoutStyle
 from rune_layout.geom import Sz
 from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure
@@ -198,6 +203,111 @@ def test_multi_span_4096_staggered_fit_content_distribution() raises:
         var got = pos[i].end - pos[i].start
         assert_true(abs(got - expected[i]) <= 1e-2, String("col ", i, ": expected ", expected[i], ", got ", got))
     approx(st.box_layout(root).w, total_width)
+
+
+struct _LastMeasure(Movable):
+    """Last measure call on context 1: known width, and whether the cross available width is definite."""
+
+    var kw_set: Bool
+    var kw: Float32
+    var aw_definite: Bool
+    var aw: Float32
+
+    def __init__(out self):
+        self.kw_set = False
+        self.kw = 0.0
+        self.aw_definite = False
+        self.aw = 0.0
+
+
+def test_grid_measure_sanitizes_each_edge_before_summing() raises:
+    # Definite-size items in auto tracks: a NaN left margin must not discard the 10 px right margin, and
+    # non-finite padding/border edges must not discard valid opposite edges.
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var s0 = LayoutStyle.rune_base(FlexDirection.Row)
+    s0.set_size(px(20.0), px(12.0))
+    s0.set_margin(LenRect(Len.length(nan[DType.float32]()), Len.length(10.0), Len.length(inf[DType.float32]()), Len.length(5.0)))
+    var c0 = add_leaf(st, 2, s0^)
+
+    var s1 = LayoutStyle.rune_base(FlexDirection.Row)
+    s1.set_box_sizing(BoxSizing.ContentBox)
+    s1.set_size(px(20.0), px(12.0))
+    s1.set_pad_left(nan[DType.float32]())
+    s1.set_pad_right(4.0)
+    s1.set_pad_top(nan[DType.float32]())
+    s1.set_pad_bottom(2.0)
+    s1.set_border(1.0, inf[DType.float32](), nan[DType.float32](), 3.0)
+    s1.set_margin(LenRect(Len.length(nan[DType.float32]()), Len.length(10.0), Len.length(inf[DType.float32]()), Len.length(5.0)))
+    var c1 = add_leaf(st, 3, s1^)
+
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_display(Display.Grid)
+    var cols = List[GridTrack]()
+    cols.append(GridTrack.auto())
+    cols.append(GridTrack.auto())
+    gs.set_grid_column_tracks(cols)
+    var auto_row = List[GridTrack]()
+    auto_row.append(GridTrack.auto())
+    gs.set_grid_auto_rows(auto_row.copy())
+    var root = add_node(st, 1, gs^, kids(c0, c1))
+    layout_max(st, root)
+
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    var cpos = info.value().columns.positions.copy()
+    var rpos = info.value().rows.positions.copy()
+    approx(cpos[0].end - cpos[0].start, 30.0)
+    approx(cpos[1].end - cpos[1].start, 37.0)
+    approx(rpos[0].end - rpos[0].start, 20.0)
+    approx(st.box_layout(root).w, 67.0)
+    approx(st.box_layout(root).h, 20.0)
+    approx(st.box_layout(c0).x, 0.0)
+    approx(st.box_layout(c0).w, 20.0)
+    approx(st.box_layout(c0).h, 12.0)
+    approx(st.box_layout(c1).x, 30.0)
+    approx(st.box_layout(c1).w, 27.0)
+    approx(st.box_layout(c1).h, 15.0)
+
+    # Auto-sized leaf in a definite 100 px column and auto row: the known width and the cross-axis
+    # available width must both subtract the valid 10 px right margin (90 px).
+    var seen = ArcPointer(_LastMeasure())
+
+    def measure(a: MeasureArgs) {var seen} -> Sz:
+        if a.ctx == 1:
+            if a.known.width.is_some():
+                seen[].kw_set = True
+                seen[].kw = a.known.width.unwrap_or(0.0)
+                seen[].aw_definite = a.avail.width.is_definite()
+                seen[].aw = a.avail.width.unwrap_or(0.0)
+            return Sz(a.known.width.unwrap_or(0.0), 15.0)
+        return Sz(0.0, 0.0)
+
+    var st2 = LayoutStore()
+    st2.begin_commit()
+    st2.set_leaf_measure(LeafMeasure(measure))
+    var s2 = LayoutStyle.rune_base(FlexDirection.Row)
+    s2.set_margin(LenRect(Len.length(nan[DType.float32]()), Len.length(10.0), Len.length(0.0), Len.length(0.0)))
+    var c2 = add_leaf(st2, 2, s2^, measure=1)
+    var gs2 = LayoutStyle.rune_base(FlexDirection.Row)
+    gs2.set_display(Display.Grid)
+    gs2.set_width(px(100.0))
+    var fixed_col = List[GridTrack]()
+    fixed_col.append(GridTrack.fixed(100.0))
+    gs2.set_grid_column_tracks(fixed_col)
+    gs2.set_grid_auto_rows(auto_row)
+    var root2 = add_node(st2, 1, gs2^, kids(c2))
+    layout_max(st2, root2)
+
+    assert_true(seen[].kw_set, "measure saw a known width")
+    approx(seen[].kw, 90.0)
+    assert_true(seen[].aw_definite, "measure saw a definite cross available width")
+    approx(seen[].aw, 90.0)
+    approx(st2.box_layout(c2).w, 90.0)
+    approx(st2.box_layout(c2).h, 15.0)
+    approx(st2.box_layout(root2).w, 100.0)
+    approx(st2.box_layout(root2).h, 15.0)
 
 
 def main() raises:

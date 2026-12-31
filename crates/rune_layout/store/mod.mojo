@@ -18,7 +18,8 @@ from rune_layout.style import LayoutStyle
 from rune_layout.types import BoxLayout, DetailedGridInfo, Display, RunMode, RequestedAxis, LayoutOutput
 from rune_layout.cache import LayoutCache
 from rune_layout.store.uniform import UniformDirtyEvent, UniformGridCache, invalidate_uniform_grid_ancestor
-from rune_layout.store.slot import box_bit_eq
+from rune_layout.store.slot import box_bit_eq, encode_style_flags, SlotMeta
+from rune_layout.store.simple_box import style_flags_mask
 from rune_layout.store.prev import PrevBox, PrevBoxIndex, lookup_prev
 
 comptime NO_SLOT: UInt32 = 0xFFFFFFFF
@@ -132,6 +133,8 @@ struct MeasureArgs(Copyable, ImplicitlyCopyable):
     var ctx: UInt64
     var known: OSz
     var avail: ASz
+    var run_mode: RunMode  # upstream `inputs.run_mode` of the measured node
+    var axis: RequestedAxis  # upstream `inputs.axis` of the measured node
 
 
 comptime LeafMeasure = DynFn1[MeasureArgs, Sz]
@@ -146,6 +149,8 @@ struct LeafCall(Copyable, ImplicitlyCopyable):
     var ctx: UInt64  # upstream's `ctx`: the slot's node index (valid only when `has_ctx`)
     var run_mode: RunMode
     var axis: RequestedAxis
+    var known: OSz  # upstream `inp.known_dimensions`
+    var avail: ASz  # upstream `inp.available_space`
 
 
 comptime LeafObserver = DynFn1[LeafCall, Bool]
@@ -180,6 +185,7 @@ struct PrevBoxesCursor[o: Origin[mut=False]]:
 struct LayoutStore(Movable):
     # --- SoA arenas, all indexed by SlotId
     var styles: List[LayoutStyle]
+    var meta: List[SlotMeta]  # per slot, parallel to `styles`: its style mask in bits 22..26 (see `_sync_meta`)
     var boxes: List[BoxLayout]
     var final_overflow: List[Rc]
     var final_baseline: List[Opt]
@@ -258,6 +264,7 @@ struct LayoutStore(Movable):
 
     def __init__(out self):
         self.styles = List[LayoutStyle]()
+        self.meta = List[SlotMeta]()
         self.boxes = List[BoxLayout]()
         self.final_overflow = List[Rc]()
         self.final_baseline = List[Opt]()
@@ -490,13 +497,15 @@ struct LayoutStore(Movable):
         self.measure_tab[c] = Sz(w, h)
 
     def set_leaf_measure(mut self, var f: LeafMeasure):
-        """Installs an erased measure called for every leaf registered with a measure context."""
+        """Installs an erased measure called for every leaf registered with a measure context.
+
+        Does not clear caches, as upstream: the measure is a per-call argument there, and caches are
+        only invalidated by dirty marks (`sync_node`, `set_style_and_mark_ancestors`, `mark_all_dirty`)."""
         self.leaf_measure = Optional[LeafMeasure](f^)
-        self.clear_all_caches()
 
     def clear_leaf_measure(mut self):
+        """Removes the erased measure. Caches are kept, as in `set_leaf_measure`."""
         self.leaf_measure = None
-        self.clear_all_caches()
 
     def set_measure_size(mut self, ctx: UInt64, w: Float32, h: Float32):
         """Registers the fixed content size returned by the default leaf measure for context `ctx`."""
@@ -573,6 +582,7 @@ struct LayoutStore(Movable):
 
     def clear(mut self):
         self.styles.clear()
+        self.meta.clear()
         self.boxes.clear()
         self.final_overflow.clear()
         self.final_baseline.clear()
@@ -626,6 +636,7 @@ struct LayoutStore(Movable):
         else:
             id = UInt32(len(self.styles))
             self.styles.append(LayoutStyle())
+            self.meta.append(SlotMeta.empty())
             self.boxes.append(BoxLayout.zero())
             self.final_overflow.append(Rc(0.0, 0.0, 0.0, 0.0))
             self.final_baseline.append(Opt.none())
@@ -666,6 +677,7 @@ struct LayoutStore(Movable):
         self.final_overflow[i] = Rc(0.0, 0.0, 0.0, 0.0)
         self.final_baseline[i] = Opt.none()
         self.styles[i] = LayoutStyle()
+        self._sync_meta(i)
         self.cache.clear(i)
         self.cache_flags[i] = 255
         if len(self.grid_infos) > 0:
@@ -773,6 +785,9 @@ struct LayoutStore(Movable):
             for k in range(child_len):
                 self.curr_children.append(self.child_scratch[child_mark + k])
         var i = slot.idx()
+        if not is_new and self.dirty[i]:
+            # pre-mutated since the last commit (`set_style_and_mark_ancestors` / `mark_dirty_and_ancestors`)
+            changed = True
         self.has_ctx[i] = has_measure
         self.ctx[i] = measure
         self.dirty[i] = changed
@@ -787,6 +802,7 @@ struct LayoutStore(Movable):
         )
         self._journal_style(i)
         self.styles[i] = style^
+        self._sync_meta(i)
         self.child_scratch.shrink(child_mark)
         return SyncResult(slot, changed)
 
@@ -843,13 +859,17 @@ struct LayoutStore(Movable):
         """Ends the flatten phase (all `sync_node` calls done). Closes the commit snapshot, so an abort
         is only possible before this call. Unvisited slots are retired by `end_commit`."""
         self.child_scratch.clear()
-        self._end_txn()
+        self.stage_unvisited_retire()
+        self.commit_staged_retire()
+        self.clear_dirty()
 
     def end_commit(mut self, mut root: SlotId):
         """Retires every slot that was not visited this commit (it returns to the free list)."""
         for i in range(len(self.state)):
             if self.state[i] == STATE_UNMOUNTED:
                 self._retire_slot(UInt32(i))
+        # the commit's dirty results are consumed; only mutations after this point mark a slot dirty again
+        self.clear_dirty()
         self.in_commit = False
         self._end_txn()
         _ = root
@@ -866,6 +886,26 @@ struct LayoutStore(Movable):
                 fresh.append(self.curr_children[s + k])
         self.curr_children = fresh^
         self.dead_children = 0
+
+    # ------------------------------------------------- per-slot SlotMeta (upstream slot.rs)
+    def _sync_meta(mut self, i: Int):
+        """Rewrites the style mask of `meta[i]` from `styles[i]`. Every write to `styles` calls this, so
+        `meta[i].style_flags()` equals `encode_style_flags(style_flags_mask(styles[i]))` (upstream
+        `debug_assert_style_flags`). Other `SlotMeta` bits are not used by this port."""
+        self.meta[i].set_style_flags(encode_style_flags(style_flags_mask(self.styles[i])))
+
+    def _sync_all_meta(mut self):
+        for i in range(len(self.styles)):
+            self._sync_meta(i)
+
+    def slot_meta_synced(self) -> Bool:
+        """The sync check: one `SlotMeta` per slot, each with the style mask of its current style."""
+        if len(self.meta) != len(self.styles):
+            return False
+        for i in range(len(self.styles)):
+            if self.meta[i].style_flags() != encode_style_flags(style_flags_mask(self.styles[i])):
+                return False
+        return True
 
     # --------------------------------------------------------------- query
     def style(self, id: SlotId) -> LayoutStyle:
@@ -981,6 +1021,7 @@ struct LayoutStore(Movable):
         Upstream `set_style_and_mark_ancestors` (query.rs line 324) with the ancestor chain walked through
         `parents`, since the store's parent links are the ancestor list."""
         self.styles[id.idx()] = style^
+        self._sync_meta(id.idx())
         self.cache_flags[id.idx()] = 255
         self.remove_uniform_grid(UInt64(id.id))
         self.mark_dirty_and_ancestors(id)
@@ -995,6 +1036,7 @@ struct LayoutStore(Movable):
         var i = id.idx()
         self._journal_style(i)
         self.styles[i] = style^
+        self._sync_meta(i)
         self.cache_flags[i] = 255
         self.remove_uniform_grid(UInt64(id.id))
         if len(self.grid_infos) > 0 and self.styles[i].display() != Display.Grid:
@@ -1007,19 +1049,24 @@ struct LayoutStore(Movable):
         var is_oof = style.position().is_out_of_flow()
         self._journal_style(id.idx())
         self.styles[id.idx()] = style^
+        self._sync_meta(id.idx())
         self.cache_flags[id.idx()] = 255
         self.remove_uniform_grid(UInt64(id.id))
         if len(self.grid_infos) > 0 and self.styles[id.idx()].display() != Display.Grid:
             var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
-        self._mark_dirty_and_ancestors_list(id, ancestors, is_oof)
+        self._mark_dirty_and_ancestors_list(id, ancestors, is_oof, True)
+        self.mark_box_written(id.idx())
 
     def mark_dirty_and_ancestors(mut self, id: SlotId, ancestors: List[SlotId]):
         """Upstream signature (query.rs line 414): clears `id` and each listed ancestor, stopping at the
-        first ancestor that was already empty when no uniform grid is tracked."""
-        self._mark_dirty_and_ancestors_list(id, ancestors, False)
+        first ancestor that was already empty when no uniform grid is tracked. Only the ancestors get the
+        commit-dirty flag: `id` keeps its style and children, so the next `sync_node` does not report it."""
+        self._mark_dirty_and_ancestors_list(id, ancestors, False, False)
 
-    def _mark_dirty_and_ancestors_list(mut self, id: SlotId, ancestors: List[SlotId], is_oof: Bool):
-        self.dirty[id.idx()] = True
+    def _mark_dirty_and_ancestors_list(mut self, id: SlotId, ancestors: List[SlotId], is_oof: Bool, self_dirty: Bool):
+        if self_dirty:
+            # the style was written before this call, so `sync_node` cannot see the change; the flag carries it
+            self.dirty[id.idx()] = True
         self.cache.clear(id.idx())
         var tracking = len(self.uniform_grids) > 0
         if tracking:
@@ -1174,6 +1221,7 @@ struct LayoutStore(Movable):
         self.grid_infos = self.snap_grid_infos.copy()
         self._replay_uniform_undo(n)
         self._truncate_slots(n)
+        self._sync_all_meta()  # styles restored from the undo log above
         self.clear_all_caches()
         # boxes: `restore_prev_boxes` puts back every box logged since the last `clear_box_written`
         self.restore_prev_boxes()
@@ -1216,6 +1264,7 @@ struct LayoutStore(Movable):
         _shrink_to(self.cache.nodes, n)
         _shrink_to(self.cache.finals, n)
         _shrink_to(self.styles, n)
+        _shrink_to(self.meta, n)
         _shrink_to(self.boxes, n)
         _shrink_to(self.final_overflow, n)
         _shrink_to(self.final_baseline, n)
@@ -1323,6 +1372,7 @@ struct LayoutStore(Movable):
             if t < 0 or t == i:
                 continue
             self.styles[t] = self.styles[i].copy()
+            self.meta[t] = self.meta[i]
             self.boxes[t] = self.boxes[i].copy()
             self.final_overflow[t] = self.final_overflow[i].copy()
             self.final_baseline[t] = self.final_baseline[i].copy()
@@ -1396,6 +1446,7 @@ struct LayoutStore(Movable):
             self.live -= 1
         self._journal_style(i)
         self.styles[i] = LayoutStyle()
+        self._sync_meta(i)
         self.cache.clear(i)
         self.cache_flags[i] = 255
         self._set_state(i, STATE_EXITING)
@@ -1590,6 +1641,45 @@ struct LayoutStore(Movable):
                 continue
             self.state[i] = STATE_MOUNTED
             self.node_idx[i] = s.id
+
+    def reuse_slot(mut self, slot: SlotId, node_idx: UInt32):
+        """Re-mounts one resident slot of the open commit with an explicit `node_idx` (upstream `reuse_slot`).
+        Free and detached slots are ignored; the caller must reuse through `sync_node` or `set_node_idx` for those."""
+        var i = slot.idx()
+        if i < 0 or i >= len(self.state):
+            return
+        var st = self.state[i]
+        if st != STATE_UNMOUNTED and st != STATE_MOUNTED:
+            return
+        self.state[i] = STATE_MOUNTED
+        self.node_idx[i] = node_idx
+
+    def is_slot_parked(self, key: UInt64, slot: SlotId) -> Bool:
+        """True when `slot` is bound to `key` and parked (upstream `is_slot_parked`, query.rs line 43)."""
+        var r = self.key_map.get(key)
+        if not r or r.value() != slot.id:
+            return False
+        return self.state[slot.idx()] == STATE_PARKED
+
+    def release_parked_slots(mut self, items: List[Tuple[UInt64, SlotId]]):
+        """Frees each listed slot that is PARKED and still bound to the listed key. Anything else is ignored."""
+        if self.n_parked == 0:
+            return
+        for item in items:
+            var key = item[0]
+            var i = Int(item[1].id)
+            if i >= len(self.state):
+                continue
+            if self.state[i] != STATE_PARKED or self.keys[i] != key:
+                continue
+            self._set_state(i, STATE_FREE)
+            self._release_body(UInt32(i))
+
+    def mark_all_dirty(mut self):
+        """Marks every slot dirty so the next layout recomputes it (upstream `mark_all_dirty`)."""
+        for i in range(len(self.dirty)):
+            self.dirty[i] = True
+        self.clear_all_caches()
 
 def _shrink_to[T: Copyable & Deinitable](mut v: List[T], n: Int):
     if len(v) > n:

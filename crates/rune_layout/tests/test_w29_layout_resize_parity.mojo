@@ -3,13 +3,14 @@
 """W29 resize fast-path parity: closed-form 2-child single-shrink `fast_row`, and guards.
 
 Ported: fast_row_two_child_single_shrink_auto_and_fixed_cross_parity,
-fast_row_single_shrink_guards_and_negative_free_space_parity, and the blockquote half of
-blockquote_h_full_and_nested_list_perform_layout_parity (`test_blockquote_h_full_parity`, without its
-ComputeSize call-count asserts). That is 2 of 3 upstream tests in full, and half of the third.
+fast_row_single_shrink_guards_and_negative_free_space_parity, and the blockquote and explicit flex_basis
+sections of blockquote_h_full_and_nested_list_perform_layout_parity (`test_blockquote_h_full_parity`,
+`test_row_flex_basis_auto_width_parity`), without the ComputeSize call-count asserts of the blockquote section.
+That is 2 of 3 upstream tests in full, and two of the three sections of the third.
 
-Not ported: the nested-list half of blockquote_h_full_and_nested_list_perform_layout_parity. Reason: it counts
-ComputeSize measure calls per context (a Rust closure side effect), its measure is width-dependent, and it
-uses compute_layout_with_parent_independent_measure, which this port does not expose. Its PushUncachedChild
+Not ported: the nested-list section of blockquote_h_full_and_nested_list_perform_layout_parity. Reason: it counts
+ComputeSize measure calls per context (a Rust closure side effect), and its indep=true cases use
+compute_layout_with_parent_independent_measure, which this port does not expose. Its PushUncachedChild
 debug asserts are covered by the golden harness.
 
 Deviation: the Rust measure is width-dependent (wrap_measure); here each leaf context is a fixed
@@ -388,6 +389,43 @@ def test_blockquote_h_full_parity() raises:
         var label = "blockquote def=" + String(has_def)
         _assert_tree_parity(fast, slow, fs, ss, label)
         assert_equal(fast.box_layout(fs[3]).h, fast.box_layout(fs[4]).h, msg=label + ": rule.h must match drawn.h")
+
+
+# ---------------------------------------------------------------- test 4: explicit flex_basis, auto width
+
+def _build_flex_basis(mut st: LayoutStore, slow: Bool, has_def: Bool, def_h: Float32) raises -> List[SlotId]:
+    # Explicit flex_basis with auto width and auto min_width: generic flex probes MinContent width.
+    var tall = add_node(st, 10, _gen(_fixed(FlexDirection.Row, 40.0, 60.0), slow), List[SlotId]())
+    var fbs = LayoutStyle.rune_base(FlexDirection.Row)
+    fbs.set_flex_basis(px(80.0))
+    var fb = add_node(st, 11, _gen(fbs^, slow), List[SlotId](), 1)
+    var r = LayoutStyle.rune_base(FlexDirection.Row)
+    r.set_width(pct(1.0))
+    var row = add_node(st, 12, _gen(r^, slow), kids(tall, fb))
+    var rs = LayoutStyle.rune_base(FlexDirection.Column)
+    rs.set_width(px(160.0))
+    if has_def:
+        rs.set_height(px(def_h))
+    var root = add_node(st, 1, rs^, kids(row))
+    return [root, row, tall, fb]
+
+
+def test_row_flex_basis_auto_width_parity() raises:
+    for has_def in [False, True]:
+        var def_h = Float32(200.0)
+        var fast = LayoutStore()
+        fast.begin_commit()
+        _setup_ctx(fast)
+        var fs = _build_flex_basis(fast, False, has_def, def_h)
+        layout_max(fast, fs[0])
+
+        var slow = LayoutStore()
+        slow.begin_commit()
+        _setup_ctx(slow)
+        var ss = _build_flex_basis(slow, True, has_def, def_h)
+        layout_max(slow, ss[0])
+
+        _assert_tree_parity(fast, slow, fs, ss, "row_fb_auto_w def=" + String(has_def))
 
 
 def main() raises:

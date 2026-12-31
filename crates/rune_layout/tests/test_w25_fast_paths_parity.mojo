@@ -6,11 +6,13 @@ with `order: 1` (generic flex), and compares boxes, content sizes and baselines 
 
 Ported: fast_col_counts_and_three_level_nested_scratch_reuse_parity,
 fast_col_definite_parent_h_fail_closed_guards_and_single_pass (minus its ComputeSize call-count assert),
-fast_row_auto_cross_and_shrink_parity, fast_row_fixed_cross_shrink_guards_parity (4 of 6 upstream tests).
+fast_row_auto_cross_and_shrink_parity, fast_row_fixed_cross_shrink_guards_parity, and
+plain_leaf_fast_path_matches_inner_bit_for_bit (5 of 6 upstream tests).
 
-Not ported: plain_leaf_fast_path_matches_inner_bit_for_bit. Reason: it calls the leaf entry point
-compute_leaf_layout directly with a caller-supplied LayoutInput and a measure closure; this port has no
-closures and its leaf path is store-bound (solver.compute_leaf takes a LayoutStore slot).
+plain_leaf runs solver.compute_leaf on one store leaf per variant (fast style and `order: 1` copy, one store each),
+with a LeafMeasure closure that records (known, avail) and returns the case's raw size. The upstream
+`compute_leaf_layout` entry point is the store-bound `compute_leaf`; its baseline is set on the output as upstream.
+Its `last` baseline is not in this port and is not compared.
 Not ported: fast_children_unwind_clears_scratch_and_recovers. Reason: it relies on catch_unwind after a
 panic inside the measure callback; Mojo has no unwinding.
 
@@ -18,13 +20,18 @@ Deviation: the Rust measure callback is width-dependent (wrap_measure). Here eac
 fixed content size (set_measure_size), and no first-baseline hint is set. Upstream's ComputeSize call
 counting (a Rust closure side effect) is dropped from fast_col_definite_parent_h. The parity comparison
 itself is unchanged."""
+from std.memory import ArcPointer
+from std.math import inf, nan
 from std.testing import assert_equal, assert_true, TestSuite
 from rune_layout.types import (
     FlexDirection, AlignItems, AlignItemsKeyword, AlignContent, AlignContentKeyword, Display, Overflow,
+    LayoutInput, LayoutOutput, RunMode, SizingMode, RequestedAxis, BoxSizing,
 )
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
-from rune_layout.testkit import px, pct, add_node, layout_max, layout_def
+from rune_layout.store import LayoutStore, SlotId, LeafMeasure, MeasureArgs
+from rune_layout.solver import compute_leaf, try_leaf_fast
+from rune_layout.geom import Opt, Sz, OSz, ASz, BSz, AvailableSpace, Line, asz_max_content
+from rune_layout.testkit import px, pct, add_node, add_leaf, layout_max, layout_def
 
 
 def _gen(var s: LayoutStyle, slow: Bool) -> LayoutStyle:
@@ -669,6 +676,187 @@ def test_fast_row_fixed_cross_shrink_guards_parity() raises:
     ss = _build_row_frac_outer_w(slow, True)
     _check_pair("row_shrink_frac_outer_w", fast, slow, fs, ss, fs[0], ss[0], False, 0.0, 0.0)
     assert_equal(UInt32(fast.box_layout(fs[0]).w.to_bits()), UInt32(0x42C83332))
+
+
+# ---------------------------------------------------------------- test 5: plain leaf fast path
+
+struct PLeafCell(Movable):
+    """Shared state of the plain-leaf measure closure: the raw size it returns and what it last saw."""
+
+    var ret: Sz
+    var seen: Bool
+    var known: OSz
+    var avail: ASz
+
+    def __init__(out self):
+        self.ret = Sz(0.0, 0.0)
+        self.seen = False
+        self.known = OSz(Opt.none(), Opt.none())
+        self.avail = asz_max_content()
+
+
+def _plain_variant(i: Int) -> LayoutStyle:
+    var s = LayoutStyle.rune_base(FlexDirection.Row)
+    if i == 1:
+        s.set_pad_left(-0.0)
+        s.set_pad_right(-0.0)
+    elif i == 2:
+        s.set_overflow(Overflow.Clip, Overflow.Visible)
+    elif i == 3:
+        s.set_overflow(Overflow.Visible, Overflow.Scroll)
+    elif i == 4:
+        s.set_overflow(Overflow.Hidden, Overflow.Hidden)
+    elif i == 5:
+        s.set_padding_all(6.0)
+    elif i == 6:
+        s.set_min_width(px(20.0))
+        s.set_max_width(px(80.0))
+        s.set_min_height(px(10.0))
+        s.set_max_height(px(50.0))
+    elif i == 7:
+        s.set_aspect_ratio(Opt.of(2.0))
+    elif i == 8:
+        s.set_box_sizing(BoxSizing.ContentBox)
+        s.set_padding_all(4.0)
+        s.set_border(1.0, 2.0, 3.0, 4.0)
+    return s^
+
+
+def _opt_bits_eq(a: Opt, b: Opt, label: String) raises:
+    assert_equal(a.s, b.s, msg=label)
+    if a.s:
+        assert_equal(a.v.to_bits(), b.v.to_bits(), msg=label)
+
+
+def _avail_bits_eq(a: AvailableSpace, b: AvailableSpace, label: String) raises:
+    assert_equal(a.kind, b.kind, msg=label)
+    if a.kind == 0:
+        assert_equal(a.v.to_bits(), b.v.to_bits(), msg=label)
+
+
+def _leaf_out_bits_eq(a: LayoutOutput, b: LayoutOutput, label: String) raises:
+    assert_equal(a.size.width.to_bits(), b.size.width.to_bits(), msg=label)
+    assert_equal(a.size.height.to_bits(), b.size.height.to_bits(), msg=label)
+    var ra = a.scrollable_overflow_rect
+    var rb = b.scrollable_overflow_rect
+    assert_equal(ra.left.to_bits(), rb.left.to_bits(), msg=label)
+    assert_equal(ra.right.to_bits(), rb.right.to_bits(), msg=label)
+    assert_equal(ra.top.to_bits(), rb.top.to_bits(), msg=label)
+    assert_equal(ra.bottom.to_bits(), rb.bottom.to_bits(), msg=label)
+    _opt_bits_eq(a.first_baseline, b.first_baseline, label)
+    assert_equal(a.top_margin.positive.to_bits(), b.top_margin.positive.to_bits(), msg=label)
+    assert_equal(a.top_margin.negative.to_bits(), b.top_margin.negative.to_bits(), msg=label)
+    assert_equal(a.bottom_margin.positive.to_bits(), b.bottom_margin.positive.to_bits(), msg=label)
+    assert_equal(a.bottom_margin.negative.to_bits(), b.bottom_margin.negative.to_bits(), msg=label)
+    assert_equal(a.margins_can_collapse_through, b.margins_can_collapse_through, msg=label)
+
+
+def test_plain_leaf_fast_path_matches_inner_bit_for_bit() raises:
+    var cell = ArcPointer(PLeafCell())
+
+    def meas(a: MeasureArgs) {var cell} -> Sz:
+        cell[].seen = True
+        cell[].known = a.known
+        cell[].avail = a.avail
+        return cell[].ret
+
+    var widths = List[Opt]()
+    widths.append(Opt.none())
+    widths.append(Opt.of(-0.0))
+    widths.append(Opt.of(-12.0))
+    widths.append(Opt.of(120.5))
+    widths.append(Opt.of(nan[DType.float32]()))
+    widths.append(Opt.of(inf[DType.float32]()))
+    var heights = List[Opt]()
+    heights.append(Opt.none())
+    heights.append(Opt.of(-0.0))
+    heights.append(Opt.of(-4.0))
+    heights.append(Opt.of(32.0))
+    heights.append(Opt.of(nan[DType.float32]()))
+    var avail_hs = List[AvailableSpace]()
+    avail_hs.append(AvailableSpace.max_content())
+    avail_hs.append(AvailableSpace.min_content())
+    avail_hs.append(AvailableSpace.definite(-0.0))
+    avail_hs.append(AvailableSpace.definite(-8.0))
+    avail_hs.append(AvailableSpace.definite(64.0))
+    avail_hs.append(AvailableSpace.definite(nan[DType.float32]()))
+    var collapsibles = List[Line[Bool]]()
+    collapsibles.append(Line[Bool](False, False))
+    collapsibles.append(Line[Bool](True, False))
+    collapsibles.append(Line[Bool](True, True))
+    var rets = List[Sz]()
+    rets.append(Sz(0.0, 0.0))
+    rets.append(Sz(150.0, 44.0))
+    rets.append(Sz(-3.0, inf[DType.float32]()))
+    var runs = List[RunMode]()
+    runs.append(RunMode.ComputeSize)
+    runs.append(RunMode.PerformLayout)
+    runs.append(RunMode.PerformHiddenLayout)
+    var axes = List[RequestedAxis]()
+    axes.append(RequestedAxis.Horizontal)
+    axes.append(RequestedAxis.Vertical)
+    axes.append(RequestedAxis.Both)
+
+    var fast_taken = 0
+    for vi in range(9):
+        var name = String("variant_", vi)
+        # The port has no cold tier (`is_inline_only` is always False). The fast path is `try_leaf_fast`, which
+        # gates on the style fields itself; the reference is the full `compute_leaf` on the same style.
+        var style = _plain_variant(vi)
+
+        var fast_st = LayoutStore()
+        fast_st.begin_commit()
+        fast_st.set_leaf_measure(LeafMeasure(meas))
+        var fslot = add_leaf(fast_st, 1, style.copy())
+        var slow_st = LayoutStore()
+        slow_st.begin_commit()
+        slow_st.set_leaf_measure(LeafMeasure(meas))
+        var sslot = add_leaf(slow_st, 1, style^)
+
+        for si in range(2):
+            var sizing = SizingMode.ContentSize if si == 0 else SizingMode.InherentSize
+            for ri in range(len(runs)):
+                var run = runs[ri]
+                for ai in range(len(axes)):
+                    var axis = axes[ai]
+                    for wi in range(len(widths)):
+                        for hi in range(len(heights)):
+                            for ahi in range(len(avail_hs)):
+                                for ci in range(len(collapsibles)):
+                                    var inp = LayoutInput(
+                                        OSz(widths[wi], heights[hi]),
+                                        BSz(True, True),
+                                        OSz(Opt.of(300.0), Opt.of(200.0)),
+                                        ASz(AvailableSpace.definite(250.0), avail_hs[ahi]),
+                                        sizing,
+                                        axis,
+                                        run,
+                                        collapsibles[ci],
+                                    )
+                                    for rti in range(len(rets)):
+                                        cell[].ret = rets[rti]
+                                        cell[].seen = False
+                                        var f_out = LayoutOutput.from_outer_size(Sz(0.0, 0.0))
+                                        if try_leaf_fast(fast_st, fslot, inp, f_out):
+                                            fast_taken += 1
+                                        else:
+                                            f_out = compute_leaf(fast_st, fslot, inp)
+                                        var f_seen = cell[].seen
+                                        var fk = cell[].known
+                                        var fa = cell[].avail
+                                        cell[].seen = False
+                                        var s_out = compute_leaf(slow_st, sslot, inp)
+                                        assert_equal(f_seen, cell[].seen, msg=name)
+                                        if f_seen:
+                                            _opt_bits_eq(fk.width, cell[].known.width, name)
+                                            _opt_bits_eq(fk.height, cell[].known.height, name)
+                                            _avail_bits_eq(fa.width, cell[].avail.width, name)
+                                            _avail_bits_eq(fa.height, cell[].avail.height, name)
+                                        _leaf_out_bits_eq(f_out, s_out, name)
+                                        f_out.first_baseline = Opt.of(9.5)
+                                        s_out.first_baseline = Opt.of(9.5)
+                                        _leaf_out_bits_eq(f_out, s_out, name)
+    assert_true(fast_taken > 0, msg="try_leaf_fast never taken")
 
 
 def main() raises:
