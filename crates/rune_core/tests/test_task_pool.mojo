@@ -12,8 +12,10 @@ from rune_core.task.pool import (
     WORKER_EXIT,
     WORKER_TIDY,
     WORKER_WAIT,
+    State,
     checked_add_ns,
     next_worker_action,
+    remove_job,
     worker_exit_due,
 )
 from rune_core.task.pool_timer import (
@@ -127,6 +129,56 @@ def test_spawn_after_overflowing_deadline_is_rejected() raises:
     var max_u64: UInt64 = 0xFFFFFFFFFFFFFFFF
     assert_true(not checked_add_ns(now, max_u64))
     assert_equal(checked_add_ns(now, 5).value(), now + 5)
+
+
+def test_state_enqueue_wraps_job_ids_at_u64_boundary() raises:
+    var s = State(KeepPolicy(True, 2))
+    s.next_job_id = 0xFFFFFFFFFFFFFFFF
+    var last = s.enqueue(10)
+    var first = s.enqueue(11)
+    assert_equal(last, 0xFFFFFFFFFFFFFFFF)
+    assert_equal(first, UInt64(0))
+    assert_equal(s.jobs[0].id, last)
+    assert_equal(s.jobs[1].id, first)
+
+
+def test_release_spawning_notifies_only_after_last_reservation_with_waiters() raises:
+    var s = State(KeepPolicy(True, 0))
+    s.spawning = 2
+    s.spawn_waiters = 1
+    assert_true(not s.release_spawning())
+    assert_equal(s.spawning, 1)
+    assert_true(s.release_spawning())
+    assert_equal(s.spawning, 0)
+
+    s.threads = 1
+    s.spawning = 1
+    assert_true(not s.release_spawning())
+
+
+def test_set_keep_changes_explicit_policy_and_notifies_only_when_idle() raises:
+    var s = State(KeepPolicy(False, 2))
+    assert_true(not s.set_keep(2))
+    assert_true(s.keep_policy.explicit)
+    assert_equal(s.keep_count(), 2)
+    assert_true(not s.set_keep(2))
+
+    s.idle = 1
+    assert_true(s.set_keep(3))
+    assert_equal(s.keep_count(), 3)
+    assert_true(not s.set_keep(3))
+
+
+def test_remove_job_returns_only_the_requested_payload() raises:
+    var s = State(KeepPolicy(True, 1))
+    var keep_id = s.enqueue(10)
+    var remove_id = s.enqueue(20)
+    var removed = remove_job(s.jobs, remove_id)
+    assert_true(Bool(removed))
+    assert_equal(removed.value(), Int32(20))
+    assert_equal(len(s.jobs), 1)
+    assert_equal(s.jobs[0].id, keep_id)
+    assert_true(not remove_job(s.jobs, remove_id))
 
 
 def test_tidy_state_machine_transitions() raises:

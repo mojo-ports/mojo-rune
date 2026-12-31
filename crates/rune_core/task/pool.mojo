@@ -154,7 +154,10 @@ struct State(Movable):
 
     def enqueue(mut self, payload: Int32) -> UInt64:
         var id = self.next_job_id
-        self.next_job_id += 1
+        if self.next_job_id == _MAX_U64:
+            self.next_job_id = 0
+        else:
+            self.next_job_id += 1
         self.jobs.append(QueuedJob(id, payload))
         return id
 
