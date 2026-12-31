@@ -179,6 +179,152 @@ def run(
         return "case " + name + " err " + String(e) + "\n"
 
 
+comptime GEN_CASES: Int = 1000
+
+
+struct Rng(Movable):
+    var state: UInt64
+
+    def __init__(out self, seed: UInt64):
+        self.state = seed
+
+    def draw(mut self) -> UInt64:
+        self.state = self.state * UInt64(6364136223846793005) + UInt64(1442695040888963407)
+        return self.state >> UInt64(33)
+
+    def below(mut self, n: Int) -> Int:
+        return Int(self.draw() % UInt64(n))
+
+
+def zstd_frame(n: Int, rle: Bool, level: Int, magic_ok: Bool) -> List[UInt8]:
+    var out = List[UInt8]()
+    if magic_ok:
+        out.append(0x28)
+        out.append(0xB5)
+        out.append(0x2F)
+        out.append(0xFD)
+    else:
+        out.append(1)
+        out.append(2)
+        out.append(3)
+        out.append(4)
+    out.append(0xA0)
+    push_u32(out, n)
+    var hdr = (n << 3) | ((1 if rle else 0) << 1) | 1
+    out.append(UInt8(hdr & 0xFF))
+    out.append(UInt8((hdr >> 8) & 0xFF))
+    out.append(UInt8((hdr >> 16) & 0xFF))
+    var p = payload(level, n)
+    if rle:
+        out.append(p[0])
+    else:
+        push_all(out, p)
+    return out^
+
+
+def gen_name(i: Int) -> String:
+    var digits = String(i)
+    var pad = String("")
+    for _ in range(4 - digits.byte_length()):
+        pad += "0"
+    return "gen_" + pad + digits
+
+
+def gen_case(i: Int, mut rng: Rng) -> String:
+    var vk: Int
+    var bw: Int
+    var bh: Int
+    if rng.below(20) == 0:
+        vk = rng.below(100)
+        bw = 4
+        bh = 4
+    else:
+        var pick = rng.below(8)
+        var vk_ids: List[Int] = [145, 146, 157, 158, 159, 160, 173, 184]
+        var bws: List[Int] = [4, 4, 4, 4, 5, 5, 10, 12]
+        var bhs: List[Int] = [4, 4, 4, 4, 4, 4, 5, 12]
+        vk = vk_ids[pick]
+        bw = bws[pick]
+        bh = bhs[pick]
+    var w = 1 + rng.below(40)
+    var h = 1 + rng.below(40)
+    var full_chain = 1
+    var side = w if w > h else h
+    while side > 1:
+        side = side // 2
+        full_chain += 1
+    var level_count = 1 + rng.below(6)
+    if level_count > full_chain:
+        level_count = full_chain
+    var type_size = 2 if rng.below(24) == 0 else 1
+    var zstd = rng.below(4) == 0
+    var sc = 2 if zstd else 0
+    var t_draw = rng.below(20)
+    var transfer = 2 if t_draw <= 9 else (1 if t_draw <= 18 else 5)
+    var primaries = 1 if rng.below(2) == 0 else 10
+    var flags = rng.below(2)
+    var dfd = List[UInt8]()
+    if rng.below(25) != 0:
+        dfd = make_dfd(transfer, primaries, flags)
+    var kvd_pick = rng.below(32)
+    var kvd = List[UInt8]()
+    if kvd_pick <= 15:
+        pass
+    elif kvd_pick <= 23:
+        kvd = kv_entry(joined("KTXorientation", "rd"), 0)
+    elif kvd_pick <= 27:
+        kvd = kv_entry(joined("KTXwriter", "rune"), 0)
+    elif kvd_pick == 28:
+        kvd = kv_entry(joined("KTXorientation", "rd"), 0)
+        var extra = kv_entry(joined("KTXwriter", "rune"), 0)
+        push_all(kvd, extra)
+    elif kvd_pick == 29:
+        kvd = kv_entry(joined("KTXorientation", "ld"), 0)
+    elif kvd_pick == 30:
+        var nul_free: List[UInt8] = [97, 98, 99]
+        kvd = kv_entry(nul_free, 0)
+    else:
+        var pad_bad: List[UInt8] = [97, 0, 118]
+        kvd = kv_entry(pad_bad, 0x55)
+    var levels = List[List[UInt8]]()
+    var uncomp = List[Int]()
+    for lv in range(level_count):
+        var d = mip_dimensions(w, h, lv)
+        var n = block_len(bw, bh, d[0], d[1])
+        var rle = rng.below(2) == 0
+        var magic_ok = rng.below(12) != 0
+        var mismatch = rng.below(64)
+        var u = n
+        if mismatch == 0:
+            u = n + 1
+        elif mismatch == 1:
+            u = n - 1
+        if zstd:
+            levels.append(zstd_frame(n, rle, lv, magic_ok))
+        else:
+            levels.append(payload(lv, n))
+        uncomp.append(u)
+    var file = build(vk, w, h, level_count, type_size, sc, dfd, kvd, levels, uncomp)
+    if rng.below(16) == 0:
+        var cut = 1 + rng.below(8)
+        file = _prefix(file, len(file) - cut)
+    var has_max = rng.below(3) == 0
+    var px_pick = rng.below(4)
+    var max_px = 16
+    if px_pick == 1:
+        max_px = 64
+    elif px_pick == 2:
+        max_px = 256
+    elif px_pick == 3:
+        max_px = 1024
+    var l = limits_new()
+    if rng.below(8) == 0:
+        l.mips = False
+    if rng.below(20) == 0:
+        l.max_pixels = 10 + rng.below(200)
+    return run(gen_name(i), file, has_max, max_px, l)
+
+
 def main():
     var dfd_srgb = make_dfd(2, 1, 0)
     var kvd_rd = kv_entry(joined("KTXorientation", "rd"), 0)
@@ -274,6 +420,10 @@ def main():
 
     var f20 = _prefix(f3, 80 + 24)
     out += run("err_truncated_level_index", f20, False, 0, lim)
+
+    var grng = Rng(UInt64(0x5EEDCAFE0001))
+    for i in range(GEN_CASES):
+        out += gen_case(i, grng)
 
     print(out, end="")
 

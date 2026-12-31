@@ -50,3 +50,2551 @@ case err_zero_width err ImageError("KTX2 image has zero dimension")
 case err_pixel_budget err ImageError("image exceeds pixel budget")
 case err_missing_dfd err ImageError("missing or truncated KTX2 basic DFD")
 case err_truncated_level_index err ImageError("truncated KTX2 level index")
+case gen_0000 ok w=38 h=23 mips=1 srgb=1 premult=0
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0001 err ImageError("image exceeds pixel budget")
+case gen_0002 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0003 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0004 ok w=40 h=7 mips=3 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0005 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0006 err ImageError("KTX2 level uncompressedByteLength 159 does not match expected 160 for 22x8")
+case gen_0007 err ImageError("unsupported KTX2 vkFormat 94 (expected ASTC LDR or BC7)")
+case gen_0008 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0009 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0010 ok w=38 h=29 mips=2 srgb=1 premult=0
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+case gen_0011 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0012 ok w=9 h=28 mips=4 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0013 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 2x2")
+case gen_0014 ok w=1 h=12 mips=1 srgb=0 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0015 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0016 ok w=18 h=17 mips=5 srgb=0 premult=0
+  level 0 bytes=400 fnv=c646aeebd6920f15
+  level 1 bytes=96 fnv=46cda86db8215365
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+  level 3 bytes=16 fnv=dca6f474bce402e5
+  level 4 bytes=16 fnv=75e4dd1741b5f915
+case gen_0017 ok w=13 h=25 mips=5 srgb=1 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0018 ok w=40 h=10 mips=5 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0019 ok w=39 h=40 mips=2 srgb=1 premult=1
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+case gen_0020 err ImageError("image exceeds pixel budget")
+case gen_0021 ok w=23 h=15 mips=3 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0022 err ImageError("unsupported KTX2 vkFormat 57 (expected ASTC LDR or BC7)")
+case gen_0023 ok w=25 h=18 mips=3 srgb=1 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0024 ok w=39 h=26 mips=4 srgb=0 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=b240d2917979d825
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0025 ok w=28 h=35 mips=6 srgb=0 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0026 err ImageError("KTX2 level uncompressedByteLength 63 does not match expected 64 for 37x7")
+case gen_0027 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0028 ok w=10 h=29 mips=1 srgb=1 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0029 ok w=40 h=27 mips=2 srgb=1 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0030 ok w=7 h=39 mips=3 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0031 ok w=11 h=28 mips=5 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0032 ok w=35 h=36 mips=1 srgb=0 premult=1
+  level 0 bytes=1296 fnv=febe54f54f5e7805
+case gen_0033 ok w=19 h=24 mips=1 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0034 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0035 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0036 ok w=10 h=8 mips=2 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0037 ok w=38 h=21 mips=1 srgb=1 premult=0
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0038 ok w=37 h=15 mips=3 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0039 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0040 ok w=11 h=22 mips=3 srgb=1 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0041 ok w=33 h=2 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0042 ok w=10 h=27 mips=5 srgb=0 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0043 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0044 ok w=9 h=39 mips=1 srgb=1 premult=1
+  level 0 bytes=320 fnv=b95f0e9c2d9cd165
+case gen_0045 ok w=1 h=34 mips=2 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+case gen_0046 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0047 ok w=15 h=18 mips=1 srgb=0 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0048 ok w=3 h=4 mips=3 srgb=0 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0049 ok w=3 h=16 mips=3 srgb=0 premult=1
+  level 0 bytes=64 fnv=cabf6e7faf67e665
+  level 1 bytes=32 fnv=5961b5debf35abe5
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+case gen_0050 ok w=20 h=28 mips=1 srgb=0 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+case gen_0051 ok w=38 h=6 mips=4 srgb=1 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0052 ok w=17 h=19 mips=4 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0053 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0054 ok w=19 h=10 mips=1 srgb=0 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+case gen_0055 ok w=2 h=39 mips=4 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0056 ok w=16 h=40 mips=6 srgb=0 premult=0
+  level 0 bytes=640 fnv=5ab07ed7176ebfa5
+  level 1 bytes=160 fnv=9948ebec140b2625
+  level 2 bytes=48 fnv=f4618d1cf1676195
+  level 3 bytes=32 fnv=b8808e62f3017c25
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+  level 5 bytes=16 fnv=9a91850b3b7b0f65
+case gen_0057 ok w=14 h=23 mips=4 srgb=0 premult=0
+  level 0 bytes=160 fnv=e1ba624082989245
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0058 ok w=6 h=10 mips=4 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0059 ok w=15 h=16 mips=4 srgb=0 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0060 err ImageError("KTX2 level uncompressedByteLength 193 does not match expected 192 for 31x13")
+case gen_0061 err ImageError("KTX2 level uncompressedByteLength 31 does not match expected 32 for 2x5")
+case gen_0062 ok w=1 h=40 mips=3 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0063 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0064 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0065 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0066 ok w=19 h=39 mips=4 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0067 ok w=38 h=10 mips=4 srgb=1 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0068 ok w=18 h=1 mips=3 srgb=0 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0069 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0070 err ImageError("unsupported KTX2 vkFormat 4 (expected ASTC LDR or BC7)")
+case gen_0071 err ImageError("truncated KTX2 level 5 data")
+case gen_0072 err ImageError("unsupported KTX2 vkFormat 69 (expected ASTC LDR or BC7)")
+case gen_0073 ok w=22 h=36 mips=1 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0074 ok w=5 h=26 mips=5 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0075 ok w=2 h=8 mips=4 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=6803d8643589e6a5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0076 ok w=15 h=37 mips=2 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=160 fnv=196704789ac0e445
+case gen_0077 ok w=17 h=7 mips=2 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0078 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0079 ok w=24 h=11 mips=1 srgb=0 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+case gen_0080 ok w=1 h=18 mips=2 srgb=1 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0081 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0082 ok w=7 h=13 mips=2 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0083 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0084 ok w=23 h=3 mips=2 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0085 ok w=19 h=36 mips=3 srgb=0 premult=1
+  level 0 bytes=720 fnv=bb536db49c4e7785
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0086 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0087 ok w=12 h=38 mips=5 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0088 ok w=8 h=11 mips=1 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0089 ok w=1 h=26 mips=1 srgb=1 premult=0
+  level 0 bytes=112 fnv=3c8cf11fc7d978c5
+case gen_0090 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0091 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0092 err ImageError("unsupported KTX2 vkFormat 29 (expected ASTC LDR or BC7)")
+case gen_0093 err ImageError("image exceeds pixel budget")
+case gen_0094 ok w=23 h=34 mips=6 srgb=0 premult=1
+  level 0 bytes=864 fnv=7202f0758c761805
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=64 fnv=cc80ff8d71bf25e5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0095 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0096 err ImageError("KTX2 level uncompressedByteLength 63 does not match expected 64 for 1x38")
+case gen_0097 ok w=9 h=4 mips=2 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0098 ok w=39 h=11 mips=3 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0099 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0100 err ImageError("unsupported KTX2 vkFormat 86 (expected ASTC LDR or BC7)")
+case gen_0101 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0102 ok w=10 h=11 mips=1 srgb=1 premult=0
+  level 0 bytes=144 fnv=ffab90dc74fbb9f5
+case gen_0103 ok w=24 h=36 mips=5 srgb=1 premult=0
+  level 0 bytes=720 fnv=bb536db49c4e7785
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0104 err ImageError("KTX2 level uncompressedByteLength 239 does not match expected 240 for 11x19")
+case gen_0105 ok w=5 h=4 mips=3 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0106 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0107 ok w=7 h=20 mips=4 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0108 ok w=10 h=13 mips=1 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0109 ok w=16 h=10 mips=2 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=6f184178e33e7125
+case gen_0110 ok w=26 h=17 mips=5 srgb=0 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0111 err ImageError("truncated KTX2 level 4 data")
+case gen_0112 ok w=23 h=7 mips=4 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0113 ok w=29 h=10 mips=1 srgb=0 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0114 ok w=5 h=37 mips=3 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0115 ok w=13 h=28 mips=1 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0116 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0117 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0118 ok w=22 h=18 mips=1 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0119 ok w=22 h=32 mips=1 srgb=0 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+case gen_0120 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0121 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0122 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0123 err ImageError("KTX2 level uncompressedByteLength 65 does not match expected 64 for 10x8")
+case gen_0124 ok w=2 h=6 mips=2 srgb=1 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0125 ok w=26 h=40 mips=3 srgb=1 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+case gen_0126 ok w=33 h=20 mips=1 srgb=1 premult=1
+  level 0 bytes=720 fnv=bb536db49c4e7785
+case gen_0127 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0128 ok w=33 h=26 mips=4 srgb=1 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0129 err ImageError("image exceeds pixel budget")
+case gen_0130 ok w=12 h=20 mips=1 srgb=1 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+case gen_0131 ok w=5 h=24 mips=1 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0132 ok w=15 h=39 mips=1 srgb=1 premult=0
+  level 0 bytes=480 fnv=b847654413b6e085
+case gen_0133 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0134 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0135 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0136 ok w=31 h=39 mips=3 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0137 err ImageError("image exceeds pixel budget")
+case gen_0138 ok w=15 h=35 mips=4 srgb=1 premult=1
+  level 0 bytes=432 fnv=bb5465e8fbb272c5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0139 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0140 err ImageError("image exceeds pixel budget")
+case gen_0141 ok w=30 h=8 mips=4 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0142 ok w=30 h=12 mips=5 srgb=1 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0143 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0144 ok w=37 h=15 mips=6 srgb=1 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0145 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0146 ok w=9 h=9 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0147 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0148 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 3x2")
+case gen_0149 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0150 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0151 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0152 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 4x2")
+case gen_0153 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0154 err ImageError("unsupported KTX2 vkFormat 81 (expected ASTC LDR or BC7)")
+case gen_0155 err ImageError("KTX2 level uncompressedByteLength 321 does not match expected 320 for 34x24")
+case gen_0156 err ImageError("unsupported KTX2 vkFormat 9 (expected ASTC LDR or BC7)")
+case gen_0157 ok w=2 h=17 mips=2 srgb=1 premult=0
+  level 0 bytes=80 fnv=e68c3d639d6c20b5
+  level 1 bytes=32 fnv=16b6697784b68a25
+case gen_0158 ok w=40 h=10 mips=1 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0159 ok w=6 h=5 mips=3 srgb=0 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0160 ok w=29 h=26 mips=2 srgb=1 premult=0
+  level 0 bytes=896 fnv=cbbb51da49d064a5
+  level 1 bytes=256 fnv=53ffd663b1675b25
+case gen_0161 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0162 err ImageError("unsupported KTX2 vkFormat 64 (expected ASTC LDR or BC7)")
+case gen_0163 ok w=6 h=22 mips=1 srgb=1 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+case gen_0164 ok w=18 h=4 mips=3 srgb=1 premult=1
+  level 0 bytes=80 fnv=e68c3d639d6c20b5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0165 ok w=8 h=25 mips=1 srgb=0 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0166 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0167 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0168 ok w=6 h=5 mips=3 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0169 ok w=14 h=6 mips=1 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0170 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0171 err ImageError("truncated KTX2 level 1 data")
+case gen_0172 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0173 ok w=2 h=14 mips=1 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0174 ok w=13 h=30 mips=1 srgb=1 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+case gen_0175 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x2")
+case gen_0176 ok w=3 h=19 mips=2 srgb=1 premult=1
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0177 ok w=31 h=32 mips=1 srgb=1 premult=0
+  level 0 bytes=1024 fnv=d5071d41fb5a2325
+case gen_0178 ok w=35 h=35 mips=1 srgb=0 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+case gen_0179 err ImageError("KTX2 level uncompressedByteLength 31 does not match expected 32 for 8x9")
+case gen_0180 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0181 ok w=23 h=33 mips=2 srgb=1 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0182 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0183 ok w=12 h=29 mips=1 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0184 ok w=36 h=2 mips=2 srgb=1 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=6f184178e33e7125
+case gen_0185 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0186 ok w=40 h=10 mips=2 srgb=1 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+case gen_0187 ok w=39 h=8 mips=1 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0188 ok w=4 h=2 mips=3 srgb=1 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0189 err ImageError("unsupported KTX2 vkFormat 19 (expected ASTC LDR or BC7)")
+case gen_0190 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0191 ok w=22 h=2 mips=1 srgb=0 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0192 err ImageError("image exceeds pixel budget")
+case gen_0193 ok w=34 h=35 mips=4 srgb=1 premult=1
+  level 0 bytes=1296 fnv=febe54f54f5e7805
+  level 1 bytes=400 fnv=259cd242e51abaa5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0194 ok w=17 h=12 mips=3 srgb=1 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0195 ok w=6 h=39 mips=1 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0196 ok w=27 h=1 mips=3 srgb=0 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0197 ok w=5 h=10 mips=1 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0198 ok w=15 h=20 mips=2 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0199 err ImageError("image exceeds pixel budget")
+case gen_0200 ok w=30 h=1 mips=1 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0201 err ImageError("truncated KTX2 level 2 data")
+case gen_0202 ok w=4 h=34 mips=1 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+case gen_0203 ok w=23 h=20 mips=2 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+case gen_0204 ok w=40 h=29 mips=4 srgb=0 premult=0
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=32 fnv=b8808e62f3017c25
+case gen_0205 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0206 err ImageError("unsupported KTX2 vkFormat 49 (expected ASTC LDR or BC7)")
+case gen_0207 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 5x2")
+case gen_0208 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0209 ok w=31 h=27 mips=2 srgb=0 premult=1
+  level 0 bytes=896 fnv=cc152161e39f0625
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+case gen_0210 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0211 ok w=26 h=37 mips=6 srgb=0 premult=0
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0212 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0213 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 3x3")
+case gen_0214 ok w=38 h=24 mips=1 srgb=0 premult=0
+  level 0 bytes=768 fnv=b19ef462c98c2325
+case gen_0215 err ImageError("KTX2 level uncompressedByteLength 33 does not match expected 32 for 1x7")
+case gen_0216 ok w=31 h=38 mips=5 srgb=0 premult=0
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0217 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0218 ok w=2 h=19 mips=5 srgb=1 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0219 ok w=32 h=5 mips=2 srgb=1 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0220 ok w=6 h=30 mips=1 srgb=0 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0221 ok w=39 h=27 mips=3 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0222 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0223 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0224 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0225 ok w=6 h=12 mips=4 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0226 ok w=6 h=6 mips=3 srgb=0 premult=0
+  level 0 bytes=64 fnv=3bd96ede3ec82c65
+  level 1 bytes=16 fnv=6803d8643589e6a5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+case gen_0227 ok w=39 h=10 mips=6 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0228 ok w=20 h=10 mips=1 srgb=1 premult=1
+  level 0 bytes=240 fnv=bfcf2d8c84197675
+case gen_0229 ok w=17 h=29 mips=1 srgb=1 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+case gen_0230 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0231 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0232 ok w=12 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+case gen_0233 ok w=14 h=37 mips=6 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0234 err ImageError("truncated KTX2 level 3 data")
+case gen_0235 ok w=11 h=23 mips=5 srgb=0 premult=1
+  level 0 bytes=288 fnv=1f27a425a18c24c5
+  level 1 bytes=48 fnv=42661996b7e00da5
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0236 ok w=12 h=23 mips=3 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+case gen_0237 err ImageError("KTX2 level uncompressedByteLength 31 does not match expected 32 for 13x4")
+case gen_0238 ok w=35 h=29 mips=1 srgb=0 premult=1
+  level 0 bytes=1152 fnv=70a5d8f7b16d0625
+case gen_0239 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0240 err ImageError("unsupported KTX2 vkFormat 81 (expected ASTC LDR or BC7)")
+case gen_0241 ok w=11 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+case gen_0242 ok w=39 h=25 mips=1 srgb=0 premult=0
+  level 0 bytes=896 fnv=cc152161e39f0625
+case gen_0243 ok w=12 h=37 mips=1 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0244 ok w=13 h=31 mips=3 srgb=0 premult=1
+  level 0 bytes=512 fnv=e830ef48cfbe2325
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0245 ok w=16 h=24 mips=1 srgb=1 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+case gen_0246 ok w=21 h=12 mips=5 srgb=0 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0247 ok w=2 h=21 mips=3 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0248 err ImageError("truncated KTX2 level 2 data")
+case gen_0249 ok w=1 h=33 mips=1 srgb=1 premult=0
+  level 0 bytes=144 fnv=ffab90dc74fbb9f5
+case gen_0250 ok w=19 h=32 mips=1 srgb=1 premult=1
+  level 0 bytes=640 fnv=5ab07ed7176ebfa5
+case gen_0251 ok w=6 h=14 mips=4 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0252 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0253 ok w=28 h=36 mips=2 srgb=1 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+  level 1 bytes=320 fnv=456a3a5c78448465
+case gen_0254 ok w=11 h=27 mips=2 srgb=0 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0255 ok w=17 h=29 mips=3 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0256 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0257 ok w=33 h=2 mips=4 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0258 ok w=10 h=35 mips=5 srgb=1 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0259 ok w=22 h=8 mips=1 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0260 err ImageError("unsupported KTX2 vkFormat 2 (expected ASTC LDR or BC7)")
+case gen_0261 ok w=16 h=13 mips=3 srgb=1 premult=1
+  level 0 bytes=256 fnv=67f6017aeb91c825
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0262 err ImageError("KTX2 level uncompressedByteLength 143 does not match expected 144 for 1x36")
+case gen_0263 err ImageError("KTX2 level uncompressedByteLength 385 does not match expected 384 for 23x14")
+case gen_0264 ok w=22 h=2 mips=1 srgb=1 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0265 ok w=36 h=22 mips=2 srgb=0 premult=1
+  level 0 bytes=864 fnv=7202f0758c761805
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+case gen_0266 ok w=30 h=39 mips=6 srgb=0 premult=0
+  level 0 bytes=960 fnv=e0755b3b75677d25
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0267 err ImageError("KTX2 level uncompressedByteLength 191 does not match expected 192 for 9x16")
+case gen_0268 ok w=25 h=15 mips=4 srgb=1 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0269 ok w=40 h=40 mips=1 srgb=0 premult=0
+  level 0 bytes=1600 fnv=cfd659f398763325
+case gen_0270 ok w=34 h=34 mips=1 srgb=0 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+case gen_0271 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0272 ok w=13 h=1 mips=1 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0273 ok w=11 h=38 mips=4 srgb=0 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0274 ok w=37 h=20 mips=2 srgb=0 premult=0
+  level 0 bytes=800 fnv=888f647accb5c4a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+case gen_0275 ok w=24 h=40 mips=3 srgb=1 premult=0
+  level 0 bytes=800 fnv=888f647accb5c4a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+case gen_0276 ok w=10 h=9 mips=1 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0277 ok w=31 h=38 mips=5 srgb=1 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0278 ok w=1 h=27 mips=5 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0279 ok w=27 h=12 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0280 ok w=24 h=12 mips=5 srgb=1 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0281 ok w=16 h=12 mips=1 srgb=1 premult=1
+  level 0 bytes=96 fnv=02c78b34fe84a905
+case gen_0282 err ImageError("truncated KTX2 level 0 data")
+case gen_0283 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0284 ok w=14 h=38 mips=3 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0285 ok w=22 h=1 mips=1 srgb=0 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0286 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0287 ok w=38 h=39 mips=4 srgb=1 premult=1
+  level 0 bytes=1600 fnv=cfd659f398763325
+  level 1 bytes=400 fnv=c646aeebd6920f15
+  level 2 bytes=144 fnv=a2753390deb9b9a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0288 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0289 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 1x3")
+case gen_0290 ok w=2 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=64 fnv=cabf6e7faf67e665
+case gen_0291 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0292 ok w=2 h=1 mips=1 srgb=0 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+case gen_0293 ok w=1 h=17 mips=4 srgb=0 premult=1
+  level 0 bytes=80 fnv=57c849fcd0e4f6d5
+  level 1 bytes=32 fnv=111951be05c49845
+  level 2 bytes=16 fnv=189c091a761aeca5
+  level 3 bytes=16 fnv=dca6f474bce402e5
+case gen_0294 err ImageError("KTX2 level uncompressedByteLength 63 does not match expected 64 for 6x7")
+case gen_0295 err ImageError("KTX2 level uncompressedByteLength 47 does not match expected 48 for 6x15")
+case gen_0296 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0297 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0298 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0299 ok w=32 h=20 mips=1 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+case gen_0300 ok w=31 h=40 mips=3 srgb=1 premult=1
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=744370064b5de805
+case gen_0301 err ImageError("KTX2 level uncompressedByteLength 95 does not match expected 96 for 17x14")
+case gen_0302 ok w=34 h=40 mips=1 srgb=1 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+case gen_0303 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0304 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0305 ok w=17 h=37 mips=1 srgb=0 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0306 ok w=6 h=2 mips=1 srgb=1 premult=0
+  level 0 bytes=16 fnv=f8f1672d2625c775
+case gen_0307 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0308 ok w=7 h=6 mips=3 srgb=1 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0309 err ImageError("image exceeds pixel budget")
+case gen_0310 err ImageError("unsupported KTX2 vkFormat 26 (expected ASTC LDR or BC7)")
+case gen_0311 ok w=31 h=35 mips=3 srgb=0 premult=0
+  level 0 bytes=1152 fnv=70a5d8f7b16d0625
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0312 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x1")
+case gen_0313 ok w=24 h=7 mips=5 srgb=0 premult=1
+  level 0 bytes=192 fnv=1e6312a6e93ffee5
+  level 1 bytes=48 fnv=42661996b7e00da5
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0314 ok w=36 h=32 mips=1 srgb=1 premult=0
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0315 ok w=38 h=1 mips=3 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0316 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0317 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0318 ok w=24 h=39 mips=6 srgb=0 premult=0
+  level 0 bytes=960 fnv=e0755b3b75677d25
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0319 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0320 err ImageError("unsupported KTX2 vkFormat 50 (expected ASTC LDR or BC7)")
+case gen_0321 ok w=7 h=14 mips=4 srgb=0 premult=1
+  level 0 bytes=128 fnv=318a4097bd6775a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0322 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0323 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0324 err ImageError("unsupported KTX2 vkFormat 73 (expected ASTC LDR or BC7)")
+case gen_0325 ok w=11 h=4 mips=4 srgb=0 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0326 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0327 ok w=24 h=7 mips=2 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0328 ok w=13 h=26 mips=5 srgb=1 premult=0
+  level 0 bytes=96 fnv=02c78b34fe84a905
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0329 ok w=7 h=7 mips=3 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0330 ok w=10 h=29 mips=5 srgb=1 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0331 ok w=12 h=28 mips=3 srgb=0 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0332 err ImageError("unsupported KTX2 vkFormat 14 (expected ASTC LDR or BC7)")
+case gen_0333 err ImageError("truncated KTX2 level 1 data")
+case gen_0334 ok w=6 h=18 mips=4 srgb=0 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0335 ok w=1 h=14 mips=4 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0336 ok w=10 h=12 mips=2 srgb=1 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0337 ok w=8 h=34 mips=1 srgb=0 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+case gen_0338 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0339 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0340 ok w=29 h=2 mips=2 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0341 ok w=32 h=13 mips=1 srgb=0 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0342 ok w=19 h=7 mips=1 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0343 ok w=36 h=12 mips=3 srgb=1 premult=0
+  level 0 bytes=432 fnv=7f2146d289106395
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=f4618d1cf1676195
+case gen_0344 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0345 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0346 err ImageError("truncated KTX2 level 1 data")
+case gen_0347 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0348 ok w=18 h=19 mips=1 srgb=1 premult=0
+  level 0 bytes=400 fnv=ff537d3891c22d05
+case gen_0349 ok w=38 h=33 mips=3 srgb=1 premult=0
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+case gen_0350 err ImageError("truncated KTX2 level 1 data")
+case gen_0351 ok w=39 h=23 mips=1 srgb=0 premult=1
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0352 ok w=11 h=27 mips=5 srgb=1 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0353 err ImageError("KTX2 level uncompressedByteLength 1025 does not match expected 1024 for 39x32")
+case gen_0354 ok w=33 h=6 mips=2 srgb=1 premult=0
+  level 0 bytes=48 fnv=659565421cd3cc15
+  level 1 bytes=32 fnv=16b6697784b68a25
+case gen_0355 ok w=21 h=14 mips=3 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0356 ok w=10 h=36 mips=1 srgb=1 premult=0
+  level 0 bytes=288 fnv=1f27a425a18c24c5
+case gen_0357 ok w=9 h=13 mips=2 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0358 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0359 err ImageError("image exceeds pixel budget")
+case gen_0360 ok w=38 h=12 mips=4 srgb=0 premult=0
+  level 0 bytes=480 fnv=b847654413b6e085
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0361 ok w=38 h=34 mips=1 srgb=0 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0362 ok w=31 h=10 mips=5 srgb=1 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0363 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0364 ok w=12 h=31 mips=5 srgb=0 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0365 err ImageError("unsupported KTX2 vkFormat 23 (expected ASTC LDR or BC7)")
+case gen_0366 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0367 ok w=30 h=32 mips=4 srgb=0 premult=0
+  level 0 bytes=1024 fnv=d5071d41fb5a2325
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0368 ok w=33 h=38 mips=3 srgb=1 premult=1
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+case gen_0369 ok w=33 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+case gen_0370 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0371 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0372 ok w=36 h=26 mips=2 srgb=1 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+  level 1 bytes=320 fnv=456a3a5c78448465
+case gen_0373 err ImageError("image exceeds pixel budget")
+case gen_0374 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0375 ok w=20 h=22 mips=1 srgb=1 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0376 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0377 ok w=38 h=38 mips=2 srgb=1 premult=0
+  level 0 bytes=1600 fnv=cfd659f398763325
+  level 1 bytes=400 fnv=c646aeebd6920f15
+case gen_0378 ok w=38 h=27 mips=6 srgb=0 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+  level 1 bytes=320 fnv=8e96f89edfbba925
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+  level 5 bytes=16 fnv=9a91850b3b7b0f65
+case gen_0379 ok w=12 h=7 mips=1 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0380 ok w=32 h=2 mips=3 srgb=1 premult=1
+  level 0 bytes=112 fnv=3c8cf11fc7d978c5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0381 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0382 ok w=38 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+case gen_0383 ok w=7 h=14 mips=1 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0384 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0385 err ImageError("KTX2 level uncompressedByteLength 33 does not match expected 32 for 20x1")
+case gen_0386 err ImageError("image exceeds pixel budget")
+case gen_0387 ok w=5 h=36 mips=3 srgb=1 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0388 ok w=29 h=20 mips=5 srgb=1 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0389 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0390 ok w=38 h=3 mips=2 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+case gen_0391 err ImageError("KTX2 level uncompressedByteLength 1441 does not match expected 1440 for 34x37")
+case gen_0392 ok w=10 h=36 mips=3 srgb=0 premult=1
+  level 0 bytes=48 fnv=659565421cd3cc15
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+case gen_0393 ok w=38 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+case gen_0394 ok w=13 h=25 mips=4 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0395 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x1")
+case gen_0396 ok w=23 h=16 mips=2 srgb=0 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0397 ok w=22 h=38 mips=1 srgb=0 premult=1
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0398 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0399 ok w=5 h=19 mips=4 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0400 ok w=22 h=1 mips=2 srgb=0 premult=1
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=42661996b7e00da5
+case gen_0401 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0402 ok w=33 h=27 mips=1 srgb=1 premult=1
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+case gen_0403 ok w=2 h=38 mips=4 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0404 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0405 ok w=36 h=21 mips=1 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0406 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0407 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0408 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 1x1")
+case gen_0409 ok w=13 h=13 mips=1 srgb=0 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0410 ok w=39 h=11 mips=1 srgb=0 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0411 err ImageError("KTX2 level uncompressedByteLength 49 does not match expected 48 for 3x9")
+case gen_0412 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0413 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0414 ok w=40 h=2 mips=6 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0415 ok w=40 h=34 mips=2 srgb=0 premult=1
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+  level 1 bytes=400 fnv=c646aeebd6920f15
+case gen_0416 ok w=21 h=12 mips=1 srgb=0 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0417 err ImageError("image exceeds pixel budget")
+case gen_0418 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0419 ok w=29 h=15 mips=3 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0420 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0421 err ImageError("truncated KTX2 level 3 data")
+case gen_0422 ok w=37 h=32 mips=4 srgb=0 premult=1
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0423 ok w=20 h=7 mips=5 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0424 err ImageError("unsupported KTX2 vkFormat 88 (expected ASTC LDR or BC7)")
+case gen_0425 err ImageError("KTX2 level uncompressedByteLength 319 does not match expected 320 for 38x21")
+case gen_0426 ok w=14 h=28 mips=5 srgb=1 premult=0
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0427 err ImageError("unsupported KTX2 vkFormat 9 (expected ASTC LDR or BC7)")
+case gen_0428 ok w=20 h=24 mips=1 srgb=0 premult=0
+  level 0 bytes=64 fnv=3bd96ede3ec82c65
+case gen_0429 err ImageError("image exceeds pixel budget")
+case gen_0430 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0431 ok w=11 h=14 mips=4 srgb=0 premult=1
+  level 0 bytes=192 fnv=1e6312a6e93ffee5
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0432 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0433 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0434 ok w=22 h=14 mips=2 srgb=1 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0435 ok w=10 h=40 mips=2 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+case gen_0436 ok w=20 h=23 mips=1 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0437 ok w=10 h=18 mips=2 srgb=1 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0438 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0439 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0440 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0441 err ImageError("truncated KTX2 level 1 data")
+case gen_0442 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0443 err ImageError("image exceeds pixel budget")
+case gen_0444 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0445 ok w=11 h=37 mips=6 srgb=0 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0446 ok w=17 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+case gen_0447 err ImageError("image exceeds pixel budget")
+case gen_0448 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0449 ok w=17 h=30 mips=2 srgb=1 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0450 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0451 ok w=27 h=3 mips=3 srgb=1 premult=0
+  level 0 bytes=112 fnv=3c8cf11fc7d978c5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0452 ok w=7 h=17 mips=1 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+case gen_0453 ok w=16 h=40 mips=5 srgb=0 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=48 fnv=f4618d1cf1676195
+  level 3 bytes=32 fnv=b8808e62f3017c25
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0454 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0455 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0456 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0457 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0458 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0459 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0460 err ImageError("KTX2 level uncompressedByteLength 257 does not match expected 256 for 20x16")
+case gen_0461 ok w=40 h=18 mips=3 srgb=0 premult=0
+  level 0 bytes=800 fnv=888f647accb5c4a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0462 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 2x9")
+case gen_0463 ok w=31 h=23 mips=1 srgb=1 premult=0
+  level 0 bytes=768 fnv=966c5bf0fd2d1225
+case gen_0464 ok w=28 h=29 mips=5 srgb=1 premult=1
+  level 0 bytes=144 fnv=ffab90dc74fbb9f5
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0465 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0466 ok w=5 h=5 mips=2 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0467 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0468 ok w=35 h=40 mips=6 srgb=1 premult=0
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+  level 1 bytes=400 fnv=c646aeebd6920f15
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=32 fnv=b8808e62f3017c25
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0469 err ImageError("image exceeds pixel budget")
+case gen_0470 ok w=32 h=21 mips=6 srgb=1 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0471 ok w=1 h=2 mips=2 srgb=1 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0472 ok w=14 h=17 mips=2 srgb=0 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0473 ok w=35 h=6 mips=1 srgb=1 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+case gen_0474 ok w=3 h=27 mips=5 srgb=0 premult=0
+  level 0 bytes=112 fnv=3c8cf11fc7d978c5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0475 ok w=29 h=28 mips=4 srgb=1 premult=1
+  level 0 bytes=896 fnv=cc152161e39f0625
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0476 err ImageError("image exceeds pixel budget")
+case gen_0477 ok w=24 h=7 mips=1 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0478 err ImageError("unsupported KTX2 vkFormat 93 (expected ASTC LDR or BC7)")
+case gen_0479 ok w=29 h=39 mips=1 srgb=0 premult=1
+  level 0 bytes=1280 fnv=9b55f6c665282325
+case gen_0480 err ImageError("KTX2 level uncompressedByteLength 65 does not match expected 64 for 6x6")
+case gen_0481 ok w=39 h=32 mips=4 srgb=1 premult=0
+  level 0 bytes=1024 fnv=d5071d41fb5a2325
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0482 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0483 ok w=1 h=16 mips=4 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0484 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0485 err ImageError("KTX2 level uncompressedByteLength 289 does not match expected 288 for 15x24")
+case gen_0486 ok w=39 h=12 mips=3 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=59a693c70128bf25
+  level 2 bytes=32 fnv=111951be05c49845
+case gen_0487 ok w=28 h=28 mips=3 srgb=1 premult=1
+  level 0 bytes=784 fnv=8a750b482cc27805
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0488 ok w=20 h=17 mips=1 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0489 ok w=24 h=32 mips=2 srgb=1 premult=1
+  level 0 bytes=768 fnv=b19ef462c98c2325
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+case gen_0490 ok w=1 h=39 mips=5 srgb=0 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0491 ok w=6 h=38 mips=4 srgb=1 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=e3be62176909b4a5
+  level 2 bytes=48 fnv=f4618d1cf1676195
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0492 ok w=7 h=22 mips=1 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0493 ok w=14 h=11 mips=4 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0494 ok w=18 h=11 mips=4 srgb=1 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0495 ok w=34 h=14 mips=1 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0496 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0497 ok w=25 h=30 mips=3 srgb=1 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0498 err ImageError("truncated KTX2 level 0 data")
+case gen_0499 ok w=7 h=20 mips=1 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+case gen_0500 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0501 ok w=35 h=35 mips=2 srgb=1 premult=0
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0502 ok w=18 h=7 mips=3 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0503 ok w=27 h=21 mips=1 srgb=0 premult=0
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+case gen_0504 err ImageError("unsupported KTX2 vkFormat 68 (expected ASTC LDR or BC7)")
+case gen_0505 err ImageError("unsupported KTX2 vkFormat 25 (expected ASTC LDR or BC7)")
+case gen_0506 ok w=7 h=19 mips=5 srgb=0 premult=0
+  level 0 bytes=160 fnv=196704789ac0e445
+  level 1 bytes=48 fnv=f4618d1cf1676195
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+  level 3 bytes=16 fnv=8de7f23ce504ce15
+  level 4 bytes=16 fnv=75e4dd1741b5f915
+case gen_0507 err ImageError("unsupported KTX2 vkFormat 75 (expected ASTC LDR or BC7)")
+case gen_0508 ok w=40 h=15 mips=4 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0509 ok w=3 h=11 mips=3 srgb=1 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0510 ok w=11 h=17 mips=1 srgb=1 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+case gen_0511 err ImageError("unsupported KTX2 vkFormat 57 (expected ASTC LDR or BC7)")
+case gen_0512 ok w=25 h=32 mips=5 srgb=0 premult=1
+  level 0 bytes=896 fnv=cc152161e39f0625
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0513 ok w=14 h=11 mips=4 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0514 err ImageError("image exceeds pixel budget")
+case gen_0515 err ImageError("image exceeds pixel budget")
+case gen_0516 ok w=40 h=11 mips=4 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0517 ok w=15 h=14 mips=3 srgb=1 premult=0
+  level 0 bytes=192 fnv=1e6312a6e93ffee5
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+case gen_0518 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0519 ok w=1 h=11 mips=4 srgb=0 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0520 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0521 ok w=11 h=23 mips=5 srgb=1 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0522 ok w=28 h=40 mips=1 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0523 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0524 ok w=9 h=16 mips=1 srgb=1 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0525 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0526 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0527 ok w=5 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0528 ok w=24 h=34 mips=1 srgb=0 premult=0
+  level 0 bytes=720 fnv=bb536db49c4e7785
+case gen_0529 ok w=24 h=22 mips=1 srgb=1 premult=1
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+case gen_0530 ok w=15 h=13 mips=1 srgb=0 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0531 ok w=13 h=28 mips=1 srgb=1 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0532 ok w=6 h=26 mips=1 srgb=1 premult=0
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0533 ok w=10 h=18 mips=5 srgb=0 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0534 ok w=1 h=24 mips=2 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0535 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0536 ok w=34 h=14 mips=3 srgb=1 premult=1
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0537 ok w=4 h=8 mips=1 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0538 ok w=26 h=14 mips=5 srgb=0 premult=0
+  level 0 bytes=384 fnv=985329ec58a11aa5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0539 ok w=40 h=1 mips=2 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+case gen_0540 err ImageError("unsupported KTX2 vkFormat 1 (expected ASTC LDR or BC7)")
+case gen_0541 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 1x3")
+case gen_0542 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0543 ok w=9 h=19 mips=2 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0544 ok w=32 h=4 mips=6 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0545 ok w=15 h=30 mips=1 srgb=1 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0546 ok w=27 h=39 mips=1 srgb=1 premult=0
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0547 ok w=28 h=18 mips=2 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+case gen_0548 err ImageError("truncated KTX2 level 3 data")
+case gen_0549 ok w=28 h=18 mips=1 srgb=1 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+case gen_0550 ok w=13 h=26 mips=5 srgb=1 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0551 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0552 ok w=35 h=12 mips=6 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0553 ok w=21 h=14 mips=4 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0554 err ImageError("KTX2 level uncompressedByteLength 223 does not match expected 224 for 31x6")
+case gen_0555 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0556 ok w=11 h=25 mips=1 srgb=1 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+case gen_0557 ok w=2 h=9 mips=4 srgb=1 premult=1
+  level 0 bytes=48 fnv=659565421cd3cc15
+  level 1 bytes=16 fnv=6803d8643589e6a5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0558 ok w=30 h=32 mips=1 srgb=1 premult=1
+  level 0 bytes=768 fnv=b19ef462c98c2325
+case gen_0559 ok w=7 h=34 mips=3 srgb=0 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0560 ok w=34 h=17 mips=5 srgb=0 premult=0
+  level 0 bytes=720 fnv=bb536db49c4e7785
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0561 ok w=27 h=13 mips=3 srgb=1 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0562 ok w=17 h=6 mips=1 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0563 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0564 ok w=37 h=7 mips=5 srgb=0 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0565 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0566 ok w=19 h=40 mips=2 srgb=1 premult=0
+  level 0 bytes=800 fnv=888f647accb5c4a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+case gen_0567 ok w=21 h=13 mips=2 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0568 ok w=13 h=28 mips=2 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0569 ok w=31 h=36 mips=4 srgb=0 premult=1
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0570 ok w=13 h=10 mips=2 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0571 ok w=34 h=1 mips=1 srgb=0 premult=0
+  level 0 bytes=144 fnv=ffab90dc74fbb9f5
+case gen_0572 ok w=17 h=20 mips=1 srgb=0 premult=0
+  level 0 bytes=400 fnv=ff537d3891c22d05
+case gen_0573 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0574 err ImageError("KTX2 level uncompressedByteLength 95 does not match expected 96 for 27x10")
+case gen_0575 ok w=37 h=28 mips=1 srgb=1 premult=1
+  level 0 bytes=1120 fnv=bdb6df5499993d05
+case gen_0576 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0577 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0578 ok w=26 h=19 mips=4 srgb=0 premult=0
+  level 0 bytes=96 fnv=02c78b34fe84a905
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0579 err ImageError("truncated KTX2 level 1 data")
+case gen_0580 ok w=7 h=19 mips=1 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+case gen_0581 err ImageError("unsupported KTX2 vkFormat 72 (expected ASTC LDR or BC7)")
+case gen_0582 err ImageError("unsupported KTX2 vkFormat 97 (expected ASTC LDR or BC7)")
+case gen_0583 ok w=4 h=30 mips=1 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0584 err ImageError("unsupported KTX2 vkFormat 87 (expected ASTC LDR or BC7)")
+case gen_0585 ok w=36 h=17 mips=2 srgb=0 premult=0
+  level 0 bytes=720 fnv=2175f73e5c285d35
+  level 1 bytes=160 fnv=9948ebec140b2625
+case gen_0586 ok w=33 h=14 mips=1 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0587 ok w=31 h=9 mips=3 srgb=0 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0588 err ImageError("truncated KTX2 level 2 data")
+case gen_0589 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 4x4")
+case gen_0590 ok w=28 h=20 mips=3 srgb=0 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0591 err ImageError("KTX2 level uncompressedByteLength 31 does not match expected 32 for 5x1")
+case gen_0592 ok w=29 h=21 mips=3 srgb=0 premult=0
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0593 ok w=39 h=37 mips=3 srgb=0 premult=1
+  level 0 bytes=1600 fnv=a2026f9181700a65
+  level 1 bytes=400 fnv=259cd242e51abaa5
+  level 2 bytes=144 fnv=a2753390deb9b9a5
+case gen_0594 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0595 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0596 err ImageError("unsupported KTX2 vkFormat 63 (expected ASTC LDR or BC7)")
+case gen_0597 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0598 ok w=19 h=28 mips=5 srgb=0 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0599 ok w=14 h=3 mips=1 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0600 err ImageError("truncated KTX2 level 4 data")
+case gen_0601 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0602 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0603 ok w=5 h=22 mips=5 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0604 err ImageError("image exceeds pixel budget")
+case gen_0605 ok w=13 h=18 mips=2 srgb=0 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0606 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x1")
+case gen_0607 ok w=33 h=35 mips=2 srgb=0 premult=0
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0608 err ImageError("unsupported KTX2 vkFormat 81 (expected ASTC LDR or BC7)")
+case gen_0609 ok w=5 h=28 mips=1 srgb=1 premult=0
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0610 ok w=4 h=39 mips=1 srgb=1 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0611 err ImageError("unsupported KTX2 vkFormat 89 (expected ASTC LDR or BC7)")
+case gen_0612 ok w=10 h=16 mips=3 srgb=0 premult=0
+  level 0 bytes=128 fnv=a571440261b123a5
+  level 1 bytes=32 fnv=5961b5debf35abe5
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+case gen_0613 err ImageError("KTX2 level uncompressedByteLength 895 does not match expected 896 for 35x32")
+case gen_0614 ok w=22 h=21 mips=2 srgb=1 premult=1
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+case gen_0615 ok w=40 h=37 mips=3 srgb=0 premult=0
+  level 0 bytes=512 fnv=e830ef48cfbe2325
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0616 ok w=36 h=34 mips=3 srgb=0 premult=1
+  level 0 bytes=1152 fnv=70a5d8f7b16d0625
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0617 ok w=16 h=14 mips=5 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0618 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0619 ok w=23 h=34 mips=1 srgb=1 premult=0
+  level 0 bytes=864 fnv=7202f0758c761805
+case gen_0620 ok w=18 h=37 mips=3 srgb=0 premult=1
+  level 0 bytes=800 fnv=888f647accb5c4a5
+  level 1 bytes=240 fnv=4bcdc4ff527e77a5
+  level 2 bytes=48 fnv=f4618d1cf1676195
+case gen_0621 ok w=36 h=3 mips=4 srgb=1 premult=0
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0622 ok w=28 h=18 mips=5 srgb=0 premult=0
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0623 err ImageError("unsupported KTX2 vkFormat 20 (expected ASTC LDR or BC7)")
+case gen_0624 ok w=24 h=13 mips=1 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0625 ok w=1 h=31 mips=2 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0626 ok w=14 h=21 mips=4 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0627 ok w=8 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0628 err ImageError("KTX2 level uncompressedByteLength 241 does not match expected 240 for 9x17")
+case gen_0629 ok w=10 h=38 mips=1 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0630 err ImageError("KTX2 level uncompressedByteLength 33 does not match expected 32 for 23x1")
+case gen_0631 ok w=32 h=6 mips=4 srgb=0 premult=0
+  level 0 bytes=224 fnv=a3783c5a590609a5
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0632 ok w=14 h=9 mips=1 srgb=1 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0633 ok w=9 h=12 mips=3 srgb=0 premult=0
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0634 ok w=7 h=10 mips=2 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0635 ok w=34 h=8 mips=4 srgb=1 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0636 ok w=33 h=27 mips=2 srgb=0 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+case gen_0637 ok w=4 h=2 mips=3 srgb=1 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0638 err ImageError("truncated KTX2 level 3 data")
+case gen_0639 ok w=8 h=5 mips=4 srgb=1 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0640 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0641 err ImageError("image exceeds pixel budget")
+case gen_0642 err ImageError("KTX2 level uncompressedByteLength 63 does not match expected 64 for 9x7")
+case gen_0643 ok w=10 h=22 mips=5 srgb=1 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0644 ok w=39 h=32 mips=2 srgb=0 premult=1
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0645 ok w=26 h=5 mips=1 srgb=1 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0646 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0647 ok w=18 h=15 mips=2 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0648 err ImageError("unsupported KTX2 vkFormat 72 (expected ASTC LDR or BC7)")
+case gen_0649 ok w=36 h=21 mips=5 srgb=0 premult=0
+  level 0 bytes=864 fnv=82334187ddcf89a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0650 err ImageError("unsupported KTX2 vkFormat 40 (expected ASTC LDR or BC7)")
+case gen_0651 err ImageError("image exceeds pixel budget")
+case gen_0652 err ImageError("KTX2 level uncompressedByteLength 161 does not match expected 160 for 19x5")
+case gen_0653 ok w=17 h=18 mips=2 srgb=0 premult=1
+  level 0 bytes=320 fnv=456a3a5c78448465
+  level 1 bytes=96 fnv=46cda86db8215365
+case gen_0654 ok w=26 h=35 mips=1 srgb=0 premult=0
+  level 0 bytes=864 fnv=82334187ddcf89a5
+case gen_0655 err ImageError("truncated KTX2 level 1 data")
+case gen_0656 err ImageError("unsupported KTX2 vkFormat 24 (expected ASTC LDR or BC7)")
+case gen_0657 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0658 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0659 ok w=17 h=15 mips=5 srgb=1 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0660 ok w=40 h=8 mips=1 srgb=1 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0661 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0662 ok w=37 h=30 mips=1 srgb=1 premult=0
+  level 0 bytes=1280 fnv=9b55f6c665282325
+case gen_0663 ok w=20 h=8 mips=3 srgb=0 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0664 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x4")
+case gen_0665 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0666 ok w=10 h=40 mips=2 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+case gen_0667 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0668 ok w=21 h=34 mips=6 srgb=1 premult=0
+  level 0 bytes=720 fnv=bb536db49c4e7785
+  level 1 bytes=160 fnv=196704789ac0e445
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0669 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0670 ok w=24 h=20 mips=5 srgb=1 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=144 fnv=51ac62bd5ed782a5
+  level 2 bytes=64 fnv=cc80ff8d71bf25e5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0671 ok w=38 h=25 mips=3 srgb=1 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0672 ok w=40 h=20 mips=2 srgb=1 premult=0
+  level 0 bytes=800 fnv=fefa6a186f4c6ec5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+case gen_0673 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x1")
+case gen_0674 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0675 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0676 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0677 ok w=40 h=29 mips=5 srgb=1 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0678 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0679 ok w=17 h=12 mips=5 srgb=1 premult=1
+  level 0 bytes=192 fnv=a01b17bc26fa3fe5
+  level 1 bytes=64 fnv=4f33c5fe355e7925
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+  level 3 bytes=16 fnv=dca6f474bce402e5
+  level 4 bytes=16 fnv=75e4dd1741b5f915
+case gen_0680 ok w=37 h=25 mips=1 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0681 err ImageError("truncated KTX2 level 2 data")
+case gen_0682 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0683 ok w=28 h=16 mips=1 srgb=0 premult=0
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0684 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0685 ok w=10 h=31 mips=1 srgb=0 premult=0
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0686 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0687 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0688 ok w=12 h=13 mips=4 srgb=1 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=6f184178e33e7125
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0689 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0690 ok w=17 h=30 mips=3 srgb=0 premult=1
+  level 0 bytes=512 fnv=e830ef48cfbe2325
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0691 ok w=36 h=39 mips=3 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0692 ok w=9 h=23 mips=1 srgb=0 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+case gen_0693 ok w=27 h=4 mips=3 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0694 ok w=27 h=7 mips=1 srgb=1 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0695 ok w=15 h=35 mips=1 srgb=1 premult=1
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+case gen_0696 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0697 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0698 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0699 ok w=12 h=20 mips=1 srgb=0 premult=0
+  level 0 bytes=240 fnv=bfcf2d8c84197675
+case gen_0700 ok w=5 h=38 mips=2 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+case gen_0701 ok w=10 h=32 mips=5 srgb=1 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0702 ok w=25 h=40 mips=4 srgb=0 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=32 fnv=b8808e62f3017c25
+case gen_0703 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0704 ok w=33 h=9 mips=3 srgb=0 premult=0
+  level 0 bytes=432 fnv=bb5465e8fbb272c5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0705 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0706 ok w=3 h=37 mips=2 srgb=1 premult=1
+  level 0 bytes=128 fnv=318a4097bd6775a5
+  level 1 bytes=64 fnv=6f184178e33e7125
+case gen_0707 ok w=36 h=35 mips=5 srgb=1 premult=1
+  level 0 bytes=1152 fnv=70a5d8f7b16d0625
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0708 ok w=28 h=8 mips=1 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0709 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0710 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0711 ok w=18 h=1 mips=1 srgb=0 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+case gen_0712 err ImageError("unsupported KTX2 vkFormat 18 (expected ASTC LDR or BC7)")
+case gen_0713 err ImageError("image exceeds pixel budget")
+case gen_0714 ok w=15 h=10 mips=4 srgb=1 premult=1
+  level 0 bytes=192 fnv=1e6312a6e93ffee5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0715 ok w=11 h=14 mips=1 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0716 ok w=35 h=26 mips=6 srgb=0 premult=1
+  level 0 bytes=784 fnv=8a750b482cc27805
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0717 ok w=24 h=15 mips=4 srgb=1 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=b240d2917979d825
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0718 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0719 ok w=9 h=14 mips=4 srgb=1 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0720 err ImageError("KTX2 level uncompressedByteLength 49 does not match expected 48 for 1x15")
+case gen_0721 ok w=21 h=30 mips=5 srgb=1 premult=0
+  level 0 bytes=768 fnv=b19ef462c98c2325
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0722 ok w=8 h=40 mips=4 srgb=1 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=32 fnv=b8808e62f3017c25
+case gen_0723 ok w=34 h=39 mips=1 srgb=0 premult=1
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+case gen_0724 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0725 ok w=7 h=38 mips=3 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0726 ok w=14 h=18 mips=4 srgb=1 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0727 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0728 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0729 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0730 err ImageError("unsupported KTX2 vkFormat 65 (expected ASTC LDR or BC7)")
+case gen_0731 err ImageError("unsupported KTX2 vkFormat 23 (expected ASTC LDR or BC7)")
+case gen_0732 err ImageError("unsupported KTX2 vkFormat 83 (expected ASTC LDR or BC7)")
+case gen_0733 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0734 ok w=7 h=3 mips=3 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0735 ok w=4 h=20 mips=3 srgb=1 premult=1
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0736 ok w=36 h=36 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0737 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0738 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0739 ok w=28 h=13 mips=2 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0740 ok w=35 h=12 mips=6 srgb=1 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0741 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0742 ok w=15 h=24 mips=5 srgb=0 premult=0
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0743 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0744 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0745 ok w=20 h=15 mips=2 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0746 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 1x1")
+case gen_0747 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0748 ok w=13 h=13 mips=2 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0749 ok w=18 h=8 mips=2 srgb=1 premult=1
+  level 0 bytes=128 fnv=318a4097bd6775a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0750 ok w=17 h=16 mips=3 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=32 fnv=16b6697784b68a25
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+case gen_0751 ok w=1 h=5 mips=1 srgb=1 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+case gen_0752 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0753 ok w=16 h=35 mips=5 srgb=0 premult=1
+  level 0 bytes=576 fnv=3df7e941ac057665
+  level 1 bytes=160 fnv=9948ebec140b2625
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0754 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0755 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0756 err ImageError("unsupported KTX2 vkFormat 8 (expected ASTC LDR or BC7)")
+case gen_0757 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0758 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 3x2")
+case gen_0759 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0760 err ImageError("truncated KTX2 level 2 data")
+case gen_0761 ok w=19 h=18 mips=3 srgb=1 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0762 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0763 err ImageError("unsupported KTX2 vkFormat 91 (expected ASTC LDR or BC7)")
+case gen_0764 ok w=24 h=30 mips=1 srgb=1 premult=0
+  level 0 bytes=768 fnv=b19ef462c98c2325
+case gen_0765 ok w=29 h=17 mips=1 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0766 ok w=19 h=30 mips=2 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0767 ok w=33 h=33 mips=5 srgb=1 premult=0
+  level 0 bytes=1296 fnv=febe54f54f5e7805
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0768 ok w=11 h=30 mips=2 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0769 ok w=14 h=6 mips=4 srgb=1 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0770 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0771 ok w=11 h=33 mips=1 srgb=1 premult=1
+  level 0 bytes=48 fnv=a70000d86a1540c5
+case gen_0772 err ImageError("unsupported KTX2 vkFormat 93 (expected ASTC LDR or BC7)")
+case gen_0773 ok w=27 h=17 mips=5 srgb=0 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0774 ok w=27 h=14 mips=1 srgb=1 premult=0
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+case gen_0775 ok w=8 h=37 mips=3 srgb=0 premult=0
+  level 0 bytes=320 fnv=6ffe817219703325
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0776 ok w=26 h=7 mips=5 srgb=1 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0777 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0778 ok w=10 h=9 mips=1 srgb=0 premult=1
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+case gen_0779 err ImageError("unsupported KTX2 vkFormat 57 (expected ASTC LDR or BC7)")
+case gen_0780 ok w=33 h=31 mips=1 srgb=0 premult=0
+  level 0 bytes=448 fnv=8ab87c56e5cb7d25
+case gen_0781 ok w=23 h=38 mips=6 srgb=0 premult=1
+  level 0 bytes=960 fnv=e0755b3b75677d25
+  level 1 bytes=240 fnv=bfcf2d8c84197675
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0782 err ImageError("image exceeds pixel budget")
+case gen_0783 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0784 ok w=18 h=10 mips=1 srgb=0 premult=0
+  level 0 bytes=64 fnv=cabf6e7faf67e665
+case gen_0785 err ImageError("image exceeds pixel budget")
+case gen_0786 ok w=40 h=26 mips=5 srgb=1 premult=1
+  level 0 bytes=1120 fnv=bdb6df5499993d05
+  level 1 bytes=320 fnv=8e96f89edfbba925
+  level 2 bytes=96 fnv=744370064b5de805
+  level 3 bytes=32 fnv=b8808e62f3017c25
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0787 ok w=33 h=7 mips=3 srgb=0 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0788 ok w=40 h=29 mips=4 srgb=1 premult=1
+  level 0 bytes=1280 fnv=9b55f6c665282325
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=32 fnv=b8808e62f3017c25
+case gen_0789 ok w=25 h=21 mips=5 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0790 ok w=27 h=11 mips=4 srgb=1 premult=0
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0791 ok w=36 h=2 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0792 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0793 err ImageError("unsupported KTX2 vkFormat 62 (expected ASTC LDR or BC7)")
+case gen_0794 ok w=25 h=28 mips=4 srgb=1 premult=0
+  level 0 bytes=784 fnv=8a750b482cc27805
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0795 ok w=40 h=20 mips=1 srgb=0 premult=0
+  level 0 bytes=800 fnv=888f647accb5c4a5
+case gen_0796 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0797 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0798 ok w=35 h=37 mips=6 srgb=1 premult=0
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+  level 1 bytes=400 fnv=c646aeebd6920f15
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0799 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0800 ok w=10 h=32 mips=5 srgb=1 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0801 ok w=15 h=31 mips=2 srgb=0 premult=1
+  level 0 bytes=512 fnv=3d17e9de4e956d25
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0802 ok w=30 h=10 mips=5 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0803 err ImageError("KTX2 level uncompressedByteLength 63 does not match expected 64 for 12x8")
+case gen_0804 ok w=12 h=20 mips=1 srgb=1 premult=0
+  level 0 bytes=32 fnv=16b6697784b68a25
+case gen_0805 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0806 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0807 ok w=16 h=20 mips=3 srgb=0 premult=1
+  level 0 bytes=128 fnv=318a4097bd6775a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0808 ok w=19 h=33 mips=1 srgb=0 premult=1
+  level 0 bytes=720 fnv=bb536db49c4e7785
+case gen_0809 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0810 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0811 ok w=15 h=28 mips=5 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0812 err ImageError("unsupported KTX2 vkFormat 36 (expected ASTC LDR or BC7)")
+case gen_0813 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0814 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0815 ok w=5 h=25 mips=5 srgb=0 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0816 ok w=6 h=25 mips=2 srgb=0 premult=0
+  level 0 bytes=224 fnv=45ccff4a2085bb85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0817 err ImageError("truncated KTX2 level 1 data")
+case gen_0818 ok w=4 h=22 mips=3 srgb=1 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0819 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0820 ok w=12 h=17 mips=4 srgb=0 premult=1
+  level 0 bytes=240 fnv=c81e0d1dd19877d5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0821 err ImageError("truncated KTX2 level 1 data")
+case gen_0822 ok w=33 h=9 mips=1 srgb=0 premult=0
+  level 0 bytes=432 fnv=bb5465e8fbb272c5
+case gen_0823 err ImageError("unsupported KTX2 vkFormat 0 (expected ASTC LDR or BC7)")
+case gen_0824 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 5x5")
+case gen_0825 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0826 ok w=37 h=10 mips=2 srgb=0 premult=0
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=160 fnv=196704789ac0e445
+case gen_0827 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0828 ok w=6 h=18 mips=4 srgb=1 premult=0
+  level 0 bytes=160 fnv=196704789ac0e445
+  level 1 bytes=48 fnv=6908848fe44f9ba5
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+  level 3 bytes=16 fnv=dca6f474bce402e5
+case gen_0829 ok w=9 h=10 mips=4 srgb=0 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0830 ok w=10 h=24 mips=1 srgb=1 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+case gen_0831 ok w=17 h=17 mips=1 srgb=1 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0832 ok w=34 h=39 mips=1 srgb=0 premult=1
+  level 0 bytes=1120 fnv=fa9bdc02c49d89a5
+case gen_0833 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0834 ok w=2 h=29 mips=2 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+case gen_0835 ok w=24 h=12 mips=5 srgb=0 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0836 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 2x4")
+case gen_0837 ok w=24 h=27 mips=5 srgb=1 premult=1
+  level 0 bytes=672 fnv=c7306958bc42f4a5
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0838 err ImageError("image exceeds pixel budget")
+case gen_0839 ok w=31 h=17 mips=2 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0840 err ImageError("KTX2 level uncompressedByteLength 31 does not match expected 32 for 2x6")
+case gen_0841 ok w=36 h=20 mips=6 srgb=0 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+case gen_0842 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0843 err ImageError("truncated KTX2 level 4 data")
+case gen_0844 ok w=30 h=26 mips=5 srgb=0 premult=1
+  level 0 bytes=896 fnv=cc152161e39f0625
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0845 ok w=17 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+case gen_0846 err ImageError("truncated KTX2 level 2 data")
+case gen_0847 ok w=32 h=32 mips=4 srgb=1 premult=0
+  level 0 bytes=1024 fnv=d5071d41fb5a2325
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0848 ok w=9 h=10 mips=3 srgb=1 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0849 ok w=1 h=25 mips=3 srgb=1 premult=0
+  level 0 bytes=112 fnv=3c8cf11fc7d978c5
+  level 1 bytes=48 fnv=42661996b7e00da5
+  level 2 bytes=32 fnv=111951be05c49845
+case gen_0850 ok w=9 h=18 mips=2 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0851 ok w=18 h=26 mips=3 srgb=0 premult=0
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0852 ok w=16 h=16 mips=1 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0853 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0854 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0855 ok w=3 h=16 mips=1 srgb=1 premult=0
+  level 0 bytes=64 fnv=6f184178e33e7125
+case gen_0856 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0857 ok w=19 h=32 mips=3 srgb=0 premult=1
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0858 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0859 ok w=37 h=22 mips=2 srgb=1 premult=1
+  level 0 bytes=960 fnv=e0755b3b75677d25
+  level 1 bytes=240 fnv=4bcdc4ff527e77a5
+case gen_0860 ok w=8 h=5 mips=1 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0861 ok w=36 h=4 mips=1 srgb=0 premult=0
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0862 ok w=26 h=27 mips=5 srgb=1 premult=0
+  level 0 bytes=784 fnv=8a750b482cc27805
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0863 err ImageError("KTX2 level uncompressedByteLength 161 does not match expected 160 for 1x40")
+case gen_0864 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0865 err ImageError("unsupported KTX2 vkFormat 92 (expected ASTC LDR or BC7)")
+case gen_0866 err ImageError("unsupported KTX2 vkFormat 20 (expected ASTC LDR or BC7)")
+case gen_0867 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 1x2")
+case gen_0868 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0869 err ImageError("unsupported KTX2 vkFormat 13 (expected ASTC LDR or BC7)")
+case gen_0870 ok w=2 h=17 mips=3 srgb=1 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0871 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0872 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0873 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0874 err ImageError("truncated KTX2 level 4 data")
+case gen_0875 ok w=25 h=8 mips=1 srgb=0 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0876 ok w=4 h=38 mips=3 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+case gen_0877 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0878 err ImageError("unsupported KTX2 vkFormat 32 (expected ASTC LDR or BC7)")
+case gen_0879 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0880 ok w=36 h=26 mips=2 srgb=0 premult=0
+  level 0 bytes=1008 fnv=3c437b3ea12ba6d5
+  level 1 bytes=320 fnv=456a3a5c78448465
+case gen_0881 ok w=26 h=28 mips=5 srgb=0 premult=1
+  level 0 bytes=784 fnv=8a750b482cc27805
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0882 ok w=32 h=1 mips=1 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0883 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0884 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0885 err ImageError("KTX2 level uncompressedByteLength 95 does not match expected 96 for 12x8")
+case gen_0886 ok w=1 h=3 mips=2 srgb=0 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0887 ok w=20 h=13 mips=1 srgb=1 premult=1
+  level 0 bytes=256 fnv=41e401140df02325
+case gen_0888 ok w=39 h=31 mips=1 srgb=0 premult=0
+  level 0 bytes=1280 fnv=9b55f6c665282325
+case gen_0889 ok w=22 h=21 mips=4 srgb=1 premult=1
+  level 0 bytes=576 fnv=5b0dad2b293e3325
+  level 1 bytes=144 fnv=e1a8ad941f1ff115
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+  level 3 bytes=16 fnv=189c091a761aeca5
+case gen_0890 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0891 ok w=38 h=3 mips=1 srgb=1 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0892 ok w=3 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+case gen_0893 ok w=32 h=10 mips=5 srgb=0 premult=1
+  level 0 bytes=336 fnv=b208994213e3dc85
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0894 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0895 err ImageError("unsupported KTX2 vkFormat 60 (expected ASTC LDR or BC7)")
+case gen_0896 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0897 ok w=37 h=12 mips=1 srgb=1 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+case gen_0898 ok w=18 h=18 mips=1 srgb=0 premult=0
+  level 0 bytes=400 fnv=ff537d3891c22d05
+case gen_0899 err ImageError("KTX2 level uncompressedByteLength 49 does not match expected 48 for 1x9")
+case gen_0900 ok w=26 h=32 mips=1 srgb=0 premult=0
+  level 0 bytes=896 fnv=cc152161e39f0625
+case gen_0901 ok w=26 h=28 mips=1 srgb=0 premult=0
+  level 0 bytes=672 fnv=c7306958bc42f4a5
+case gen_0902 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0903 ok w=22 h=1 mips=2 srgb=1 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0904 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0905 ok w=2 h=19 mips=3 srgb=1 premult=1
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0906 err ImageError("unsupported KTX2 vkFormat 25 (expected ASTC LDR or BC7)")
+case gen_0907 ok w=28 h=21 mips=3 srgb=0 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0908 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 2x1")
+case gen_0909 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0910 ok w=26 h=26 mips=1 srgb=1 premult=1
+  level 0 bytes=784 fnv=8a750b482cc27805
+case gen_0911 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0912 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0913 ok w=2 h=20 mips=3 srgb=0 premult=0
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0914 ok w=6 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=128 fnv=0cbf245fca350625
+case gen_0915 ok w=12 h=2 mips=4 srgb=0 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0916 ok w=26 h=25 mips=1 srgb=1 premult=1
+  level 0 bytes=784 fnv=8a750b482cc27805
+case gen_0917 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0918 ok w=9 h=16 mips=1 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0919 err ImageError("non-zero KTX2 KVD alignment padding")
+case gen_0920 ok w=7 h=19 mips=4 srgb=0 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0921 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x4")
+case gen_0922 ok w=17 h=20 mips=2 srgb=1 premult=1
+  level 0 bytes=320 fnv=b95f0e9c2d9cd165
+  level 1 bytes=96 fnv=b240d2917979d825
+case gen_0923 ok w=15 h=33 mips=5 srgb=1 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0924 err ImageError("KTX2 level uncompressedByteLength 97 does not match expected 96 for 7x10")
+case gen_0925 ok w=9 h=19 mips=1 srgb=0 premult=0
+  level 0 bytes=64 fnv=cabf6e7faf67e665
+case gen_0926 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0927 err ImageError("image exceeds pixel budget")
+case gen_0928 ok w=18 h=28 mips=4 srgb=0 premult=0
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=192 fnv=34ba90102be10d25
+  level 2 bytes=32 fnv=111951be05c49845
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0929 err ImageError("truncated KTX2 level 0 data")
+case gen_0930 ok w=16 h=1 mips=5 srgb=0 premult=1
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=189c091a761aeca5
+  level 4 bytes=16 fnv=8de7f23ce504ce15
+case gen_0931 ok w=10 h=32 mips=4 srgb=0 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0932 ok w=22 h=8 mips=5 srgb=0 premult=1
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0933 ok w=27 h=29 mips=3 srgb=0 premult=0
+  level 0 bytes=896 fnv=cc152161e39f0625
+  level 1 bytes=256 fnv=e6c1e35b6fe0c125
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0934 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0935 ok w=24 h=13 mips=3 srgb=1 premult=1
+  level 0 bytes=320 fnv=b95f0e9c2d9cd165
+  level 1 bytes=96 fnv=b240d2917979d825
+  level 2 bytes=32 fnv=111951be05c49845
+case gen_0936 ok w=17 h=21 mips=2 srgb=1 premult=1
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+case gen_0937 err ImageError("image exceeds pixel budget")
+case gen_0938 ok w=7 h=18 mips=5 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0939 ok w=14 h=20 mips=2 srgb=1 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+case gen_0940 ok w=25 h=25 mips=4 srgb=0 premult=0
+  level 0 bytes=144 fnv=ffab90dc74fbb9f5
+  level 1 bytes=16 fnv=6803d8643589e6a5
+  level 2 bytes=16 fnv=637a4d0fe26566f5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0941 ok w=40 h=13 mips=3 srgb=0 premult=1
+  level 0 bytes=512 fnv=e830ef48cfbe2325
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0942 err ImageError("truncated KTX2 level 3 data")
+case gen_0943 err ImageError("unsupported KTX2 vkFormat 7 (expected ASTC LDR or BC7)")
+case gen_0944 ok w=6 h=8 mips=2 srgb=1 premult=1
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+  level 1 bytes=16 fnv=087af914dea77b95
+case gen_0945 ok w=18 h=3 mips=2 srgb=1 premult=1
+  level 0 bytes=80 fnv=ca0b4daef895dc85
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0946 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0947 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0948 ok w=4 h=25 mips=2 srgb=1 premult=1
+  level 0 bytes=112 fnv=273cc61a1116c555
+  level 1 bytes=48 fnv=42661996b7e00da5
+case gen_0949 ok w=7 h=14 mips=3 srgb=1 premult=0
+  level 0 bytes=48 fnv=a70000d86a1540c5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0950 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0951 ok w=5 h=21 mips=4 srgb=0 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0952 ok w=27 h=7 mips=1 srgb=0 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+case gen_0953 ok w=38 h=21 mips=1 srgb=0 premult=1
+  level 0 bytes=960 fnv=e0755b3b75677d25
+case gen_0954 ok w=27 h=21 mips=5 srgb=0 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0955 ok w=40 h=9 mips=5 srgb=0 premult=1
+  level 0 bytes=480 fnv=b171c5fa33d409a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=48 fnv=6908848fe44f9ba5
+  level 3 bytes=32 fnv=b8808e62f3017c25
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0956 ok w=23 h=1 mips=4 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0957 err ImageError("missing or truncated KTX2 basic DFD")
+case gen_0958 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0959 ok w=25 h=7 mips=3 srgb=0 premult=1
+  level 0 bytes=224 fnv=a3783c5a590609a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0960 ok w=19 h=7 mips=1 srgb=1 premult=0
+  level 0 bytes=160 fnv=92efc8266aa6f4a5
+case gen_0961 err ImageError("KTX2 level uncompressedByteLength 17 does not match expected 16 for 4x1")
+case gen_0962 err ImageError("unsupported KTX2 vkFormat 12 (expected ASTC LDR or BC7)")
+case gen_0963 ok w=10 h=31 mips=2 srgb=1 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0964 ok w=30 h=24 mips=3 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0965 ok w=28 h=36 mips=4 srgb=1 premult=0
+  level 0 bytes=1008 fnv=7a1b9e2a5e079fc5
+  level 1 bytes=320 fnv=456a3a5c78448465
+  level 2 bytes=96 fnv=46cda86db8215365
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0966 ok w=14 h=30 mips=3 srgb=1 premult=0
+  level 0 bytes=192 fnv=1e6312a6e93ffee5
+  level 1 bytes=48 fnv=42661996b7e00da5
+  level 2 bytes=32 fnv=111951be05c49845
+case gen_0967 ok w=4 h=9 mips=1 srgb=0 premult=0
+  level 0 bytes=32 fnv=aa57f4a3524bc4a5
+case gen_0968 ok w=24 h=9 mips=5 srgb=0 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0969 err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 1x1")
+case gen_0970 err ImageError("KTX2 level uncompressedByteLength 95 does not match expected 96 for 20x27")
+case gen_0971 ok w=19 h=9 mips=2 srgb=1 premult=1
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=48 fnv=f02ff7cc32ddafb5
+case gen_0972 ok w=39 h=33 mips=1 srgb=1 premult=0
+  level 0 bytes=1440 fnv=304767e55aacf4a5
+case gen_0973 ok w=36 h=14 mips=1 srgb=1 premult=0
+  level 0 bytes=576 fnv=3df7e941ac057665
+case gen_0974 err ImageError("KTX2 zstd: invalid zstd magic")
+case gen_0975 ok w=36 h=30 mips=1 srgb=0 premult=1
+  level 0 bytes=1152 fnv=70a5d8f7b16d0625
+case gen_0976 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0977 ok w=39 h=15 mips=2 srgb=1 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=160 fnv=196704789ac0e445
+case gen_0978 err ImageError("unsupported KTX2 vkFormat 64 (expected ASTC LDR or BC7)")
+case gen_0979 ok w=14 h=32 mips=2 srgb=1 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+case gen_0980 ok w=8 h=35 mips=3 srgb=1 premult=0
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+  level 1 bytes=80 fnv=57c849fcd0e4f6d5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case gen_0981 ok w=23 h=34 mips=1 srgb=1 premult=0
+  level 0 bytes=720 fnv=bb536db49c4e7785
+case gen_0982 err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case gen_0983 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0984 ok w=29 h=20 mips=3 srgb=0 premult=0
+  level 0 bytes=640 fnv=56d264014dd10625
+  level 1 bytes=192 fnv=a01b17bc26fa3fe5
+  level 2 bytes=64 fnv=4f33c5fe355e7925
+case gen_0985 ok w=10 h=31 mips=5 srgb=1 premult=1
+  level 0 bytes=384 fnv=cabad3f5f0030625
+  level 1 bytes=128 fnv=a571440261b123a5
+  level 2 bytes=32 fnv=5961b5debf35abe5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+  level 4 bytes=16 fnv=dca6f474bce402e5
+case gen_0986 ok w=21 h=9 mips=1 srgb=0 premult=1
+  level 0 bytes=288 fnv=d7fe1aff4319c4a5
+case gen_0987 ok w=19 h=9 mips=5 srgb=0 premult=0
+  level 0 bytes=192 fnv=a01b17bc26fa3fe5
+  level 1 bytes=32 fnv=5961b5debf35abe5
+  level 2 bytes=16 fnv=d7faaabf2ee09565
+  level 3 bytes=16 fnv=dca6f474bce402e5
+  level 4 bytes=16 fnv=75e4dd1741b5f915
+case gen_0988 ok w=30 h=30 mips=4 srgb=0 premult=1
+  level 0 bytes=144 fnv=2ee670a7a8742d05
+  level 1 bytes=64 fnv=cabf6e7faf67e665
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0989 err ImageError("invalid KTX2 typeSize 2 for block format")
+case gen_0990 ok w=13 h=11 mips=4 srgb=0 premult=0
+  level 0 bytes=96 fnv=4c93dc2e796589a5
+  level 1 bytes=16 fnv=087af914dea77b95
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+  level 3 bytes=16 fnv=d7faaabf2ee09565
+case gen_0991 ok w=2 h=15 mips=3 srgb=0 premult=0
+  level 0 bytes=64 fnv=45de6ef641a23325
+  level 1 bytes=32 fnv=a9758eb5347c5cc5
+  level 2 bytes=16 fnv=bfaa7ef6a0ae42a5
+case gen_0992 err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case gen_0993 ok w=24 h=28 mips=2 srgb=0 premult=0
+  level 0 bytes=560 fnv=fe25d6aa8ab140c5
+  level 1 bytes=192 fnv=34ba90102be10d25
+case gen_0994 err ImageError("KTX2 level uncompressedByteLength 65 does not match expected 64 for 20x16")
+case gen_0995 err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case gen_0996 err ImageError("truncated KTX2 level 1 data")
+case gen_0997 ok w=8 h=22 mips=1 srgb=1 premult=0
+  level 0 bytes=192 fnv=c5c2f2d871fd7d25
+case gen_0998 ok w=6 h=39 mips=1 srgb=0 premult=1
+  level 0 bytes=320 fnv=6ffe817219703325
+case gen_0999 ok w=36 h=37 mips=1 srgb=1 premult=1
+  level 0 bytes=1440 fnv=66ca8814d6dd4b45

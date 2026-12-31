@@ -314,6 +314,128 @@ fn lim() -> ImageLimits {
     }
 }
 
+struct Rng(u64);
+
+impl Rng {
+    fn draw(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 >> 33
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.draw() % n
+    }
+}
+
+const GEN_CASES: usize = 1000;
+const VK_BLOCKS: [(u32, usize, usize); 8] = [
+    (145, 4, 4),
+    (146, 4, 4),
+    (157, 4, 4),
+    (158, 4, 4),
+    (159, 5, 4),
+    (160, 5, 4),
+    (173, 10, 5),
+    (184, 12, 12),
+];
+
+fn zstd_frame(n: usize, rle: bool, level: usize, magic_ok: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    if magic_ok {
+        out.extend_from_slice(&[0x28, 0xB5, 0x2F, 0xFD]);
+    } else {
+        out.extend_from_slice(&[1, 2, 3, 4]);
+    }
+    out.push(0xA0);
+    push_u32(&mut out, n as u32);
+    let hdr = ((n << 3) | ((if rle { 1 } else { 0 }) << 1) | 1) as u32;
+    out.extend_from_slice(&hdr.to_le_bytes()[..3]);
+    if rle {
+        out.push(payload(level, 1)[0]);
+    } else {
+        out.extend_from_slice(&payload(level, n));
+    }
+    out
+}
+
+fn gen_case(i: usize, rng: &mut Rng) -> String {
+    let (vk, bw, bh) = if rng.below(20) == 0 {
+        (rng.below(100) as u32, 4usize, 4usize)
+    } else {
+        VK_BLOCKS[rng.below(8) as usize]
+    };
+    let w = 1 + rng.below(40) as u32;
+    let h = 1 + rng.below(40) as u32;
+    let full_chain = {
+        let mut s = w.max(h) as usize;
+        let mut c = 1usize;
+        while s > 1 {
+            s /= 2;
+            c += 1;
+        }
+        c
+    };
+    let level_count = (1 + rng.below(6) as usize).min(full_chain);
+    let type_size = if rng.below(24) == 0 { 2 } else { 1 };
+    let zstd = rng.below(4) == 0;
+    let sc = if zstd { 2 } else { 0 };
+    let transfer = match rng.below(20) {
+        0..=9 => 2,
+        10..=18 => 1,
+        _ => 5,
+    };
+    let primaries = if rng.below(2) == 0 { 1 } else { 10 };
+    let flags = rng.below(2) as u32;
+    let dfd = if rng.below(25) == 0 { Vec::new() } else { make_dfd(transfer, primaries, flags) };
+    let kvd = match rng.below(32) {
+        0..=15 => Vec::new(),
+        16..=23 => kv_entry(&joined("KTXorientation", "rd"), 0),
+        24..=27 => kv_entry(&joined("KTXwriter", "rune"), 0),
+        28 => {
+            let mut v = kv_entry(&joined("KTXorientation", "rd"), 0);
+            v.extend_from_slice(&kv_entry(&joined("KTXwriter", "rune"), 0));
+            v
+        }
+        29 => kv_entry(&joined("KTXorientation", "ld"), 0),
+        30 => kv_entry(&[97, 98, 99], 0),
+        _ => kv_entry(&[97, 0, 118], 0x55),
+    };
+    let mut levels: Vec<Vec<u8>> = Vec::new();
+    let mut uncomp: Vec<u64> = Vec::new();
+    for lv in 0..level_count {
+        let (dw, dh) = mips::mip_dimensions(w, h, lv);
+        let n = block_len(bw, bh, dw as usize, dh as usize);
+        let rle = rng.below(2) == 0;
+        let magic_ok = rng.below(12) != 0;
+        let mismatch = rng.below(64);
+        let u = match mismatch {
+            0 => n + 1,
+            1 => n - 1,
+            _ => n,
+        };
+        if zstd {
+            levels.push(zstd_frame(n, rle, lv, magic_ok));
+        } else {
+            levels.push(payload(lv, n));
+        }
+        uncomp.push(u as u64);
+    }
+    let mut file = build(vk, w, h, level_count, type_size, sc, &dfd, &kvd, &levels, &uncomp);
+    if rng.below(16) == 0 {
+        let cut = 1 + rng.below(8) as usize;
+        file.truncate(file.len() - cut);
+    }
+    let has_max = rng.below(3) == 0;
+    let max_px = [16u32, 64, 256, 1024][rng.below(4) as usize];
+    let mut l = lim();
+    if rng.below(8) == 0 {
+        l.mips_v = false;
+    }
+    if rng.below(20) == 0 {
+        l.max_pixels_v = 10 + rng.below(200);
+    }
+    run(&format!("gen_{i:04}"), &file, has_max, max_px, l)
+}
+
 fn main() {
     let dfd_srgb = make_dfd(2, 1, 0);
     let bc7_raw = payload(0, 16);
@@ -401,6 +523,11 @@ fn main() {
     out += &run("err_missing_dfd", &f19, false, 0, l);
 
     out += &run("err_truncated_level_index", &f3[..80 + 24], false, 0, l);
+
+    let mut grng = Rng(0x5EED_CAFE_0001);
+    for i in 0..GEN_CASES {
+        out += &gen_case(i, &mut grng);
+    }
 
     print!("{out}");
 }
