@@ -4,16 +4,22 @@
 
 Ported: the index maths (group cycle, the row walk of ↑ ↓ and Tab, the Tabs page cycle), the
 character chords with their platform keybinds (`⌃⌥⌘K`, `⌃⌥[`, `⌃⌥]`, matched without `rune::Tx`),
-and `plain_escape`. The layout-aware chord match and the key entry points that take `rune::Tx`
-wait for the rune facade (step 129.68), and the `Knobs` methods wait for step 150.5."""
+and `plain_escape`. The menu keys (`menu_key`, `pick_hit`, `prune_menu`), `step_group` and
+`panel_key` are ported without `rune::Tx` and without IME composition. The layout-aware chord
+match and the key entry points that take `rune::Tx` wait for the rune facade (step 129.68)."""
 
 from rune_core.keys import (
     ALT, CTRL, PRIMARY, SHIFT, Key, KeyEvent, KeyPlatform, ascii_lower, fold, held, single_char,
 )
-from rune_knobs.lib import Knobs
-from rune_knobs.state import change, step
+from rune_knobs.lib import Group, Knobs
+from rune_knobs.menu.mod import (
+    Hit, HIT_GROUP, MENU_CHOICE, MENU_CLOSED, MENU_GROUPS, group_hits,
+)
+from rune_knobs.state import change, close, close_menu, current, open_groups, pick, step, toggle_choice
 from rune_knobs.tree import (
-    Group as TreeGroup, Node, Plan, TreeState, DID_NOW, NODE_KNOB, rows, tree_key,
+    Group as TreeGroup, Node, Plan, TreeState, DID_NOW, KEY_DOWN, KEY_ENTER,
+    KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_TEXT, KEY_UP, NODE_KNOB, _key_kind, _text,
+    rows, tree_key,
 )
 
 
@@ -214,11 +220,20 @@ def knobs_tree_key(mut k: Knobs, groups: List[TreeGroup], plan: Plan, ev: KeyEve
             case Key.Right():
                 step(k, d, True, False)
                 return DID_NOW
+            case Key.Enter():
+                if not ev.mods.shift and len(d.labels) > 0:
+                    k.cursor = rs[here].i
+                    toggle_choice(k, groups[rs[here].g].name, d.name, d.choice_index(k.get(d)))
+                    return DID_NOW
             case Key.Text(t):
+                if t == " " and not ev.mods.shift and len(d.labels) > 0:
+                    k.cursor = rs[here].i
+                    toggle_choice(k, groups[rs[here].g].name, d.name, d.choice_index(k.get(d)))
+                    return DID_NOW
                 if t.byte_length() == 1 and t >= "1" and t <= "9" and len(d.labels) > 0:
                     var pick = Int(t.as_bytes()[0]) - 49
                     if pick < len(d.labels):
-                        change(k, d, Float32(pick))
+                        change(k, d, d.choice_value(pick))
                     return DID_NOW
             case _:
                 pass
@@ -227,5 +242,219 @@ def knobs_tree_key(mut k: Knobs, groups: List[TreeGroup], plan: Plan, ev: KeyEve
     return r
 
 
-# Deferred to step 129.68 (needs `rune::Tx`): `step_group`, `open_groups`, `open_choice`,
-# `panel_key`, `panel_key_with_focus`, `side_key_inner`.
+@fieldwise_init
+struct Outcome(Copyable):
+    """What a menu key did: `handled`, and the key to scroll into view (`""` for none)."""
+    var handled: Bool
+    var scroll_to: String
+
+
+def _tree_groups_of(groups: List[Group]) -> List[TreeGroup]:
+    """The tree's view of `groups`: the fields `group_hits` reads."""
+    var out = List[TreeGroup]()
+    for g in groups:
+        out.append(TreeGroup(g.name, g.under, g.knobs.copy()))
+    return out^
+
+
+def _no() -> Outcome:
+    return Outcome(False, "")
+
+
+def _yes(scroll: String) -> Outcome:
+    return Outcome(True, scroll)
+
+
+def _wrap(i: Int, step_by: Int, n: Int) -> Int:
+    return ((i + step_by) % n + n) % n
+
+
+def step_group(mut k: Knobs, groups: List[Group], back: Bool) -> Bool:
+    """Steps to the previous (`back`) or next group, wrapping. Exits region picking and closes any
+    open menu. False when there are no groups, or with one group that is already shown."""
+    if len(groups) == 0:
+        return False
+    if len(groups) == 1:
+        if k.picking or k.group != groups[0].name:
+            pick(k, groups[0].name)
+            return True
+        return False
+    var cur = 0
+    for i in range(len(groups)):
+        if groups[i].name == k.group:
+            cur = i
+            break
+    pick(k, groups[_wrap(cur, -1 if back else 1, len(groups))].name)
+    return True
+
+
+def prune_menu(mut k: Knobs, groups: List[Group], allow_groups: Bool):
+    """Closes an open menu whose trigger is not on show: the group picker when groups may not be
+    picked, a dropdown whose group is not current or whose knob has no choices. (The Rust
+    version also checks the knob is on the plan's rows; that needs the tree plan.)"""
+    if k.menu.kind == MENU_CLOSED:
+        return
+    if k.menu.kind == MENU_GROUPS:
+        if not (allow_groups and len(groups) > 1):
+            close_menu(k)
+        return
+    var ci = current(k, groups)
+    var ok = False
+    if ci >= 0 and groups[ci].name == k.menu.group:
+        for d in groups[ci].knobs:
+            if len(d.labels) > 0 and d.name == k.menu.knob:
+                ok = True
+    if not ok:
+        close_menu(k)
+
+
+def pick_hit(mut k: Knobs, groups: List[Group], hit: Hit) -> String:
+    """Picks a search hit: a group shows it, a knob also puts the keyboard on that knob. Closes the
+    menu. Returns the key to scroll to (`""` for a group)."""
+    if hit.kind == HIT_GROUP:
+        if hit.g < len(groups):
+            pick(k, groups[hit.g].name)
+        close_menu(k)
+        return ""
+    if hit.g < len(groups):
+        pick(k, groups[hit.g].name)
+        k.cursor = hit.i
+        k.has_at = True
+        k.at = Node.of_knob(hit.g, hit.i)
+        k.kbd = True
+    close_menu(k)
+    return "knobs-knob-" + String(hit.i)
+
+
+def menu_key(mut k: Knobs, groups: List[Group], ev: KeyEvent) -> Outcome:
+    """Keys while a popover menu is open. `handled` is false when no menu is open, or when the key
+    is not the menu's. IME composition does not apply: the picker's text is a plain `String` until
+    `rune::TextEdit` lands (step 129.68)."""
+    if ev.mods.cmd or ev.mods.alt or ev.mods.ctrl:
+        return _no()
+    var kk = _key_kind(ev.key)
+    var text = _text(ev.key)
+    if k.menu.kind == MENU_GROUPS:
+        if len(groups) <= 1:
+            close_menu(k)
+            return _no()
+        var hits = group_hits(_tree_groups_of(groups), k.menu.text)
+        var cur = k.menu.cursor
+        if kk == KEY_ESCAPE:
+            close_menu(k)
+            return _yes("")
+        if kk == KEY_ENTER:
+            var scroll = String("")
+            if len(hits) > 0:
+                scroll = pick_hit(k, groups, hits[min(cur, len(hits) - 1)].copy())
+            if len(hits) == 0:
+                close_menu(k)
+            return _yes(scroll)
+        if kk == KEY_UP or kk == KEY_DOWN:
+            if len(hits) == 0:
+                return _yes("")
+            var step_by = 1 if kk == KEY_DOWN else -1
+            var nxt = _wrap(min(cur, len(hits) - 1), step_by, len(hits))
+            k.menu.cursor = nxt
+            var g = hits[nxt].g
+            k.hover = groups[g].name
+            return _yes("knobs-group-hit-" + String(nxt))
+        return _no()
+    if k.menu.kind == MENU_CHOICE:
+        var ci = current(k, groups)
+        if ci < 0 or groups[ci].name != k.menu.group:
+            close_menu(k)
+            return _no()
+        var found = -1
+        for i in range(len(groups[ci].knobs)):
+            var kn = groups[ci].knobs[i].copy()
+            if len(kn.labels) > 0 and kn.name == k.menu.knob:
+                found = i
+                break
+        if found < 0:
+            close_menu(k)
+            return _no()
+        var d = groups[ci].knobs[found].copy()
+        var n = len(d.labels)
+        var cur = min(k.menu.cursor, n - 1)
+        if kk == KEY_ESCAPE:
+            close_menu(k)
+            return _yes("")
+        if (kk == KEY_UP or kk == KEY_DOWN) and n > 0:
+            var step_by = 1 if kk == KEY_DOWN else -1
+            var nxt = _wrap(cur, step_by, n)
+            k.menu.cursor = nxt
+            k.hot = d.name
+            k.hot_opt_knob = d.name
+            k.hot_opt_index = nxt
+            return _yes("knobs-opt-" + String(nxt))
+        if kk == KEY_ENTER or (kk == KEY_TEXT and text == " "):
+            change(k, d, d.choice_value(cur))
+            close_menu(k)
+            return _yes("")
+        if kk == KEY_TEXT and text.byte_length() == 1 and text >= "1" and text <= "9":
+            var pick_i = Int(text.as_bytes()[0]) - 49
+            if pick_i < n:
+                change(k, d, d.choice_value(pick_i))
+                close_menu(k)
+            return _yes("")
+        return _no()
+    return _no()
+
+
+def panel_key(mut k: Knobs, groups: List[Group], ev: KeyEvent) -> Bool:
+    """Keys for the panel while it has focus: ↑ ↓ pick a knob, ← → step it (⇧ for 10×), Enter or
+    Space opens a choice knob's dropdown, 1-9 pick an option of a choice knob, `/` opens the group
+    picker, Tab, ⇧Tab, `[` and `]` switch groups, and Esc closes an open menu or the panel. True if
+    taken. Uses the host's platform for the group-step chords; the layout-aware match waits for
+    the rune facade (step 129.68)."""
+    prune_menu(k, groups, len(groups) > 1)
+    var sb = group_step_chord(ev, KeyPlatform.current())
+    if len(groups) > 1 and not k.filtering and sb.__bool__():
+        return step_group(k, groups, sb.value())
+    if k.menu.kind != MENU_CLOSED:
+        return menu_key(k, groups, ev).handled
+    if ev.mods.cmd or ev.mods.alt or ev.mods.ctrl or k.filtering:
+        return False
+    var kk = _key_kind(ev.key)
+    var text = _text(ev.key)
+    if kk == KEY_ESCAPE:
+        close(k)
+        return True
+    if kk == KEY_TEXT and text == "/" and len(groups) > 1:
+        open_groups(k, groups)
+        return True
+    var gi = current(k, groups)
+    if gi < 0:
+        if len(groups) == 0:
+            return False
+        gi = 0
+    var n = len(groups[gi].knobs)
+    if (kk == KEY_UP or kk == KEY_DOWN) and n > 0:
+        k.cursor = _wrap(min(k.cursor, n - 1), 1 if kk == KEY_DOWN else -1, n)
+    elif (kk == KEY_LEFT or kk == KEY_RIGHT) and n > 0:
+        step(k, groups[gi].knobs[min(k.cursor, n - 1)].copy(), kk == KEY_RIGHT, ev.mods.shift)
+    elif kk == KEY_ENTER and not ev.mods.shift and n > 0:
+        var d = groups[gi].knobs[min(k.cursor, n - 1)].copy()
+        if len(d.labels) == 0:
+            return False
+        toggle_choice(k, groups[gi].name, d.name, d.choice_index(k.get(d)))
+    elif kk == KEY_TEXT and text == " " and not ev.mods.shift and n > 0:
+        var d = groups[gi].knobs[min(k.cursor, n - 1)].copy()
+        if len(d.labels) == 0:
+            return False
+        toggle_choice(k, groups[gi].name, d.name, d.choice_index(k.get(d)))
+    elif kk == KEY_TEXT and text.byte_length() == 1 and text >= "1" and text <= "9" and n > 0:
+        var d = groups[gi].knobs[min(k.cursor, n - 1)].copy()
+        if len(d.labels) == 0:
+            return False
+        var pick_i = Int(text.as_bytes()[0]) - 49
+        if pick_i < len(d.labels):
+            change(k, d, d.choice_value(pick_i))
+    elif kk == KEY_TAB or (kk == KEY_TEXT and (text == "[" or text == "]")):
+        var back = ev.mods.shift if kk == KEY_TAB else text == "["
+        _ = step_group(k, groups, back)
+    else:
+        return False
+    k.kbd = True
+    return True

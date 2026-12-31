@@ -9,13 +9,14 @@ from rune_knobs.tree import (
     HEAD_PAGE, HEAD_CAPTION, HEAD_BARE, NODE_PAGE, NODE_GROUP, NODE_KNOB,
 )
 from rune_core.keys import Key, KeyEvent, Mods, KeyPlatform
-from rune_knobs.lib import Knobs
-from rune_knobs.state import undo
+from rune_knobs.lib import Group, Knobs
+from rune_knobs.presets import code
+from rune_knobs.state import close_menu, open_choice, show, undo
 from rune_knobs.keys import (
-    knobs_tree_key, tree_view, step_group_index, move_index, tab_target, plain_escape,
+    knobs_tree_key, panel_key, tree_view, step_group_index, move_index, tab_target, plain_escape,
     keybind, prev_group_keybind, next_group_keybind, group_step_chord,
 )
-from rune_knobs.menu.mod import group_hits, resolve_return, Menu, HIT_GROUP, HIT_KNOB
+from rune_knobs.menu.mod import group_hits, resolve_return, Menu, HIT_GROUP, HIT_KNOB, MENU_CHOICE, MENU_CLOSED
 
 
 def _groups() -> List[TreeGroup]:
@@ -307,6 +308,82 @@ def test_group_steps_are_bracket_chords() raises:
 def test_keybind_constants_match_upstream_shapes() raises:
     assert_equal(prev_group_keybind().mac.key, 91)
     assert_equal(next_group_keybind().other.key, 93)
+
+
+def test_shifted_choice_presets_keys_menu_and_tree_use_min_offset() raises:
+    # tests.rs `shifted_choice_presets_keys_menu_and_tree_use_min_offset`: choices whose value
+    # range starts off zero, through the code view, the panel keys, the dropdown and the tree.
+    var neg = Knob.choice("Neg", ["low", "mid", "high"], 0)
+    neg.min = -2.0
+    neg.max = 0.0
+    neg.default = -1.0
+    var pos = Knob.choice("Pos", ["alpha", "beta", "gamma"], 0)
+    pos.min = 5.0
+    pos.max = 7.0
+    pos.default = 6.0
+    var knobs = List[Knob]()
+    knobs.append(neg.copy())
+    knobs.append(pos.copy())
+    var gs = List[Group]()
+    gs.append(Group.new("Offset", "off", knobs.copy()))
+    var tg = List[TreeGroup]()
+    tg.append(TreeGroup("Offset", "", knobs.copy()))
+    var k = Knobs.default()
+    show(k)
+
+    assert_equal(code(k, gs[0]), "Neg = -1 (mid)\nPos = 6 (beta)")
+    k.set(neg, -2.0)
+    k.set(pos, 7.0)
+    assert_equal(code(k, gs[0]), "Neg = -2 (low)\nPos = 7 (gamma)")
+
+    assert_true(open_choice(k, gs, "Pos"))
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 2)
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Enter())))
+    assert_true(not k.menu.is_open())
+    assert_equal(k.get(pos), 7.0)
+
+    assert_true(open_choice(k, gs, "Pos"))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Down())))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Text(" "))))
+    assert_equal(k.get(pos), 5.0)
+
+    assert_true(open_choice(k, gs, "Pos"))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Text("2"))))
+    assert_equal(k.get(pos), 6.0)
+
+    assert_true(open_choice(k, gs, "Neg"))
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 0)
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Down())))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Enter())))
+    assert_equal(k.get(neg), -1.0)
+
+    k.cursor = 0
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Enter())))
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 1)
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Escape())))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Text(" "))))
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 1)
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Escape())))
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Text("3"))))
+    assert_equal(k.get(neg), 0.0)
+
+    k.cursor = 1
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Text("1"))))
+    assert_equal(k.get(pos), 5.0)
+
+    k.set_folded("Offset", False)
+    var seen = List[Int]()
+    var p = plan(tree_view(k), tg, seen)
+    k.has_at = True
+    k.at = Node.of_knob(0, 0)
+    assert_equal(knobs_tree_key(k, tg, p, KeyEvent.from_key(Key.Enter())), DID_NOW)
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 2)
+    close_menu(k)
+    assert_equal(knobs_tree_key(k, tg, p, KeyEvent.from_key(Key.Text(" "))), DID_NOW)
+    assert_true(k.menu.kind == MENU_CHOICE and k.menu.cursor == 2)
+    close_menu(k)
+    assert_equal(knobs_tree_key(k, tg, p, KeyEvent.from_key(Key.Text("1"))), DID_NOW)
+    assert_equal(k.get(neg), -2.0)
 
 
 def main() raises:
