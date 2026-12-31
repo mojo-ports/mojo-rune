@@ -5,8 +5,9 @@
 Ported: the index maths (group cycle, the row walk of ↑ ↓ and Tab, the Tabs page cycle), the
 character chords with their platform keybinds (`⌃⌥⌘K`, `⌃⌥[`, `⌃⌥]`, matched without `rune::Tx`),
 and `plain_escape`. The menu keys (`menu_key`, `pick_hit`, `prune_menu`), `step_group` and
-`panel_key` are ported without `rune::Tx` and without IME composition. The layout-aware chord
-match and the key entry points that take `rune::Tx` wait for the rune facade (step 129.68)."""
+`panel_key` are ported without `rune::Tx`; `menu_key` honours IME composition in the group
+picker. The layout-aware chord match and the key entry points that take `rune::Tx` wait for the
+rune facade (step 129.68)."""
 
 from rune_core.keys import (
     ALT, CTRL, PRIMARY, SHIFT, Key, KeyEvent, KeyPlatform, ascii_lower, fold, held, single_char,
@@ -15,7 +16,9 @@ from rune_knobs.lib import Group, Knobs
 from rune_knobs.menu.mod import (
     Hit, HIT_GROUP, MENU_CHOICE, MENU_CLOSED, MENU_GROUPS, group_hits,
 )
-from rune_knobs.state import change, close, close_menu, current, open_groups, pick, step, toggle_choice
+from rune_knobs.state import (
+    change, close, close_menu, current, is_composing, open_groups, pick, step, toggle_choice,
+)
 from rune_knobs.tree import (
     Group as TreeGroup, Node, Plan, TreeState, DID_NOW, KEY_DOWN, KEY_ENTER,
     KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_TAB, KEY_TEXT, KEY_UP, NODE_KNOB, _key_kind, _text,
@@ -328,17 +331,19 @@ def pick_hit(mut k: Knobs, groups: List[Group], hit: Hit) -> String:
 
 def menu_key(mut k: Knobs, groups: List[Group], ev: KeyEvent) -> Outcome:
     """Keys while a popover menu is open. `handled` is false when no menu is open, or when the key
-    is not the menu's. IME composition does not apply: the picker's text is a plain `String` until
-    `rune::TextEdit` lands (step 129.68)."""
+    is not the menu's. While the group picker has an IME composition in progress, every key passes
+    through (`handled` false) so the input method keeps Up, Down, Enter and Escape."""
     if ev.mods.cmd or ev.mods.alt or ev.mods.ctrl:
         return _no()
     var kk = _key_kind(ev.key)
     var text = _text(ev.key)
     if k.menu.kind == MENU_GROUPS:
+        if is_composing(k):
+            return _no()
         if len(groups) <= 1:
             close_menu(k)
             return _no()
-        var hits = group_hits(_tree_groups_of(groups), k.menu.text)
+        var hits = group_hits(_tree_groups_of(groups), k.group_edit.text)
         var cur = k.menu.cursor
         if kk == KEY_ESCAPE:
             close_menu(k)

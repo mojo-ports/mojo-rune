@@ -14,7 +14,7 @@ from std.time import perf_counter_ns
 
 from rune_knobs.knob import Knob
 from rune_knobs.lib import DEFAULT, Group, Knobs, same_values
-from rune_knobs.menu.mod import Menu, MENU_CHOICE, MENU_GROUPS, group_hits, resolve_return
+from rune_knobs.menu.mod import Menu, MENU_CHOICE, MENU_CLOSED, MENU_GROUPS, group_hits, resolve_return
 from rune_knobs.tree import Group as TreeGroup, knob_title
 from rune_knobs.presets import drifted
 
@@ -82,11 +82,53 @@ def filter(mut k: Knobs, query: String):
 
 
 def close_menu(mut k: Knobs):
-    """The menu's Close event: the popover shuts and the hover outlines go."""
+    """The menu's Close event: the popover shuts, its composition is dropped, and the hover
+    outlines go."""
     k.menu = Menu.closed()
+    k.group_edit.cancel_composition()
     k.hover = ""
     k.hot_opt_knob = ""
     k.hot_opt_index = -1
+
+
+def menu_open(k: Knobs) -> Bool:
+    """Any popover menu is open."""
+    return k.menu.kind != MENU_CLOSED
+
+
+def groups_open(k: Knobs) -> Bool:
+    """The searchable group picker is open."""
+    return k.menu.kind == MENU_GROUPS
+
+
+def is_composing(k: Knobs) -> Bool:
+    """The group picker's text has an IME composition in progress. While it does, the menu keys
+    pass through to the input method."""
+    return Bool(k.group_edit.composition)
+
+
+def group_ime_preedit(mut k: Knobs, text: String, cursor: Optional[Tuple[Int, Int]]):
+    """An IME preedit event for the group picker's text field (`group_edit_mut().ime(...)`)."""
+    k.group_edit.ime_preedit(text, cursor)
+
+
+def group_ime_commit(mut k: Knobs, text: String):
+    """An IME commit for the group picker's text field."""
+    k.group_edit.ime_commit(text)
+
+
+def query_edited(mut k: Knobs, groups: List[Group]):
+    """The menu's QueryEdited event: the picker's text changed, so the highlight goes back to
+    the first hit (none when the text is blank)."""
+    if k.menu.kind != MENU_GROUPS:
+        return
+    k.menu.cursor = 0
+    var q = String(k.group_edit.text.strip())
+    k.hover = ""
+    if q.byte_length() > 0:
+        var hits = group_hits(_tree_groups(groups), q)
+        if len(hits) > 0:
+            k.hover = groups[hits[0].g].name
 
 
 def _tree_groups(groups: List[Group]) -> List[TreeGroup]:
@@ -115,7 +157,8 @@ def toggle_groups(mut k: Knobs, groups: List[Group], current: String, return_to:
     k.hover = ""
     k.hot_opt_knob = ""
     k.hot_opt_index = -1
-    k.menu = Menu(MENU_GROUPS, "", cursor, rt, "", "")
+    k.group_edit.replace_text("")
+    k.menu = Menu(MENU_GROUPS, cursor, rt, "", "")
 
 
 def open_groups_with(mut k: Knobs, groups: List[Group], query: String):
@@ -131,7 +174,8 @@ def open_groups_with(mut k: Knobs, groups: List[Group], query: String):
     k.hover = ""
     if query.strip().byte_length() > 0 and len(hits) > 0:
         k.hover = groups[hits[0].g].name
-    k.menu = Menu(MENU_GROUPS, query, 0, rt, "", "")
+    k.group_edit.replace_text(query)
+    k.menu = Menu(MENU_GROUPS, 0, rt, "", "")
 
 
 def toggle_choice(mut k: Knobs, group: String, knob: String, current: Int):
@@ -150,7 +194,7 @@ def toggle_choice(mut k: Knobs, group: String, knob: String, current: Int):
     k.hot = knob
     k.hot_opt_knob = knob
     k.hot_opt_index = current
-    k.menu = Menu(MENU_CHOICE, "", current, "", group, knob)
+    k.menu = Menu(MENU_CHOICE, current, "", group, knob)
 
 
 def open_groups(mut k: Knobs, groups: List[Group]):

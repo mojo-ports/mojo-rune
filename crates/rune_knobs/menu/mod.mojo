@@ -3,10 +3,10 @@
 """Popover state for the panel's searchable group picker and multi-choice dropdown.
 
 Ported here: the `Menu` shape, the `Hit` list the picker shows (`group_hits`), the anchor key
-of a choice row, and the return-focus rule. The group picker's text field is a plain `String`
-until the rune facade's `rune::TextEdit` lands (step 129.68); `Knobs::step_menu`, `menu_key`,
-`handle_menu_key`, `pick_hit`, `prune_menu` and the view are deferred (they need `Knobs`,
-`rune::Tx` and `rune::KeyEvent`)."""
+of a choice row, and the return-focus rule. The group picker's text is `Knobs.group_edit` (a
+`rune_edit` `TextEdit`), not a field of `Menu`. `step_menu` (in `state.mojo`), `menu_key` and
+`pick_hit` (in `keys.mojo`) are ported; `handle_menu_key` and the view are deferred (they need
+`rune::Tx`, step 129.68)."""
 
 from rune_knobs.tree import Group, query_words, contains_icase, knob_title, knob_describe
 
@@ -20,10 +20,10 @@ comptime HIT_KNOB: Int = 1
 
 @fieldwise_init
 struct Menu(Copyable):
-    """Exclusive popover state. `kind` picks which fields are valid: `text` and `return_to`
-    for the group picker (`MENU_GROUPS`), `group` and `knob` for a dropdown (`MENU_CHOICE`)."""
+    """Exclusive popover state. `kind` picks which fields are valid: `return_to` for the group
+    picker (`MENU_GROUPS`, whose query text is `Knobs.group_edit`), `group` and `knob` for a
+    dropdown (`MENU_CHOICE`)."""
     var kind: Int
-    var text: String
     var cursor: Int
     var return_to: String
     var group: String
@@ -31,7 +31,7 @@ struct Menu(Copyable):
 
     @staticmethod
     def closed() -> Menu:
-        return Menu(MENU_CLOSED, "", 0, "", "", "")
+        return Menu(MENU_CLOSED, 0, "", "", "")
 
     def is_open(self) -> Bool:
         return self.kind != MENU_CLOSED
@@ -108,5 +108,6 @@ def resolve_return(prev: Menu, focused: String) -> String:
     return "knobs-panel"
 
 
-# Deferred (steps 150.5, 150.6 and 129.68): `Knobs::step_menu` (all five events), `menu_key`,
-# `handle_menu_key`, `pick_hit`, `prune_menu`, `group_edit_mut`, and the `view` submodule.
+# Deferred (steps 150.5, 150.6 and 129.68): `handle_menu_key` (needs `rune::Tx`) and the `view`
+# submodule. `step_menu`, `menu_key`, `pick_hit` and `prune_menu` live in `state.mojo` and
+# `keys.mojo`; `group_edit_mut` is `Knobs.group_edit`.

@@ -15,16 +15,14 @@
 #   clamp_and_random_stay_finite_for_infinite_and_full_f32_bounds,
 #   group_step_keybinds_use_ctrl_alt_on_mac_and_ctrl_alt_shift_elsewhere (match checks only),
 #   keybind_uses_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhere (match checks only).
-# 2 marked, not ported (the key toggle and Esc steps need Knobs menu state, step 150.2; the
-# menu and shifted choice tests need the menu and tree keys, step 150.2, and the rune facade,
-# step 129.68):
-#   menu_key_guards_ime_composition_and_prunes_unmounted_menus (rune::Ime, rune::KeyEvent)
-#   shifted_choice_presets_keys_menu_and_tree_use_min_offset (menu and tree keys)
+# menu_key_guards_ime_composition_and_prunes_unmounted_menus is ported below (IME composition in
+# the group picker's `Knobs.group_edit`, a rune_edit TextEdit). The shifted choice test lives in
+# test_tree.mojo.
 # Upstream icons.rs, lib.rs and drag.rs have no tests of their own; the checks below for them
 # are local sanity checks.
 from std.math import inf, nan, isfinite, floor
 from std.utils.numerics import max_finite
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_knobs.drag import (
     Bounds,
     DownEvent,
@@ -43,10 +41,14 @@ from rune_knobs.icons import CHECK, UNDO
 from rune_knobs.lib import DEFAULT, DEFAULT_LABEL, SIDE_W, SIDE_MIN, SIDE_MAX, Group, Knobs, NamedValue, Preset, same_values
 from rune_knobs.knob import Knob
 from rune_knobs.presets import apply, reset, active, drifted, save, code
-from rune_knobs.state import random, change, undo, redo, keep, keep_some, revert, step
+from rune_knobs.state import (
+    random, change, undo, redo, keep, keep_some, revert, step, show, open_groups, open_choice,
+    set_query, filter, stop_filter, menu_open, groups_open, is_composing, group_ime_preedit,
+    group_ime_commit, query_edited,
+)
 from rune_knobs.style import Style
 from rune_core.keys import Key, KeyEvent, KeyPlatform, Mods
-from rune_knobs.keys import keybind, prev_group_keybind, next_group_keybind
+from rune_knobs.keys import keybind, prev_group_keybind, next_group_keybind, menu_key, panel_key
 
 
 def _no_bounds() -> Bounds:
@@ -527,6 +529,59 @@ def test_keybind_chords_match_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhe
     assert_true(kb.matches_on(win_chord, KeyPlatform.Linux))
     assert_true(not kb.matches_on(altgr_k, KeyPlatform.Windows))
     assert_true(not kb.matches_on(altgr_k, KeyPlatform.Linux))
+
+
+def test_menu_key_guards_ime_composition_and_prunes_unmounted_menus() raises:
+    var d2 = _knob("Pad", 0.0, 20.0, 4.0, 1.0)
+    var g2_knobs = List[Knob]()
+    g2_knobs.append(d2.copy())
+    var gs = List[Group]()
+    gs.append(_group())
+    gs.append(Group.new("Second", "g2", g2_knobs^))
+    var k = Knobs.default()
+    show(k)
+    open_groups(k, gs)
+    assert_true(groups_open(k))
+
+    # Active IME composition owns Up, Down, Enter and Escape.
+    group_ime_preedit(k, "se", Optional[Tuple[Int, Int]]((0, 2)))
+    assert_true(is_composing(k))
+    var keys = List[Key]()
+    keys.append(Key.Down())
+    keys.append(Key.Up())
+    keys.append(Key.Enter())
+    keys.append(Key.Escape())
+    for i in range(len(keys)):
+        assert_false(menu_key(k, gs, KeyEvent.from_key(keys[i].copy())).handled)
+    assert_true(groups_open(k))
+    assert_equal(k.group, "")
+
+    # Once composition commits, menu navigation and Enter work again.
+    group_ime_commit(k, "second")
+    assert_false(is_composing(k))
+    query_edited(k, gs)
+    assert_true(menu_key(k, gs, KeyEvent.from_key(Key.Enter())).handled)
+    assert_false(menu_open(k))
+    assert_equal(k.group, "Second")
+
+    # Filtering and query updates close any open menu.
+    assert_true(open_choice(k, gs, "C"))
+    assert_true(k.menu.choice_open("G", "C"))
+    set_query(k, "pad")
+    assert_false(menu_open(k))
+
+    assert_true(open_choice(k, gs, "C"))
+    filter(k, "pad")
+    assert_false(menu_open(k))
+    stop_filter(k)
+    set_query(k, "")
+
+    # If the active group no longer matches the open dropdown, keys are not trapped in a stale menu.
+    assert_true(open_choice(k, gs, "C"))
+    k.group = "Second"
+    assert_true(panel_key(k, gs, KeyEvent.from_key(Key.Right())))
+    assert_false(menu_open(k))
+    assert_equal(k.get(d2), 5.0)
 
 
 def main() raises:
