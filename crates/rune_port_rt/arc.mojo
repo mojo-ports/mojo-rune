@@ -52,6 +52,10 @@ struct Arc[T: Copyable & Deinitable](Copyable, Movable):
     def strong_count(self) -> Int:
         return self._inner[].strong.load()
 
+    def ptr_eq(ref self, other: Self) -> Bool:
+        """Whether two strong handles point at the same allocation."""
+        return self._inner.ptr() == other._inner.ptr()
+
     def weak_count(self) -> Int:
         return Int(self._inner.count()) - self.strong_count()
 

@@ -5,7 +5,20 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 from rune_core.selector.inner import SelectorHandle, SelectorRuntime, new_selector
 from rune_core.tracked.mod import Tracked
-from rune_port_rt.dyn_fn import DynFn1Mut1Raises
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises, DynFn2Raises, RcDynFn2Raises
+
+
+@fieldwise_init
+struct OpaqueValue(Copyable):
+    var value: Int
+
+
+def _int_eq_fn() -> RcDynFn2Raises[Int, Int, Bool]:
+    def equal_int(a: Int, b: Int) -> Bool:
+        return a == b
+
+    var raw = DynFn2Raises[Int, Int, Bool](equal_int)
+    return RcDynFn2Raises[Int, Int, Bool](raw^)
 
 
 def test_nested_selector_pull_keeps_equal_output_parent_cached() raises:
@@ -20,7 +33,7 @@ def test_nested_selector_pull_keeps_equal_output_parent_cached() raises:
     var child = new_selector[Int](
         runtime,
         Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](child_compute^),
-        True,
+        Optional[RcDynFn2Raises[Int, Int, Bool]](_int_eq_fn()),
     )
     var child_for_parent = child.clone()
 
@@ -32,7 +45,7 @@ def test_nested_selector_pull_keeps_equal_output_parent_cached() raises:
     var parent = new_selector[Int](
         runtime,
         Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](parent_compute^),
-        True,
+        Optional[RcDynFn2Raises[Int, Int, Bool]](_int_eq_fn()),
     )
 
     var first = parent.read_computed(runtime)
@@ -71,7 +84,7 @@ def test_failed_compute_closes_scope_and_restores_computed_closure() raises:
     var selector = new_selector[Int](
         runtime,
         Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](compute^),
-        True,
+        Optional[RcDynFn2Raises[Int, Int, Bool]](_int_eq_fn()),
     )
 
     var failed = False
@@ -92,15 +105,31 @@ def test_failed_compute_closes_scope_and_restores_computed_closure() raises:
 
 def test_clear_empty_selector_keeps_empty_revision() raises:
     var runtime = SelectorRuntime()
-    var selector = new_selector[Int](runtime, None, True)
+    var selector = new_selector[Int](runtime, None, None)
     selector.clear(runtime)
     assert_equal(selector.strong.get().inner[].state_label(), "empty")
     assert_equal(selector.strong.get().inner[].output_rev, 0)
 
 
+def test_computed_without_equality_accepts_non_equatable_value() raises:
+    var runtime = SelectorRuntime()
+
+    def opaque(unit: NoneType, mut ctx: SelectorRuntime) -> OpaqueValue:
+        return OpaqueValue(23)
+
+    var compute = DynFn1Mut1Raises[NoneType, SelectorRuntime, OpaqueValue](opaque)
+    var selector = new_selector[OpaqueValue](
+        runtime,
+        Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, OpaqueValue]](compute^),
+        None,
+    )
+    var value = selector.read_computed(runtime)
+    assert_equal(value[0].get().value, 23)
+
+
 def test_explicit_release_bumps_runtime_epoch_once() raises:
     var runtime = SelectorRuntime()
-    var selector = new_selector[Int](runtime, None, True)
+    var selector = new_selector[Int](runtime, None, None)
     var before = runtime.current_epoch()
     selector.release(runtime)
     assert_true(runtime.is_released(selector.id()))
@@ -112,8 +141,8 @@ def test_explicit_release_bumps_runtime_epoch_once() raises:
 
 def test_cycle_error_restores_both_selector_states() raises:
     var runtime = SelectorRuntime()
-    var left = new_selector[Int](runtime, None, True)
-    var right = new_selector[Int](runtime, None, True)
+    var left = new_selector[Int](runtime, None, None)
+    var right = new_selector[Int](runtime, None, None)
     var left_ptr = Pointer(to=left)
     var right_ptr = Pointer(to=right)
 

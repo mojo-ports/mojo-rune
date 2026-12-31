@@ -4,7 +4,15 @@
 from rune_core.tracked.mod import Tracked
 from rune_core.selector.inner import SelectorRuntime
 from rune_core.selector.inner import SelectorInner
-from rune_port_rt.dyn_fn import DynFn1Mut1Raises
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises, DynFn2Raises, RcDynFn2Raises
+
+
+def int_eq_fn() -> RcDynFn2Raises[Int, Int, Bool]:
+    def equal_int(a: Int, b: Int) -> Bool:
+        return a == b
+
+    var raw = DynFn2Raises[Int, Int, Bool](equal_int)
+    return RcDynFn2Raises[Int, Int, Bool](raw^)
 
 
 def tf(b: Bool) -> String:
@@ -53,10 +61,10 @@ def main() raises:
     def half_a(unit: NoneType, mut s: SelectorRuntime) raises {var pa} -> Int:
         return pa[].get(s.tracked) // 10 + 7
 
-    var s1 = SelectorInner[Int](1, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](scale_a)), True)
-    var s2 = SelectorInner[Int](2, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), True)
-    var s3 = SelectorInner[Int](3, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), False)
-    var sa = SelectorInner[Int](4, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](), True)
+    var s1 = SelectorInner[Int](1, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](scale_a)), Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
+    var s2 = SelectorInner[Int](2, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
+    var s3 = SelectorInner[Int](3, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), None)
+    var sa = SelectorInner[Int](4, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](), None)
     var fa = DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](half_a)
 
     show_pull("s1 start", s1.validated_rev(st))
@@ -88,17 +96,17 @@ def main() raises:
     show_pull("s1 pull2", s1.validated_rev(st))
     r = s1.read_computed(st)
     show("s1 read5", s1, r[0].get(), r[1])
-    var q = sa.eval_adhoc(st, 1, fa, True)
+    var q = sa.eval_adhoc(st, 1, fa, Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
     show("sa key1", sa, q[0].get(), q[1])
-    q = sa.eval_adhoc(st, 2, fa, True)
+    q = sa.eval_adhoc(st, 2, fa, Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
     show("sa key2", sa, q[0].get(), q[1])
-    q = sa.eval_adhoc(st, 2, fa, True)
+    q = sa.eval_adhoc(st, 2, fa, Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
     show("sa key2 again", sa, q[0].get(), q[1])
     show_pull("sa pull", sa.validated_rev(st))
     a.touch(st.tracked)
     print("touch a")
     show_pull("sa pull2", sa.validated_rev(st))
-    q = sa.eval_adhoc(st, 2, fa, True)
+    q = sa.eval_adhoc(st, 2, fa, Optional[RcDynFn2Raises[Int, Int, Bool]](int_eq_fn()))
     show("sa key2 third", sa, q[0].get(), q[1])
     s1.clear(st)
     print("clear s1")

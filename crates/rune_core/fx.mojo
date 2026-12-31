@@ -12,6 +12,7 @@ Wrapping 64-bit arithmetic is written with UInt128 and truncation, because Mojo 
 """
 
 from std.bit import rotate_bits_left
+from std.hash import Hasher
 
 comptime FX_K: UInt64 = 0xF1357AEA2E62A9C5
 comptime FX_SEED1: UInt64 = 0x243F6A8885A308D3
@@ -86,7 +87,7 @@ def hash_bytes(bytes: List[UInt8]) -> UInt64:
     return multiply_mix(s0, s1) ^ UInt64(len)
 
 
-struct FxHasher(Copyable, ImplicitlyCopyable):
+struct FxHasher(Copyable, ImplicitlyCopyable, Hasher):
     """Fast non-cryptographic hasher for trusted internal keys (`FxHasher` in upstream)."""
 
     var hash: UInt64
@@ -126,6 +127,22 @@ struct FxHasher(Copyable, ImplicitlyCopyable):
     def write_bytes(mut self, bytes: List[UInt8]):
         """`Hasher::write` for a byte slice: one u64 of the byte hash."""
         self.write_u64(hash_bytes(bytes))
+
+    def write(mut self, bytes: List[UInt8]):
+        self.write_bytes(bytes)
+
+    def update(mut self, bytes: ImmSpan[UInt8, _]):
+        var owned = List[UInt8]()
+        for i in range(len(bytes)):
+            owned.append(bytes[i])
+        self.write(owned)
+
+    def _update_with_simd(mut self, value: SIMD[_, _]):
+        var encoded = value.as_bytes()
+        var owned = List[UInt8]()
+        for i in range(len(encoded)):
+            owned.append(encoded[i])
+        self.write(owned)
 
     def write_slice(mut self, bytes: List[UInt8]):
         """`Hash for [u8]`: length prefix, then the bytes."""

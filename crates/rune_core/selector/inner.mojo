@@ -17,13 +17,14 @@ same transitions with explicit state:
   inline/pull distinction while making TLS explicit.
 - Values are shared as Arc[T] (upstream Rc<T>); Arc is Copyable, so a cache hit hands out a second
   handle to the same allocation.
-- eq is Equatable on T plus a per-call flag (upstream passes an fn pointer).
+- Equality is an optional type-erased callback (upstream stores an optional function pointer); custom
+  comparators work for Copyable outputs without Equatable.
 - Epochs are (local, global) pairs from TrackedState. Single-threaded writes bump the local epoch
   only, as upstream does for a thread-exclusive cell.
 
 Not ported (named in State): cycle panics with the full chain and thread-local ACTIVE_STACK (thread
-rule). Mojo has no callback comparator type matching Rust's arbitrary fn(&T, &T) -> bool, so equality
-remains constrained to Equatable output types.
+rule). SelectorRuntime is explicitly single-threaded, and the Arc backend requires Copyable +
+Deinitable output values.
 """
 
 from std.collections import List
@@ -37,7 +38,11 @@ from rune_core.tracked.deps import (
 )
 from rune_core.tracked.mod import TrackedState, Reads
 from rune_port_rt.arc import Arc, Weak
-from rune_port_rt.dyn_fn import DynFn1Mut1Raises, DynFn2Mut1Raises
+from rune_port_rt.dyn_fn import (
+    DynFn1Mut1Raises,
+    DynFn2Mut1Raises,
+    RcDynFn2Raises,
+)
 
 
 struct PullDep(Movable):
@@ -251,11 +256,12 @@ struct Entry[T: Copyable & Deinitable](Movable):
         self.value = value^
 
 
-struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
+struct SelectorInner[T: Copyable & Deinitable](Movable):
     """Cached output plus the counters upstream reports (`SelectorMeta`, `EvalState`)."""
 
     var id: UInt64
-    var has_eq: Bool
+    var label: Optional[String]
+    var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]]
     var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]]
     var dirty: Bool
     var active: Bool
@@ -270,10 +276,12 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         out self,
         id: UInt64,
         var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]],
-        has_eq: Bool,
+        var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]],
+        var label: Optional[String] = None,
     ):
         self.id = id
-        self.has_eq = has_eq
+        self.label = label^
+        self.eq = eq^
         self.compute = compute^
         self.dirty = False
         self.active = False
@@ -313,7 +321,8 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
     def peek(self) -> Optional[Arc[Self.T]]:
         if not self.entry:
             return None
-        return Optional[Arc[Self.T]](copy=self.entry.value().value)
+        var value = Arc[Self.T](copy=self.entry.value().value)
+        return Optional[Arc[Self.T]](value^)
 
     def is_dirty(mut self, mut st: SelectorRuntime) raises -> Bool:
         var now = st.current_epoch()
@@ -401,7 +410,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         mut st: SelectorRuntime,
         key: UInt64,
         mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
-        eq: Bool,
+        var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]],
     ) raises -> Tuple[Arc[Self.T], Bool]:
         """Upstream `recompute_with_guard` and `run_recompute`: run `compute` under a read scope,
         compare with the previous value when `eq` applies, and commit the new entry.
@@ -411,7 +420,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         var prev_key_changed = False
         if had_prev:
             prev_key_changed = self.entry.value().key != key
-        var has_eq = eq and had_prev
+        var has_eq = Bool(eq) and had_prev
 
         # Clear `dirty` before running `compute` so an explicit invalidation requested during the
         # computation stays set for the next pull.
@@ -440,8 +449,17 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
             before = st.current_epoch()
             checked_eq = True
             var rec = st.pause()
-            same = self.entry.value().value.get() == pending
-            st.resume(rec)
+            var previous = self.entry.value().value.get()
+            try:
+                same = eq.value()(previous, pending)
+                st.resume(rec)
+            except e:
+                st.resume(rec)
+                var discarded = Reads()
+                var _ = st.finish_selector_reads(discarded)
+                self.dirty = self.dirty or was_dirty
+                self.active = False
+                raise e^
 
         var reads = Reads()
         var dependencies = st.finish_selector_reads(reads)
@@ -489,7 +507,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         mut st: SelectorRuntime,
         key: UInt64,
         mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
-        eq: Bool,
+        var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]],
     ) raises -> Tuple[Arc[Self.T], Bool]:
         """Upstream `eval_with`: serve the cache when it still holds, else recompute.
 
@@ -518,7 +536,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
                     var kept = self.entry.value().value.copy()
                     self.active = False
                     return (kept^, False)
-            return self._recompute(st, key, compute, eq)
+            return self._recompute(st, key, compute, eq^)
         except e:
             self.active = False
             self.dirty = self.dirty or was_dirty
@@ -559,10 +577,10 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         mut st: SelectorRuntime,
         key: UInt64,
         mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
-        eq: Bool,
+        var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]],
     ) raises -> Tuple[Arc[Self.T], Bool]:
         """Ad-hoc read with a caller-supplied closure (upstream `eval_with` from `get*`)."""
-        return self._eval_with(st, key, compute, eq)
+        return self._eval_with(st, key, compute, eq^)
 
     def read_computed(mut self, mut st: SelectorRuntime) raises -> Tuple[Arc[Self.T], Bool]:
         """Owned repeatable selector read (upstream `eval_computed`, key 0)."""
@@ -570,7 +588,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
             raise Error("Selector::read requires Selector::computed*")
         var f = self.compute.take()
         try:
-            var out = self._eval_with(st, 0, f, self.has_eq)
+            var out = self._eval_with(st, 0, f, self.eq.copy())
             self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
             return out^
         except e:
@@ -597,9 +615,9 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
                 return InlineRev.Rev(rev)
             if self.is_computed():
                 var f = self.compute.take()
-                var eq = self.has_eq
+                var eq = self.eq.copy()
                 try:
-                    var _out = self._recompute(st, 0, f, eq)
+                    var _out = self._recompute(st, 0, f, eq^)
                     self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
                     return InlineRev.Rev(self.output_rev)
                 except e:
@@ -625,14 +643,14 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
 
 
 @fieldwise_init
-struct SelectorToken[T: Copyable & Deinitable & Equatable](Copyable):
+struct SelectorToken[T: Copyable & Deinitable](Copyable):
     """Strong selector handle token. Pull callbacks keep only a weak token."""
 
     var id: UInt64
     var inner: ArcPointer[SelectorInner[Self.T]]
 
 
-struct SelectorHandle[T: Copyable & Deinitable & Equatable](Movable):
+struct SelectorHandle[T: Copyable & Deinitable](Movable):
     """Explicit-runtime owner handle used by the public Selector wrapper in 57.23."""
 
     var strong: Arc[SelectorToken[Self.T]]
@@ -648,6 +666,62 @@ struct SelectorHandle[T: Copyable & Deinitable & Equatable](Movable):
 
     def id(self) -> UInt64:
         return self.strong.get().id
+
+    def label(self) -> Optional[String]:
+        var token = self.strong.get()
+        if token.inner[].label:
+            return Optional[String](token.inner[].label.value().copy())
+        return None
+
+    def is_computed(self) -> Bool:
+        return Bool(self.strong.get().inner[].compute)
+
+    def revision(self) -> UInt64:
+        return self.strong.get().inner[].output_rev
+
+    def evaluations(self) -> UInt64:
+        return self.strong.get().inner[].evaluations
+
+    def validations(self) -> UInt64:
+        return self.strong.get().inner[].validations
+
+    def cutoffs(self) -> UInt64:
+        return self.strong.get().inner[].cutoffs
+
+    def dep_count(self) -> Int:
+        return self.strong.get().inner[].dep_count()
+
+    def peek(self) -> Optional[Arc[Self.T]]:
+        return self.strong.get().inner[].peek()
+
+    def is_dirty(mut self, mut runtime: SelectorRuntime) raises -> Bool:
+        var token = self.strong.get()
+        if runtime.is_selector_active(token.id):
+            raise Error("Selector cycle detected")
+        runtime.enter_selector(token.id)
+        try:
+            var dirty = token.inner[].is_dirty(runtime)
+            runtime.leave_selector()
+            return dirty
+        except e:
+            runtime.leave_selector()
+            raise e^
+
+    def revalidate(mut self, mut runtime: SelectorRuntime) raises -> Bool:
+        var token = self.strong.get()
+        if runtime.is_selector_active(token.id):
+            raise Error("Selector cycle detected")
+        runtime.enter_selector(token.id)
+        try:
+            var result = token.inner[].read_computed(runtime)
+            runtime.leave_selector()
+            return result[1]
+        except e:
+            runtime.leave_selector()
+            raise e^
+
+    def ptr_eq(ref self, other: Self) -> Bool:
+        return self.strong.ptr_eq(other.strong)
 
     def clone(mut self) -> SelectorHandle[Self.T]:
         return SelectorHandle[Self.T](
@@ -708,14 +782,14 @@ struct SelectorHandle[T: Copyable & Deinitable & Equatable](Movable):
         mut runtime: SelectorRuntime,
         key: UInt64,
         mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
-        eq: Bool,
+        var eq: Optional[RcDynFn2Raises[Self.T, Self.T, Bool]],
     ) raises -> Tuple[Arc[Self.T], Bool]:
         var token = self.strong.get()
         if runtime.is_selector_active(token.id):
             raise Error("Selector cycle detected")
         runtime.enter_selector(token.id)
         try:
-            var result = token.inner[].eval_adhoc(runtime, key, compute, eq)
+            var result = token.inner[].eval_adhoc(runtime, key, compute, eq^)
             runtime.leave_selector()
             runtime.record_dependency(self._make_dependency(token.id, token.inner[].output_rev))
             return result^
@@ -754,13 +828,16 @@ struct SelectorHandle[T: Copyable & Deinitable & Equatable](Movable):
             runtime.release_selector(self.id())
 
 
-def new_selector[T: Copyable & Deinitable & Equatable](
+def new_selector[T: Copyable & Deinitable](
     mut runtime: SelectorRuntime,
     var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, T]],
-    has_eq: Bool,
+    var eq: Optional[RcDynFn2Raises[T, T, Bool]],
+    var label: Optional[String] = None,
 ) -> SelectorHandle[T]:
     var id = runtime.allocate_selector_id()
-    var inner = ArcPointer[SelectorInner[T]](SelectorInner[T](id, compute^, has_eq))
+    var inner = ArcPointer[SelectorInner[T]](
+        SelectorInner[T](id, compute^, eq^, label^)
+    )
     var strong = Arc[SelectorToken[T]](SelectorToken[T](id, inner^))
     var weak = strong.downgrade()
     runtime.dep_store.register(id, 0)
