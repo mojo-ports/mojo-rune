@@ -30,8 +30,17 @@ in tests/test_tree_node_ref.mojo.
 """
 from std.collections import Optional
 
-from rune_a11y.model.mod import NodeId, TreeId
-from rune_a11y.model.props import children as node_children, role as node_role
+from rune_a11y.geometry import Affine, Rect
+from rune_a11y.model.mod import Node, NodeId, TreeId
+from rune_a11y.model.props import (
+    bounds as node_bounds,
+    children as node_children,
+    clips_children as node_clips_children,
+    is_hidden as node_is_hidden,
+    role as node_role,
+    transform as node_transform,
+    tree_id as node_tree_id,
+)
 from rune_a11y.roles import Role
 from rune_a11y.tree.store import A11yTree
 
@@ -106,6 +115,75 @@ struct NodeRef(Copyable, ImplicitlyCopyable, Movable):
             if pp[0].value == self.node_id.value and pp[1] == idx:
                 out.append(NodeRef(self.tree, cid, Optional[Tuple[NodeId, Int]]((self.node_id, idx))))
         return out^
+
+    def _node(self) -> Node:
+        return self.tree[].nodes.get(self.node_id.value).value().node.copy()
+
+    def is_focused(self) -> Bool:
+        """`NodeRef::is_focused`: the resolved focus (host focus applied) is this node."""
+        var f = self.tree[].resolved_focus_id()
+        if f:
+            return f.value().value == self.node_id.value
+        return False
+
+    def is_focused_in_tree(self) -> Bool:
+        """`NodeRef::is_focused_in_tree`: the resolved focus ignoring host focus is this node."""
+        var f = self.tree[].resolved_focus_id_ignoring_host()
+        if f:
+            return f.value().value == self.node_id.value
+        return False
+
+    def is_graft(self) -> Bool:
+        """`NodeRef::is_graft`: the node carries a tree id (it is the graft point of a subtree)."""
+        var t = node_tree_id(self._node())
+        if t:
+            return True
+        return False
+
+    def is_hidden(self) -> Bool:
+        """`NodeRef::is_hidden`: the node or any ancestor has the hidden flag."""
+        if node_is_hidden(self._node()):
+            return True
+        var cur = self.parent_ref()
+        while cur:
+            var p = cur.value()
+            if node_is_hidden(p._node()):
+                return True
+            cur = p.parent_ref()
+        return False
+
+    def clips_children(self) -> Bool:
+        return node_clips_children(self._node())
+
+    def raw_bounds(self) -> Optional[Rect]:
+        return node_bounds(self._node())
+
+    def direct_transform(self) -> Affine:
+        var t = node_transform(self._node())
+        if t:
+            return t.value()
+        return Affine.identity()
+
+    def transform(self) -> Affine:
+        """`NodeRef::transform`: the product of the node's transform and every ancestor's."""
+        var acc = self.direct_transform()
+        var cur = self.parent_ref()
+        while cur:
+            var p = cur.value()
+            acc = p.direct_transform() * acc
+            cur = p.parent_ref()
+        return acc
+
+    def bounding_box(self) -> Optional[Rect]:
+        """`NodeRef::bounding_box`: the raw bounds mapped through `transform()`, or None when the
+        node has no bounds or the result is not finite."""
+        var raw = self.raw_bounds()
+        if not raw:
+            return None
+        var r = self.transform().transform_rect_bbox(raw.value())
+        if not r.is_finite():
+            return None
+        return Optional[Rect](r)
 
 
 def _ptr(mut tree: A11yTree) -> Pointer[A11yTree, MutUntrackedOrigin]:
