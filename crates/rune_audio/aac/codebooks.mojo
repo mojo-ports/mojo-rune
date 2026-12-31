@@ -9,84 +9,28 @@ Table literals at the end are generated from codebooks.rs by a script.
 
 from rune_audio.aac.imdct import exp2_quarter_f32, pow43_f32
 from rune_audio.aac.bits import AacBitReader
-
-comptime NUM_CODEBOOKS: Int = 12
-comptime SCF_TREE_IDX: Int = 11
-comptime POW43_LEN: Int = 8192
-comptime ZERO_HCB: Int = 0
-comptime RESERVED_HCB: Int = 12
-comptime NOISE_HCB: Int = 13
-comptime INTENSITY_HCB2: Int = 14
-comptime INTENSITY_HCB: Int = 15
-
-
-@fieldwise_init
-struct SubbandInfo(Copyable, ImplicitlyCopyable):
-    var min_rate: Int
-    var long_tier: Int  # index into long band tables (see `swb_long`)
-    var short_tier: Int  # index into short band tables (see `swb_short`)
-    var tns_max_long: Int
-    var tns_max_short: Int
+from rune_audio.aac.shared_types_153_1 import (
+    Codebooks,
+    INTENSITY_HCB,
+    INTENSITY_HCB2,
+    NOISE_HCB,
+    NUM_CODEBOOKS,
+    POW43_LEN,
+    RESERVED_HCB,
+    SCF_TREE_IDX,
+    SubbandInfo,
+    ZERO_HCB,
+    decode_symbol,
+    dequant,
+    subband_info,
+    swb_long,
+    swb_short,
+)
 
 
 def sample_rates_table() -> List[Int]:
     return [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
 
-
-def _tiers() -> List[SubbandInfo]:
-    # (min_rate, long_tier, short_tier, tns_max_long, tns_max_short); tiers name the SWB tables.
-    var t = List[SubbandInfo]()
-    t.append(SubbandInfo(92017, 96, 64, 31, 9))
-    t.append(SubbandInfo(75132, 96, 64, 31, 9))
-    t.append(SubbandInfo(55426, 64, 64, 34, 10))
-    t.append(SubbandInfo(46009, 48, 48, 40, 14))
-    t.append(SubbandInfo(37566, 48, 48, 42, 14))
-    t.append(SubbandInfo(27713, 32, 48, 51, 14))
-    t.append(SubbandInfo(23004, 24, 24, 46, 14))
-    t.append(SubbandInfo(18783, 24, 24, 46, 14))
-    t.append(SubbandInfo(13856, 16, 16, 42, 14))
-    t.append(SubbandInfo(11502, 16, 16, 42, 14))
-    t.append(SubbandInfo(9391, 16, 16, 42, 14))
-    t.append(SubbandInfo(0, 8, 8, 39, 14))
-    return t^
-
-
-def subband_info(sample_rate: Int) -> SubbandInfo:
-    var tiers = _tiers()
-    for tier in tiers:
-        if sample_rate >= tier.min_rate:
-            return tier.copy()
-    return tiers[len(tiers) - 1].copy()
-
-
-def swb_long(tier: Int) -> List[Int]:
-    """Long scalefactor band boundaries for a tier name (96, 64, 48, 32, 24, 16, 8)."""
-    if tier == 96:
-        return swb_96k_long()
-    if tier == 64:
-        return swb_64k_long()
-    if tier == 48:
-        return swb_48k_long()
-    if tier == 32:
-        return swb_32k_long()
-    if tier == 24:
-        return swb_24k_long()
-    if tier == 16:
-        return swb_16k_long()
-    return swb_8k_long()
-
-
-def swb_short(tier: Int) -> List[Int]:
-    """Short scalefactor band boundaries for a tier name (64, 48, 24, 16, 8)."""
-    if tier == 64:
-        return swb_64k_short()
-    if tier == 48:
-        return swb_48k_short()
-    if tier == 24:
-        return swb_24k_short()
-    if tier == 16:
-        return swb_16k_short()
-    return swb_8k_short()
 
 
 def raw_table(idx: Int) -> List[Int]:
@@ -159,15 +103,6 @@ def _insert_tree(mut nodes: List[Int], mut count: Int, packed: List[Int]) raises
     return base
 
 
-@fieldwise_init
-struct Codebooks(Copyable):
-    var nodes: List[Int]  # 2 entries per node
-    var roots: List[Int]  # NUM_CODEBOOKS
-    var pow43: List[Float32]  # POW43_LEN
-    var normal_scf: List[Float32]  # 256
-    var intensity_scf: List[Float32]  # 256
-
-
 def build_codebooks() raises -> Codebooks:
     var nodes = List[Int]()
     var count = 0
@@ -184,30 +119,6 @@ def build_codebooks() raises -> Codebooks:
         normal_scf.append(exp2_quarter_f32(i - 156))
         intensity_scf.append(exp2_quarter_f32(155 - i))
     return Codebooks(nodes^, roots^, pow43^, normal_scf^, intensity_scf^)
-
-
-def decode_symbol(cb: Codebooks, tree_idx: Int, mut br: AacBitReader) raises -> Int:
-    var root = cb.roots[tree_idx]
-    var rel = 0
-    while True:
-        var bit = 1 if br.read_bit() else 0
-        var nxt = cb.nodes[(root + rel) * 2 + bit]
-        if nxt < 0:
-            return -nxt - 1
-        rel = nxt
-
-
-def dequant(cb: Codebooks, q: Int) -> Float32:
-    """`sign(q) * |q|^(4/3)`."""
-    if q == 0:
-        return 0.0
-    var mag = q if q >= 0 else -q
-    var val: Float32
-    if mag < len(cb.pow43):
-        val = cb.pow43[mag]
-    else:
-        val = pow43_f32(mag)
-    return -val if q < 0 else val
 
 
 def spec_cb_1() -> List[Int]:
@@ -402,98 +313,3 @@ def scf_cb() -> List[Int]:
         0x137fff3,
     ]
 
-def swb_96k_long() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 36,
-        40, 44, 48, 52, 56, 64, 72, 80, 88, 96,
-        108, 120, 132, 144, 156, 172, 188, 212, 240, 276,
-        320, 384, 448, 512, 576, 640, 704, 768, 832, 896,
-        960, 1024,
-    ]
-
-def swb_64k_long() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 36,
-        40, 44, 48, 52, 56, 64, 72, 80, 88, 100,
-        112, 124, 140, 156, 172, 192, 216, 240, 268, 304,
-        344, 384, 424, 464, 504, 544, 584, 624, 664, 704,
-        744, 784, 824, 864, 904, 944, 984, 1024,
-    ]
-
-def swb_64k_short() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 32, 40, 48,
-        64, 92, 128,
-    ]
-
-def swb_48k_long() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 36,
-        40, 48, 56, 64, 72, 80, 88, 96, 108, 120,
-        132, 144, 160, 176, 196, 216, 240, 264, 292, 320,
-        352, 384, 416, 448, 480, 512, 544, 576, 608, 640,
-        672, 704, 736, 768, 800, 832, 864, 896, 928, 1024,
-    ]
-
-def swb_48k_short() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 28, 36, 44, 56,
-        68, 80, 96, 112, 128,
-    ]
-
-def swb_32k_long() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 36,
-        40, 48, 56, 64, 72, 80, 88, 96, 108, 120,
-        132, 144, 160, 176, 196, 216, 240, 264, 292, 320,
-        352, 384, 416, 448, 480, 512, 544, 576, 608, 640,
-        672, 704, 736, 768, 800, 832, 864, 896, 928, 960,
-        992, 1024,
-    ]
-
-def swb_24k_long() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 36,
-        40, 44, 52, 60, 68, 76, 84, 92, 100, 108,
-        116, 124, 136, 148, 160, 172, 188, 204, 220, 240,
-        260, 284, 308, 336, 364, 396, 432, 468, 508, 552,
-        600, 652, 704, 768, 832, 896, 960, 1024,
-    ]
-
-def swb_24k_short() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 36, 44,
-        52, 64, 76, 92, 108, 128,
-    ]
-
-def swb_16k_long() -> List[Int]:
-    return [
-        0, 8, 16, 24, 32, 40, 48, 56, 64, 72,
-        80, 88, 100, 112, 124, 136, 148, 160, 172, 184,
-        196, 212, 228, 244, 260, 280, 300, 320, 344, 368,
-        396, 424, 456, 492, 532, 572, 616, 664, 716, 772,
-        832, 896, 960, 1024,
-    ]
-
-def swb_16k_short() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 32, 40,
-        48, 60, 72, 88, 108, 128,
-    ]
-
-def swb_8k_long() -> List[Int]:
-    return [
-        0, 12, 24, 36, 48, 60, 72, 84, 96, 108,
-        120, 132, 144, 156, 172, 188, 204, 220, 236, 252,
-        268, 288, 308, 328, 348, 372, 396, 420, 448, 476,
-        508, 544, 580, 620, 664, 712, 764, 820, 880, 944,
-        1024,
-    ]
-
-def swb_8k_short() -> List[Int]:
-    return [
-        0, 4, 8, 12, 16, 20, 24, 28, 36, 44,
-        52, 60, 72, 88, 108, 128,
-    ]
-
-# ---- generated tables (from aac/codebooks.rs literals) ----

@@ -27,6 +27,7 @@ from rune_audio.aac.ics import (
     IcsFrame,
     Lcg,
     apply_joint_stereo,
+    ics_frame_decode,
     skip_fill_element,
     tns_apply,
 )
@@ -186,7 +187,7 @@ struct DecoderCore(Copyable):
                 var coeffs = List[Float32]()
                 for _ in range(FRAME_SAMPLES):
                     coeffs.append(0.0)
-                ics.decode(br, self.codebooks[0], lcg, self.sb[0], False, coeffs)
+                ics_frame_decode(ics, br, self.codebooks[0], lcg, self.sb[0], False, coeffs)
                 self.ics[cur_ch] = ics^
                 for i in range(FRAME_SAMPLES):
                     self.scratch_coeffs[cur_ch * FRAME_SAMPLES + i] = coeffs[i]
@@ -225,8 +226,8 @@ struct DecoderCore(Copyable):
                 for _ in range(FRAME_SAMPLES):
                     coeffs0.append(0.0)
                     coeffs1.append(0.0)
-                ics0.decode(br, self.codebooks[0], lcg, self.sb[0], common_window, coeffs0)
-                ics1.decode(br, self.codebooks[0], lcg, self.sb[0], common_window, coeffs1)
+                ics_frame_decode(ics0, br, self.codebooks[0], lcg, self.sb[0], common_window, coeffs0)
+                ics_frame_decode(ics1, br, self.codebooks[0], lcg, self.sb[0], common_window, coeffs1)
                 if common_window:
                     apply_joint_stereo(ics0, ics1, self.sb[0], ms_mask_present, ms_used, coeffs0, coeffs1)
                 self.ics[cur_ch] = ics0^

@@ -16,7 +16,7 @@ from std.testing import TestSuite, assert_equal, assert_true, assert_false, asse
 from rune_audio.aac.bits import AacBitReader
 from rune_audio.aac.codebooks import build_codebooks, subband_info
 from rune_audio.aac.imdct import FRAME_SAMPLES
-from rune_audio.aac.ics import IcsFrame, IcsInfo, Lcg, Tns, decode_noise, read_escape, skip_fill_element, tns_read
+from rune_audio.aac.ics import IcsFrame, IcsInfo, Lcg, Tns, ics_frame_decode, decode_noise, read_escape, skip_fill_element, tns_read
 
 
 struct MsbWriter(Copyable):
@@ -184,7 +184,7 @@ def test_zero_section_frame_decodes_to_silence() raises:
     for _ in range(FRAME_SAMPLES):
         coeffs.append(1.0)
     var frame = IcsFrame()
-    frame.decode(br, cb, lcg, subband_info(44100), False, coeffs)
+    ics_frame_decode(frame, br, cb, lcg, subband_info(44100), False, coeffs)
     assert_equal(frame.info.max_sfb, 0)
     assert_false(frame.has_tns)
     for i in range(FRAME_SAMPLES):
