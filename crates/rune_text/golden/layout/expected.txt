@@ -1,0 +1,3 @@
+modules|box_decos,cache,columns,cursor,decorations,hash,id,indent,inline_fit,justify,line_break,line_metrics,ltr_units,mono_cells,pill_chips,pretty,rich,run,shape,shape_styles,shaper_gauge,span,symbol_spacing,tabular,underline
+test_modules|analysis_ascii_tests,inline_box_tests,justify_tests,line_height_mode_tests,mono_features_tests,shaper_tests,span_style_tests,trak_span_spacing_tests
+exports|cache,fast,prob_ring,slru,case,span_map|1|1|1|1|1|1|1
