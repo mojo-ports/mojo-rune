@@ -1,9 +1,10 @@
 # Golden driver: prints the same lines as golden/selector_inner/main.rs (Rust SelectorInner
 # reference) for diffing. Ported from Rune (https://github.com/anomalyco/rune),
 # crates/rune-core/src/selector/inner.rs (golden). Copyright (c) 2026 Anomaly, MIT License.
-from rune_core.tracked.mod import TrackedState, Tracked
+from rune_core.tracked.mod import Tracked
+from rune_core.selector.inner import SelectorRuntime
 from rune_core.selector.inner import SelectorInner
-from rune_port_rt.dyn_fn import DynFnMut1
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises
 
 
 def tf(b: Bool) -> String:
@@ -38,25 +39,25 @@ def show_pull(label: String, pulled: Optional[UInt64]):
 
 
 def main() raises:
-    var st = TrackedState()
-    var a = Tracked[Int](1, st)
+    var st = SelectorRuntime()
+    var a = Tracked[Int](1, st.tracked)
     var pa = Pointer(to=a)
 
-    def scale_a(mut s: TrackedState) {var pa} -> Int:
-        return pa[].get(s) * 10
+    def scale_a(unit: NoneType, mut s: SelectorRuntime) raises {var pa} -> Int:
+        return pa[].get(s.tracked) * 10
 
-    def const_a(mut s: TrackedState) {var pa} -> Int:
-        _ = pa[].get(s)
+    def const_a(unit: NoneType, mut s: SelectorRuntime) raises {var pa} -> Int:
+        _ = pa[].get(s.tracked)
         return 5
 
-    def half_a(mut s: TrackedState) {var pa} -> Int:
-        return pa[].get(s) // 10 + 7
+    def half_a(unit: NoneType, mut s: SelectorRuntime) raises {var pa} -> Int:
+        return pa[].get(s.tracked) // 10 + 7
 
-    var s1 = SelectorInner[Int](1, Optional[DynFnMut1[TrackedState, Int]](DynFnMut1[TrackedState, Int](scale_a)), True)
-    var s2 = SelectorInner[Int](2, Optional[DynFnMut1[TrackedState, Int]](DynFnMut1[TrackedState, Int](const_a)), True)
-    var s3 = SelectorInner[Int](3, Optional[DynFnMut1[TrackedState, Int]](DynFnMut1[TrackedState, Int](const_a)), False)
-    var sa = SelectorInner[Int](4, Optional[DynFnMut1[TrackedState, Int]](), True)
-    var fa = DynFnMut1[TrackedState, Int](half_a)
+    var s1 = SelectorInner[Int](1, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](scale_a)), True)
+    var s2 = SelectorInner[Int](2, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), True)
+    var s3 = SelectorInner[Int](3, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](const_a)), False)
+    var sa = SelectorInner[Int](4, Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Int]](), True)
+    var fa = DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](half_a)
 
     show_pull("s1 start", s1.validated_rev(st))
     var r = s1.read_computed(st)
@@ -64,19 +65,19 @@ def main() raises:
     r = s1.read_computed(st)
     show("s1 read2", s1, r[0].get(), r[1])
     show_pull("s1 pull", s1.validated_rev(st))
-    var b = a.set(2, st)
+    var b = a.set(2, st.tracked)
     print("set a=2 bumped=" + tf(b))
     r = s1.read_computed(st)
     show("s1 read3", s1, r[0].get(), r[1])
-    b = a.set(2, st)
+    b = a.set(2, st.tracked)
     print("set a=2 bumped=" + tf(b))
     r = s1.read_computed(st)
     show("s1 read4", s1, r[0].get(), r[1])
-    a.touch(st)
+    a.touch(st.tracked)
     print("touch a")
     r = s2.read_computed(st)
     show("s2 read1", s2, r[0].get(), r[1])
-    a.touch(st)
+    a.touch(st.tracked)
     print("touch a")
     r = s2.read_computed(st)
     show("s2 read2", s2, r[0].get(), r[1])
@@ -94,7 +95,7 @@ def main() raises:
     q = sa.eval_adhoc(st, 2, fa, True)
     show("sa key2 again", sa, q[0].get(), q[1])
     show_pull("sa pull", sa.validated_rev(st))
-    a.touch(st)
+    a.touch(st.tracked)
     print("touch a")
     show_pull("sa pull2", sa.validated_rev(st))
     q = sa.eval_adhoc(st, 2, fa, True)
@@ -106,7 +107,7 @@ def main() raises:
     show("s1 read6", s1, r[0].get(), r[1])
     r = s3.read_computed(st)
     show("s3 read1", s3, r[0].get(), r[1])
-    a.touch(st)
+    a.touch(st.tracked)
     print("touch a")
     r = s3.read_computed(st)
     show("s3 read2", s3, r[0].get(), r[1])

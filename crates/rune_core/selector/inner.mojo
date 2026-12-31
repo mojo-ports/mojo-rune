@@ -2,32 +2,228 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Evaluation state machine and validation for one cached selector value (single-threaded port).
 
-Upstream's `SelectorInner<T>` keeps `EvalState` in a `RefCell`, runs user closures unborrowed,
-pushes a thread-local `ACTIVE_STACK` for cycle messages and unwinds through `ActiveGuard`. This
-port keeps the same transitions with explicit state:
+Upstream's SelectorInner<T> keeps EvalState in a RefCell, runs user closures unborrowed, pushes a
+thread-local ACTIVE_STACK for cycle messages and unwinds through ActiveGuard. This port keeps the
+same transitions with explicit state:
 
-- `active` marks `EvalState::Active`; re-entry raises ("Selector cycle detected"). The chain text
-  of upstream's `ACTIVE_STACK` is not kept (a raised error, not a panic message).
-- `entry` is `EvalState::Valid`; `entry` empty and `active` false is `EvalState::Empty`.
-- `ActiveGuard` is not needed: nothing unwinds here (compute and eq do not raise).
-- The compute closure takes the `TrackedState` (upstream reads thread-locals): a `DynFnMut1`.
-- Values are shared as `Arc[T]` (upstream `Rc<T>`); `Arc` is `Copyable`, so a cache hit hands out
-  a second handle to the same allocation.
-- Reads are keys only: `Reads.deps` (pull-validated selector edges) is not ported here. Those edges
-  need the `DepStore` that the Selector owner (57.23) keeps, so the inline `try_validated_rev_inline`
-  is left to that part. With no edges the upstream dependency loop is empty, so the keys-only path
-  matches upstream exactly.
-- `eq` is `Equatable` on `T` plus a per-call flag (upstream passes an `fn` pointer).
-- Epochs are `(local, global)` pairs from `TrackedState`. Single-threaded writes bump the local
-  epoch only, as upstream does for a thread-exclusive cell.
+- active marks EvalState::Active; re-entry raises ("Selector cycle detected"). The chain text of
+  upstream's ACTIVE_STACK is not kept (a raised error, not a panic message).
+- entry is EvalState::Valid; entry empty and active false is EvalState::Empty.
+- A try/except path restores the prior entry and closes explicit read frames when a compute raises,
+  matching the state restoration provided by upstream ActiveGuard.
+- The compute closure takes SelectorRuntime (upstream reads thread-locals): a dynamic call.
+- SelectorRuntime owns selector read frames alongside tracked key frames. Each captured edge stores
+  the 57.21 id/revision record and an erased weak validation hook; this keeps dynamic edges and the
+  inline/pull distinction while making TLS explicit.
+- Values are shared as Arc[T] (upstream Rc<T>); Arc is Copyable, so a cache hit hands out a second
+  handle to the same allocation.
+- eq is Equatable on T plus a per-call flag (upstream passes an fn pointer).
+- Epochs are (local, global) pairs from TrackedState. Single-threaded writes bump the local epoch
+  only, as upstream does for a thread-exclusive cell.
 
-Not ported (named in State): cycle panics with the full chain, the `ActiveGuard` unwind restore,
-the dependency-edge validation, and thread-local `ACTIVE_STACK` (thread rule).
+Not ported (named in State): cycle panics with the full chain and thread-local ACTIVE_STACK (thread
+rule). Mojo has no callback comparator type matching Rust's arbitrary fn(&T, &T) -> bool, so equality
+remains constrained to Equatable output types.
 """
 
+from std.collections import List
+from std.memory import ArcPointer
+from rune_core.tracked.deps import (
+    DepStore,
+    MAX_INLINE_DEPTH,
+    InlineHold,
+    InlineRev,
+    RecordedDep,
+)
 from rune_core.tracked.mod import TrackedState, Reads
-from rune_port_rt.arc import Arc
-from rune_port_rt.dyn_fn import DynFnMut1
+from rune_port_rt.arc import Arc, Weak
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises, DynFn2Mut1Raises
+
+
+struct PullDep(Movable):
+    """A weak selector edge: the 57.21 id/revision record plus a caller-owned pull hook.
+
+    The hook is erased and captures a weak selector handle in 57.23. It can ask the live child
+    to validate its own tracked reads before returning its revision. A dead handle returns Empty.
+    """
+
+    var snapshot: RecordedDep
+    var validate: DynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev]
+
+    def __init__(
+        out self,
+        snapshot: RecordedDep,
+        var validate: DynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev],
+    ):
+        self.snapshot = snapshot
+        self.validate = validate^
+
+    def id(self) -> UInt64:
+        return self.snapshot.id()
+
+    def revision(self) -> UInt64:
+        return self.snapshot.rev()
+
+    def set_revision(mut self, revision: UInt64):
+        self.snapshot.rev_value = revision
+
+    def try_holds_inline(
+        self, mut runtime: SelectorRuntime, now: Tuple[UInt64, UInt64], depth: Int
+    ) raises -> InlineHold:
+        if runtime.is_released(self.id()):
+            return InlineHold.Missed
+        if depth <= 0:
+            return InlineHold.NeedsPull
+        match self.validate(self.id(), UInt8(depth - 1), runtime):
+            case InlineRev.Rev(revision):
+                return InlineHold.Holds if revision == self.revision() else InlineHold.Missed
+            case InlineRev.Empty():
+                return InlineHold.Missed
+            case InlineRev.NeedsPull():
+                return InlineHold.NeedsPull
+
+    def holds(self, mut runtime: SelectorRuntime) raises -> Bool:
+        if runtime.is_released(self.id()):
+            return False
+        match self.validate(self.id(), UInt8(255), runtime):
+            case InlineRev.Rev(revision):
+                return revision == self.revision()
+            case InlineRev.Empty():
+                return False
+            case InlineRev.NeedsPull():
+                return False
+
+
+struct SelectorRuntime(Movable):
+    """Explicit single-thread owner for selector epochs and tracked read scopes.
+
+    Upstream stores these in TLS. Mojo calls carry this value through the selector graph so
+    nested reads share one tracked frame stack and epoch pair.
+    """
+
+    var tracked: TrackedState
+    var dep_store: DepStore
+    var dependency_frames: List[List[PullDep]]
+    var released_ids: List[UInt64]
+    var active_selector_ids: List[UInt64]
+    var next_selector_id: UInt64
+
+    def __init__(out self):
+        self.tracked = TrackedState()
+        self.dep_store = DepStore()
+        self.dependency_frames = List[List[PullDep]]()
+        self.released_ids = List[UInt64]()
+        self.active_selector_ids = List[UInt64]()
+        self.next_selector_id = 1
+
+    def allocate_selector_id(mut self) -> UInt64:
+        var result = self.next_selector_id
+        self.next_selector_id += 1
+        if self.next_selector_id == 0:
+            self.next_selector_id = 1
+        return result
+
+    def current_epoch(self) -> Tuple[UInt64, UInt64]:
+        return self.tracked.current_epoch()
+
+    def bump_epoch(mut self):
+        self.tracked.bump_epoch()
+
+    def begin(mut self):
+        self.tracked.begin()
+
+    def end_frame_into(mut self, mut reads: Reads):
+        self.tracked.end_frame_into(reads)
+
+    def pause(mut self) -> UInt32:
+        return self.tracked.pause()
+
+    def resume(mut self, recording: UInt32):
+        self.tracked.resume(recording)
+
+    def reads_changed(self, reads: Reads) -> Bool:
+        return reads.changed(self.tracked)
+
+    def reads_keys_changed(self, reads: Reads) -> Bool:
+        return reads.keys_changed(self.tracked)
+
+    def reads_all_verified(self, reads: Reads) -> Bool:
+        return reads.all_verified_at()
+
+    def read_into_parent(mut self, reads: Reads):
+        reads.read(self.tracked)
+
+    def begin_selector_reads(mut self):
+        self.tracked.begin()
+        self.dependency_frames.append(List[PullDep]())
+
+    def finish_selector_reads(mut self, mut reads: Reads) -> List[PullDep]:
+        self.tracked.end_frame_into(reads)
+        return self.dependency_frames.pop()
+
+    def record_dependency(mut self, var dep: PullDep):
+        if len(self.dependency_frames) == 0:
+            return
+        var frame = len(self.dependency_frames) - 1
+        for i in range(len(self.dependency_frames[frame])):
+            if self.dependency_frames[frame][i].id() == dep.id():
+                self.dependency_frames[frame][i].set_revision(dep.revision())
+                return
+        self.dependency_frames[frame].append(dep^)
+
+    def dependencies_hold(
+        mut self,
+        deps: List[PullDep],
+        now: Tuple[UInt64, UInt64],
+        depth: Int,
+        pull: Bool,
+    ) raises -> Bool:
+        for i in range(len(deps)):
+            if pull:
+                if not deps[i].holds(self):
+                    return False
+                continue
+            match deps[i].try_holds_inline(self, now, depth):
+                case InlineHold.Holds:
+                    pass
+                case InlineHold.Missed:
+                    return False
+                case InlineHold.NeedsPull:
+                    return False
+        return True
+
+    def publish_dependencies(mut self, id: UInt64, deps: List[PullDep]):
+        var recorded = List[Tuple[UInt64, UInt64]]()
+        for i in range(len(deps)):
+            recorded.append((deps[i].id(), deps[i].revision()))
+        self.dep_store.set_dependencies(id, recorded)
+
+    def release_selector(mut self, id: UInt64):
+        """Explicit Drop bridge: Mojo destructors cannot mutate the owning runtime."""
+        if self.is_released(id):
+            return
+        self.dep_store.release(id)
+        self.tracked.bump_epoch()
+        self.released_ids.append(id)
+
+    def is_released(self, id: UInt64) -> Bool:
+        for released in self.released_ids:
+            if released == id:
+                return True
+        return False
+
+    def is_selector_active(self, id: UInt64) -> Bool:
+        for active in self.active_selector_ids:
+            if active == id:
+                return True
+        return False
+
+    def enter_selector(mut self, id: UInt64):
+        self.active_selector_ids.append(id)
+
+    def leave_selector(mut self):
+        if len(self.active_selector_ids) > 0:
+            var _ = self.active_selector_ids.pop()
 
 
 def _same_epoch(a: Tuple[UInt64, UInt64], b: Tuple[UInt64, UInt64]) -> Bool:
@@ -39,11 +235,19 @@ struct Entry[T: Copyable & Deinitable](Movable):
 
     var key: UInt64
     var reads: Reads
+    var dependencies: List[PullDep]
     var value: Arc[Self.T]
 
-    def __init__(out self, key: UInt64, var reads: Reads, var value: Arc[Self.T]):
+    def __init__(
+        out self,
+        key: UInt64,
+        var reads: Reads,
+        var dependencies: List[PullDep],
+        var value: Arc[Self.T],
+    ):
         self.key = key
         self.reads = reads^
+        self.dependencies = dependencies^
         self.value = value^
 
 
@@ -52,7 +256,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
 
     var id: UInt64
     var has_eq: Bool
-    var compute: Optional[DynFnMut1[TrackedState, Self.T]]
+    var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]]
     var dirty: Bool
     var active: Bool
     var entry: Optional[Entry[Self.T]]
@@ -65,7 +269,7 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
     def __init__(
         out self,
         id: UInt64,
-        var compute: Optional[DynFnMut1[TrackedState, Self.T]],
+        var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]],
         has_eq: Bool,
     ):
         self.id = id
@@ -91,52 +295,114 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
             return "valid"
         return "empty"
 
+    def check_verified_fast(self, now: Tuple[UInt64, UInt64]) raises -> Optional[Bool]:
+        if not self._is_verified_at(now):
+            return None
+        if self.active:
+            raise Error("Selector cycle detected")
+        return Optional[Bool](Bool(self.entry))
+
+    def revision(self) -> UInt64:
+        return self.output_rev
+
+    def dep_count(self) -> Int:
+        if not self.entry:
+            return 0
+        return len(self.entry.value().reads.keys) + len(self.entry.value().dependencies)
+
+    def peek(self) -> Optional[Arc[Self.T]]:
+        if not self.entry:
+            return None
+        return Optional[Arc[Self.T]](copy=self.entry.value().value)
+
+    def is_dirty(mut self, mut st: SelectorRuntime) raises -> Bool:
+        var now = st.current_epoch()
+        var fast = self.check_verified_fast(now)
+        if fast:
+            return not fast.value()
+        if self.active:
+            raise Error("Selector cycle detected")
+        if not self.entry:
+            return True
+        if self.dirty:
+            return True
+        self.active = True
+        try:
+            var valid = self._validate_reads(st, now)
+            self.active = False
+            return not valid
+        except e:
+            self.active = False
+            raise e^
+
     def _is_verified_at(self, now: Tuple[UInt64, UInt64]) -> Bool:
         return not self.dirty and now[0] != 0 and _same_epoch(self.verified_epoch, now)
 
-    def _stamp(mut self, epoch_at_start: Tuple[UInt64, UInt64], reads_ok: Bool, st: TrackedState):
+    def _stamp(
+        mut self,
+        epoch_at_start: Tuple[UInt64, UInt64],
+        reads_ok: Bool,
+        mut st: SelectorRuntime,
+    ):
         """Records the epoch as verified when nothing moved since it was taken (upstream
         `stamp_verified`; `reads_ok` is `Reads.all_verified_at()` computed by the caller)."""
         if not self.dirty and epoch_at_start[0] != 0 and _same_epoch(st.current_epoch(), epoch_at_start) and reads_ok:
             self.verified_epoch = epoch_at_start
+            st.dep_store.set_revision(self.id, self.output_rev)
+            st.dep_store.mark_verified_at(self.id, epoch_at_start)
         else:
             self.verified_epoch = (0, 0)
+            st.dep_store.mark_needs_pull(self.id)
 
-    def _advance_rev(mut self):
+    def _advance_rev(mut self) raises:
+        if self.output_rev == 0xFFFF_FFFF_FFFF_FFFF:
+            raise Error("Selector output revision counter exhausted")
         self.output_rev += 1
 
-    def invalidate(mut self, mut st: TrackedState):
+    def invalidate(mut self, mut st: SelectorRuntime):
         """Marks the value stale: the next read recomputes it (upstream `invalidate`)."""
         self.dirty = True
         self.verified_epoch = (0, 0)
         st.bump_epoch()
+        st.dep_store.mark_needs_pull(self.id)
 
-    def clear(mut self, mut st: TrackedState):
+    def clear(mut self, mut st: SelectorRuntime) raises:
         """Drops the cached value (upstream `finish_clear`): invalidate, and bump the revision
-        when a value was there."""
+        when a value was there. Re-entrant clear is rejected like upstream's clear panic."""
+        if self.active:
+            raise Error("Selector cannot be cleared while evaluating")
         var had = Bool(self.entry)
+        var old: Optional[Entry[Self.T]] = None
+        if had:
+            old = Optional[Entry[Self.T]](self.entry.take())
         self.entry = None
         self.invalidate(st)
+        st.dep_store.clear(self.id)
         if had:
             self._advance_rev()
+        var _ = old
 
-    def _validate_reads(mut self, st: TrackedState, now: Tuple[UInt64, UInt64]) -> Bool:
+    def _validate_reads(
+        mut self, mut st: SelectorRuntime, now: Tuple[UInt64, UInt64]
+    ) raises -> Bool:
         """Upstream `validate_reads` on the cached entry: unchanged reads stamp the epoch."""
         self.validations += 1
-        var changed = self.entry.value().reads.changed(st)
-        if not changed:
-            var ok = self.entry.value().reads.all_verified_at()
+        var changed = st.reads_changed(self.entry.value().reads)
+        if not changed and st.dependencies_hold(
+            self.entry.value().dependencies, now, MAX_INLINE_DEPTH, True
+        ):
+            var ok = st.reads_all_verified(self.entry.value().reads)
             self._stamp(now, ok, st)
             return True
         return False
 
     def _recompute(
         mut self,
-        mut st: TrackedState,
+        mut st: SelectorRuntime,
         key: UInt64,
-        mut compute: DynFnMut1[TrackedState, Self.T],
+        mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
         eq: Bool,
-    ) -> Tuple[Arc[Self.T], Bool]:
+    ) raises -> Tuple[Arc[Self.T], Bool]:
         """Upstream `recompute_with_guard` and `run_recompute`: run `compute` under a read scope,
         compare with the previous value when `eq` applies, and commit the new entry.
 
@@ -149,12 +415,22 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
 
         # Clear `dirty` before running `compute` so an explicit invalidation requested during the
         # computation stays set for the next pull.
+        var was_dirty = self.dirty
         self.dirty = False
         if prev_key_changed:
             st.bump_epoch()
         var epoch_at_start = st.current_epoch()
-        st.begin()
-        var pending = compute(st)
+        st.begin_selector_reads()
+        var pending: Self.T
+        try:
+            pending = compute(NoneType(), st)
+        except e:
+            var discarded = Reads()
+            var _ = st.finish_selector_reads(discarded)
+            # Preserve invalidation requested before or during the failed evaluation.
+            self.dirty = self.dirty or was_dirty
+            self.active = False
+            raise e^
         self.evaluations += 1
 
         var same = False
@@ -168,42 +444,51 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
             st.resume(rec)
 
         var reads = Reads()
-        st.end_frame_into(reads)
+        var dependencies = st.finish_selector_reads(reads)
         if checked_eq and not _same_epoch(st.current_epoch(), before):
             # A reactive input changed during `eq`: the snapshot may pair an old value with a new
             # version, so the next pull recomputes.
             self.dirty = True
 
         if same and had_prev:
-            var prev = self.entry.take()
-            var key_changed = prev.key != key
-            var reads_ok = reads.all_verified_at()
+            var reads_ok = st.reads_all_verified(reads) and st.dependencies_hold(
+                dependencies, st.current_epoch(), MAX_INLINE_DEPTH, False
+            )
+            var key_changed = self.entry.value().key != key
             if key_changed:
                 # Switching keys changes the dependency contract even when output compares equal.
                 self._advance_rev()
             else:
                 self.cutoffs += 1
+            var prev = self.entry.take()
             self._stamp(epoch_at_start, reads_ok, st)
             prev.key = key
             prev.reads = reads^
+            prev.dependencies = dependencies^
+            st.publish_dependencies(self.id, prev.dependencies)
             var kept = prev.value.copy()
             self.entry = Optional[Entry[Self.T]](prev^)
             self.active = False
             return (kept^, key_changed)
 
         var out = Arc[Self.T](pending^)
-        var reads_ok = reads.all_verified_at()
+        var reads_ok = st.reads_all_verified(reads) and st.dependencies_hold(
+            dependencies, st.current_epoch(), MAX_INLINE_DEPTH, False
+        )
         self._advance_rev()
         self._stamp(epoch_at_start, reads_ok, st)
-        self.entry = Optional[Entry[Self.T]](Entry[Self.T](key, reads^, out.copy()))
+        self.entry = Optional[Entry[Self.T]](
+            Entry[Self.T](key, reads^, dependencies^, out.copy())
+        )
+        st.publish_dependencies(self.id, self.entry.value().dependencies)
         self.active = False
         return (out^, True)
 
     def _eval_with(
         mut self,
-        mut st: TrackedState,
+        mut st: SelectorRuntime,
         key: UInt64,
-        mut compute: DynFnMut1[TrackedState, Self.T],
+        mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
         eq: Bool,
     ) raises -> Tuple[Arc[Self.T], Bool]:
         """Upstream `eval_with`: serve the cache when it still holds, else recompute.
@@ -216,64 +501,267 @@ struct SelectorInner[T: Copyable & Deinitable & Equatable](Movable):
         if not self.dirty and self.entry and self.entry.value().key == key:
             if self._is_verified_at(now):
                 return (self.entry.value().value.copy(), False)
-            # Inline check: keys unchanged and no dependency edges to pull.
-            if not self.entry.value().reads.keys_changed(st):
+            # Inline validation checks direct tracked reads plus each weak selector edge.
+            if not st.reads_keys_changed(self.entry.value().reads) and st.dependencies_hold(
+                self.entry.value().dependencies, now, MAX_INLINE_DEPTH, False
+            ):
                 self.validations += 1
-                var ok = self.entry.value().reads.all_verified_at()
+                var ok = st.reads_all_verified(self.entry.value().reads)
                 self._stamp(now, ok, st)
                 return (self.entry.value().value.copy(), False)
 
+        var was_dirty = self.dirty
         self.active = True
-        if not self.dirty and self.entry and self.entry.value().key == key:
-            if self._validate_reads(st, now):
-                var kept = self.entry.value().value.copy()
-                self.active = False
-                return (kept^, False)
-        return self._recompute(st, key, compute, eq)
+        try:
+            if not self.dirty and self.entry and self.entry.value().key == key:
+                if self._validate_reads(st, now):
+                    var kept = self.entry.value().value.copy()
+                    self.active = False
+                    return (kept^, False)
+            return self._recompute(st, key, compute, eq)
+        except e:
+            self.active = False
+            self.dirty = self.dirty or was_dirty
+            raise e^
+
+    def try_validated_rev_inline(
+        mut self, mut st: SelectorRuntime, now: Tuple[UInt64, UInt64], depth: Int
+    ) raises -> InlineRev:
+        """Upstream `PullDep::try_validated_rev_inline`, including tracked and selector reads."""
+        if self.active:
+            return InlineRev.NeedsPull()
+        if self._is_verified_at(now):
+            if self.entry:
+                return InlineRev.Rev(self.output_rev)
+            return InlineRev.Empty()
+        if not self.entry:
+            return InlineRev.Empty()
+        if self.dirty:
+            return InlineRev.NeedsPull() if self.is_computed() else InlineRev.Empty()
+        if depth <= 0:
+            return InlineRev.NeedsPull()
+        if st.reads_keys_changed(self.entry.value().reads):
+            return InlineRev.NeedsPull() if self.is_computed() else InlineRev.Empty()
+        for i in range(len(self.entry.value().dependencies)):
+            match self.entry.value().dependencies[i].try_holds_inline(st, now, depth):
+                case InlineHold.Holds:
+                    pass
+                case InlineHold.Missed:
+                    return InlineRev.NeedsPull() if self.is_computed() else InlineRev.Empty()
+                case InlineHold.NeedsPull:
+                    return InlineRev.NeedsPull()
+        self.validations += 1
+        self._stamp(now, st.reads_all_verified(self.entry.value().reads), st)
+        return InlineRev.Rev(self.output_rev)
 
     def eval_adhoc(
         mut self,
-        mut st: TrackedState,
+        mut st: SelectorRuntime,
         key: UInt64,
-        mut compute: DynFnMut1[TrackedState, Self.T],
+        mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
         eq: Bool,
     ) raises -> Tuple[Arc[Self.T], Bool]:
         """Ad-hoc read with a caller-supplied closure (upstream `eval_with` from `get*`)."""
         return self._eval_with(st, key, compute, eq)
 
-    def read_computed(mut self, mut st: TrackedState) raises -> Tuple[Arc[Self.T], Bool]:
+    def read_computed(mut self, mut st: SelectorRuntime) raises -> Tuple[Arc[Self.T], Bool]:
         """Owned repeatable selector read (upstream `eval_computed`, key 0)."""
         if not self.compute:
             raise Error("Selector::read requires Selector::computed*")
         var f = self.compute.take()
-        var out = self._eval_with(st, 0, f, self.has_eq)
-        self.compute = Optional[DynFnMut1[TrackedState, Self.T]](f^)
-        return out^
+        try:
+            var out = self._eval_with(st, 0, f, self.has_eq)
+            self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
+            return out^
+        except e:
+            self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
+            raise e^
 
-    def validated_rev(mut self, mut st: TrackedState) raises -> Optional[UInt64]:
-        """Upstream `PullDep::validated_rev`: the revision after making the cache valid, or
-        `None` when there is nothing to report (no entry, or an ad-hoc selector that cannot
-        recompute without its closure)."""
+    def pull_validated_rev(mut self, mut st: SelectorRuntime) raises -> InlineRev:
+        """Pull validation for a weak edge, restoring active/dirty state on error."""
         var now = st.current_epoch()
         if self._is_verified_at(now):
             if self.entry:
-                return Optional[UInt64](self.output_rev)
-            return None
+                return InlineRev.Rev(self.output_rev)
+            return InlineRev.Empty()
         if self.active:
-            raise Error("Selector cycle detected")
+            return InlineRev.NeedsPull()
         if not self.entry:
-            return None
+            return InlineRev.Empty()
+        var was_dirty = self.dirty
         self.active = True
-        if not self.dirty and self._validate_reads(st, now):
-            var rev = self.output_rev
+        try:
+            if not self.dirty and self._validate_reads(st, now):
+                var rev = self.output_rev
+                self.active = False
+                return InlineRev.Rev(rev)
+            if self.is_computed():
+                var f = self.compute.take()
+                var eq = self.has_eq
+                try:
+                    var _out = self._recompute(st, 0, f, eq)
+                    self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
+                    return InlineRev.Rev(self.output_rev)
+                except e:
+                    self.compute = Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T]](f^)
+                    raise e^
+            # Ad-hoc: keep the prior entry so the next get can reuse it, and report nothing.
             self.active = False
-            return Optional[UInt64](rev)
-        if self.is_computed():
-            var f = self.compute.take()
-            var eq = self.has_eq
-            var _out = self._recompute(st, 0, f, eq)
-            self.compute = Optional[DynFnMut1[TrackedState, Self.T]](f^)
-            return Optional[UInt64](self.output_rev)
-        # Ad-hoc: keep the prior entry so the next `get` can reuse it, and report nothing.
-        self.active = False
-        return None
+            return InlineRev.Empty()
+        except e:
+            self.active = False
+            self.dirty = self.dirty or was_dirty
+            raise e^
+
+    def validated_rev(mut self, mut st: SelectorRuntime) raises -> Optional[UInt64]:
+        """Upstream `PullDep::validated_rev`: pull the node and return its current revision."""
+        match self.pull_validated_rev(st):
+            case InlineRev.Rev(revision):
+                return Optional[UInt64](revision)
+            case InlineRev.Empty():
+                return None
+            case InlineRev.NeedsPull():
+                raise Error("Selector cycle detected")
+
+
+@fieldwise_init
+struct SelectorToken[T: Copyable & Deinitable & Equatable](Copyable):
+    """Strong selector handle token. Pull callbacks keep only a weak token."""
+
+    var id: UInt64
+    var inner: ArcPointer[SelectorInner[Self.T]]
+
+
+struct SelectorHandle[T: Copyable & Deinitable & Equatable](Movable):
+    """Explicit-runtime owner handle used by the public Selector wrapper in 57.23."""
+
+    var strong: Arc[SelectorToken[Self.T]]
+    var weak: Weak[SelectorToken[Self.T]]
+
+    def __init__(
+        out self,
+        var strong: Arc[SelectorToken[Self.T]],
+        var weak: Weak[SelectorToken[Self.T]],
+    ):
+        self.strong = strong^
+        self.weak = weak^
+
+    def id(self) -> UInt64:
+        return self.strong.get().id
+
+    def clone(mut self) -> SelectorHandle[Self.T]:
+        return SelectorHandle[Self.T](
+            Arc[SelectorToken[Self.T]](copy=self.strong), self.weak.copy()
+        )
+
+    def _make_dependency(self, id: UInt64, revision: UInt64) -> PullDep:
+        var weak = self.weak.copy()
+        def validate_dependency(
+            selector_id: UInt64, depth: UInt8, mut runtime: SelectorRuntime
+        ) raises {var weak^} -> InlineRev:
+            var live = weak.upgrade()
+            if not live:
+                return InlineRev.Empty()
+            var token = live.value().get()
+            if token.id != selector_id or runtime.is_released(selector_id):
+                return InlineRev.Empty()
+            if runtime.is_selector_active(selector_id):
+                return InlineRev.NeedsPull()
+            runtime.enter_selector(selector_id)
+            try:
+                if depth == 255:
+                    var result = token.inner[].pull_validated_rev(runtime)
+                    runtime.leave_selector()
+                    return result^
+                var result = token.inner[].try_validated_rev_inline(
+                    runtime, runtime.current_epoch(), Int(depth)
+                )
+                runtime.leave_selector()
+                return result^
+            except e:
+                runtime.leave_selector()
+                raise e^
+
+        var validator = DynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev](
+            validate_dependency^
+        )
+        return PullDep(RecordedDep(id, revision), validator^)
+
+    def read_computed(
+        mut self, mut runtime: SelectorRuntime
+    ) raises -> Tuple[Arc[Self.T], Bool]:
+        var token = self.strong.get()
+        if runtime.is_selector_active(token.id):
+            raise Error("Selector cycle detected")
+        runtime.enter_selector(token.id)
+        try:
+            var result = token.inner[].read_computed(runtime)
+            runtime.leave_selector()
+            runtime.record_dependency(self._make_dependency(token.id, token.inner[].output_rev))
+            return result^
+        except e:
+            runtime.leave_selector()
+            raise e^
+
+    def eval_adhoc(
+        mut self,
+        mut runtime: SelectorRuntime,
+        key: UInt64,
+        mut compute: DynFn1Mut1Raises[NoneType, SelectorRuntime, Self.T],
+        eq: Bool,
+    ) raises -> Tuple[Arc[Self.T], Bool]:
+        var token = self.strong.get()
+        if runtime.is_selector_active(token.id):
+            raise Error("Selector cycle detected")
+        runtime.enter_selector(token.id)
+        try:
+            var result = token.inner[].eval_adhoc(runtime, key, compute, eq)
+            runtime.leave_selector()
+            runtime.record_dependency(self._make_dependency(token.id, token.inner[].output_rev))
+            return result^
+        except e:
+            runtime.leave_selector()
+            raise e^
+
+    def validated_rev(mut self, mut runtime: SelectorRuntime) raises -> Optional[UInt64]:
+        var token = self.strong.get()
+        if runtime.is_selector_active(token.id):
+            raise Error("Selector cycle detected")
+        runtime.enter_selector(token.id)
+        try:
+            var result = token.inner[].validated_rev(runtime)
+            runtime.leave_selector()
+            return result^
+        except e:
+            runtime.leave_selector()
+            raise e^
+
+    def invalidate(mut self, mut runtime: SelectorRuntime):
+        var token = self.strong.get()
+        token.inner[].invalidate(runtime)
+
+    def clear(mut self, mut runtime: SelectorRuntime) raises:
+        var token = self.strong.get()
+        token.inner[].clear(runtime)
+
+    def release(mut self, mut runtime: SelectorRuntime):
+        """Explicit final-handle drop notification; call on each owner as it is disposed.
+
+        Only the last strong handle marks the selector released. This bridges upstream Drop because
+        Mojo destructors cannot mutate the explicit runtime.
+        """
+        if self.strong.strong_count() == 1:
+            runtime.release_selector(self.id())
+
+
+def new_selector[T: Copyable & Deinitable & Equatable](
+    mut runtime: SelectorRuntime,
+    var compute: Optional[DynFn1Mut1Raises[NoneType, SelectorRuntime, T]],
+    has_eq: Bool,
+) -> SelectorHandle[T]:
+    var id = runtime.allocate_selector_id()
+    var inner = ArcPointer[SelectorInner[T]](SelectorInner[T](id, compute^, has_eq))
+    var strong = Arc[SelectorToken[T]](SelectorToken[T](id, inner^))
+    var weak = strong.downgrade()
+    runtime.dep_store.register(id, 0)
+    return SelectorHandle[T](strong^, weak^)
