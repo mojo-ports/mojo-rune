@@ -141,5 +141,36 @@ def test_format_failure_log_redacts_by_flag() raises:
     )
 
 
+def _with_cp(prefix: String, cp: UInt32, suffix: String) -> String:
+    var out = prefix
+    out.append(Codepoint(unsafe_unchecked_codepoint=cp))
+    out += suffix
+    return out^
+
+
+def test_check_refuses_unicode_whitespace_and_controls() raises:
+    # U+00A0 (no-break space), U+0085 (NEL) and U+2003 are Rust `is_whitespace`; U+0080 is `is_control`.
+    # Interior only: a trailing one is trimmed first, as in Rust.
+    assert_equal(check(_with_cp("https://a.example/", 0xA0, "x")).error.kind, OPEN_URL_INVALID)
+    assert_equal(check(_with_cp("https://a.example/x", 0x85, "y")).error.kind, OPEN_URL_INVALID)
+    assert_equal(check(_with_cp("https://a.example/", 0x2003, "x")).error.kind, OPEN_URL_INVALID)
+    assert_equal(check(_with_cp("https://a.example/", 0x80, "")).error.kind, OPEN_URL_INVALID)
+    assert_equal(
+        redact_url_for_log(_with_cp("https://bad", 0x2003, "host.example/x")),
+        "<redacted>",
+    )
+
+
+def test_check_trims_unicode_whitespace_and_keeps_other_utf8() raises:
+    var lead = check(_with_cp("", 0x3000, "https://example.com"))
+    assert_true(lead.ok)
+    assert_equal(lead.url, "https://example.com")
+    var trail = check(_with_cp("https://example.com/", 0x2028, ""))
+    assert_true(trail.ok)
+    assert_equal(trail.url, "https://example.com/")
+    # A non-whitespace code point (u-umlaut) in the path is not refused.
+    assert_true(check(_with_cp("https://example.com/", 0xFC, "")).ok)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
