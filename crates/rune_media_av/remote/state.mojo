@@ -13,15 +13,20 @@ Deviations:
 - Rust `Option<Duration>` `Retry-After` becomes `Optional[UInt64]` milliseconds.
 - Rust `ReconnectDecision` enum becomes a struct with a `kind` tag (`"Retry"` / `"GiveUp"`).
 - Rust `TransportMachine` `Clone` and `Debug` derives are not ported.
-- DEFERRED: `CancelSignal` (a `Mutex` + `Condvar` pair used to wake sleepers early), `RemoteClock`
-  (a trait object), `SystemClock` (`rune_core::time::now()`), and `sleep_with_cancel`. They need
-  threads, condition variables, or trait objects. Mojo 1.3 here has no threads and no closures.
-  The state machine above does not depend on them: it takes `now_ms` as an argument, as the
-  upstream `TransportMachine` does.
+- `CancelSignal` uses `rune_thread` `Mutex` and `Condvar`. Its flag and wrapping epoch are
+  `Atomic[Int]` cells, written under the mutex and read by waiters through atomic loads. Plain
+  field reads through a borrowed `self` could be hoisted out of the wait loop. Upstream's
+  `flag()` accessor is not ported. Callers share one signal by pointer.
+- DEFERRED: `RemoteClock` (a trait object) and `SystemClock`, plus `sleep_with_cancel`, which
+  dispatches on `RemoteClock`. The state machine takes `now_ms` as an argument, as the upstream
+  `TransportMachine` does.
 """
 
+from std.atomic import Atomic
+from std.time import perf_counter_ns
 from rune_core.machine import Attempt, Seq
 from rune_media_av.remote.mod import RemoteError, invalid_config
+from rune_thread.sync import Condvar, Mutex
 
 
 comptime U64_MAX: UInt64 = 0xFFFFFFFFFFFFFFFF
@@ -56,6 +61,70 @@ def _sat_add32(a: UInt32, b: UInt32) -> UInt32:
     if a > U32_MAX - b:
         return U32_MAX
     return a + b
+
+
+struct CancelSignal(Movable):
+    """Rust `CancelSignal`: a cancel flag plus a wrapping epoch, guarded by a `Mutex`. `cancel`
+    bumps the epoch and broadcasts on the `Condvar`, so a waiter cannot miss a cancel even if
+    `reset` clears the flag before the waiter reacquires the lock. Durations are nanoseconds."""
+
+    var gate: Mutex
+    var cv: Condvar
+    var cancelled: Atomic[Int]
+    var epoch: Atomic[Int]
+
+    def __init__(out self):
+        self.gate = Mutex()
+        self.cv = Condvar()
+        self.cancelled = Atomic[Int](0)
+        self.epoch = Atomic[Int](0)
+
+    def __init__(out self, *, deinit move: Self):
+        self.gate = move.gate^
+        self.cv = move.cv^
+        self.cancelled = Atomic[Int](move.cancelled.load())
+        self.epoch = Atomic[Int](move.epoch.load())
+
+    def cancel(mut self):
+        """Rust `cancel`: set the flag, bump the epoch, wake every `wait_timeout` caller."""
+        self.gate.lock()
+        _ = self.epoch.fetch_add(1)
+        self.cancelled.store(1)
+        self.cv.notify_all()
+        self.gate.unlock()
+
+    def reset(mut self):
+        """Rust `reset`: clear the flag so later waits proceed."""
+        self.gate.lock()
+        self.cancelled.store(0)
+        self.gate.unlock()
+
+    def is_cancelled(self) -> Bool:
+        self.gate.lock()
+        var v = self.cancelled.load() != 0
+        self.gate.unlock()
+        return v
+
+    def wait_timeout(self, duration_ns: Int) -> Bool:
+        """Rust `wait_timeout`: sleep up to `duration_ns` without polling. Returns `False` if
+        cancelled before or during the wait (including a cancel followed by `reset`), and `True`
+        once the duration elapses while uncancelled."""
+        if self.is_cancelled():
+            return False
+        if duration_ns <= 0:
+            return not self.is_cancelled()
+        var deadline = Int(perf_counter_ns()) + duration_ns
+        self.gate.lock()
+        var start_epoch = self.epoch.load()
+        while True:
+            if self.cancelled.load() != 0 or self.epoch.load() != start_epoch:
+                self.gate.unlock()
+                return False
+            var remaining = deadline - Int(perf_counter_ns())
+            if remaining <= 0:
+                self.gate.unlock()
+                return True
+            _ = self.cv.wait_timeout(self.gate, remaining)
 
 
 struct TransportState(Copyable, Movable):
