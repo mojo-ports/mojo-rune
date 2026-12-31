@@ -6,14 +6,32 @@ in-memory backend.
 Deviations (step 121.2): the process-wide `OnceLock<Mutex<BTreeMap>>` becomes an explicit
 `LoginItemMemory` value that the caller passes in (Mojo 1.3 has no globals to hold it, and the code
 is single-threaded). `headless()` is the `headless: Bool` parameter, and `crate::app::app_id()` is
-the `ambient_app_id: Optional[String]` parameter. Not ported (platform backends, not in the tree):
-the macOS `SMAppService` backend, the Windows registry backend, the Linux XDG autostart and
-Background-portal backend, `open_settings` on any platform, and `resolve_app_id` /
-`resolve_display_name` (Windows and Linux only). Their calls fall to the non-desktop branch,
-which reports `Unsupported`. Errors are raised as `Error` whose text is the Rust Display text.
+the `ambient_app_id: Optional[String]` parameter. The macOS `SMAppService` backend is ported
+(`_macos_*` below, primitives in login_item/macos.mojo); its `SmBackend` trait seam is replaced by
+direct calls. Not ported (platform backends, not in the tree): the Windows registry backend, the
+Linux XDG autostart and Background-portal backend, and `resolve_app_id` / `resolve_display_name`
+(Windows and Linux only). Their calls fall to the non-desktop branch, which reports `Unsupported`.
+Errors are raised as `Error` whose text is the Rust Display text.
 """
 
 from std.collections import Dict
+from std.sys import CompilationTarget
+
+from rune_objc.retained import AutoreleasePool
+from rune_objc.runtime.mod import NIL
+from rune_shell.login_item.macos import (
+    SmCall,
+    agent_plist_path,
+    main_bundle_path,
+    open_service,
+    open_settings as macos_open_settings,
+    plist_exists,
+    register,
+    service_status,
+    supports_open_settings,
+    supports_target,
+    unregister,
+)
 
 
 comptime MEMORY_ENV = "RUNE_LOGIN_ITEM"
@@ -206,6 +224,131 @@ def memory_key(options: LoginItemOptions, ambient_app_id: Optional[String]) -> S
     return base
 
 
+# SMAppServiceStatus raw values (ServiceManagement.framework).
+comptime SM_STATUS_NOT_REGISTERED = 0
+comptime SM_STATUS_ENABLED = 1
+comptime SM_STATUS_REQUIRES_APPROVAL = 2
+comptime SM_STATUS_NOT_FOUND = 3
+comptime SM_ERROR_OPERATION_NOT_PERMITTED = 1
+"""`EPERM` / `kSMErrorLaunchDeniedByUser`: the code `SMAppService` reports when the person denies."""
+
+
+def map_sm_status(raw: Int) -> LoginItemStatus:
+    if raw == SM_STATUS_NOT_REGISTERED:
+        return LoginItemStatus.Disabled
+    if raw == SM_STATUS_ENABLED:
+        return LoginItemStatus.Enabled
+    if raw == SM_STATUS_REQUIRES_APPROVAL:
+        return LoginItemStatus.RequiresApproval
+    if raw == SM_STATUS_NOT_FOUND:
+        return LoginItemStatus.NotFound
+    return LoginItemStatus.Unsupported
+
+
+def _same_status(a: LoginItemStatus, b: LoginItemStatus) -> Bool:
+    return status_name(a) == status_name(b)
+
+
+def classify_register_error(
+    status_after: LoginItemStatus, code: Int, description: String
+) raises -> LoginItemStatus:
+    """A failed register: RequiresApproval counts as success (the person turned the item off in
+    System Settings); an EPERM code is Denied; anything else is Failed."""
+    if _same_status(status_after, LoginItemStatus.RequiresApproval):
+        return LoginItemStatus.RequiresApproval
+    if code == SM_ERROR_OPERATION_NOT_PERMITTED:
+        raise Error("login item denied: " + description)
+    raise Error("login item failed: " + description)
+
+
+def classify_unregister_error(
+    status_after: LoginItemStatus, description: String
+) raises -> LoginItemStatus:
+    """A failed unregister is success when the item is already Disabled (idempotent)."""
+    if _same_status(status_after, LoginItemStatus.Disabled):
+        return LoginItemStatus.Disabled
+    raise Error("login item failed: " + description)
+
+
+def _missing_plist(plist_name: String) -> Error:
+    return Error(
+        'login item failed: bundled macOS LaunchAgent plist "'
+        + plist_name
+        + '" was not found at Contents/Library/LaunchAgents/'
+        + plist_name
+    )
+
+
+def _nil_service(plist_name: Optional[String]) -> Error:
+    if plist_name:
+        return Error(
+            'login item failed: SMAppService.agentServiceWithPlistName: returned nil for "'
+            + plist_name.value()
+            + '"'
+        )
+    return Error("login item failed: SMAppService.mainAppService returned nil")
+
+
+def _macos_status(plist_name: Optional[String]) -> LoginItemStatus:
+    if not supports_target(plist_name):
+        return LoginItemStatus.Unsupported
+    var bundle = main_bundle_path()
+    if not bundle:
+        return LoginItemStatus.NotFound
+    if plist_name and not plist_exists(agent_plist_path(bundle.value(), plist_name.value())):
+        return LoginItemStatus.NotFound
+    var result = LoginItemStatus.NotFound
+    with AutoreleasePool():
+        var service = open_service(plist_name)
+        if service != NIL:
+            result = map_sm_status(service_status(service))
+    return result
+
+
+def _macos_enable(plist_name: Optional[String]) raises -> LoginItemStatus:
+    if not supports_target(plist_name):
+        raise _unsupported("login items require macOS 13 or later")
+    var bundle = main_bundle_path()
+    if not bundle:
+        raise _unsupported("the app isn't running from an .app bundle with a bundle identifier")
+    if plist_name and not plist_exists(agent_plist_path(bundle.value(), plist_name.value())):
+        raise _missing_plist(plist_name.value())
+    var result = LoginItemStatus.Unsupported
+    with AutoreleasePool():
+        var service = open_service(plist_name)
+        if service == NIL:
+            raise _nil_service(plist_name)
+        var res: SmCall = register(service)
+        var after = map_sm_status(service_status(service))
+        if res.ok:
+            result = after
+        else:
+            result = classify_register_error(after, res.code, res.description)
+    return result
+
+
+def _macos_disable(plist_name: Optional[String]) raises -> LoginItemStatus:
+    if not supports_target(plist_name):
+        raise _unsupported("login items require macOS 13 or later")
+    var bundle = main_bundle_path()
+    if not bundle:
+        raise _unsupported("the app isn't running from an .app bundle with a bundle identifier")
+    if plist_name and not plist_exists(agent_plist_path(bundle.value(), plist_name.value())):
+        raise _missing_plist(plist_name.value())
+    var result = LoginItemStatus.Unsupported
+    with AutoreleasePool():
+        var service = open_service(plist_name)
+        if service == NIL:
+            raise _nil_service(plist_name)
+        var res: SmCall = unregister(service)
+        var after = map_sm_status(service_status(service))
+        if res.ok:
+            result = after
+        else:
+            result = classify_unregister_error(after, res.description)
+    return result
+
+
 def status_with(
     options: LoginItemOptions,
     headless: Bool,
@@ -219,8 +362,11 @@ def status_with(
     if headless:
         var key = memory_key(options, ambient_app_id)
         return memory.entries.get(key, LoginItemStatus.Disabled)
-    # Live backends (SMAppService, registry, XDG autostart) are not ported.
-    return LoginItemStatus.Unsupported
+    comptime if CompilationTarget.is_macos():
+        return _macos_status(options.macos_agent_plist)
+    else:
+        # Windows and Linux backends are not in the tree.
+        return LoginItemStatus.Unsupported
 
 
 def enable_with(
@@ -233,8 +379,10 @@ def enable_with(
     if headless:
         memory.entries[memory_key(options, ambient_app_id)] = LoginItemStatus.Enabled
         return LoginItemStatus.Enabled
-    # Live backends are not ported: the non-desktop branch reports Unsupported.
-    raise _unsupported("this platform does not support login items")
+    comptime if CompilationTarget.is_macos():
+        return _macos_enable(options.macos_agent_plist)
+    else:
+        raise _unsupported("this platform does not support login items")
 
 
 def disable_with(
@@ -247,7 +395,10 @@ def disable_with(
     if headless:
         memory.entries[memory_key(options, ambient_app_id)] = LoginItemStatus.Disabled
         return LoginItemStatus.Disabled
-    raise _unsupported("this platform does not support login items")
+    comptime if CompilationTarget.is_macos():
+        return _macos_disable(options.macos_agent_plist)
+    else:
+        raise _unsupported("this platform does not support login items")
 
 
 def set_enabled_with(
@@ -265,5 +416,10 @@ def set_enabled_with(
 def open_settings(headless: Bool) raises:
     if headless:
         return
-    # SMAppService.openSystemSettingsLoginItems is not ported.
-    raise _unsupported("this platform does not support opening login item settings")
+    comptime if CompilationTarget.is_macos():
+        if not supports_open_settings():
+            raise _unsupported("opening login item settings requires macOS 13 or later")
+        with AutoreleasePool():
+            macos_open_settings()
+    else:
+        raise _unsupported("this platform does not support opening login item settings")

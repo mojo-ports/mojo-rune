@@ -6,10 +6,27 @@ resolution.
 Deviations (step 121.2): `MessageDialog` is built with free functions and consuming setters
 (`var self -> MessageDialog`), since Mojo 1.3 has no closures or trait objects. `headless` is a
 parameter, and the offscreen-dialog suppression (`crate::compose::offscreen_dialogs_suppressed`) is
-not ported. The live backends (macOS `NSAlert`, Windows `TaskDialogIndirect`/`MessageBoxW`, Linux
-`zenity`/`kdialog`) are not in the tree, so `show` and `is_supported` fall to the non-desktop
-branch: `Unsupported` and False. `MessageResult` is a union; `Clicked` carries the 0-based index.
+not ported. The macOS live backend (`NSAlert`, via rune_objc) is ported in `_macos_show`. The
+Windows `TaskDialogIndirect`/`MessageBoxW` and Linux `zenity`/`kdialog` backends are not in the
+tree, so on those targets `show` and `is_supported` fall to the non-desktop branch: `Unsupported`
+and False. `MessageResult` is a union; `Clicked` carries the 0-based index.
 """
+
+from std.sys import CompilationTarget
+
+from rune_objc.app_kit.app import NSApplication
+from rune_objc.app_kit.dialogs import NSAlert
+from rune_objc.app_kit.enums import NSAlertStyle
+from rune_objc.cf.string import NSString
+from rune_objc.foundation.system import NSThread
+from rune_objc.retained import AutoreleasePool
+
+
+comptime _NS_ALERT_FIRST_BUTTON_RETURN = 1000
+"""`NSAlertFirstButtonReturn` (`1000` in AppKit's `NSAlert.h`)."""
+comptime _NS_ALERT_STYLE_WARNING = 0
+comptime _NS_ALERT_STYLE_INFORMATIONAL = 1
+comptime _NS_ALERT_STYLE_CRITICAL = 2
 
 
 enum MessageKind(Copyable, ImplicitlyCopyable):
@@ -211,18 +228,96 @@ def combined_body(message: String, detail: Optional[String]) -> String:
     return String()
 
 
+def alert_style_raw(kind: MessageKind) -> Int:
+    """Maps `MessageKind` to AppKit's raw `NSAlertStyle` value."""
+    match kind:
+        case MessageKind.Info:
+            return _NS_ALERT_STYLE_INFORMATIONAL
+        case MessageKind.Warning:
+            return _NS_ALERT_STYLE_WARNING
+        case MessageKind.Error:
+            return _NS_ALERT_STYLE_CRITICAL
+
+
+def map_modal_response(response: Int, button_count: Int) -> MessageResult:
+    """Maps an `NSAlert.runModal` return code to a `MessageResult`. AppKit numbers the buttons
+    from `NSAlertFirstButtonReturn` in the order they were added; any other code is Dismissed."""
+    if response < _NS_ALERT_FIRST_BUTTON_RETURN:
+        return MessageResult.Dismissed()
+    var offset = response - _NS_ALERT_FIRST_BUTTON_RETURN
+    if offset < button_count:
+        return MessageResult.Clicked(offset)
+    return MessageResult.Dismissed()
+
+
+def button_key_equivalent(
+    index: Int, default_idx: Optional[Int], cancel_idx: Optional[Int]
+) -> Optional[String]:
+    """The explicit `keyEquivalent` for button `index`, or None to leave AppKit's default.
+    Return activates the default button; Escape activates the cancel button."""
+    if default_idx and default_idx.value() == index:
+        return Optional[String]("\r")
+    if cancel_idx and cancel_idx.value() == index:
+        var esc = String()
+        esc.append(Codepoint(unsafe_unchecked_codepoint=UInt32(27)))
+        return Optional[String](esc)
+    if index == 0 and default_idx:
+        return Optional[String]("")
+    return None
+
+
+def _primary_text(dialog: MessageDialog) -> String:
+    # macOS alerts show no titlebar: the title stands in for the message when it is empty.
+    if dialog.message.byte_length() > 0:
+        return dialog.message
+    return dialog.title
+
+
+def _macos_show(dialog: MessageDialog) -> MessageResult:
+    """The macOS backend: a modal `NSAlert` on the main thread (upstream `macos::live::show`)."""
+    if not NSThread.is_main_thread():
+        return MessageResult.Unsupported()
+    with AutoreleasePool():
+        # Make sure the shared application exists, so runModal works before any window does.
+        _ = NSApplication.shared_application()
+        var alert = NSAlert.new()
+        alert[].set_alert_style(NSAlertStyle(UInt(alert_style_raw(dialog.kind))))
+        alert[].set_message_text(NSString.from_str(_primary_text(dialog)))
+        if dialog.detail:
+            var informative = dialog.detail.value()
+            if informative.byte_length() > 0:
+                alert[].set_informative_text(NSString.from_str(informative))
+        var buttons = dialog.effective_buttons()
+        var default_idx = resolve_default_button_index(buttons)
+        var cancel_idx = resolve_cancel_button_index(buttons)
+        for i in range(len(buttons)):
+            var button = alert[].add_button_with_title(NSString.from_str(buttons[i].label))
+            var key = button_key_equivalent(i, default_idx, cancel_idx)
+            if key:
+                button[].set_key_equivalent(NSString.from_str(key.value()))
+            if buttons[i].role == MessageButtonRole.Destructive:
+                _ = button[].set_has_destructive_action(True)
+        var response = alert[].run_modal()
+        return map_modal_response(response, len(buttons))
+
+
 def message_dialog_is_supported(headless: Bool) -> Bool:
     if headless:
         return False
-    # Live backends are not ported: the non-desktop branch reports False.
-    return False
+    comptime if CompilationTarget.is_macos():
+        return NSThread.is_main_thread()
+    else:
+        # Windows and Linux backends are not in the tree.
+        return False
 
 
 def message_dialog_try_show(dialog: MessageDialog, headless: Bool) -> MessageResult:
     if headless:
         return MessageResult.Unsupported()
-    # Live backends are not ported: the non-desktop branch reports Unsupported.
-    return MessageResult.Unsupported()
+    comptime if CompilationTarget.is_macos():
+        return _macos_show(dialog)
+    else:
+        return MessageResult.Unsupported()
 
 
 def message_dialog_show(dialog: MessageDialog, headless: Bool) -> Optional[Int]:

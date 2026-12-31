@@ -5,10 +5,19 @@ here (`encode_outside_host`, the `apple` branch used by the macOS open path).
 
 Deviations (step 121.2, partial): the link checks and `Link`, `Opened`, `OpenUrlError` and the
 failure-log redaction are re-exports of `rune_el::open_url` (a Codex directory, not ported), so
-they are not here. The platform openers (`NSWorkspace` `openURL:`, `ShellExecuteW`, `xdg-open`,
-`UIApplication`, `Intent.ACTION_VIEW`, the web hook) and `open_system` / `open_system_with_token`
-are not ported. `build_macos_url` needs Foundation (`NSURL`) and is not ported.
+they are not here. `open_macos` is the macOS opener (`NSWorkspace` `openURL:` through rune_objc)
+and takes a link the caller has already checked. The other platform openers (`ShellExecuteW`,
+`xdg-open`, `UIApplication`, `Intent.ACTION_VIEW`, the web hook), `open_system` and
+`open_system_with_token` are not ported. `open_macos` uses `NSURL.URLWithString:` only, not the
+`NSURLComponents` fallback of upstream `build_macos_url`.
 """
+
+from std.sys import CompilationTarget
+
+from rune_objc.app_kit.system import NSWorkspace
+from rune_objc.cf.string import NSString
+from rune_objc.foundation.url import NSURL
+from rune_objc.retained import AutoreleasePool
 
 
 def _hex_digit(v: Int) -> UInt32:
@@ -47,6 +56,28 @@ def _first_of(s: String) -> Int:
         if at >= 0 and (best < 0 or at < best):
             best = at
     return best
+
+
+def open_macos(url: String) raises:
+    """Hands `url` to the default handler through `[NSWorkspace openURL:]` (upstream macOS `open`).
+    Raises when the URL does not parse or no app opens it. Main thread only (AppKit)."""
+    with AutoreleasePool():
+        var encoded = encode_outside_host(url)
+        var nsurl = NSURL.with_string(NSString.from_str(encoded))
+        if not nsurl:
+            raise Error("invalid link: " + url)
+        var workspace = NSWorkspace.shared_workspace()
+        if not workspace[].open_url(nsurl.value()[]):
+            raise Error("no app opened it")
+
+
+def open_platform(url: String) raises:
+    """Platform dispatch for `open`: macOS is ported; other targets raise (their openers are not
+    in the tree)."""
+    comptime if CompilationTarget.is_macos():
+        open_macos(url)
+    else:
+        raise Error("this platform can't open links")
 
 
 def encode_outside_host(url: String) -> String:
