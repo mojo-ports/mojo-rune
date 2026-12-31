@@ -1,14 +1,34 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-text/src/engine/shaper/face_select_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from rune_text.engine.shaper.face_select.mod import FirstFaceCache, face_covers_ascii
-from rune_text.engine.shaper.cluster_map import Coverage, GraphemeCluster, select_face_for_cluster
+from rune_text.engine.shaper.face_select.mod import (
+    FirstFaceCache,
+    face_covers_ascii,
+)
+from rune_text.engine.shaper.cluster_map import (
+    Coverage,
+    GraphemeCluster,
+    emit_shaped_run,
+    select_face_for_cluster,
+)
+from rune_text.engine.shaper.run import shape_selected_run
+from rune_text.engine.shaper.mod import AsciiFontHint, Shaper
 from rune_text.engine.family_stack import FamilyStack
+from rune_text.engine.shaped.mod import ShapedParagraphBuilder
+from rune_text.engine.spans import SpanInput
 from rune_text.analyze_core import CharInfo
 from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace
 from rune_text_fonts.collection import FamilyId, FontCollection
-from rune_text_types.tt_locale import Attributes, FontStyle, FontWeight, FontWidth, Script as FontScript
+from rune_text_types.engine_types import BidiLevel
+from rune_text_types.tt_locale import (
+    Attributes,
+    FontStyle,
+    FontWeight,
+    FontWidth,
+    Script as FontScript,
+)
 from rune_unicode.script import Script as UnicodeScript
+from rune_font.shape_buffer import GlyphInfo, GlyphPosition
 
 comptime ASSETS = "upstream/src/crates/rune-text-fonts/assets/"
 
@@ -26,7 +46,9 @@ def _one(id: FamilyId) -> List[FamilyId]:
 
 def test_first_face_cache_reuses_exact_queries() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var family = collection.family_id("Inter").value()
     var families = _one(family)
     var cache = FirstFaceCache()
@@ -42,7 +64,9 @@ def test_first_face_cache_reuses_exact_queries() raises:
 
 def test_first_face_cache_matches_only_the_winning_family_prefix() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var family = collection.family_id("Inter").value()
     var absent = FamilyId(99999)
     var first = List[FamilyId]()
@@ -65,18 +89,28 @@ def test_first_face_cache_negative_entries_are_reused() raises:
     var collection = FontCollection()
     var families = _one(FamilyId(99999))
     var cache = FirstFaceCache()
-    assert_false(cache.get_or_insert(collection, families, Attributes.default()))
-    assert_false(cache.get_or_insert(collection, families, Attributes.default()))
+    assert_false(
+        cache.get_or_insert(collection, families, Attributes.default())
+    )
+    assert_false(
+        cache.get_or_insert(collection, families, Attributes.default())
+    )
     assert_equal(cache.misses(), 1)
     assert_equal(cache.len(), 1)
 
 
 def test_first_face_cache_sanitizes_attributes_before_lookup() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var families = _one(collection.family_id("Inter").value())
     var cache = FirstFaceCache()
-    var first = collection.first_matching_face(families, Attributes.default()).value().copy()
+    var first = (
+        collection.first_matching_face(families, Attributes.default())
+        .value()
+        .copy()
+    )
     assert_true(cache.get_or_insert(collection, families, Attributes.default()))
     var clamped = Attributes.new(
         FontWidth.from_ratio(500.0),
@@ -96,12 +130,16 @@ def test_first_face_cache_sanitizes_attributes_before_lookup() raises:
 
 def test_first_face_cache_invalidates_on_font_collection_mutation() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var families = _one(collection.family_id("Inter").value())
     var cache = FirstFaceCache()
     assert_true(cache.get_or_insert(collection, families, Attributes.default()))
     assert_equal(cache.misses(), 1)
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-SemiBold.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-SemiBold.ttf"), None
+    )
     assert_true(cache.get_or_insert(collection, families, Attributes.default()))
     assert_equal(cache.misses(), 2)
 
@@ -116,7 +154,9 @@ def test_first_face_cache_bounded_eviction_preserves_pinned_slot() raises:
     var pinned = cache.entries[0].prefix[0]
     for i in range(16):
         var families = _one(FamilyId(UInt32(2000 + i)))
-        _ = cache.get_or_insert(collection, families, Attributes.default(), Optional[Int](0))
+        _ = cache.get_or_insert(
+            collection, families, Attributes.default(), Optional[Int](0)
+        )
     assert_equal(cache.len(), 16)
     assert_true(cache.entries[0].prefix[0] == pinned)
 
@@ -124,17 +164,31 @@ def test_first_face_cache_bounded_eviction_preserves_pinned_slot() raises:
 def test_first_face_cache_separates_collections_with_equal_epochs() raises:
     var first_collection = FontCollection()
     var second_collection = FontCollection()
-    _ = first_collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
-    _ = second_collection.register_fonts(_read_file(ASSETS + "Inter-SemiBold.ttf"), None)
-    assert_equal(first_collection.mutation_epoch, second_collection.mutation_epoch)
+    _ = first_collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    _ = second_collection.register_fonts(
+        _read_file(ASSETS + "Inter-SemiBold.ttf"), None
+    )
+    assert_equal(
+        first_collection.mutation_epoch, second_collection.mutation_epoch
+    )
     var first_families = _one(first_collection.family_id("Inter").value())
     var second_families = _one(second_collection.family_id("Inter").value())
     var cache = FirstFaceCache()
     var first = (
-        cache.get_or_insert(first_collection, first_families, Attributes.default()).value().copy()
+        cache.get_or_insert(
+            first_collection, first_families, Attributes.default()
+        )
+        .value()
+        .copy()
     )
     var second = (
-        cache.get_or_insert(second_collection, second_families, Attributes.default()).value().copy()
+        cache.get_or_insert(
+            second_collection, second_families, Attributes.default()
+        )
+        .value()
+        .copy()
     )
     assert_true(first.face.weight != second.face.weight)
     assert_equal(cache.misses(), 2)
@@ -154,7 +208,9 @@ def test_coverage_prefers_direct_and_complete_glyphs() raises:
 
 def test_cluster_face_selection_uses_family_and_cmap_coverage() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var family = collection.family_id("Inter").value()
     var families = FamilyStack()
     families.push(family)
@@ -162,7 +218,13 @@ def test_cluster_face_selection_uses_family_and_cmap_coverage() raises:
     cluster.chars.append((UInt32(65), False, True))
     var family_buf = List[FamilyId]()
     var selected = select_face_for_cluster(
-        collection, families, Attributes.default(), FontScript.from_str("Latn"), None, cluster, family_buf
+        collection,
+        families,
+        Attributes.default(),
+        FontScript.from_str("Latn"),
+        None,
+        cluster,
+        family_buf,
     )
     assert_true(selected)
     assert_true(selected.value().family.value() == family)
@@ -190,13 +252,190 @@ def test_cluster_population_detects_emoji_presentation() raises:
 
 def test_face_ascii_coverage_checks_only_used_printable_bytes() raises:
     var collection = FontCollection()
-    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
     var family = collection.family_id("Inter").value()
     var faces = collection.matching_faces(family, Attributes.default())
     var face = faces[0].copy()
     var used = (UInt128(1) << UInt128(32)) | (UInt128(1) << UInt128(65))
     assert_true(face_covers_ascii(collection, face, used))
     assert_true(face_covers_ascii(collection, face, UInt128(0)))
+
+
+def test_shaped_run_emits_inline_glyph_and_letter_spacing() raises:
+    var style = SpanInput.plain(FamilyStack(), 10.0)
+    style.letter_spacing = 1.0
+    var infos = List[CharInfo]()
+    infos.append(
+        CharInfo(
+            UnicodeScript.Latin,
+            Whitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1 | (1 << 4)),
+        )
+    )
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(88, 0))
+    var positions = List[GlyphPosition]()
+    positions.append(GlyphPosition(500, 0, 0, 0))
+    var builder = ShapedParagraphBuilder(UInt32(1), BidiLevel.default(), True)
+    var coords = List[Int16]()
+    var byte_offsets = List[UInt32]()
+    emit_shaped_run(
+        builder,
+        "a",
+        0,
+        1,
+        0,
+        1,
+        infos,
+        List[UInt32](),
+        style,
+        0,
+        0,
+        0,
+        1000.0,
+        BidiLevel.default(),
+        False,
+        glyphs,
+        positions,
+        coords,
+        byte_offsets,
+    )
+    assert_equal(len(builder.runs), 1)
+    assert_equal(len(builder.clusters), 1)
+    assert_true(builder.clusters[0].is_inline_glyph())
+    assert_equal(builder.clusters[0].glyph_data, UInt32(88))
+    assert_equal(builder.clusters[0].advance, Float32(6.0))
+    assert_equal(builder.runs[0].advance, Float32(6.0))
+
+
+def test_shaped_run_splits_ligature_advance_over_graphemes() raises:
+    var style = SpanInput.plain(FamilyStack(), 10.0)
+    var infos = List[CharInfo]()
+    for _ in range(2):
+        infos.append(
+            CharInfo(
+                UnicodeScript.Latin,
+                Whitespace.None_,
+                EmojiSegmentationCategory.Other,
+                UInt16(1 | (1 << 4)),
+            )
+        )
+    var glyphs = List[GlyphInfo]()
+    glyphs.append(GlyphInfo(91, 0))
+    var positions = List[GlyphPosition]()
+    positions.append(GlyphPosition(900, 0, 0, 0))
+    var builder = ShapedParagraphBuilder(UInt32(2), BidiLevel.default(), True)
+    var coords = List[Int16]()
+    var byte_offsets = List[UInt32]()
+    emit_shaped_run(
+        builder,
+        "fi",
+        0,
+        2,
+        0,
+        2,
+        infos,
+        List[UInt32](),
+        style,
+        0,
+        0,
+        0,
+        1000.0,
+        BidiLevel.default(),
+        False,
+        glyphs,
+        positions,
+        coords,
+        byte_offsets,
+    )
+    assert_equal(len(builder.clusters), 2)
+    assert_true(builder.clusters[0].is_inline_glyph())
+    assert_equal(builder.clusters[0].advance, Float32(4.5))
+    assert_equal(builder.clusters[1].advance, Float32(4.5))
+    assert_true(builder.clusters[1].is_ligature_cont())
+    assert_equal(builder.clusters[1].glyph_len(), 0)
+    assert_equal(builder.runs[0].advance, Float32(9.0))
+    assert_equal(len(builder.ligature_advances), 1)
+
+
+def test_shape_selected_run_uses_rune_font_and_appends_builder_records() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    var family = collection.family_id("Inter").value()
+    var families = FamilyStack()
+    families.push(family)
+    var cluster = GraphemeCluster()
+    cluster.chars.append((UInt32(72), False, True))
+    var family_buf = List[FamilyId]()
+    var selected_opt = select_face_for_cluster(
+        collection,
+        families,
+        Attributes.default(),
+        FontScript.from_str("Latn"),
+        None,
+        cluster,
+        family_buf,
+    )
+    var selected = selected_opt.take()
+    var text = "Hello"
+    var infos = List[CharInfo]()
+    for _ in range(text.byte_length()):
+        infos.append(
+            CharInfo(
+                UnicodeScript.Latin,
+                Whitespace.None_,
+                EmojiSegmentationCategory.Other,
+                UInt16(1 | (1 << 4)),
+            )
+        )
+    var style = SpanInput.plain(families.copy(), 12.0)
+    var builder = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel.default(), True
+    )
+    var byte_offsets = List[UInt32]()
+    var ok = shape_selected_run(
+        builder,
+        collection,
+        selected,
+        text,
+        0,
+        text.byte_length(),
+        0,
+        text.byte_length(),
+        infos,
+        List[UInt32](),
+        style,
+        0,
+        FontScript.from_str("Latn"),
+        BidiLevel.default(),
+        byte_offsets,
+    )
+    assert_true(ok)
+    assert_equal(len(builder.runs), 1)
+    assert_equal(len(builder.faces), 1)
+    assert_equal(len(builder.font_metrics), 1)
+    assert_true(len(builder.clusters) > 0)
+    assert_true(builder.runs[0].advance > 0.0)
+
+
+def test_shaper_ascii_state_is_instance_local() raises:
+    var first = Shaper.new()
+    var second = Shaper.new()
+    first.ascii_font_hint = Optional[AsciiFontHint](AsciiFontHint(81, 1))
+    first.record_ascii_hit()
+    assert_true(first.ascii_fast_path)
+    assert_true(first.ascii_font_hint)
+    assert_equal(first.ascii_hits, UInt64(1))
+    assert_false(second.ascii_font_hint)
+    assert_equal(second.ascii_hits, UInt64(0))
+    first.clear_caches()
+    assert_false(first.ascii_font_hint)
+    assert_equal(first.ascii_hits, UInt64(1))
 
 
 def main() raises:
