@@ -1,7 +1,9 @@
 # SLRU cutoff and cache eviction behavior from layout/cache_evict.rs.
 from std.collections import List, Optional
+from std.memory import ArcPointer
 from std.testing import TestSuite, assert_equal, assert_true
 
+from rune_text.engine.breaker.mod import BrokenParagraph
 from rune_text.layout.cache.mod import Cache, Entry
 from rune_text.layout.cache.fast import ShapeIndex
 from rune_text.layout.cache.prob_ring import ProbRing
@@ -11,6 +13,7 @@ from rune_text.layout.cache_evict import (
     compute_cutoff,
     evict_to,
     evict_shared_slru,
+    evict_shared_slru_core,
 )
 
 
@@ -76,6 +79,10 @@ def next_test_age(mut state: UInt64, step: Int) -> UInt32:
         var high = UInt32(next_random(state) % UInt64(4)) * UInt32(256)
         return high + UInt32(next_random(state) % UInt64(4))
     return UInt32(next_random(state) % UInt64(UInt32.max))
+
+
+def broken_addr(owner: ArcPointer[BrokenParagraph]) -> Int:
+    return Int(Pointer(to=owner[]))
 
 
 def test_compute_cutoff_matches_sorted_reference_across_edges() raises:
@@ -317,14 +324,13 @@ def test_shared_slru_obeys_joint_budget_and_updates_shapes() raises:
         _ = shapes.insert(UInt64(key), UInt64(key - 100))
 
     var scratch = SlruScratch()
-    evict_shared_slru(
+    evict_shared_slru_core(
         layouts,
         paragraphs,
         shapes,
         UInt32(10),
         UInt(200),
         None,
-        False,
         scratch,
     )
 
@@ -344,6 +350,74 @@ def test_shared_slru_obeys_joint_budget_and_updates_shapes() raises:
         2 + Int(layouts.contains_key(UInt64(3)))
         + Int(layouts.contains_key(UInt64(4))),
     )
+
+
+def test_shared_slru_recycles_unique_evicted_layout() raises:
+    var layouts = Cache[ArcPointer[BrokenParagraph]]()
+    var paragraphs = Cache[Int]()
+    var shapes = ShapeIndex()
+    var owner = ArcPointer[BrokenParagraph](BrokenParagraph.empty())
+    var owner_addr = broken_addr(owner)
+    layouts.insert(
+        UInt64(7),
+        Entry[ArcPointer[BrokenParagraph]](
+            owner, UInt32.max, UInt32(64), UInt64(77)
+        ),
+    )
+    owner = ArcPointer[BrokenParagraph](BrokenParagraph.empty())
+    assert_equal(owner.count(), 1)
+    _ = shapes.insert(UInt64(77), UInt64(7))
+    var scratch = SlruScratch()
+    evict_shared_slru(
+        layouts,
+        paragraphs,
+        shapes,
+        UInt32(1),
+        UInt(0),
+        None,
+        True,
+        scratch,
+    )
+    assert_equal(layouts.len(), 0)
+    assert_equal(shapes.len(), 0)
+    assert_true(layouts.recycled_bytes() > UInt(0))
+    var recycled = layouts.take_recycled_layout(UInt(0))
+    assert_true(Bool(recycled))
+    assert_equal(len(recycled.value()[].lines), 0)
+    assert_equal(broken_addr(recycled.value()), owner_addr)
+
+
+def test_shared_slru_does_not_recycle_externally_held_layout() raises:
+    var layouts = Cache[ArcPointer[BrokenParagraph]]()
+    var paragraphs = Cache[Int]()
+    var shapes = ShapeIndex()
+    var owner = ArcPointer[BrokenParagraph](BrokenParagraph.empty())
+    var held = owner
+    layouts.insert(
+        UInt64(8),
+        Entry[ArcPointer[BrokenParagraph]](
+            owner, UInt32.max, UInt32(64), UInt64(78)
+        ),
+    )
+    owner = ArcPointer[BrokenParagraph](BrokenParagraph.empty())
+    assert_equal(owner.count(), 1)
+    assert_equal(held.count(), 2)
+    _ = shapes.insert(UInt64(78), UInt64(8))
+    var scratch = SlruScratch()
+    evict_shared_slru(
+        layouts,
+        paragraphs,
+        shapes,
+        UInt32(1),
+        UInt(0),
+        None,
+        True,
+        scratch,
+    )
+    assert_equal(layouts.len(), 0)
+    assert_equal(layouts.recycled_bytes(), UInt(0))
+    assert_equal(held.count(), 1)
+    assert_equal(len(held[].lines), 0)
 
 
 def main() raises:

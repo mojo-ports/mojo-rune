@@ -3,7 +3,7 @@ from std.collections import List, Optional
 
 from rune_text.layout.cache.mod import Cache, Entry
 from rune_text.layout.cache.fast import ShapeIndex
-from rune_text.layout.cache_evict import SlruScratch, compute_cutoff, evict_shared_slru
+from rune_text.layout.cache_evict import SlruScratch, compute_cutoff, evict_shared_slru_core
 
 
 def main() raises:
@@ -44,14 +44,13 @@ def main() raises:
     for key in range(101, 105):
         _ = shapes.insert(UInt64(key), UInt64(key - 100))
     var scratch = SlruScratch()
-    evict_shared_slru(
+    evict_shared_slru_core(
         layouts,
         paragraphs,
         shapes,
         UInt32(10),
         UInt(200),
         None,
-        False,
         scratch,
     )
     var stale = layouts.total_bytes() + paragraphs.total_bytes() - UInt64(50)

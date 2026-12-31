@@ -254,7 +254,10 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
         return 0
 
     def heap_bytes(self) -> UInt64:
-        return self.bytes
+        var map = self.map_bytes()
+        if UInt64.max - self.bytes < map:
+            return UInt64.max
+        return self.bytes + map
 
     def tracked_active_bytes(self) -> UInt64:
         return self.tracker.active_bytes()

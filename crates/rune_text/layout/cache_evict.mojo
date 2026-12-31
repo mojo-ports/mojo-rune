@@ -5,7 +5,9 @@
 
 from std.collections import List, Optional
 from std.bit import count_leading_zeros
+from std.memory import ArcPointer
 
+from rune_text.engine.breaker.mod import BrokenParagraph
 from rune_text.layout.cache.fast import ShapeIndex
 from rune_text.layout.cache.mod import Cache, Entry
 from rune_text.layout.cache.prob_ring import PROB_MAX_AGE_COMMITS
@@ -184,6 +186,7 @@ def evict_to[T: ImplicitlyCopyable & Deinitable](
     mut scratch: SlruScratch,
 ) raises:
     """Evicts stale unpinned entries to budget, preserving the newest 80% as protected."""
+    var entry_budget = budget - min(budget, UInt(cache.map_bytes()))
     var expired = cache.take_expired_prob_ring(generation)
     var pinned_expired = False
     for item in expired:
@@ -214,7 +217,7 @@ def evict_to[T: ImplicitlyCopyable & Deinitable](
             over_age = True
         else:
             stale_bytes = _sat_add(stale_bytes, UInt(entry.cost))
-    if not over_age and stale_bytes <= budget:
+    if not over_age and stale_bytes <= entry_budget:
         cache.rebuild_prob_ring(generation)
         return
 
@@ -234,7 +237,9 @@ def evict_to[T: ImplicitlyCopyable & Deinitable](
             scratch.protected.append(item)
         else:
             scratch.probationary.append(item)
-    var plan = SlruPlan.build(scratch.protected, scratch.probationary, budget, None)
+    var plan = SlruPlan.build(
+        scratch.protected, scratch.probationary, entry_budget, None
+    )
     scratch.clear()
 
     for key in cache.keys():
@@ -256,20 +261,16 @@ def evict_to[T: ImplicitlyCopyable & Deinitable](
     cache.rebuild_prob_ring(generation)
 
 
-def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable & Deinitable](
+def evict_shared_slru_core[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable & Deinitable](
     mut layouts: Cache[T],
     mut paragraphs: Cache[P],
     mut shapes: ShapeIndex,
     generation: UInt32,
     budget: UInt,
     max_age: Optional[UInt32],
-    recycle: Bool,
     mut scratch: SlruScratch,
 ) raises:
     """Evicts stale unpinned entries from both caches under one byte budget."""
-    # Generic Cache[T] cannot dispatch to the typed ArcPointer recycler after removal. Keep the
-    # argument for API parity; typed owner recycling remains a separate integration task.
-    _ = recycle
     scratch.clear()
     var stale_bytes = UInt(0)
     var prob_stale_bytes = UInt(0)
@@ -301,7 +302,7 @@ def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable 
         var entry = current.value()
         if entry.used == generation or entry.is_pinned():
             continue
-        var age = generation - entry.used
+        var age = _generation_delta(generation, entry.used)
         if _is_over_age(entry, age, max_age):
             over_age = True
             continue
@@ -313,14 +314,16 @@ def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable 
             scratch.probationary.append(item)
             prob_stale_bytes = _sat_add(prob_stale_bytes, item[1])
 
-    var prob_cap = min(PROB_STALE_BYTES, budget)
-    if not over_age and stale_bytes <= budget and prob_stale_bytes <= prob_cap:
+    var map_bytes = _sat_add(UInt(layouts.map_bytes()), UInt(paragraphs.map_bytes()))
+    var entry_budget = budget - min(budget, map_bytes)
+    var prob_cap = min(PROB_STALE_BYTES, entry_budget)
+    if not over_age and stale_bytes <= entry_budget and prob_stale_bytes <= prob_cap:
         return
 
     var plan = SlruPlan.build(
         scratch.protected,
         scratch.probationary,
-        budget,
+        entry_budget,
         Optional[UInt](prob_cap),
     )
     scratch.clear()
@@ -332,7 +335,7 @@ def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable 
         var entry = current.value()
         if entry.used == generation or entry.is_pinned():
             continue
-        var age = generation - entry.used
+        var age = _generation_delta(generation, entry.used)
         if _is_over_age(entry, age, max_age):
             shapes.note_evicted(entry.shape, key)
             _ = layouts.remove(key, False)
@@ -351,7 +354,7 @@ def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable 
         var entry = current.value()
         if entry.used == generation or entry.is_pinned():
             continue
-        var age = generation - entry.used
+        var age = _generation_delta(generation, entry.used)
         if _is_over_age(entry, age, max_age):
             _ = paragraphs.remove(key, False)
             continue
@@ -363,3 +366,43 @@ def evict_shared_slru[T: ImplicitlyCopyable & Deinitable, P: ImplicitlyCopyable 
 
     layouts.rebuild_prob_ring(generation)
     paragraphs.rebuild_prob_ring(generation)
+
+
+def evict_shared_slru[P: ImplicitlyCopyable & Deinitable](
+    mut layouts: Cache[ArcPointer[BrokenParagraph]],
+    mut paragraphs: Cache[P],
+    mut shapes: ShapeIndex,
+    generation: UInt32,
+    budget: UInt,
+    max_age: Optional[UInt32],
+    recycle: Bool,
+    mut scratch: SlruScratch,
+) raises:
+    """Runs shared SLRU and transfers uniquely evicted `BrokenParagraph` owners to its pool."""
+    var saved = List[
+        Tuple[UInt64, Optional[ArcPointer[BrokenParagraph]]]
+    ]()
+    if recycle:
+        for key in layouts.keys():
+            var current = layouts.get(key)
+            if current:
+                saved.append((key, Optional[ArcPointer[BrokenParagraph]](current.value().value)))
+    evict_shared_slru_core(
+        layouts,
+        paragraphs,
+        shapes,
+        generation,
+        budget,
+        max_age,
+        scratch,
+    )
+    if recycle:
+        for i in range(len(saved)):
+            var key = saved[i][0]
+            if layouts.contains_key(key):
+                continue
+            var owner = saved[i][1]
+            saved[i] = (key, None)
+            if owner:
+                var layout = owner.value()
+                layouts.recycle_owned_layout(layout^)
