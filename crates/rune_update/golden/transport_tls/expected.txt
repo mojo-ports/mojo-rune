@@ -1,0 +1,37 @@
+ip "127.0.0.1" true
+ip "::1" true
+ip "2001:db8::1" true
+ip "example.com" false
+ip "256.0.0.1" false
+ip "[::1]" false
+ip "01.2.3.4" false
+ip "fe80::1%eth0" false
+ip "1.2.3" false
+ip "" false
+bare "[::1]" Ok("::1")
+bare "example.com" Ok("example.com")
+bare "[" Ok("[")
+bare "]" Ok("]")
+bare "[]" Err("Empty host for TLS")
+bare "" Err("Empty host for TLS")
+bare "[a" Ok("[a")
+bare "a]" Ok("a]")
+bare "[[x]]" Ok("[x]")
+raw TimedOut true translate -36
+raw UnexpectedEof true translate -36
+raw Interrupted true translate -36
+raw WouldBlock true translate -9803
+raw Other false translate -36
+raw InvalidData false translate -36
+eof false TLS peer closed without close_notify
+eof true EOF inside TLS record
+close -9805 false ok 0
+close -9805 true err TimedOut cap
+close -9806 false err UnexpectedEof TLS peer closed without close_notify
+close -9806 true err TimedOut cap
+close -9816 false err UnexpectedEof TLS peer closed without close_notify
+close -9816 true err TimedOut cap
+close -9841 false none
+close -9841 true none
+close -36 false none
+close -36 true none
