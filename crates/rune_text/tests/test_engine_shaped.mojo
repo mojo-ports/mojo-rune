@@ -19,16 +19,32 @@ from rune_text.engine.shaped.mod import (
 )
 from rune_text.engine.unicode import Whitespace
 from rune_text.engine.spans import SPAN_FLAG_OVERFLOW_WRAP
-from rune_text.engine.spans import SpanInput, SpanRange, SpanScratch, flatten_spans
+from rune_text.engine.spans import (
+    SpanInput,
+    SpanRange,
+    SpanScratch,
+    flatten_spans,
+)
 from rune_text.engine.family_stack import FamilyStack
 from rune_text.engine.shaper.mod import AsciiFontHint
+from rune_text.engine.shaper.span_metrics import finalize_span_metrics
+from rune_text_fonts.collection import FontCollection
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
-from rune_text_types.engine_types import BidiLevel, FontMetrics, InlineBox
+from rune_text_types.engine_types import (
+    BidiLevel,
+    FontMetrics,
+    InlineBox,
+    VerticalAlign,
+)
 from rune_text_types.tt_locale import Synthesis
 
 
-def _cluster(byte_len: UInt16, glyph_len: UInt8, ws: Whitespace) -> ShapedCluster:
-    return ShapedCluster.new(0, byte_len, 1.5, 77, glyph_len, False, ws, True, True, False, True)
+def _cluster(
+    byte_len: UInt16, glyph_len: UInt8, ws: Whitespace
+) -> ShapedCluster:
+    return ShapedCluster.new(
+        0, byte_len, 1.5, 77, glyph_len, False, ws, True, True, False, True
+    )
 
 
 def test_shaped_cluster_packs_flags_and_round_trips_values() raises:
@@ -66,7 +82,25 @@ def test_paragraph_resolves_overflow_tables_and_l1_classes() raises:
 def test_builder_backfills_prior_run_styles_before_current_cluster() raises:
     var builder = ShapedParagraphBuilder(6, BidiLevel(0), False)
     builder.runs.append(
-        ShapedRun(0, 3, 0, 2, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0)
+        ShapedRun(
+            0,
+            3,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            12.0,
+            0.0,
+            0.0,
+            0,
+            0,
+            0,
+            BidiLevel(0),
+            False,
+            0,
+        )
     )
     builder.run_style_indices.append(4)
     var run_multi_span = False
@@ -83,8 +117,12 @@ def test_builder_backfills_prior_run_styles_before_current_cluster() raises:
 def test_builder_interns_faces_and_metrics_and_packs_coordinates() raises:
     var builder = ShapedParagraphBuilder(0, BidiLevel(0), True)
     var ids = BlobIds()
-    var face0 = ShapedFace(FontBlob.from_raw_parts(List[UInt8](), 17, ids), 2, Synthesis(), None)
-    var face1 = ShapedFace(FontBlob.from_raw_parts(List[UInt8](), 17, ids), 2, Synthesis(), None)
+    var face0 = ShapedFace(
+        FontBlob.from_raw_parts(List[UInt8](), 17, ids), 2, Synthesis(), None
+    )
+    var face1 = ShapedFace(
+        FontBlob.from_raw_parts(List[UInt8](), 17, ids), 2, Synthesis(), None
+    )
     assert_equal(builder.intern_face(face0^), 0)
     assert_equal(builder.intern_face(face1^), 0)
     var metrics = FontMetrics.fallback(12.0)
@@ -101,13 +139,35 @@ def test_builder_interns_faces_and_metrics_and_packs_coordinates() raises:
 def test_builder_snaps_and_interleaves_inline_boxes_in_stable_byte_order() raises:
     var builder = ShapedParagraphBuilder(4, BidiLevel(0), False)
     builder.clusters.append(
-        ShapedCluster.new(0, 2, 1.0, 0, 1, True, Whitespace.None_, False, False, False, True)
+        ShapedCluster.new(
+            0, 2, 1.0, 0, 1, True, Whitespace.None_, False, False, False, True
+        )
     )
     builder.clusters.append(
-        ShapedCluster.new(2, 2, 1.0, 0, 1, True, Whitespace.None_, False, False, False, False)
+        ShapedCluster.new(
+            2, 2, 1.0, 0, 1, True, Whitespace.None_, False, False, False, False
+        )
     )
     builder.runs.append(
-        ShapedRun(2, 4, 1, 2, 0, 0, 0, 0, 12.0, 1.0, 0.0, 0, 0, 0, BidiLevel(1), False, 0)
+        ShapedRun(
+            2,
+            4,
+            1,
+            2,
+            0,
+            0,
+            0,
+            0,
+            12.0,
+            1.0,
+            0.0,
+            0,
+            0,
+            0,
+            BidiLevel(1),
+            False,
+            0,
+        )
     )
     var boxes: List[InlineBox] = [
         InlineBox.new(1, 3, 4.0, 6.0),
@@ -162,7 +222,10 @@ def test_run_flags_and_direction_accessors() raises:
         0,
         BidiLevel(1),
         False,
-        RUN_FLAG_HAS_MULTI_SPAN | RUN_FLAG_IS_EMOJI | RUN_FLAG_IS_CJK | RUN_FLAG_HAS_MARK_POS,
+        RUN_FLAG_HAS_MULTI_SPAN
+        | RUN_FLAG_IS_EMOJI
+        | RUN_FLAG_IS_CJK
+        | RUN_FLAG_HAS_MARK_POS,
     )
     assert_equal(run.byte_range()[0], 1)
     assert_equal(run.byte_range()[1], 8)
@@ -190,12 +253,44 @@ def test_run_coords_support_inline_and_overflow_tables() raises:
     assert_equal(long[1], 0)
     builder.runs.append(
         ShapedRun(
-            0, 0, 0, 0, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, short[0], short[1], BidiLevel(0), False, 0
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            12.0,
+            0.0,
+            0.0,
+            0,
+            short[0],
+            short[1],
+            BidiLevel(0),
+            False,
+            0,
         )
     )
     builder.runs.append(
         ShapedRun(
-            0, 0, 0, 0, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, long[0], long[1], BidiLevel(0), False, 0
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            12.0,
+            0.0,
+            0.0,
+            0,
+            long[0],
+            long[1],
+            BidiLevel(0),
+            False,
+            0,
         )
     )
     var no_boxes = List[InlineBox]()
@@ -237,7 +332,9 @@ def test_flatten_spans_keeps_single_style_sentinel_when_no_override_is_live() ra
     default.span_id = 17
     var scratch = SpanScratch()
     var no_overrides = List[SpanInput]()
-    var flattened = flatten_spans("plain text", default.copy(), no_overrides, scratch)
+    var flattened = flatten_spans(
+        "plain text", default.copy(), no_overrides, scratch
+    )
     assert_equal(len(flattened.styles), 1)
     assert_equal(len(flattened.runs), 1)
     assert_equal(flattened.runs[0].byte_start, 0)
@@ -293,6 +390,33 @@ def test_flatten_spans_snaps_utf8_ranges_and_reports_character_offsets() raises:
     assert_equal(flattened.runs[2].byte_end, 9)
     assert_equal(flattened.runs[2].char_start, 3)
     assert_equal(flattened.runs[2].char_end, 4)
+
+
+def test_finalize_span_metrics_uses_fallback_and_preserves_style_flags() raises:
+    var default = SpanInput.plain(FamilyStack(), 12.0)
+    default.span_id = 3
+    var override = SpanInput.plain(FamilyStack(), 16.0)
+    override.range = SpanRange(0, 1)
+    override.span_id = 7
+    override.text_wrap = False
+    override.overflow_wrap = True
+    override.preserve_whitespace = False
+    override.vertical_align = VerticalAlign.length(2.0)
+    var overrides = List[SpanInput]()
+    overrides.append(override^)
+    var scratch = SpanScratch()
+    var flattened = flatten_spans("ab", default, overrides, scratch)
+    var builder = ShapedParagraphBuilder(UInt32(2), BidiLevel.default(), True)
+    finalize_span_metrics(flattened, FontCollection(), builder, True)
+    assert_equal(len(builder.span_metrics), 2)
+    assert_equal(builder.span_metrics[0].ascent, Float32(10.0))
+    assert_equal(builder.span_metrics[0].descent, Float32(2.0))
+    assert_equal(builder.span_metrics[1].baseline_offset, Float32(2.0))
+    assert_equal(builder.span_flags[0], UInt8(5))
+    assert_equal(builder.span_flags[1], UInt8(2))
+    assert_equal(len(builder.style_span_ids), 2)
+    assert_equal(builder.style_span_ids[0], UInt32(3))
+    assert_equal(builder.style_span_ids[1], UInt32(7))
 
 
 def test_ascii_font_hint_compares_face_identity() raises:

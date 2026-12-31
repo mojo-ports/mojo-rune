@@ -13,9 +13,10 @@ from rune_text.engine.shaper.cluster_map import (
 )
 from rune_text.engine.shaper.run import shape_selected_run
 from rune_text.engine.shaper.mod import AsciiFontHint, Shaper
+from rune_text.engine.shaper.span_metrics import finalize_span_metrics
 from rune_text.engine.family_stack import FamilyStack
 from rune_text.engine.shaped.mod import ShapedParagraphBuilder
-from rune_text.engine.spans import SpanInput
+from rune_text.engine.spans import SpanInput, SpanScratch, flatten_spans
 from rune_text.analyze_core import CharInfo
 from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace
 from rune_text_fonts.collection import FamilyId, FontCollection
@@ -421,6 +422,14 @@ def test_shape_selected_run_uses_rune_font_and_appends_builder_records() raises:
     assert_equal(len(builder.font_metrics), 1)
     assert_true(len(builder.clusters) > 0)
     assert_true(builder.runs[0].advance > 0.0)
+    var no_overrides = List[SpanInput]()
+    var span_scratch = SpanScratch()
+    var flattened = flatten_spans(
+        text, style.copy(), no_overrides, span_scratch
+    )
+    finalize_span_metrics(flattened, collection, builder, True)
+    assert_equal(len(builder.span_metrics), 1)
+    assert_true(builder.span_metrics[0].ascent > 0.0)
 
 
 def test_shaper_ascii_state_is_instance_local() raises:
