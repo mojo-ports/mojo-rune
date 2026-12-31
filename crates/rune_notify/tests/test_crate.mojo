@@ -5,6 +5,7 @@
 # - click_reads_user_info: ported.
 # - notification_sound_defaults_false_and_can_opt_in: ported.
 # - notification_group_and_urgency_defaults_and_builder_methods: ported.
+# - apple_interruption_level_maps_all_urgency_variants: ported.
 # - click_from_url_with_scheme_validates_before_adoption: ported (the non-Windows `click_from_url`
 #   check is included).
 # - pending_generations_*: covered by test_dispatch.mojo.
@@ -61,6 +62,13 @@ def test_notification_group_and_urgency_defaults_and_builder_methods() raises:
 
     var critical = Notification("n-2", "Outage").urgency(URGENCY_CRITICAL)
     assert_equal(critical._urgency, URGENCY_CRITICAL)
+
+
+def test_apple_interruption_level_maps_all_urgency_variants() raises:
+    assert_equal(un_interruption_level(URGENCY_LOW), 0)
+    assert_equal(un_interruption_level(URGENCY_NORMAL), 1)
+    assert_equal(un_interruption_level(URGENCY_TIME_SENSITIVE), 2)
+    assert_equal(un_interruption_level(URGENCY_CRITICAL), 3)
 
 
 def test_click_from_url_with_scheme_validates_before_adoption() raises:
