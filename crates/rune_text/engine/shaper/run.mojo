@@ -2,12 +2,17 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Cold single-font run shaping through rune-font and shaped paragraph emission."""
 
-from rune_text.analyze_core import CharInfo
+from rune_text.analyze_core import Analysis, CharInfo
 from rune_text.engine.shaped.mod import ShapedFace, ShapedParagraphBuilder
-from rune_text.engine.shaper.cluster_map import SelectedFace, emit_shaped_run
-from rune_text.engine.spans import SpanInput
-from rune_text.engine.unicode import script_to_opentype
-from rune_text_fonts.collection import FontCollection
+from rune_text.engine.shaper.cluster_map import (
+    GraphemeCluster,
+    SelectedFace,
+    emit_shaped_run,
+    select_face_for_cluster,
+)
+from rune_text.engine.spans import FlattenedSpans, SpanInput
+from rune_text.engine.unicode import script_to_iso15924, script_to_opentype
+from rune_text_fonts.collection import FamilyId, FontCollection
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import BidiLevel, FontMetrics
 from rune_text_types.tt_locale import Script
@@ -28,6 +33,17 @@ from rune_font.shape_buffer import (
 from rune_font.gpos import Direction
 from rune_font.sfnt import FontRef
 from rune_unicode.utf8 import cp_at, utf8_len
+
+
+def _char_offsets(text: String) -> List[Int]:
+    var out = List[Int]()
+    var bytes = text.as_bytes()
+    var at = 0
+    out.append(0)
+    while at < len(bytes):
+        at += utf8_len(bytes[at])
+        out.append(at)
+    return out^
 
 
 def _tag(tag: SIMD[DType.uint8, 4]) -> Tag:
@@ -179,4 +195,166 @@ def shape_selected_run(
         coords,
         char_byte_offsets,
     )
+    return True
+
+
+def _flush_itemized_group(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    selected: SelectedFace,
+    text: String,
+    char_start: Int,
+    char_end: Int,
+    byte_start: Int,
+    byte_end: Int,
+    infos: List[CharInfo],
+    char_style_indices: List[UInt32],
+    style: SpanInput,
+    style_idx: UInt32,
+    script: Script,
+    bidi_level: BidiLevel,
+    mut char_byte_offsets: List[UInt32],
+) raises -> Bool:
+    return shape_selected_run(
+        builder,
+        collection,
+        selected.copy(),
+        text,
+        byte_start,
+        byte_end,
+        char_start,
+        char_end,
+        infos,
+        char_style_indices,
+        style,
+        style_idx,
+        script,
+        bidi_level,
+        char_byte_offsets,
+    )
+
+
+def shape_paragraph_runs(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    analysis: Analysis,
+    flattened: FlattenedSpans,
+    text: String,
+    mut char_byte_offsets: List[UInt32],
+) raises -> Bool:
+    """Shapes contiguous `(style, grapheme face, script, bidi level)` groups into the builder.
+
+    This direct itemizer is the uncached correctness path. It performs grapheme-level fallback
+    selection, then merges adjacent clusters that resolve to the same shaping instance.
+    """
+    var offsets = _char_offsets(text)
+    if len(offsets) != analysis.char_len() + 1:
+        return False
+    var family_buf = List[FamilyId]()
+    for run_idx in range(len(flattened.runs)):
+        ref style_run = flattened.runs[run_idx]
+        var style_idx = Int(style_run.style_index)
+        if style_idx < 0 or style_idx >= len(flattened.styles):
+            return False
+        ref style = flattened.styles[style_idx]
+        var current_face = Optional[SelectedFace]()
+        var current_script = Script.default()
+        var current_level = analysis.paragraph_level
+        var current_emoji = False
+        var group_char_start = 0
+        var group_char_end = 0
+        var group_byte_start = 0
+        var group_byte_end = 0
+        var char_at = style_run.char_start
+        while char_at < style_run.char_end:
+            var cluster_end = char_at + 1
+            while (
+                cluster_end < style_run.char_end
+                and not analysis.info[cluster_end].is_grapheme_start()
+            ):
+                cluster_end += 1
+            var byte_start = offsets[char_at]
+            var byte_end = offsets[cluster_end]
+            var cluster = GraphemeCluster()
+            cluster.populate(
+                text,
+                analysis.info,
+                char_at,
+                cluster_end,
+                byte_start,
+                byte_end,
+            )
+            var script = script_to_iso15924(analysis.info[char_at].script)
+            var level = analysis.level_at(char_at)
+            var selected_opt = select_face_for_cluster(
+                collection,
+                style.families.copy(),
+                style.attributes(),
+                script,
+                style.locale,
+                cluster,
+                family_buf,
+            )
+            if not selected_opt:
+                return False
+            var selected = selected_opt.take()
+            var same_group = False
+            if current_face:
+                same_group = (
+                    current_face.value().same_instance(selected.copy())
+                    and current_script == script
+                    and current_level == level
+                    and current_emoji == cluster.is_emoji()
+                )
+            if same_group:
+                group_char_end = cluster_end
+                group_byte_end = byte_end
+            else:
+                if current_face:
+                    if not _flush_itemized_group(
+                        builder,
+                        collection,
+                        current_face.value().copy(),
+                        text,
+                        group_char_start,
+                        group_char_end,
+                        group_byte_start,
+                        group_byte_end,
+                        analysis.info,
+                        flattened.char_style_indices,
+                        style,
+                        style_run.style_index,
+                        current_script,
+                        current_level,
+                        char_byte_offsets,
+                    ):
+                        return False
+                current_face = Optional[SelectedFace](selected.copy())
+                current_script = script
+                current_level = level
+                current_emoji = cluster.is_emoji()
+                group_char_start = char_at
+                group_char_end = cluster_end
+                group_byte_start = byte_start
+                group_byte_end = byte_end
+            char_at = cluster_end
+        if current_face:
+            if not _flush_itemized_group(
+                builder,
+                collection,
+                current_face.value().copy(),
+                text,
+                group_char_start,
+                group_char_end,
+                group_byte_start,
+                group_byte_end,
+                analysis.info,
+                flattened.char_style_indices,
+                style,
+                style_run.style_index,
+                current_script,
+                current_level,
+                char_byte_offsets,
+            ):
+                return False
     return True

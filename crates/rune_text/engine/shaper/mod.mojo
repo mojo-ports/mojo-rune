@@ -2,6 +2,15 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Shared shaper hints and engine-owned shaping state."""
 
+from std.collections import List
+from rune_text.analyze_core import Analysis
+from rune_text.engine.shaped.mod import ShapedParagraphBuilder
+from rune_text.engine.shaper.run import (
+    shape_paragraph_runs as _shape_paragraph_runs,
+)
+from rune_text.engine.spans import FlattenedSpans
+from rune_text_fonts.collection import FontCollection
+
 
 @fieldwise_init
 struct AsciiFontHint(Copyable, Equatable, ImplicitlyCopyable):
@@ -36,3 +45,16 @@ struct Shaper(Movable):
 
     def record_ascii_hit(mut self):
         self.ascii_hits += 1
+
+    def shape_paragraph_runs(
+        mut self,
+        mut builder: ShapedParagraphBuilder,
+        collection: FontCollection,
+        analysis: Analysis,
+        flattened: FlattenedSpans,
+        text: String,
+        mut char_byte_offsets: List[UInt32],
+    ) raises -> Bool:
+        return _shape_paragraph_runs(
+            builder, collection, analysis, flattened, text, char_byte_offsets
+        )

@@ -13,11 +13,11 @@ from rune_text.engine.shaper.cluster_map import (
 )
 from rune_text.engine.shaper.run import shape_selected_run
 from rune_text.engine.shaper.mod import AsciiFontHint, Shaper
-from rune_text.engine.shaper.span_metrics import finalize_span_metrics
+from rune_text.engine.shaper.span_metrics import finalize_span_metrics_cached
 from rune_text.engine.family_stack import FamilyStack
 from rune_text.engine.shaped.mod import ShapedParagraphBuilder
 from rune_text.engine.spans import SpanInput, SpanScratch, flatten_spans
-from rune_text.analyze_core import CharInfo
+from rune_text.analyze_core import Analysis, CharInfo
 from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace
 from rune_text_fonts.collection import FamilyId, FontCollection
 from rune_text_types.engine_types import BidiLevel
@@ -427,9 +427,18 @@ def test_shape_selected_run_uses_rune_font_and_appends_builder_records() raises:
     var flattened = flatten_spans(
         text, style.copy(), no_overrides, span_scratch
     )
-    finalize_span_metrics(flattened, collection, builder, True)
+    var metrics_cache = FirstFaceCache()
+    finalize_span_metrics_cached(
+        flattened, collection, builder, True, metrics_cache
+    )
     assert_equal(len(builder.span_metrics), 1)
     assert_true(builder.span_metrics[0].ascent > 0.0)
+    var misses = metrics_cache.misses()
+    assert_equal(misses, UInt64(1))
+    finalize_span_metrics_cached(
+        flattened, collection, builder, True, metrics_cache
+    )
+    assert_equal(metrics_cache.misses(), misses)
 
 
 def test_shaper_ascii_state_is_instance_local() raises:
@@ -445,6 +454,46 @@ def test_shaper_ascii_state_is_instance_local() raises:
     first.clear_caches()
     assert_false(first.ascii_font_hint)
     assert_equal(first.ascii_hits, UInt64(1))
+
+
+def test_paragraph_itemizer_merges_matching_grapheme_faces() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    var family = collection.family_id("Inter").value()
+    var families = FamilyStack()
+    families.push(family)
+    var text = "Hello"
+    var analysis = Analysis()
+    for _ in range(text.byte_length()):
+        analysis.info.append(
+            CharInfo(
+                UnicodeScript.Latin,
+                Whitespace.None_,
+                EmojiSegmentationCategory.Other,
+                UInt16(1 | (1 << 4)),
+            )
+        )
+    var style = SpanInput.plain(families^, 12.0)
+    var no_overrides = List[SpanInput]()
+    var span_scratch = SpanScratch()
+    var flattened = flatten_spans(
+        text, style.copy(), no_overrides, span_scratch
+    )
+    var builder = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel.default(), True
+    )
+    var char_offsets = List[UInt32]()
+    var shaper = Shaper.new()
+    var ok = shaper.shape_paragraph_runs(
+        builder, collection, analysis, flattened, text, char_offsets
+    )
+    assert_true(ok)
+    assert_equal(len(builder.runs), 1)
+    assert_equal(len(builder.faces), 1)
+    assert_equal(len(builder.clusters), text.byte_length())
+    assert_true(builder.runs[0].advance > 0.0)
 
 
 def main() raises:

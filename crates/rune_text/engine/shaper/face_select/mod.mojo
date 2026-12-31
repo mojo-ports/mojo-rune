@@ -3,7 +3,12 @@
 """Bounded first-face cache used by the shaper and span-metric finalization."""
 
 from std.collections import List
-from rune_text_fonts.collection import FamilyId, FontCollection, MatchedFace, sanitize_attributes
+from rune_text_fonts.collection import (
+    FamilyId,
+    FontCollection,
+    MatchedFace,
+    sanitize_attributes,
+)
 from rune_text_types.tt_locale import Attributes
 from rune_text.engine.shaper.face_select.cold import face_covers_ascii
 
@@ -12,8 +17,16 @@ comptime FIRST_FACE_MAX_PREFIX: Int = 4
 
 
 def _collection_identity(collection: FontCollection) -> Tuple[UInt64, UInt64]:
-    """Uses the collection's stable owned blob-list address plus its mutation epoch."""
-    return (UInt64(Int(collection.blob_ids.unsafe_ptr())), collection.mutation_epoch)
+    """Uses the collection's stable owned blob-list address plus its mutation epoch.
+    """
+    return (
+        UInt64(Int(collection.blob_ids.unsafe_ptr())),
+        collection.mutation_epoch,
+    )
+
+
+def collection_identity(collection: FontCollection) -> Tuple[UInt64, UInt64]:
+    return _collection_identity(collection)
 
 
 def _attrs_equal(a: Attributes, b: Attributes) -> Bool:
@@ -32,6 +45,82 @@ struct FirstFaceEntry(Movable):
     var stamp: UInt64
 
 
+struct StyleMetricsHint(Movable):
+    var entries: List[UInt32]
+    var identity: Tuple[UInt64, UInt64]
+    var styles_len: Int
+    var metrics_len: Int
+    var runs_len: Int
+    var faces_len: Int
+    var text_len: UInt32
+    var first_blob_id: UInt64
+
+    def __init__(out self):
+        self.entries = List[UInt32]()
+        self.identity = (0, 0xFFFFFFFFFFFFFFFF)
+        self.styles_len = 0
+        self.metrics_len = 0
+        self.runs_len = 0
+        self.faces_len = 0
+        self.text_len = 0
+        self.first_blob_id = 0
+
+    def clear(mut self):
+        self.entries.clear()
+        self.identity = (0, 0xFFFFFFFFFFFFFFFF)
+        self.styles_len = 0
+        self.metrics_len = 0
+        self.runs_len = 0
+        self.faces_len = 0
+        self.text_len = 0
+        self.first_blob_id = 0
+
+    def take(
+        mut self,
+        identity: Tuple[UInt64, UInt64],
+        styles_len: Int,
+        metrics_len: Int,
+        runs_len: Int,
+        faces_len: Int,
+        text_len: UInt32,
+        first_blob_id: UInt64,
+    ) -> Optional[List[UInt32]]:
+        var valid = (
+            self.identity == identity
+            and self.styles_len == styles_len
+            and len(self.entries) == styles_len
+            and self.metrics_len == metrics_len
+            and self.runs_len == runs_len
+            and self.faces_len == faces_len
+            and self.text_len == text_len
+            and self.first_blob_id == first_blob_id
+        )
+        var out = Optional[List[UInt32]]()
+        if valid:
+            out = Optional[List[UInt32]](self.entries.copy())
+        self.clear()
+        return out^
+
+    def commit(
+        mut self,
+        identity: Tuple[UInt64, UInt64],
+        var entries: List[UInt32],
+        metrics_len: Int,
+        runs_len: Int,
+        faces_len: Int,
+        text_len: UInt32,
+        first_blob_id: UInt64,
+    ):
+        self.entries = entries^
+        self.identity = identity
+        self.styles_len = len(self.entries)
+        self.metrics_len = metrics_len
+        self.runs_len = runs_len
+        self.faces_len = faces_len
+        self.text_len = text_len
+        self.first_blob_id = first_blob_id
+
+
 struct FirstFaceCache(Movable):
     var entries: List[FirstFaceEntry]
     var tick: UInt64
@@ -39,6 +128,7 @@ struct FirstFaceCache(Movable):
     var last: Int
     var identity: Tuple[UInt64, UInt64]
     var misses_count: UInt64
+    var style_metrics: StyleMetricsHint
 
     def __init__(out self):
         self.entries = List[FirstFaceEntry]()
@@ -47,6 +137,7 @@ struct FirstFaceCache(Movable):
         self.last = 0
         self.identity = (0, 0xFFFFFFFFFFFFFFFF)
         self.misses_count = 0
+        self.style_metrics = StyleMetricsHint()
 
     def clear(mut self):
         if len(self.entries) > 0:
@@ -55,6 +146,7 @@ struct FirstFaceCache(Movable):
         self.tick = 0
         self.last = 0
         self.identity = (0, 0xFFFFFFFFFFFFFFFF)
+        self.style_metrics.clear()
 
     def sync_identity(mut self, identity: Tuple[UInt64, UInt64]):
         if self.identity != identity:
@@ -69,7 +161,9 @@ struct FirstFaceCache(Movable):
             self.tick = 1
         return self.tick
 
-    def _matches(self, entry: FirstFaceEntry, families: List[FamilyId], attrs: Attributes) -> Bool:
+    def _matches(
+        self, entry: FirstFaceEntry, families: List[FamilyId], attrs: Attributes
+    ) -> Bool:
         if not _attrs_equal(entry.attrs, attrs):
             return False
         var prefix_len = len(entry.prefix)
@@ -104,7 +198,9 @@ struct FirstFaceCache(Movable):
                     return self.entries[self.last].matched.value().copy()
                 return None
             for i in range(len(self.entries)):
-                if i != self.last and self._matches(self.entries[i], families, attrs):
+                if i != self.last and self._matches(
+                    self.entries[i], families, attrs
+                ):
                     self.entries[i].stamp = self._next_tick()
                     self.last = i
                     if self.entries[i].matched:
