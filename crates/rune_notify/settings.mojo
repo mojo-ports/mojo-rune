@@ -13,9 +13,8 @@ Headless state: `NotifySettingsState` holds the upstream statics (`HEADLESS`,
 the `rune_core` `HeadlessState` and the env lookup is done in `is_headless`. `in_unit_test`
 (upstream `cfg!(test)`) is always False here.
 
-Not ported (callbacks in this port):
-- `dispatch_macos_open_settings` and `dispatch_android_open_settings` take a closure; the
-  caller loops over the candidate list instead.
+Callbacks: `dispatch_macos_open_settings` takes a `SettingsUrlOpener` trait value instead of a
+closure. Not ported: `dispatch_android_open_settings` (same pattern, not yet needed).
 - `unsupported_for_platform` is per-target; this port targets macOS only.
 
 Differences from the Rust source: `Option<&str>` is `Optional[String]`; `trim` is limited to
@@ -225,6 +224,33 @@ def macos_settings_candidates(bundle_id: Optional[String]) -> List[String]:
     if specific != MACOS_SETTINGS_URL:
         out.append(MACOS_SETTINGS_URL)
     return out^
+
+
+trait SettingsUrlOpener:
+    """The platform hook that opens one settings URL (upstream closure `open_url`)."""
+
+    def open_url(mut self, url: String) -> Optional[OpenSettingsError]:
+        """None when the URL opened; the error otherwise."""
+        ...
+
+
+def dispatch_macos_open_settings[
+    O: SettingsUrlOpener
+](bundle_id: Optional[String], mut opener: O) -> Optional[OpenSettingsError]:
+    """Tries each candidate in order; stops at the first success or at an Unsupported error.
+    Returns None on success, else the error (the last one, or the Unsupported one)."""
+    var candidates = macos_settings_candidates(bundle_id)
+    var last = Optional[OpenSettingsError]()
+    for url in candidates:
+        var err = opener.open_url(url)
+        if not err:
+            return None
+        if err.value().is_unsupported():
+            return err^
+        last = err^
+    if last:
+        return last^
+    return OpenSettingsError(False, "no notification settings URL candidate succeeded")
 
 
 def windows_shell_execute_ok(code: Int) -> Bool:

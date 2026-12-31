@@ -8,13 +8,13 @@
 # rune_core machine (Effects); rune_shape (Shape, Path, LineCap, LineJoin, StrokeStyle); rune_vector
 # (Affine2, Transform2D); rune_motion (Anim, Effect, FlingRule, Spring, SpringPair, Transition, Vec2,
 # VelocityTracker, fling_commits, rubber_band, rubber_band_clamp, rubber_band_with); rune_el core subset
-# (El, el, row, col, text, spacer, Tx, Drag, Phase, Direction, DragAutoScroll, SwipeEdge, PointerEvent,
-# PointerKind, StateAccess, StateRef; step 129.68 part A11).
+# (El, el, row, col, text, spacer, Tx, TxHandler, BoolHandler, DragHandler, StepHandler, ValueHandler,
+# KeyHandler, Drag, Phase, Direction, DragAutoScroll, SwipeEdge, PointerEvent, PointerKind, StateAccess,
+# StateRef; step 129.68 part A11).
 #
 # Deferred: module re-exports (`pub use rune_core::{color, machine, ...}`, `pub use rune_shape as shape`,
 # `pub use rune_vector as vector`) need Mojo module aliasing; the remaining rune_core, rune_shape and
-# rune_motion names wait for their upstream modules; the rune-el handler aliases (TxHandler, BoolHandler,
-# DragHandler, StepHandler, ValueHandler, KeyHandler) wait for step 86.16 (el/handlers/handles.rs).
+# rune_motion names wait for their upstream modules; the other rune-el names belong to step 129.2.
 """Crate root: re-exports only. Importing this module starts nothing."""
 
 from rune_core.color import (
@@ -46,6 +46,14 @@ from rune_motion.gesture import (
 )
 from rune_el.el_el import El, el, row, col, text, spacer
 from rune_el.el.tx import Tx
+from rune_el.el.handlers.handles import (
+    BoolHandler,
+    DragHandler,
+    KeyHandler,
+    StepHandler,
+    TxHandler,
+    ValueHandler,
+)
 from rune_el.handlers.pointer import PointerEvent
 from rune_el.shared_types_86_50 import (
     Drag,

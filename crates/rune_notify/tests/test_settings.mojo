@@ -1,11 +1,10 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/settings_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 8 of 12 upstream tests ported in part or full.
+# Port status: 9 of 12 upstream tests ported in part or full.
 # - macos_settings_url_handles_bundle_id_absent_empty_and_special_chars: ported.
-# - macos_settings_candidates_and_fallback_dispatch: partly ported. The candidate list is
-#   ported. The fallback dispatch needs a closure (dispatch_macos_open_settings), which is not
-#   ported, so it is left out.
+# - macos_settings_candidates_and_fallback_dispatch: ported. The candidate list and the
+#   fallback dispatch (dispatch_macos_open_settings, via the SettingsUrlOpener trait) are ported.
 # - windows_settings_uri_and_shell_execute_result_mapping: ported (the Rust Result is reduced
 #   to the bool from windows_shell_execute_ok).
 # - ios_settings_url_selection_prefers_notification_settings_then_app_settings: ported.
@@ -67,6 +66,53 @@ def test_macos_settings_url_handles_bundle_id_absent_empty_and_special_chars() r
         "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.caf%C3%A9",
     )
     assert_equal(percent_encode_query_value("a+b/c:d"), "a%2Bb%2Fc%3Ad")
+
+
+struct RecordingOpener(SettingsUrlOpener):
+    """Records every URL tried; fails the specific URL, or all URLs, as configured."""
+
+    var tried: List[String]
+    var mode: Int  # 0: all succeed, 1: specific fails, 2: all fail, 3: all unsupported
+
+    def __init__(out self, mode: Int):
+        self.tried = List[String]()
+        self.mode = mode
+
+    def open_url(mut self, url: String) -> Optional[OpenSettingsError]:
+        self.tried.append(url)
+        if self.mode == 0:
+            return None
+        if self.mode == 1 and "?id=" not in url:
+            return None
+        if self.mode == 3:
+            return OpenSettingsError(True, "older macOS")
+        return OpenSettingsError(False, "refused " + url)
+
+
+def test_macos_settings_dispatch_fallback_and_unsupported() raises:
+    var specific = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=com.example.app"
+
+    var ok = RecordingOpener(0)
+    assert_true(not dispatch_macos_open_settings(Optional[String]("com.example.app"), ok))
+    assert_equal(len(ok.tried), 1)
+    assert_equal(ok.tried[0], specific)
+
+    var fallback = RecordingOpener(1)
+    assert_true(not dispatch_macos_open_settings(Optional[String]("com.example.app"), fallback))
+    assert_equal(len(fallback.tried), 2)
+    assert_equal(fallback.tried[1], MACOS_SETTINGS_URL)
+
+    var refused = RecordingOpener(2)
+    var err = dispatch_macos_open_settings(Optional[String]("com.example.app"), refused)
+    assert_true(err.__bool__())
+    assert_true(MACOS_SETTINGS_URL in err.value().message())
+    assert_equal(len(refused.tried), 2)
+
+    var unsupported = RecordingOpener(3)
+    var unsup = dispatch_macos_open_settings(Optional[String]("com.example.app"), unsupported)
+    assert_true(unsup.__bool__())
+    assert_true(unsup.value().is_unsupported())
+    assert_equal(len(unsupported.tried), 1)
 
 
 def test_macos_settings_candidates_order() raises:
