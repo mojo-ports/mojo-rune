@@ -2,23 +2,23 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Integration tests on springs, ported from tests/integration/spring.rs (24 upstream tests).
 
-Ported as value-only checks (12 of 24 upstream tests by name, 3 of them in part): the closed form against an RK4 integration
+Ported as value-only checks (13 of 24 upstream tests by name before the fallible forms; the fallible
+forms are now ported by name too, see the list below): the closed form against an RK4 integration
 in every regime, the SwiftUI parameter mapping, the kit tokens, settle bounds, critically damped
 monotonicity, the Animated retarget and its golden table, the NONE spring as an instant curve,
 the valid-input and invalid-input spring checks, extreme short and overdamped springs.
-Not ported by name, with the reason:
-  The 11 `should_panic` tests (new_panics_on_invalid_duration, new_panics_on_invalid_bounce,
-  from_motion_panics_on_invalid_duration, from_motion_panics_on_invalid_bounce,
-  from_response_panics_on_invalid_response, from_response_panics_on_invalid_damping_fraction,
-  from_omega_zeta_panics_on_infinite_zeta, from_omega_zeta_panics_on_period_overflow,
-  from_stiffness_damping_panics_on_infinite_stiffness,
-  from_stiffness_damping_panics_on_tiny_stiffness_period_overflow,
-  from_stiffness_damping_panics_on_negative_stiffness_and_mass): the Mojo constructors check with
-  `debug_assert`, which aborts the process and cannot be caught by a test (no unwinding).
-Partly ported: the fallible-constructor tests (`try_new`, `try_from_motion`, `try_from_response`,
-`try_from_omega_zeta`, `try_from_stiffness_damping`, and their `const` evaluation) have no Mojo
-counterpart; only `Spring.valid(duration, bounce)` (the duration and bounce range check) is ported,
-on the same accept and reject lists. The `Spring::BOUNCY` and `Spring::SNAPPY` zeta constants are
+Fallible constructors (spring.mojo `try_*`, returning Optional[Spring]): the two upstream tests
+`fallible_constructors_match_valid_inputs_and_const_eval` and `fallible_constructors_reject_invalid_and_extreme_inputs`
+are ported on the same input lists; the `const` evaluation half (CONST_* items) is not ported, since
+Mojo has no const-eval of these forms here, so the same values are checked at runtime.
+The 11 `should_panic` tests are ported as `try_*` returns None on the same bad inputs:
+new_panics_on_invalid_duration, new_panics_on_invalid_bounce, from_motion_panics_on_invalid_duration,
+from_motion_panics_on_invalid_bounce, from_response_panics_on_invalid_response,
+from_response_panics_on_invalid_damping_fraction, from_omega_zeta_panics_on_infinite_zeta,
+from_omega_zeta_panics_on_period_overflow, from_stiffness_damping_panics_on_infinite_stiffness,
+from_stiffness_damping_panics_on_tiny_stiffness_period_overflow,
+from_stiffness_damping_panics_on_negative_stiffness_and_mass. The aborting constructors are not
+tested for their abort (no unwinding in Mojo). The `Spring::BOUNCY` and `Spring::SNAPPY` zeta constants are
 not in the Mojo port, so those two asserts are dropped.
 Adaptation notes: `motion::X` tokens are the `X()` functions of rune_motion.tokens; `Animated<f32>`
 is `Animated[F32]`; `Animated<Vec2>` is `Animated[Vec2]`; the Rust golden tables are read from the
@@ -26,6 +26,7 @@ upstream file and pinned here with the same tolerance.
 """
 from std.testing import assert_true, assert_equal, TestSuite
 from std.math import round, sqrt, nan, inf
+from std.memory import bitcast
 from rune_motion.animated import Animated
 from rune_motion.curve import Anim, Curve, Decay, Velocity
 from rune_motion.easing import Easing
@@ -298,6 +299,159 @@ def test_css_linear_export() raises:
     var ms = baked[1]
     assert_true(css.startswith("linear(0,") and css.endswith(",1)"))
     assert_true(ms > 200 and ms < 1000)
+
+
+def is_some(o: Optional[Spring]) -> Bool:
+    if o:
+        return True
+    return False
+
+
+def invariants_hold(s: Spring) -> Bool:
+    """Rust `assert_spring_invariants`: every derived value is finite and positive."""
+    var big = inf[DType.float32]()
+    return (
+        s.duration > 0.0 and s.duration < 1e4 and s.bounce > -1.0 and s.bounce < 1.0
+        and s.omega() > 0.0 and s.omega() < big and s.zeta() > 0.0 and s.zeta() < big
+        and s.stiffness() > 0.0 and s.stiffness() < big and s.damping() > 0.0 and s.damping() < big
+    )
+
+
+def test_fallible_constructors_match_valid_inputs() raises:
+    var ds: List[Float32] = [1e-6, 1e-5, 0.3, 0.5, 0.4, 0.5, 9999.9, 0.5]
+    var bs: List[Float32] = [0.0, 0.0, 0.0, 0.3, -0.5, -0.0, 0.9999, -0.9999]
+    for k in range(len(ds)):
+        var o = Spring.try_new(ds[k], bs[k])
+        assert_true(is_some(o), "try_new accepts a valid spring")
+        assert_true(o.value() == Spring(ds[k], bs[k]), "try_new matches new")
+        assert_true(invariants_hold(o.value()), "try_new invariants")
+
+    var vds: List[Float32] = [0.45, 0.3, 1.0]
+    var vbs: List[Float32] = [0.0, 0.25, -0.4]
+    for k in range(len(vds)):
+        var o = Spring.try_from_motion(vds[k], vbs[k])
+        assert_true(is_some(o), "try_from_motion accepts a valid spring")
+        assert_true(o.value() == Spring.from_motion(vds[k], vbs[k]), "try_from_motion matches from_motion")
+        assert_true(invariants_hold(o.value()), "try_from_motion invariants")
+
+    var rs: List[Float32] = [1e-6, 0.55, 0.15, 1.0, 0.5, 0.5]
+    var rds: List[Float32] = [1.0, 0.825, 0.86, 2.0, 1e-6, 1e6]
+    for k in range(len(rs)):
+        var o = Spring.try_from_response(rs[k], rds[k])
+        assert_true(is_some(o), "try_from_response accepts a valid spring")
+        assert_true(o.value() == Spring.from_response(rs[k], rds[k]), "try_from_response matches from_response")
+        assert_true(invariants_hold(o.value()), "try_from_response invariants")
+
+    var ws: List[Float32] = [10.0, 10.0, 34.0, 10.0, 10.0]
+    var zs: List[Float32] = [1.0, 2.0, 0.86, 1e-6, 1e6]
+    for k in range(len(ws)):
+        var o = Spring.try_from_omega_zeta(ws[k], zs[k])
+        assert_true(is_some(o), "try_from_omega_zeta accepts a valid spring")
+        assert_true(o.value() == Spring.from_omega_zeta(ws[k], zs[k]), "try_from_omega_zeta matches from_omega_zeta")
+        assert_true(invariants_hold(o.value()), "try_from_omega_zeta invariants")
+
+    var sub = bitcast[DType.float32](UInt32(1))
+    var ks: List[Float32] = [157.91367, 400.0, 1e30, sub]
+    var cs: List[Float32] = [25.13274, 20.0, 2e30, sub]
+    var ms: List[Float32] = [1.0, 2.0, 1e30, sub]
+    for k in range(len(ks)):
+        var o = Spring.try_from_stiffness_damping(ks[k], cs[k], ms[k])
+        assert_true(is_some(o), "try_from_stiffness_damping accepts a valid spring")
+        assert_true(
+            o.value() == Spring.from_stiffness_damping(ks[k], cs[k], ms[k]),
+            "try_from_stiffness_damping matches from_stiffness_damping",
+        )
+        assert_true(invariants_hold(o.value()), "try_from_stiffness_damping invariants")
+
+
+def test_fallible_constructors_reject_invalid_and_extreme_inputs() raises:
+    var sub = bitcast[DType.float32](UInt32(1))
+    var big = Float32(3.4028234663852886e38)
+    var tiny = Float32(1.1754943508222875e-38)
+    var nan32 = nan[DType.float32]()
+    var inf32 = inf[DType.float32]()
+
+    var ds: List[Float32] = [0.0, -0.0, -0.5, 1e-7, 1e-18, 1e-20, tiny, sub, 1e4, 1e5, inf32, -inf32, nan32, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    var bs: List[Float32] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 1.0, -1.5, 1.5, inf32, -inf32, nan32]
+    for k in range(len(ds)):
+        assert_true(not is_some(Spring.try_new(ds[k], bs[k])), "try_new rejects invalid input")
+
+    var vds: List[Float32] = [0.0, -0.0, -0.5, 1e-7, 1e-18, Float32(10000.0) / Float32(1.2), 1e4, big, inf32, -inf32, nan32, tiny, sub, 0.5, 0.5, 0.5, 0.5, 0.5]
+    var vbs: List[Float32] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 1.0, nan32, inf32, -inf32]
+    for k in range(len(vds)):
+        assert_true(not is_some(Spring.try_from_motion(vds[k], vbs[k])), "try_from_motion rejects invalid input")
+
+    var rs: List[Float32] = [0.0, -0.0, -1.0, 1e-7, 1e-18, 1e4, inf32, -inf32, nan32, tiny, sub, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    var rds: List[Float32] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, -0.0, -0.5, inf32, -inf32, nan32]
+    for k in range(len(rs)):
+        assert_true(not is_some(Spring.try_from_response(rs[k], rds[k])), "try_from_response rejects invalid input")
+
+    var tau_over = Float32(6.2831855) / Float32(10000.0)
+    var ws: List[Float32] = [0.0, -0.0, -10.0, 1e-4, tau_over, tiny, sub, 1e7, 1e20, big, inf32, -inf32, nan32, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0]
+    var wzs: List[Float32] = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, -0.0, -1.0, inf32, -inf32, nan32]
+    for k in range(len(ws)):
+        assert_true(not is_some(Spring.try_from_omega_zeta(ws[k], wzs[k])), "try_from_omega_zeta rejects invalid input")
+
+    var kk: List[Float32] = [inf32, 1e-7, 1e15, -100.0, 0.0, -0.0, -100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, nan32, 100.0, 100.0, -inf32, 100.0, 100.0, 100.0, 100.0, sub, big, 1e30, 1.0]
+    var kc: List[Float32] = [10.0, 1.0, 1.0, 10.0, 10.0, 10.0, 10.0, 0.0, -0.0, -10.0, 10.0, 10.0, 10.0, 10.0, nan32, 10.0, 10.0, inf32, -inf32, 10.0, 10.0, 1.0, 1.0, sub, big]
+    var km: List[Float32] = [1.0, 1.0, 1.0, -1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, -0.0, -1.0, 1.0, 1.0, nan32, 1.0, 1.0, 1.0, inf32, -inf32, 1.0, sub, 1e30, sub]
+    for k in range(len(kk)):
+        assert_true(
+            not is_some(Spring.try_from_stiffness_damping(kk[k], kc[k], km[k])),
+            "try_from_stiffness_damping rejects invalid input",
+        )
+
+
+# The 11 upstream `should_panic` tests: each aborting constructor's bad input must now give None from
+# the fallible form, and the Mojo test cannot observe an abort (no unwinding).
+def test_new_panics_on_invalid_duration() raises:
+    assert_true(not is_some(Spring.try_new(0.0, 0.0)), "duration 0 is rejected")
+
+
+def test_new_panics_on_invalid_bounce() raises:
+    assert_true(not is_some(Spring.try_new(0.5, 1.0)), "bounce 1 is rejected")
+
+
+def test_from_motion_panics_on_invalid_duration() raises:
+    assert_true(not is_some(Spring.try_from_motion(0.0, 0.0)), "visual duration 0 is rejected")
+
+
+def test_from_motion_panics_on_invalid_bounce() raises:
+    assert_true(not is_some(Spring.try_from_motion(0.5, 1.0)), "bounce 1 is rejected")
+
+
+def test_from_response_panics_on_invalid_response() raises:
+    assert_true(not is_some(Spring.try_from_response(0.0, 1.0)), "response 0 is rejected")
+
+
+def test_from_response_panics_on_invalid_damping_fraction() raises:
+    assert_true(not is_some(Spring.try_from_response(0.5, 0.0)), "damping fraction 0 is rejected")
+
+
+def test_from_omega_zeta_panics_on_infinite_zeta() raises:
+    assert_true(not is_some(Spring.try_from_omega_zeta(10.0, inf[DType.float32]())), "infinite zeta is rejected")
+
+
+def test_from_omega_zeta_panics_on_period_overflow() raises:
+    assert_true(not is_some(Spring.try_from_omega_zeta(1e-4, 1.0)), "period overflow is rejected")
+
+
+def test_from_stiffness_damping_panics_on_infinite_stiffness() raises:
+    assert_true(
+        not is_some(Spring.try_from_stiffness_damping(inf[DType.float32](), 10.0, 1.0)),
+        "infinite stiffness is rejected",
+    )
+
+
+def test_from_stiffness_damping_panics_on_tiny_stiffness_period_overflow() raises:
+    assert_true(not is_some(Spring.try_from_stiffness_damping(1e-7, 1.0, 1.0)), "tiny stiffness is rejected")
+
+
+def test_from_stiffness_damping_panics_on_negative_stiffness_and_mass() raises:
+    assert_true(
+        not is_some(Spring.try_from_stiffness_damping(-100.0, 10.0, -1.0)),
+        "negative stiffness and mass are rejected",
+    )
 
 
 def main() raises:

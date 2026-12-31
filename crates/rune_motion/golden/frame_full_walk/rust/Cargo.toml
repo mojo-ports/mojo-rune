@@ -1,0 +1,10 @@
+[package]
+name = "golden_frame_full_walk"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune-motion = { path = "../../../../../upstream/src/crates/rune-motion" }
+
+[workspace]

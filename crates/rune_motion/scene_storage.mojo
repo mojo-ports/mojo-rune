@@ -12,11 +12,19 @@ Deviations:
   file does not import `Scene`. The helpers take those lists as arguments.
 - The `FxMap` of upstream is a `Dict[UInt64, TrackRef]`. Only lookups, inserts and removes happen on it,
   so the iteration order does not change any value.
-- Not in this file yet: `LastPose`, `PresentedExtra`, `PrevPaintPose`, `same_paint_pose_compact`,
-  `same_paint_pose_plain`, `store_last_pose*`, `presented_slot`, `snapshot_anchor_before_change`. They
-  need `Presented` and the `Scene` accessors, so they wait for the storage wiring (N4).
+- `LastPose` keeps the 28-byte fields, `from_presented` and the accessors that the pose comparisons
+  read. `same_paint_pose_compact` and `same_paint_pose_plain` take the rest pose as `RestPose`, a copy
+  of `scene.mojo`'s `Rest` fields, so this file does not import `scene.mojo` (that would be a cycle
+  once N4 wires it in).
+- Not in this file yet: `LastPose.NONE`, `from_presented_resting`, the intent-bit accessors,
+  `presented_slot`, `capture_prev_paint_pose`, `store_last_pose*` and `snapshot_anchor_before_change`.
+  They read `Scene` nodes, so they wait for the storage wiring (N4).
 """
 from std.collections import Dict
+from rune_motion.scene_types import Presented, Phase, Mask
+from rune_motion.value import Color, Corners, Rect, Vec2
+from rune_motion.snap import snap_rect
+from rune_motion.trace import flags
 
 comptime HOT_TRACK_COUNT = 4
 comptime HOT_TRACK_MASK: UInt16 = 0x0407  # bits 0 (OPACITY), 1 (FRAME), 2 (OFFSET), 10 (PRESENCE)
@@ -233,3 +241,237 @@ def clear_all_node_tracks(
         hot.free_slot(slot)
         hot_slot[i] = NO_SLOT
     track_mask[i] = 0
+
+
+# Last presented pose. Upstream packs it into 28 bytes: `bits` holds the phase tag, the in-flow flag and
+# the has-extra flag, and `cascaded_intent` holds the cascaded intent bits.
+comptime LAST_PHASE_MASK: UInt8 = 0b11
+comptime LAST_PHASE_NONE: UInt8 = 0
+comptime LAST_PHASE_PRESENT: UInt8 = 1
+comptime LAST_PHASE_ENTERING: UInt8 = 2
+comptime LAST_PHASE_EXITING: UInt8 = 3
+comptime LAST_IN_FLOW: UInt8 = 1 << 2
+comptime LAST_HAS_EXTRA: UInt8 = 1 << 3
+comptime ANIM_MASK: UInt32 = flags.ANIMATED | flags.ANCESTOR_ANIMATED
+
+
+@fieldwise_init
+struct LastPose(Copyable, ImplicitlyCopyable):
+    var opacity: Float32
+    var scale: Float32
+    var rotate: Float32
+    var blur: Float32
+    var draw: Float32
+    var flags: UInt32
+    var bits: UInt8
+    var cascaded_intent: UInt8
+
+    def phase_tag(self) -> UInt8:
+        return self.bits & LAST_PHASE_MASK
+
+    def in_flow(self) -> Bool:
+        return (self.bits & LAST_IN_FLOW) != 0
+
+    def has_extra(self) -> Bool:
+        return (self.bits & LAST_HAS_EXTRA) != 0
+
+    @staticmethod
+    def from_presented(p: Presented, has_extra: Bool, cascaded_intent: UInt8) -> LastPose:
+        var bits = LAST_PHASE_PRESENT
+        if p.phase.is_entering():
+            bits = LAST_PHASE_ENTERING
+        elif p.phase.is_exiting():
+            bits = LAST_PHASE_EXITING
+        if p.in_flow:
+            bits = bits | LAST_IN_FLOW
+        if has_extra:
+            bits = bits | LAST_HAS_EXTRA
+        return LastPose(
+            p.opacity, p.transform.scale.x, p.transform.rotate, p.blur, p.draw, p.flags, bits, cascaded_intent,
+        )
+
+
+@fieldwise_init
+struct PresentedExtra(Copyable, ImplicitlyCopyable):
+    """Sparse side entry: the last presented radius, fill, mask, anchor and exiting generation."""
+    var radius: Corners
+    var fill: Color
+    var mask: Mask
+    var anchor: Vec2
+    var exiting_gen: UInt32
+
+
+@fieldwise_init
+struct RestPose(Copyable, ImplicitlyCopyable):
+    """Same fields as `scene.mojo`'s `Rest`; N4 converts one to the other."""
+    var origin_x: Float64
+    var origin_y: Float64
+    var rest_x: Float64
+    var rest_y: Float64
+    var w: Float32
+    var h: Float32
+    var moving: Bool
+
+
+@fieldwise_init
+struct PrevPaintPose(Copyable):
+    """Compact previous paint pose, captured before a compute so unchanged descendants are detected."""
+    var last: LastPose
+    var extra: Optional[PresentedExtra]
+    var world: Rect
+    var origin: Vec2
+    var rest: RestPose
+    var scale: Float32
+
+
+def _bits32(x: Float32) -> UInt32:
+    return x.to_bits[DType.uint32]()
+
+
+def _bits64(x: Float64) -> UInt64:
+    return x.to_bits[DType.uint64]()
+
+
+def rect_bits_eq(a: Rect, b: Rect) -> Bool:
+    return _bits32(a.x) == _bits32(b.x) and _bits32(a.y) == _bits32(b.y) and _bits32(a.w) == _bits32(b.w) and _bits32(a.h) == _bits32(b.h)
+
+
+def vec2_bits_eq(a: Vec2, b: Vec2) -> Bool:
+    return _bits32(a.x) == _bits32(b.x) and _bits32(a.y) == _bits32(b.y)
+
+
+def arr4_bits_eq(a: SIMD[DType.float32, 4], b: SIMD[DType.float32, 4]) -> Bool:
+    for k in range(4):
+        if _bits32(a[k]) != _bits32(b[k]):
+            return False
+    return True
+
+
+def color_bits_eq(a: Color, b: Color) -> Bool:
+    return _bits32(a.r) == _bits32(b.r) and _bits32(a.g) == _bits32(b.g) and _bits32(a.b) == _bits32(b.b) and _bits32(a.a) == _bits32(b.a)
+
+
+def mask_is_zero_bits(m: Mask) -> Bool:
+    for k in range(4):
+        if _bits32(m.inset.v[k]) != 0 or _bits32(m.feather.v[k]) != 0:
+            return False
+    return True
+
+
+def same_paint_pose_compact(
+    prev: PrevPaintPose,
+    cur: Presented,
+    cw: Rect,
+    co: Vec2,
+    cr: RestPose,
+    cur_scale: Float32,
+    base_radius: Corners,
+    base_fill: Color,
+    node_anchor: Vec2,
+    exiting_gen_fallback: UInt32,
+    cur_matches_base: Bool,
+) -> Bool:
+    """Bit-exact check that a node's paint-visible pose equals its previous presented pose
+    (upstream `same_paint_pose_compact`). `base_radius` and `base_fill` are the node's base visuals."""
+    var pl = prev.last
+    var pr = prev.rest
+    if not (
+        rect_bits_eq(prev.world, cw)
+        and vec2_bits_eq(prev.origin, co)
+        and _bits64(pr.origin_x) == _bits64(cr.origin_x)
+        and _bits64(pr.origin_y) == _bits64(cr.origin_y)
+        and pr.moving == cr.moving
+        and (
+            not cr.moving
+            or (
+                _bits32(pr.w) == _bits32(cr.w)
+                and _bits32(pr.h) == _bits32(cr.h)
+                and _bits64(pr.rest_x) == _bits64(cr.rest_x)
+                and _bits64(pr.rest_y) == _bits64(cr.rest_y)
+                and ((pl.flags & ANIM_MASK) != 0) == ((cur.flags & ANIM_MASK) != 0)
+            )
+        )
+        and _bits32(pl.opacity) == _bits32(cur.opacity)
+        and _bits32(cur.transform.translate.x) == 0
+        and _bits32(cur.transform.translate.y) == 0
+        and _bits32(pl.scale) == _bits32(cur.transform.scale.x)
+        and _bits32(pl.scale) == _bits32(cur.transform.scale.y)
+        and _bits32(pl.rotate) == _bits32(cur.transform.rotate)
+        and _bits32(pl.blur) == _bits32(cur.blur)
+        and pl.in_flow() == cur.in_flow
+        and _bits32(pl.draw) == _bits32(cur.draw)
+    ):
+        return False
+    var phase_eq = False
+    var tag = pl.phase_tag()
+    if tag == LAST_PHASE_PRESENT:
+        phase_eq = cur.phase.is_present()
+    elif tag == LAST_PHASE_ENTERING:
+        phase_eq = cur.phase.is_entering()
+    elif tag == LAST_PHASE_EXITING and cur.phase.is_exiting():
+        var gen = exiting_gen_fallback
+        if prev.extra:
+            gen = prev.extra.value().exiting_gen
+        phase_eq = cur.phase.generation() == gen
+    if not phase_eq:
+        return False
+    if cur_scale != prev.scale and not rect_bits_eq(
+        snap_rect(Rect(prev.origin.x, prev.origin.y, prev.world.w, prev.world.h), prev.scale), cur.rect
+    ):
+        return False
+    if prev.extra:
+        var e = prev.extra.value()
+        return (
+            vec2_bits_eq(e.anchor, cur.anchor)
+            and arr4_bits_eq(e.radius.v, cur.radius.v)
+            and color_bits_eq(e.fill, cur.fill)
+            and arr4_bits_eq(e.mask.inset.v, cur.mask.inset.v)
+            and arr4_bits_eq(e.mask.feather.v, cur.mask.feather.v)
+        )
+    if cur_matches_base:
+        return True
+    var base_anchor = Vec2(prev.origin.x + node_anchor.x * prev.world.w, prev.origin.y + node_anchor.y * prev.world.h)
+    return (
+        vec2_bits_eq(base_anchor, cur.anchor)
+        and arr4_bits_eq(base_radius.v, cur.radius.v)
+        and color_bits_eq(base_fill, cur.fill)
+        and mask_is_zero_bits(cur.mask)
+    )
+
+
+def same_paint_pose_plain(
+    prev: PrevPaintPose,
+    cw: Rect,
+    co: Vec2,
+    cr: RestPose,
+    opacity: Float32,
+    fl: UInt32,
+) -> Bool:
+    """Specialization of `same_paint_pose_compact` for a plain active node. Only valid when
+    `prev.extra` is None and the scale is unchanged."""
+    var pl = prev.last
+    var pr = prev.rest
+    return (
+        rect_bits_eq(prev.world, cw)
+        and vec2_bits_eq(prev.origin, co)
+        and _bits64(pr.origin_x) == _bits64(cr.origin_x)
+        and _bits64(pr.origin_y) == _bits64(cr.origin_y)
+        and pr.moving == cr.moving
+        and (
+            not cr.moving
+            or (
+                _bits32(pr.w) == _bits32(cr.w)
+                and _bits32(pr.h) == _bits32(cr.h)
+                and _bits64(pr.rest_x) == _bits64(cr.rest_x)
+                and _bits64(pr.rest_y) == _bits64(cr.rest_y)
+                and ((pl.flags & ANIM_MASK) != 0) == ((fl & ANIM_MASK) != 0)
+            )
+        )
+        and _bits32(pl.opacity) == _bits32(opacity)
+        and _bits32(pl.scale) == _bits32(1.0)
+        and _bits32(pl.rotate) == 0
+        and _bits32(pl.blur) == 0
+        and pl.in_flow()
+        and _bits32(pl.draw) == _bits32(1.0)
+        and pl.phase_tag() == LAST_PHASE_PRESENT
+    )

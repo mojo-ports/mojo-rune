@@ -1,21 +1,23 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/scene/frame_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# DEFERRED (58.3 frame, 2026-12-28): present_dirty_matches_full_walk (no force_full_present in the port: no full-walk reference scene); same_paint_pose_compact (no storage module: PrevPaintPose and storage::same_paint_pose_compact have no Mojo counterpart); exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 call replaced by the separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port).
+# DEFERRED (58.3 frame, 2026-12-28): same_paint_pose_compact (scene-level cases ported as test_same_paint_pose_matches_reference; the PrevPaintPose, anchor-snapshot, exiting-phase and compute_plain halves have no Mojo counterpart); exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 call replaced by the separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port).
 """Frame tests (frame_tests.rs): exact_rect, counter-slide bit cancellation, rest() grid-cell rules,
 custom-prop self-only ticks, paint_changed on size-only resize, shrink_to_live over many live nodes (order and
-idempotence; Vec pointer and capacity checks dropped), and the exact scroll pose. Not ported here: the full-walk
-present_dirty comparison (no force_full_present in the port), same_paint_pose_compact (no storage module in the
-port). exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 check replaced
+idempotence; Vec pointer and capacity checks dropped), and the exact scroll pose. present_dirty is ported with both
+scenes on the full walk (no sparse dirty_slots path in the port); the Rust golden golden/frame_full_walk supplies
+the sparse side (run.sh exit 0). same_paint_pose_compact is partial (see the DEFERRED line).
+exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 check replaced
 by the separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port)."""
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_motion.compact import shrink_to_live
 from rune_motion.curve import Anim, Curve
 from rune_motion.easing import Easing
 from rune_motion.props import *
-from rune_motion.scene import Scene
+from rune_motion.scene import Scene, Rest
 from rune_motion.scene_types import *
 from rune_motion.snap import snap_rect
 from rune_motion.spring import Spring
+from rune_motion.trace import MotionTrace, TraceHeader, flags
 from rune_motion.transition import Transition, Edge
 from rune_motion.value import Color, Corners, F32, Rect, Vec2
 
@@ -348,6 +350,315 @@ def test_exact_scroll_pose_and_exact_rest_matches_individual_queries() raises:
     assert_equal(pose2[2], scene.anchor_frac(anchored_child).value().y)
     scene.unmount(anchored_child)
     assert_false(Bool(scene.exact_scroll_pose(anchored_child)))
+
+
+def _b32(x: Float32) -> UInt32:
+    return x.to_bits[DType.uint32]()
+
+
+def _b64(x: Float64) -> UInt64:
+    return x.to_bits[DType.uint64]()
+
+
+def _rect_bits_eq(a: Rect, b: Rect) -> Bool:
+    return _b32(a.x) == _b32(b.x) and _b32(a.y) == _b32(b.y) and _b32(a.w) == _b32(b.w) and _b32(a.h) == _b32(b.h)
+
+
+def _vec_bits_eq(a: Vec2, b: Vec2) -> Bool:
+    return _b32(a.x) == _b32(b.x) and _b32(a.y) == _b32(b.y)
+
+
+def _color_bits_eq(a: Color, b: Color) -> Bool:
+    return _b32(a.r) == _b32(b.r) and _b32(a.g) == _b32(b.g) and _b32(a.b) == _b32(b.b) and _b32(a.a) == _b32(b.a)
+
+
+def ref_same_paint_pose(
+    prev: Presented, cur: Presented, pw: Rect, cw: Rect, po: Vec2, co: Vec2, pr: Rest, cr: Rest
+) -> Bool:
+    """Test-local reference: the upstream `same_paint_pose_compact` rules, compared by bit pattern."""
+    comptime ANIM_MASK = flags.ANIMATED | flags.ANCESTOR_ANIMATED
+    if not (
+        _rect_bits_eq(prev.rect, cur.rect) and _rect_bits_eq(pw, cw) and _vec_bits_eq(po, co)
+        and _b64(pr.origin_x) == _b64(cr.origin_x) and _b64(pr.origin_y) == _b64(cr.origin_y)
+        and pr.moving == cr.moving
+    ):
+        return False
+    if cr.moving:
+        if not (
+            _b32(pr.w) == _b32(cr.w) and _b32(pr.h) == _b32(cr.h)
+            and _b64(pr.rest_x) == _b64(cr.rest_x) and _b64(pr.rest_y) == _b64(cr.rest_y)
+            and ((prev.flags & ANIM_MASK) != 0) == ((cur.flags & ANIM_MASK) != 0)
+        ):
+            return False
+    return (
+        _b32(prev.opacity) == _b32(cur.opacity)
+        and _vec_bits_eq(prev.transform.translate, cur.transform.translate)
+        and _vec_bits_eq(prev.transform.scale, cur.transform.scale)
+        and _b32(prev.transform.rotate) == _b32(cur.transform.rotate)
+        and _vec_bits_eq(prev.anchor, cur.anchor)
+        and _b32(prev.blur) == _b32(cur.blur)
+        and prev.radius == cur.radius
+        and _color_bits_eq(prev.fill, cur.fill)
+        and prev.mask == cur.mask
+        and prev.phase == cur.phase
+        and prev.in_flow == cur.in_flow
+        and _b32(prev.draw) == _b32(cur.draw)
+    )
+
+
+def test_same_paint_pose_matches_reference() raises:
+    """Scene-level part of upstream same_paint_pose_compact_matches_reference_and_plain_active_fast_path.
+    Mojo's `Scene.same_paint_pose` reads the current world, origin and rest from the scene, so each case
+    sets `scene.rests[i]` for the current rest. The PrevPaintPose storage, anchor-snapshot and exiting-phase
+    cases, and the compute_plain fast-path half, are not ported (no storage module in the port)."""
+    var s = Scene()
+    s.set_pixel_scale(1.0)
+    var n = NodeId(1)
+    var exact = NodeId(2)
+    s.insert(n, NodeSpec(Rect(0.01, 0.0, 20.0, 10.0)).with_transition(Transition.opacity()), Mount.Initial)
+    s.insert(exact, NodeSpec(Rect(1.0, 0.0, 20.0, 10.0)), Mount.Initial)
+    _ = s.frame_at(0.0)
+    var ni = Int(s.slot(n).value())
+    var ei = Int(s.slot(exact).value())
+    var prev_scale = s.presented_scale
+
+    # Scale change: the fractional edge diverges at 2x, so the pose is not the same.
+    var pres_n = s.presented(n).value()
+    var prev_world_n = s.nodes[ni].world
+    var prev_origin_n = s.nodes[ni].origin
+    var prev_rest_n = s.rests[ni]
+    var cur_2x = pres_n
+    cur_2x.rect = snap_rect(Rect(0.01, 0.0, 20.0, 10.0), 2.0)
+    assert_false(s.same_paint_pose(pres_n, cur_2x, prev_world_n, prev_origin_n, prev_rest_n, prev_scale, 2.0, ni))
+    assert_false(ref_same_paint_pose(pres_n, cur_2x, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, prev_rest_n, prev_rest_n))
+
+    # The integer-edged node matches at 4x.
+    var pres_e = s.presented(exact).value()
+    var prev_world_e = s.nodes[ei].world
+    var prev_origin_e = s.nodes[ei].origin
+    var prev_rest_e = s.rests[ei]
+    var cur_4x = pres_e
+    cur_4x.rect = snap_rect(Rect(1.0, 0.0, 20.0, 10.0), 4.0)
+    assert_true(s.same_paint_pose(pres_e, cur_4x, prev_world_e, prev_origin_e, prev_rest_e, prev_scale, 4.0, ei))
+    assert_true(ref_same_paint_pose(pres_e, cur_4x, prev_world_e, prev_world_e, prev_origin_e, prev_origin_e, prev_rest_e, prev_rest_e))
+
+    # A changed fill at the same scale is not the same pose.
+    var diff_fill = pres_n
+    diff_fill.fill = Color.rgba(0.5, 0.2, 0.1, 1.0)
+    assert_false(s.same_paint_pose(pres_n, diff_fill, prev_world_n, prev_origin_n, prev_rest_n, prev_scale, prev_scale, ni))
+    assert_false(ref_same_paint_pose(pres_n, diff_fill, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, prev_rest_n, prev_rest_n))
+
+    # `rest.moving` gates the rest-rect and ANIMATED | ANCESTOR_ANIMATED comparisons.
+    var p_rest = prev_rest_n
+    p_rest.moving = True
+    var r_rest = p_rest
+    var prev_mov = pres_n
+    prev_mov.flags = flags.ANIMATED
+    var cur_mov = pres_n
+    cur_mov.flags = 0
+    s.rests[ni] = r_rest
+    assert_false(s.same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_origin_n, p_rest, prev_scale, prev_scale, ni))
+    assert_false(ref_same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, p_rest, r_rest))
+
+    cur_mov.flags = flags.ANIMATED
+    r_rest.rest_x += 1.0
+    s.rests[ni] = r_rest
+    assert_false(s.same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_origin_n, p_rest, prev_scale, prev_scale, ni))
+    assert_false(ref_same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, p_rest, r_rest))
+
+    p_rest.moving = False
+    r_rest.moving = False
+    cur_mov.flags = 0
+    s.rests[ni] = r_rest
+    assert_true(s.same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_origin_n, p_rest, prev_scale, prev_scale, ni))
+    assert_true(ref_same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, p_rest, r_rest))
+
+
+def _presented_eq(a: Presented, b: Presented) -> Bool:
+    return (
+        a.node == b.node
+        and _rect_bits_eq(a.rect, b.rect)
+        and _b32(a.opacity) == _b32(b.opacity)
+        and _vec_bits_eq(a.transform.translate, b.transform.translate)
+        and _vec_bits_eq(a.transform.scale, b.transform.scale)
+        and _b32(a.transform.rotate) == _b32(b.transform.rotate)
+        and _vec_bits_eq(a.anchor, b.anchor)
+        and _b32(a.blur) == _b32(b.blur)
+        and a.radius == b.radius
+        and _color_bits_eq(a.fill, b.fill)
+        and a.mask == b.mask
+        and a.phase == b.phase
+        and a.in_flow == b.in_flow
+        and a.flags == b.flags
+        and _b32(a.draw) == _b32(b.draw)
+    )
+
+
+def _opt_presented_eq(a: Optional[Presented], b: Optional[Presented]) -> Bool:
+    if Bool(a) != Bool(b):
+        return False
+    if not Bool(a):
+        return True
+    return _presented_eq(a.value(), b.value())
+
+
+def _opt_rect_eq(a: Optional[Rect], b: Optional[Rect]) -> Bool:
+    if Bool(a) != Bool(b):
+        return False
+    if not Bool(a):
+        return True
+    return _rect_bits_eq(a.value(), b.value())
+
+
+def _changed_eq(a: List[Presented], b: List[Presented]) -> Bool:
+    if len(a) != len(b):
+        return False
+    for i in range(len(a)):
+        if not _presented_eq(a[i], b[i]):
+            return False
+    return True
+
+
+def _assert_scenes_match(mut fast: Scene, mut reference: Scene, ids: List[NodeId], step: String) raises:
+    """Upstream assert_scenes_match. Mojo has no dirty_slots or dirty_all, so only the per-node dirty and
+    paint_dirty flags are checked. `cascades` is recomputed on every present and is not cleared, so it is
+    not checked."""
+    assert_true(_changed_eq(fast.changed(), reference.changed()), step + ": changed slice mismatch")
+    for k in range(len(ids)):
+        var id = ids[k]
+        assert_true(fast.contains(id) == reference.contains(id), step + ": contains")
+        assert_true(_opt_presented_eq(fast.presented(id), reference.presented(id)), step + ": presented")
+        assert_true(_opt_rect_eq(fast.exact_rect(id), reference.exact_rect(id)), step + ": exact_rect")
+        assert_true(_opt_rect_eq(fast.world(id), reference.world(id)), step + ": world")
+        assert_true(_opt_rect_eq(fast.rest(id), reference.rest(id)), step + ": rest")
+    for i in range(len(fast.nodes)):
+        assert_true(not fast.nodes[i].dirty and not fast.nodes[i].paint_dirty, step + ": stale dirty flags")
+
+
+def _build_hierarchy(mut s: Scene) raises:
+    """The 30-node, 3-level hierarchy of upstream present_dirty_matches_full_walk."""
+    s.insert(NodeId(1), NodeSpec(Rect(0.0, 0.0, 500.0, 400.0)), Mount.Initial)
+    s.insert(NodeId(2), NodeSpec(Rect(520.0, 0.0, 300.0, 400.0)), Mount.Initial)
+    for p in range(3, 9):
+        var root = NodeId(1) if p <= 6 else NodeId(2)
+        s.insert(
+            NodeId(UInt64(p)),
+            NodeSpec(Rect(10.0, Float32(p - 3) * 50.0, 200.0, 40.0))
+            .with_parent(root)
+            .with_transition(Transition.opacity()),
+            Mount.Initial,
+        )
+    for c in range(9, 21):
+        var p = NodeId(UInt64(3 + ((c - 9) % 6)))
+        s.insert(
+            NodeId(UInt64(c)),
+            NodeSpec(Rect(4.0, 4.0, 80.0, 16.0))
+            .with_parent(p)
+            .with_fill(Color.rgba(0.2, 0.3, 0.4, 1.0))
+            .with_radius(Corners.all(4.0)),
+            Mount.Initial,
+        )
+    for g in range(21, 31):
+        var c = NodeId(UInt64(9 + ((g - 21) % 10)))
+        s.insert(NodeId(UInt64(g)), NodeSpec(Rect(2.0, 2.0, 20.0, 10.0)).with_parent(c), Mount.Initial)
+    s.set_ride_trailing(NodeId(9), True)
+    s.set_ride_vertical(NodeId(10), 1.0)
+
+
+def _step_both(
+    mut fast: Scene, mut reference: Scene, t: Float64, step: String, ids: List[NodeId]
+) raises:
+    var fo = fast.frame_at(t)
+    var ro = reference.frame_at(t)
+    assert_true(_changed_eq(fo.changed, ro.changed), step + ": frame changed mismatch")
+    _assert_scenes_match(fast, reference, ids, step)
+
+
+def test_present_dirty_matches_full_walk_across_clean_paint_only_cascade_present_and_compact() raises:
+    """Upstream present_dirty_matches_full_walk_across_clean_paint_only_cascade_present_and_compact. The
+    upstream fast side (sparse dirty_slots path) has no Mojo counterpart, so both scenes here run the full
+    walk. The Rust golden golden/frame_full_walk supplies the sparse side."""
+    var fast = Scene()
+    var reference = Scene()
+    _build_hierarchy(fast)
+    _build_hierarchy(reference)
+    var ids = List[NodeId]()
+    for k in range(1, 31):
+        ids.append(NodeId(UInt64(k)))
+
+    # 1. Initial full mount.
+    _step_both(fast, reference, 0.0, "initial mount", ids)
+
+    # 2. Clean frame, then a clean present(): zero changed nodes.
+    _step_both(fast, reference, 1.0 / 120.0, "clean frame 1", ids)
+    assert_equal(len(fast.changed()), 0)
+    fast.present()
+    reference.present()
+    assert_equal(len(fast.changed()), 0)
+    _assert_scenes_match(fast, reference, ids, "clean present()")
+
+    # 3. Paint-only dirty on NodeId(12) and NodeId(9). Their children and grandchildren must not cascade.
+    fast.set(NodeId(12), prop_FILL(), Color.rgba(0.8, 0.1, 0.2, 1.0))
+    fast.set(NodeId(9), prop_RADIUS(), Corners.all(8.0))
+    reference.set(NodeId(12), prop_FILL(), Color.rgba(0.8, 0.1, 0.2, 1.0))
+    reference.set(NodeId(9), prop_RADIUS(), Corners.all(8.0))
+    _step_both(fast, reference, 2.0 / 120.0, "sparse paint-only set", ids)
+    var ch = fast.changed()
+    assert_equal(len(ch), 2)
+    assert_true(ch[0].node == NodeId(9))
+    assert_true(ch[1].node == NodeId(12))
+
+    # 4. A child is paint_dirty before its parent is dirty in the same commit. The cascade must still reach
+    #    the grandchildren.
+    fast.set(NodeId(9), prop_FILL(), Color.rgba(0.1, 0.9, 0.3, 1.0))
+    fast.set_frame(NodeId(3), Rect(24.0, 0.0, 240.0, 48.0), LayoutAnim.from_spring(Spring.smooth()))
+    reference.set(NodeId(9), prop_FILL(), Color.rgba(0.1, 0.9, 0.3, 1.0))
+    reference.set_frame(NodeId(3), Rect(24.0, 0.0, 240.0, 48.0), LayoutAnim.from_spring(Spring.smooth()))
+    _step_both(fast, reference, 3.0 / 120.0, "child paint_dirty before parent dirty", ids)
+    _step_both(fast, reference, 4.0 / 120.0, "cascading spring tick", ids)
+
+    # 5. Trace enabled, then land_frame and a paint-only set, then present().
+    var hdr = TraceHeader("test", 800.0, 600.0, 120.0, 1.0)
+    fast.set_trace(Optional[MotionTrace](MotionTrace.in_memory(hdr)))
+    reference.set_trace(Optional[MotionTrace](MotionTrace.in_memory(hdr)))
+    _step_both(fast, reference, 5.0 / 120.0, "trace enabled dirty_all", ids)
+    fast.land_frame(NodeId(5), Rect(18.0, 102.0, 200.0, 40.0))
+    fast.set(NodeId(14), prop_RADIUS(), Corners.all(6.0))
+    fast.present()
+    reference.land_frame(NodeId(5), Rect(18.0, 102.0, 200.0, 40.0))
+    reference.set(NodeId(14), prop_RADIUS(), Corners.all(6.0))
+    reference.present()
+    _assert_scenes_match(fast, reference, ids, "present() after frame()")
+
+    # 6. Settle, unmount with an animated exit, pixel scale, compact.
+    for k in range(6, 120):
+        _step_both(fast, reference, Float64(k) / 120.0, "settling", ids)
+    fast.remove(NodeId(8))
+    reference.remove(NodeId(8))
+    for k in range(40):
+        _step_both(fast, reference, 1.1 + Float64(k) / 120.0, "animated exit + retire", ids)
+    fast.unmount(NodeId(7))
+    fast.set_pixel_scale(2.0)
+    reference.unmount(NodeId(7))
+    reference.set_pixel_scale(2.0)
+    _step_both(fast, reference, 2.0, "unmount + pixel scale", ids)
+    fast.set(NodeId(11), prop_FILL(), Color.rgba(0.5, 0.5, 0.5, 1.0))
+    shrink_to_live(fast)
+    reference.set(NodeId(11), prop_FILL(), Color.rgba(0.5, 0.5, 0.5, 1.0))
+    shrink_to_live(reference)
+    _step_both(fast, reference, 2.01, "dirty across shrink_to_live", ids)
+
+    # 7. A timed paint-only animation ticks only that one node per frame.
+    fast.animate(NodeId(11), prop_RADIUS(), Corners.all(12.0), Anim.from_curve(Curve.tween(0.1, Easing.ease_out())))
+    reference.animate(NodeId(11), prop_RADIUS(), Corners.all(12.0), Anim.from_curve(Curve.tween(0.1, Easing.ease_out())))
+    _step_both(fast, reference, 2.02, "timed radius start", ids)
+    _step_both(fast, reference, 2.05, "timed radius mid", ids)
+    assert_equal(len(fast.changed()), 1)
+    assert_true(fast.changed()[0].node == NodeId(11))
+    var tf = fast.trace.value().contents()
+    var tr = reference.trace.value().contents()
+    assert_true(tf.byte_length() > 0)
+    assert_true(tf == tr, "JSONL motion trace matches")
 
 
 def main() raises:

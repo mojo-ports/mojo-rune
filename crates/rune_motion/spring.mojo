@@ -1,7 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/spring.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Port of rune-motion spring.rs (Spring, SpringPair); sampling is delegated to layer.mojo."""
-from std.math import ceil, sqrt
+from std.math import ceil, isfinite, sqrt
 from rune_motion.layer import Layer, Eps
 from rune_motion.math import round_away
 
@@ -29,6 +29,51 @@ struct Spring(Copyable, ImplicitlyCopyable, Equatable):
     @staticmethod
     def valid(duration: Float32, bounce: Float32) -> Bool:
         return duration >= 1e-6 and duration < 1e4 and bounce > -1.0 and bounce < 1.0
+
+    # Fallible forms (rune: try_new, try_from_motion, try_from_response, try_from_omega_zeta,
+    # try_from_stiffness_damping). They return None where the aborting forms above would check-fail.
+    # NaN fails every range comparison, so NaN inputs give None, as in Rust.
+    @staticmethod
+    def try_new(duration: Float32, bounce: Float32) -> Optional[Spring]:
+        if Spring.valid(duration, bounce):
+            return Optional[Spring](Spring(duration, bounce))
+        return Optional[Spring]()
+
+    @staticmethod
+    def try_from_omega_zeta(omega: Float32, zeta: Float32) -> Optional[Spring]:
+        if not (isfinite(omega) and omega > 0.0 and isfinite(zeta) and zeta > 0.0):
+            return Optional[Spring]()
+        var bounce = (1.0 - zeta) if zeta <= 1.0 else (1.0 / zeta - 1.0)
+        if bounce < -0.999:
+            bounce = -0.999
+        elif bounce > 0.999:
+            bounce = 0.999
+        return Spring.try_new(TAU / omega, bounce)
+
+    @staticmethod
+    def try_from_response(response: Float32, damping_fraction: Float32) -> Optional[Spring]:
+        if not (response >= 1e-6 and response < 1e4):
+            return Optional[Spring]()
+        return Spring.try_from_omega_zeta(TAU / response, damping_fraction)
+
+    @staticmethod
+    def try_from_stiffness_damping(stiffness: Float32, damping: Float32, mass: Float32) -> Optional[Spring]:
+        if not (
+            isfinite(stiffness) and stiffness > 0.0
+            and isfinite(damping) and damping > 0.0
+            and isfinite(mass) and mass > 0.0
+        ):
+            return Optional[Spring]()
+        var k = stiffness.cast[DType.float64]()
+        var c = damping.cast[DType.float64]()
+        var m = mass.cast[DType.float64]()
+        var omega = sqrt(k / m).cast[DType.float32]()
+        var zeta = (c / (2.0 * sqrt(k * m))).cast[DType.float32]()
+        return Spring.try_from_omega_zeta(omega, zeta)
+
+    @staticmethod
+    def try_from_motion(visual_duration: Float32, bounce: Float32) -> Optional[Spring]:
+        return Spring.try_new(visual_duration * 1.2, bounce)
 
     @staticmethod
     def from_omega_zeta(omega: Float32, zeta: Float32) -> Spring:
