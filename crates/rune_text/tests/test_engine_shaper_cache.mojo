@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_font.be import Tag
+from rune_font.sfnt import FontRef
 from rune_font.shape_buffer import Feature as FontFeature, ShaperInstance
 from rune_text.engine.shaper.cache import (
     AsciiHotCache,
@@ -25,6 +26,24 @@ from rune_text.engine.shaper.cache import (
     resolve_metrics_in,
 )
 from rune_text_types.engine_types import ByteTag, Feature, Variation
+
+comptime INTER_VARIABLE_PATH = "upstream/src/themes/opencode/assets/fonts/InterVariable.ttf"
+comptime INTER_STATIC_PATH = "upstream/src/crates/rune-text-fonts/assets/Inter-Regular.ttf"
+
+
+def _same_coords(left: NormalizedCoords, right: NormalizedCoords) -> Bool:
+    if len(left.values) != len(right.values):
+        return False
+    for i in range(len(left.values)):
+        if left.values[i] != right.values[i]:
+            return False
+    return True
+
+
+def _resolve_coords(
+    font: FontRef, synth: List[Variation], vars: List[Variation]
+) -> NormalizedCoords:
+    return NormalizedCoords.resolve(font, Span(synth), Span(vars))
 
 
 def test_small_lru_touch_eviction_replacement_and_clear() raises:
@@ -220,6 +239,46 @@ def test_instance_and_metrics_cache_creation_and_eviction() raises:
     assert_equal(evicted[0], 0)
     assert_equal(len(metrics.entries), 1)
     assert_equal(hot.len(), 0)
+
+
+def test_normalized_coords_deduplicate_clamp_and_ignore_static_axes() raises:
+    var var_bytes = open(INTER_VARIABLE_PATH, "r").read_bytes()
+    var var_font = FontRef(var_bytes^, 0)
+    var static_bytes = open(INTER_STATIC_PATH, "r").read_bytes()
+    var static_font = FontRef(static_bytes^, 0)
+
+    var none = List[Variation]()
+    var opsz11 = List[Variation]()
+    opsz11.append(Variation(ByteTag(111, 112, 115, 122), 11.0))
+    var opsz14 = List[Variation]()
+    opsz14.append(Variation(ByteTag(111, 112, 115, 122), 14.0))
+    assert_equal(len(_resolve_coords(var_font, none, opsz11).values), 0)
+    assert_equal(len(_resolve_coords(var_font, none, opsz14).values), 0)
+
+    var synth_wght = List[Variation]()
+    synth_wght.append(Variation(ByteTag(119, 103, 104, 116), 600.0))
+    var wght_opsz11 = _resolve_coords(var_font, synth_wght, opsz11)
+    var wght_opsz14 = _resolve_coords(var_font, synth_wght, opsz14)
+    assert_true(_same_coords(wght_opsz11, wght_opsz14))
+    var opsz18 = List[Variation]()
+    opsz18.append(Variation(ByteTag(111, 112, 115, 122), 18.0))
+    assert_false(_same_coords(wght_opsz14, _resolve_coords(var_font, synth_wght, opsz18)))
+
+    var duplicate = List[Variation]()
+    duplicate.append(Variation(ByteTag(119, 103, 104, 116), 700.0))
+    duplicate.append(Variation(ByteTag(119, 103, 104, 116), 500.0))
+    var last_wght = List[Variation]()
+    last_wght.append(Variation(ByteTag(119, 103, 104, 116), 500.0))
+    assert_true(_same_coords(
+        _resolve_coords(var_font, none, duplicate),
+        _resolve_coords(var_font, none, last_wght),
+    ))
+
+    var unknown = List[Variation]()
+    unknown.append(Variation(ByteTag(120, 120, 120, 120), 42.0))
+    assert_equal(len(_resolve_coords(var_font, none, unknown).values), 0)
+    var static_axis = _resolve_coords(static_font, none, opsz18)
+    assert_equal(len(static_axis.values), 0)
 
 
 def main() raises:
