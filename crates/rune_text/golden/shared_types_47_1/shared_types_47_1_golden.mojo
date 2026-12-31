@@ -1,7 +1,7 @@
 # Golden driver for pure helpers from paragraphs/types/piece.rs. See main.rs.
 from std.collections import Dict, List
 from std.math import inf, nan
-from std.memory import Pointer
+from std.memory import ArcPointer, Pointer
 from rune_core.text import Affinity
 from rune_core.tok import Family, OpticalSize, TextStyle
 from rune_text import shared_types_47_1 as shared
@@ -771,10 +771,10 @@ def main() raises:
         + "|" + String(Int(shared.RETIRE_SYNC_SHAPED_CAP)) + "|" + String(Int(shared.ISOLATE))
     )
 
-    var pool_slots = List[Tuple[Pointer[BrokenParagraph, MutUntrackedOrigin], UInt]]()
-    pool_slots.append((opaque_ptr[BrokenParagraph](), UInt(3)))
-    var shaped_slots = List[Tuple[Pointer[ShapedParagraph, MutUntrackedOrigin], UInt]]()
-    shaped_slots.append((opaque_ptr[ShapedParagraph](), UInt(4)))
+    var pool_slots = List[Tuple[ArcPointer[BrokenParagraph], UInt]]()
+    pool_slots.append((ArcPointer[BrokenParagraph](BrokenParagraph.empty()), UInt(3)))
+    var shaped_slots = List[Tuple[ArcPointer[ShapedParagraph], UInt]]()
+    shaped_slots.append((ArcPointer[ShapedParagraph](ShapedParagraph.empty()), UInt(4)))
     var owned_caps = Dict[UInt, UInt]()
     owned_caps[UInt(1)] = UInt(2)
     var pool = shared.BrokenParagraphPool(

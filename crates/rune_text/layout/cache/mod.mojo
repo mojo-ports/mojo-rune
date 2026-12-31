@@ -2,17 +2,27 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Core keyed layout cache and compact prepared-entry state.
 
-The cache owns all mutable state, so instances remain single-threaded and require no lock. Child
-cache subsystems (tracker, recycler, retirement and eviction) are added by their owning parts.
+The cache owns all mutable state, so instances remain single-threaded and require no lock. Tracker
+and recycle-pool state are attached here; retirement and eviction hooks belong to later parts.
 """
 from std.collections import Optional
-from std.memory import bitcast
+from std.memory import ArcPointer, Pointer, bitcast
 from std.math import isfinite
 
 from rune_text.layout.cache.fast import KeyMap
+from rune_text.layout.cache.pool import (
+    len_slots,
+    new_broken_paragraph_pool,
+    push_rc_deferred,
+    recycled_bytes as pool_recycled_bytes,
+    remember_owned_cap as pool_remember_owned_cap,
+    take_broken_nearest,
+    take_owned_cap as pool_take_owned_cap,
+)
+from rune_text.layout.cache.tracker.mod import LayoutTrackerHandle
 from rune_text.engine.breaker.mod import BrokenParagraph
 from rune_text.engine.views.mod import get
-from rune_text.shared_types_47_1 import Keep, PlainHitL0
+from rune_text.shared_types_47_1 import BrokenParagraphPool, Keep, PlainHitL0
 
 
 comptime UNCONSTRAINED_BIT: UInt32 = UInt32(1) << 31
@@ -77,6 +87,7 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
     var shape: UInt64
     var prepared: UInt32
     var single_line_adv: Float32
+    var tracker_token: UInt
 
     def __init__(
         out self, value: Self.T, used: UInt32, cost: UInt32, shape: UInt64
@@ -87,6 +98,7 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
         self.shape = shape
         self.prepared = 0
         self.single_line_adv = _nan32()
+        self.tracker_token = 0
 
     def with_min_cost(self, min_cost: UInt64) -> Self:
         var out = self.copy()
@@ -96,6 +108,11 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
 
     def shape_key(self) -> UInt64:
         return self.shape
+
+    def with_tracker_token(self, token: UInt) -> Self:
+        var out = self.copy()
+        out.tracker_token = token
+        return out^
 
     def with_tracked_whole(self) -> Self:
         var out = self.copy()
@@ -174,8 +191,20 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
         return True
 
 
+@fieldwise_init
+struct CachedElision(Copyable, ImplicitlyCopyable):
+    """A cached elision range that shares its BrokenParagraph layout owner."""
+
+    var layout: ArcPointer[BrokenParagraph]
+    var head: UInt
+    var tail: UInt
+
+    def layout_token(self) -> UInt:
+        return UInt(Int(Pointer(to=self.layout[])))
+
+
 struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
-    """Single-threaded cache core. Tracker/recycler/retirement hooks live in their later parts.
+    """Single-threaded cache core with owned tracker and optional recycle pool.
     """
 
     var map: KeyMap[Entry[Self.T]]
@@ -185,6 +214,8 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
     var oldest_prob_gen: UInt32
     var prob_bytes_: UInt64
     var has_probationary_: Bool
+    var tracker: LayoutTrackerHandle
+    var recycle: Optional[BrokenParagraphPool]
 
     def __init__(out self):
         self.map = KeyMap[Entry[Self.T]]()
@@ -194,6 +225,8 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
         self.oldest_prob_gen = 0
         self.prob_bytes_ = 0
         self.has_probationary_ = False
+        self.tracker = LayoutTrackerHandle.shared()
+        self.recycle = None
 
     def len(self) -> Int:
         return len(self.map)
@@ -208,6 +241,76 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
     def heap_bytes(self) -> UInt64:
         return self.bytes
 
+    def tracked_active_bytes(self) -> UInt64:
+        return self.tracker.active_bytes()
+
+    def use_tracker(mut self, tracker: LayoutTrackerHandle):
+        """Use a tracker shared with sibling caches owned by one text system."""
+        self.tracker = tracker
+
+    def recycled_bytes(self) -> UInt:
+        if self.recycle:
+            return pool_recycled_bytes(self.recycle.value())
+        return 0
+
+    def tracked_layout_acquire(mut self, addr: UInt, cost: UInt32) raises:
+        self.tracker.acquire_ptr(addr, cost)
+
+    def tracked_layout_release(
+        mut self, addr: UInt, externally_pinned: Bool
+    ) raises:
+        self.tracker.release_ptr(addr, externally_pinned)
+
+    def tracked_layout_adjust(mut self, addr: UInt, delta: Int64):
+        self.tracker.adjust_ptr(addr, delta)
+
+    def recycle_owned_layout(
+        mut self, var layout: ArcPointer[BrokenParagraph]
+    ) raises:
+        if not self.recycle:
+            var tracker_ptr = self.tracker.inner.ptr()
+            var gauge = Pointer[UInt8, MutUntrackedOrigin](
+                unsafe_from_address=Int(tracker_ptr)
+            )
+            self.recycle = Optional[BrokenParagraphPool](
+                new_broken_paragraph_pool(gauge)
+            )
+        ref pool = self.recycle.value()
+        var retained = pool_take_owned_cap(pool, layout)
+        _ = push_rc_deferred(pool, layout^, retained)
+
+    def remember_owned_cap(
+        mut self,
+        layout: ArcPointer[BrokenParagraph],
+        text_len: UInt,
+        cap: UInt,
+    ):
+        if not self.recycle:
+            var tracker_ptr = self.tracker.inner.ptr()
+            var gauge = Pointer[UInt8, MutUntrackedOrigin](
+                unsafe_from_address=Int(tracker_ptr)
+            )
+            self.recycle = Optional[BrokenParagraphPool](
+                new_broken_paragraph_pool(gauge)
+            )
+        pool_remember_owned_cap(self.recycle.value(), layout, text_len, cap)
+
+    def take_owned_cap(
+        mut self, layout: ArcPointer[BrokenParagraph]
+    ) raises -> UInt:
+        if not self.recycle:
+            return 0
+        return pool_take_owned_cap(self.recycle.value(), layout)
+
+    def take_recycled_layout(
+        mut self, want: UInt
+    ) raises -> Optional[ArcPointer[BrokenParagraph]]:
+        if not self.recycle or len_slots(self.recycle.value()) == 0:
+            return None
+        return Optional[ArcPointer[BrokenParagraph]](
+            take_broken_nearest(self.recycle.value(), want)
+        )
+
     def contains_key(self, key: UInt64) -> Bool:
         return key in self.map
 
@@ -217,8 +320,12 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
     def insert(mut self, key: UInt64, entry: Entry[Self.T]) raises:
         var replacing = key in self.map
         var rescan_prob = False
+        if entry.tracker_token != 0:
+            self.tracker.acquire_ptr(entry.tracker_token, entry.cost)
         if key in self.map:
             var previous = self.map[key]
+            if previous.tracker_token != 0:
+                self.tracker.release_ptr(previous.tracker_token, False)
             self.bytes -= min(self.bytes, UInt64(previous.cost))
             if previous.used == self.used_gen:
                 self.used_gen_bytes -= min(
@@ -268,6 +375,8 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
         if key not in self.map:
             return None
         var entry = self.map.pop(key)
+        if entry.tracker_token != 0:
+            self.tracker.release_ptr(entry.tracker_token, True)
         self.bytes -= min(self.bytes, UInt64(entry.cost))
         if entry.used == self.used_gen:
             self.used_gen_bytes -= min(self.used_gen_bytes, UInt64(entry.cost))

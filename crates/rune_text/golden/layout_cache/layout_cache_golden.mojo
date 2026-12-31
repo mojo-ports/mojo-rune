@@ -1,11 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-text/src/layout/cache.rs.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-from std.memory import bitcast
+from std.memory import ArcPointer, bitcast
 from std.collections import Optional
 
 from rune_core.tok import TextStyle
 from rune_text.engine.breaker.mod import BrokenParagraph
-from rune_text.layout.cache.mod import Cache, Entry, single_line_advance
+from rune_text.layout.cache.mod import CachedElision, Cache, Entry, single_line_advance
 from rune_text.layout.cache.fast import L1Cache, ShapeIndex
 from rune_text.shared_types_47_1 import Keep, PlainHitL0
 
@@ -130,3 +130,6 @@ def main() raises:
             bitcast[DType.uint32](single_line_advance(empty, "x", True)),
         )
     )
+    var elision_owner = ArcPointer[BrokenParagraph](BrokenParagraph.empty())
+    var elision = CachedElision(elision_owner, UInt(3), UInt(9))
+    print(String("elision|", elision.head, "|", elision.tail))

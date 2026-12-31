@@ -1,13 +1,13 @@
 # Shared declarations ported from Rune's rune-text layout and paragraph modules.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Mojo adaptations: `Rc`/`Arc` handles use `Pointer` stand-ins where ownership
-# belongs to later cache parts; `Vec`/`Box<[T]>`/`SmallVec` use `List[T]`; Rust
+# Mojo adaptations: non-owning `Rc`/`Arc` views use `Pointer`; the cache recycle
+# pool retains `ArcPointer` owners to keep recycled layouts alive. `Vec`/`Box<[T]>`/`SmallVec` use `List[T]`; Rust
 # `usize` uses `UInt`; fixed small arrays use tuples. Non-zero and `Cell` fields
 # retain wrappers because their invariants affect callers.
 from std.collections import Dict, List, Optional
 from std.math import isfinite
-from std.memory import Pointer
+from std.memory import ArcPointer, Pointer
 from std.sys import size_of
 
 from rune_core.tok import OpticalSize, TextStyle
@@ -1031,9 +1031,11 @@ def _optical_size_bits_eq(a: OpticalSize, b: OpticalSize) -> Bool:
 
 @fieldwise_init
 struct BrokenParagraphPool(Movable):
-    var slots: List[Tuple[Pointer[BrokenParagraph, MutUntrackedOrigin], UInt]]
+    # Pool slots own their backing values. `Pointer` remains in paragraph records as a non-owning
+    # view, but a recycled value must retain an ArcPointer owner until it is taken or dropped.
+    var slots: List[Tuple[ArcPointer[BrokenParagraph], UInt]]
     var shaped_slots: List[
-        Tuple[Pointer[ShapedParagraph, MutUntrackedOrigin], UInt]
+        Tuple[ArcPointer[ShapedParagraph], UInt]
     ]
     var bytes: UInt
     var gauge: Pointer[UInt8, MutUntrackedOrigin]

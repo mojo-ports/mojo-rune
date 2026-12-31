@@ -4,6 +4,12 @@ const PROMOTED: u32 = 1 << 29;
 const SINGLE_LINE_MARGIN: f32 = 1.0 / 64.0;
 
 #[derive(Clone, Copy)]
+struct CachedElision {
+    head: usize,
+    tail: usize,
+}
+
+#[derive(Clone, Copy)]
 struct Slot {
     key: u64,
     used: u32,
@@ -132,4 +138,6 @@ fn main() {
 
     println!("plain_hit|1|0|6");
     println!("keep|1|0|{}", f32::NAN.to_bits());
+    let elision = CachedElision { head: 3, tail: 9 };
+    println!("elision|{}|{}", elision.head, elision.tail);
 }
