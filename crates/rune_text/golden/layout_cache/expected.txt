@@ -1,0 +1,10 @@
+l1|700
+l1_stale_gen|0
+l1_collision|0|7100
+l1_epoch|0
+shape|1|1|1|8|10
+cache|2|32|24|8|1
+fit|0|1|9
+remove|24|8|8
+plain_hit|1|0|6
+keep|1|0|2143289344
