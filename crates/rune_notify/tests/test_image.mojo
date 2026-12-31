@@ -1,12 +1,14 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/image_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 13 of 13 upstream tests ported (no threads, no GPU, no notification service).
+# Port status: 14 of 14 upstream tests ported (no threads, no GPU, no notification service).
 # The `Notification` builder test uses the builders in model.mojo (step 124.3) and reads the
 # private `_avatar`, `_image` and `_expires_after` fields directly.
 # The file-fixture test writes raw bytes with `open(path, "w").write_bytes(Span(...))`.
-from std.os import getenv, remove
-from std.testing import assert_true, assert_equal, TestSuite
+# The private-directory test calls `lstat`, `mkdir`, `chmod`, `symlink` and `rmdir` directly.
+from std.ffi import external_call
+from std.os import getenv, lstat, mkdir, remove
+from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_notify.image import *
 from rune_notify.model import Notification
 
@@ -516,6 +518,85 @@ def test_file_image_helpers_reject_oversized_and_truncated_headers() raises:
     remove(valid_png_path)
     remove(oversized_jpg_path)
     remove(valid_jpg_path)
+
+
+def c_bytes(s: String) -> List[UInt8]:
+    """NUL-terminated copy of `s` for passing to C; keep the list alive across the call."""
+    var b = s.as_bytes()
+    var out = List[UInt8](length=len(b) + 1, fill=0)
+    for i in range(len(b)):
+        out[i] = b[i]
+    return out^
+
+
+def rmdir_quiet(path: String):
+    var c = c_bytes(path)
+    _ = external_call["rmdir", Int32, Int](Int(c.unsafe_ptr()))
+    _ = len(c)  # keep the buffer alive across the C call
+
+
+def unlink_quiet(path: String):
+    try:
+        remove(path)
+    except:
+        pass
+
+
+def test_private_temp_dir_uses_unique_non_symlink_directory() raises:
+    var tmp = getenv("TMPDIR")
+    if tmp.byte_length() == 0:
+        tmp = "/tmp"
+    if not tmp.endswith("/"):
+        tmp += "/"
+    var pid = Int(external_call["getpid", Int32]())
+    var base = tmp + "rune-notify-dir-test-" + String(pid)
+    try:
+        mkdir(base, 0o700)
+    except:
+        pass
+
+    var first = create_private_temp_dir_in(base).value()
+    var second = create_private_temp_dir_in(base).value()
+    assert_true(first != second)
+    var predictable = base + "/rune-notify-img-" + String(pid)
+    assert_true(first != predictable)
+
+    var file_path = base + "/not-a-dir"
+    with open(file_path, "w") as f:
+        f.write_bytes(Span(ab("x")))
+
+    var id = verify_private_dir(first, None).value().copy()
+    assert_true(verify_private_dir(first, Optional[DirId](id.copy())).__bool__())
+    var wrong = DirId(id.uid, id.dev, id.ino + 1)
+    assert_false(verify_private_dir(first, Optional[DirId](wrong.copy())).__bool__())
+    assert_false(verify_private_dir(file_path, None).__bool__())
+
+    var victim = base + "/victim"
+    mkdir(victim, 0o700)
+    var victim_c = c_bytes(victim)
+    _ = external_call["chmod", Int32, Int, Int32](Int(victim_c.unsafe_ptr()), 0o755)
+    _ = len(victim_c)  # keep the buffer alive across the C call
+    assert_false(verify_private_dir(victim, None).__bool__())
+
+    var target_c = c_bytes(victim)
+    var link_c = c_bytes(predictable)
+    var s = external_call["symlink", Int32, Int, Int](Int(target_c.unsafe_ptr()), Int(link_c.unsafe_ptr()))
+    _ = len(target_c) + len(link_c)  # keep the buffers alive across the C call
+    assert_equal(Int(s), 0)
+    assert_false(verify_private_dir(predictable, None).__bool__())
+    var third = create_private_temp_dir_in(base).value()
+    assert_true(third != predictable)
+
+    var victim_mode = Int(lstat(victim).st_mode) & 0o777
+    assert_equal(victim_mode, 0o755)
+
+    unlink_quiet(predictable)
+    rmdir_quiet(first)
+    rmdir_quiet(second)
+    rmdir_quiet(third)
+    unlink_quiet(file_path)
+    rmdir_quiet(victim)
+    rmdir_quiet(base)
 
 
 def test_notification_builder_sets_avatar_image_and_expiry_backwards_compatibly() raises:

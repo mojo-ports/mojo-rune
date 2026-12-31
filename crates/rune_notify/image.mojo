@@ -13,9 +13,11 @@ Differences from the Rust source (all forced by Mojo 1.3 or the thread rule):
   `secs` below about 1e15 (the golden driver stays inside that range).
 """
 
-from std.os import getenv, mkdir, remove
+from std.os import getenv, lstat, mkdir, remove
 from std.pathlib import Path
 from std.ffi import external_call
+from std.random import random_ui64
+from std.time import perf_counter_ns
 
 comptime MAX_IMAGE_BYTES: Int = 8 * 1024 * 1024
 comptime MAX_IMAGE_DIMENSION: UInt32 = 4096
@@ -680,6 +682,96 @@ def _private_temp_dir() -> Optional[String]:
     if not Path(dir).is_dir():
         return None
     return dir
+
+
+comptime _S_IFMT: Int = 0o170000
+comptime _S_IFDIR: Int = 0o040000
+comptime _PRIVATE_DIR_MODE: Int = 0o700
+comptime _DIR_ATTEMPTS: Int = 16
+
+
+struct DirId(Copyable, ImplicitlyCopyable):
+    """Rust `(uid, dev, ino)` identity of a directory, as read by `lstat`."""
+
+    var uid: Int
+    var dev: Int
+    var ino: Int
+
+    def __init__(out self, uid: Int, dev: Int, ino: Int):
+        self.uid = uid
+        self.dev = dev
+        self.ino = ino
+
+    def __eq__(self, other: DirId) -> Bool:
+        return self.uid == other.uid and self.dev == other.dev and self.ino == other.ino
+
+
+def verify_private_dir(path: String, expected: Optional[DirId]) -> Optional[DirId]:
+    """Rust `verify_private_dir` (unix). `path` must be a real directory (`lstat`, so a symlink
+    is rejected), mode 0700, and, when `expected` is given, have the same identity."""
+    try:
+        var st = lstat(path)
+        var mode = Int(st.st_mode)
+        if (mode & _S_IFMT) != _S_IFDIR or (mode & 0o777) != _PRIVATE_DIR_MODE:
+            return None
+        var id = DirId(Int(st.st_uid), Int(st.st_dev), Int(st.st_ino))
+        if expected and not (expected.value() == id):
+            return None
+        return id
+    except:
+        return None
+
+
+def _cstr(s: String) -> List[UInt8]:
+    """NUL-terminated byte copy of `s`; the caller keeps the list alive across the C call."""
+    var b = s.as_bytes()
+    var out = List[UInt8](length=len(b) + 1, fill=0)
+    for i in range(len(b)):
+        out[i] = b[i]
+    return out^
+
+
+def _hex64(v: UInt64) -> String:
+    var digits = "0123456789abcdef".as_bytes()
+    var out = List[UInt8](length=16, fill=0)
+    var x = v
+    for i in range(16):
+        out[15 - i] = digits[Int(x & 0xF)]
+        x = x >> 4
+    return String(unsafe_from_utf8=Span(out))
+
+
+def _random_u64() -> UInt64:
+    """A name suffix. Not cryptographic: `mkdir` refuses existing names and `verify_private_dir`
+    rejects symlinks and wrong owners, which is what keeps a pre-planted name harmless."""
+    return random_ui64(0, 0xFFFF_FFFF_FFFF_FFFF) ^ UInt64(perf_counter_ns())
+
+
+def create_private_temp_dir_in(base: String) -> Optional[String]:
+    """Rust `create_cached_dir_in`: creates a fresh 0700 directory under `base` with an
+    unpredictable name. `mkdir` never reuses an existing name (file, directory or symlink).
+    A directory that fails `verify_private_dir` is removed and the attempt is retried."""
+    var pid = Int(external_call["getpid", Int32]())
+    for attempt in range(_DIR_ATTEMPTS):
+        var dir = (
+            base
+            + "/rune-notify-img-"
+            + String(pid)
+            + "-"
+            + _hex64(_random_u64())
+            + _hex64(UInt64(attempt))
+        )
+        try:
+            mkdir(dir, _PRIVATE_DIR_MODE)
+        except:
+            continue
+        if verify_private_dir(dir, None):
+            return dir
+        var c = _cstr(dir)
+        _ = external_call["rmdir", Int32, Int](Int(c.unsafe_ptr()))
+        _ = len(c)  # keep the buffer alive across the C call
+        return None
+    return None
 
 
 def _track_temp_file(mut st: TempFiles, path: String):
