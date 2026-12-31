@@ -8,9 +8,12 @@ are in `scene_types.mojo`; the presence state machine is `scene_phase.mojo`.
 
 Deviations from upstream (all of them storage, none changes a presented value):
 - Nodes are plain structs in one `List[Node]` arena with per-node `Optional` side data (path, reveal,
-  anchor, ride_vertical, last presented snapshot) instead of hot/cold track slabs, sparse maps,
-  interned transition/visual tables and the 128-byte packed `Node`. The per-node built-in track cache
-  is a flat `tr_idx` / `tr_gen` array (`B` slots per node).
+  anchor, ride_vertical, last presented snapshot) instead of sparse maps and the 128-byte packed `Node`.
+  Storage wired as upstream (step 58.3): the built-in track cache is the `HotTrackSlab` (OPACITY, FRAME,
+  OFFSET, PRESENCE; `Node.hot_slot`) plus the `cold_tracks` map keyed by `cold_track_key(arena index,
+  prop)`, both gated by `track_mask`; presence is a `PresenceSlot` (landed identity, landed transition, or
+  an index into the `PresenceSlab`); transitions and base visuals are `TransitionId` / `VisualId` indices
+  into the interned `TransitionTable` / `VisualTable` (`node_transition`, `node_visual`).
 - The resting tier is logical (step 58): `insert_lazy_resting` stores a plain static node in the same
   arena with `Node.res` set (no 56-byte `RestingNode`, no `RestingStore`, no `SlotRef` tags beyond
   the `RESTING_BIT` on the returned slot). Everything observable is kept: `resting_len`,
@@ -47,11 +50,12 @@ Deviations from upstream (all of them storage, none changes a presented value):
   (`present_parked_silently`), and `presented` / `is_presented` read as unpresented while the nearest active
   ancestor is unpresented (`resting_chain_presented`). Verified by an op-script golden against upstream
   (see the golden_park driver).
-- Not ported: compaction. `changed_snapshot_limit` is ported (step 58.4, 2026-12-28: `changed_limit`,
+- Compaction is `compact.mojo` (`shrink_to_live`). `changed_snapshot_limit` is ported (step 58.4, 2026-12-28: `changed_limit`,
   `changed_ids_`, `changed_truncated`, `push_changed`). Every node is an active node, which is what upstream's
   materialized nodes are; presented values are computed by the same `compute` arithmetic.
 - `present` always walks `order` with `dirty` / `paint_dirty` / `cascades` flags (upstream's `dirty_all`
-  path) instead of the sparse `dirty_slots` path; both produce the same `changed` list.
+  path) instead of the sparse `dirty_slots` path; both produce the same `changed` list. `force_full_present`
+  only disables the clean early exit.
 - `frame()` returns a `FrameOutput` value (copies) rather than borrowed slices; typed calls take
   `Anim` (`Anim.from_spring(s)`) and `LayoutAnim` explicitly.
 """
@@ -65,6 +69,10 @@ from rune_motion.props import prop_OPACITY, prop_FRAME, prop_OFFSET, prop_SCALE,
 from rune_motion.props import prop_FILL, prop_MASK, prop_SCROLL, prop_PRESENCE, prop_TRAVEL, prop_PRESENCE_OPACITY
 from rune_motion.scene_phase import *
 from rune_motion.scene_types import *
+from rune_motion.scene_storage_slab import PresenceSlot, PresenceSlab
+from rune_motion.scene_intern import transition_key, TransitionTable, VisualTable
+from rune_motion.scene_storage import HotTrackSlab, TrackRef, NO_SLOT, HOT_TRACK_MASK, COLD_TRACK_MASK
+from rune_motion.scene_storage import hot_track_index, cold_track_key
 from rune_motion.snap import SnapScale, snap_rect
 from rune_motion.spring import Spring, SpringPair
 from rune_motion.tokens import REFLOW
@@ -240,12 +248,12 @@ struct Node(Copyable):
     var prev_sibling: UInt32
     var frame: Rect
     var opacity: Float32
-    var transition: Transition
-    var radius: Corners
-    var fill: Color
-    var presence: Presence
+    var transition: Int  # TransitionId into `Scene.transitions`
+    var visual: Int  # VisualId into `Scene.visuals` (base radius and fill)
+    var presence: PresenceSlot
     var generation: UInt32
     var track_mask: UInt16
+    var hot_slot: UInt32  # index into `Scene.hot_tracks`, or NO_SLOT
     var alive: Bool
     var ride_trailing: Bool
     var dirty: Bool
@@ -271,10 +279,8 @@ struct Node(Copyable):
         parent: UInt32,
         frame: Rect,
         opacity: Float32,
-        transition: Transition,
-        radius: Corners,
-        fill: Color,
-        presence: Presence,
+        transition: Int,
+        visual: Int,
         generation: UInt32,
     ):
         self.id = id
@@ -286,11 +292,11 @@ struct Node(Copyable):
         self.frame = frame
         self.opacity = opacity
         self.transition = transition
-        self.radius = radius
-        self.fill = fill
-        self.presence = presence
+        self.visual = visual
+        self.presence = PresenceSlot.landed_identity()
         self.generation = generation
         self.track_mask = 0
+        self.hot_slot = NO_SLOT
         self.alive = True
         self.ride_trailing = False
         self.dirty = False
@@ -435,9 +441,12 @@ struct Scene(Movable):
     var store: AnimationStore
     var nodes: List[Node]
     var rests: List[Rest]
-    var tr_idx: List[UInt32]
-    var tr_gen: List[UInt32]
+    var hot_tracks: HotTrackSlab
+    var cold_tracks: Dict[UInt64, TrackId]
     var free: List[UInt32]
+    var presences: PresenceSlab
+    var transitions: TransitionTable
+    var visuals: VisualTable
     var index: Dict[UInt64, UInt32]
     var root_head: UInt32
     var root_tail: UInt32
@@ -479,14 +488,20 @@ struct Scene(Movable):
     var changed_limit: Optional[Int]
     var changed_ids_: List[NodeId]  # every emitted id while a limit is set or the frame was truncated
     var changed_truncated: Bool  # a snapshot was omitted from `out` by the limit on this frame
+    # frame.rs test hook: walk the whole order even when nothing is dirty (the reference scene of the
+    # sparse-versus-full-walk tests).
+    var force_full_present: Bool
 
     def __init__(out self):
         self.store = AnimationStore()
         self.nodes = List[Node]()
         self.rests = List[Rest]()
-        self.tr_idx = List[UInt32]()
-        self.tr_gen = List[UInt32]()
+        self.hot_tracks = HotTrackSlab()
+        self.cold_tracks = Dict[UInt64, TrackId]()
         self.free = List[UInt32]()
+        self.presences = PresenceSlab()
+        self.transitions = TransitionTable()
+        self.visuals = VisualTable()
         self.index = Dict[UInt64, UInt32]()
         self.root_head = NONE
         self.root_tail = NONE
@@ -527,6 +542,7 @@ struct Scene(Movable):
         self.changed_limit = Optional[Int]()
         self.changed_ids_ = List[NodeId]()
         self.changed_truncated = False
+        self.force_full_present = False
 
     # ------------------------------------------------------------------------------------------
     # external.rs: external slots (caller-owned dense indices bound to nodes)
@@ -1030,7 +1046,7 @@ struct Scene(Movable):
         var s = self.slot(id)
         if not s:
             return False
-        var p = self.nodes[s.value()].presence
+        var p = self.presence_of(s.value())
         return abs(p.at0[1] - 1.0) > 1e-5 or abs(p.at1[1] - 1.0) > 1e-5
 
     def active_presence_blur(self, id: NodeId) -> Float32:
@@ -1044,7 +1060,7 @@ struct Scene(Movable):
         var ph = self.presence_public(i)
         if not (ph.is_entering() or ph.is_exiting()):
             return 0.0
-        var p = self.nodes[i].presence
+        var p = self.presence_of(i)
         return max(max(p.at0[6], p.at1[6]), Float32(0.0))
 
     def exiting(self) -> List[NodeId]:
@@ -1193,17 +1209,76 @@ struct Scene(Movable):
     # ------------------------------------------------------------------------------------------
     # presence helpers (storage/slab.rs)
 
+    def presence_of(self, i: Int) -> Presence:
+        """Decodes node `i`'s `PresenceSlot` (slab.rs `phase_step_parts` state read)."""
+        ref slot = self.nodes[i].presence
+        if slot.is_active():
+            return self.presences.get(slot.idx)
+        if slot == PresenceSlot.landed_identity():
+            return Presence.LANDED()
+        return Presence(PKind.Present, fx_of(self.node_transition(i).insertion.kit_rules(False)), fx_id())
+
+    def classify_landed_presence(self, state: Presence, i: Int) -> Optional[PresenceSlot]:
+        """slab.rs `classify_landed_presence_parts`: the landed slot `state` compacts to, if any."""
+        if state.kind != PKind.Present or not fx_bits_eq(state.at1, fx_id()):
+            return Optional[PresenceSlot]()
+        if fx_bits_eq(state.at0, fx_id()):
+            return Optional[PresenceSlot](PresenceSlot.landed_identity())
+        var trans_fx = fx_of(self.node_transition(i).insertion.kit_rules(False))
+        if fx_bits_eq(state.at0, trans_fx):
+            return Optional[PresenceSlot](PresenceSlot.landed_transition())
+        # A settled entrance whose mount-time opacity and/or transient blur were suppressed still
+        # compacts back to `LandedTransition`.
+        var suppressed = trans_fx
+        var changed = False
+        if state.at0[0] == 1.0 and trans_fx[0] < 1.0:
+            suppressed[0] = 1.0
+            changed = True
+        if state.at0[6] == 0.0 and trans_fx[6] > 0.0:
+            suppressed[6] = 0.0
+            changed = True
+        if changed and fx_bits_eq(state.at0, suppressed):
+            return Optional[PresenceSlot](PresenceSlot.landed_transition())
+        return Optional[PresenceSlot]()
+
+    def set_presence(mut self, i: Int, state: Presence):
+        """slab.rs `set_presence_value_parts`: stores `state` landed inline or in the slab."""
+        var landed = self.classify_landed_presence(state, i)
+        var cur = self.nodes[i].presence
+        if landed:
+            if cur.is_active():
+                self.presences.free_slot(cur.idx)
+            self.nodes[i].presence = landed.value()
+        elif cur.is_active():
+            self.presences.set(cur.idx, state)
+        else:
+            self.nodes[i].presence = PresenceSlot.active(self.presences.alloc(state))
+
+    def release_presence_slot(mut self, i: Int):
+        var cur = self.nodes[i].presence
+        if cur.is_active():
+            self.presences.free_slot(cur.idx)
+        self.nodes[i].presence = PresenceSlot.landed_identity()
+
     def presence_entering(self, i: Int) -> Bool:
-        return self.nodes[i].presence.entering()
+        ref slot = self.nodes[i].presence
+        return slot.is_active() and self.presences.get(slot.idx).entering()
 
     def presence_exiting(self, i: Int) -> Bool:
-        return self.nodes[i].presence.exiting()
+        ref slot = self.nodes[i].presence
+        return slot.is_active() and self.presences.get(slot.idx).exiting()
 
     def presence_resting(self, i: Int) -> Bool:
-        return self.nodes[i].presence.resting()
+        ref slot = self.nodes[i].presence
+        if not slot.is_active():
+            return True
+        return self.presences.get(slot.idx).resting()
 
     def presence_public(self, i: Int) -> Phase:
-        match self.nodes[i].presence.kind:
+        ref slot = self.nodes[i].presence
+        if not slot.is_active():
+            return Phase.Present()
+        match self.presences.get(slot.idx).kind:
             case PKind.Present:
                 return Phase.Present()
             case PKind.Entering:
@@ -1211,12 +1286,25 @@ struct Scene(Movable):
             case PKind.Exiting:
                 return Phase.Exiting(self.nodes[i].generation)
 
+    def presence_pair(self, i: Int) -> Tuple[Fx, Fx]:
+        var p = self.presence_of(i)
+        return (p.at0, p.at1)
+
     def sample_presence_fx(self, i: Int, p_spatial: Float32, p_fx: Float32, reduced: Bool) -> Fx:
-        return sample_fx_split(self.nodes[i].presence.at0, self.nodes[i].presence.at1, p_spatial, p_fx, reduced)
+        ref slot = self.nodes[i].presence
+        if slot.is_active():
+            var p = self.presences.get(slot.idx)
+            return sample_fx_split(p.at0, p.at1, p_spatial, p_fx, reduced)
+        if slot == PresenceSlot.landed_identity():
+            return fx_id()
+        if p_spatial == 1.0 and p_fx == 1.0:
+            return fx_id()
+        var at0 = fx_of(self.node_transition(i).insertion.kit_rules(False))
+        return sample_fx_split(at0, fx_id(), p_spatial, p_fx, reduced)
 
     def phase_step(mut self, i: Int, var event: Event) -> List[Act]:
         """Moves node `i`'s presence one event on and returns the acts to carry out."""
-        var state = self.nodes[i].presence
+        var state = self.presence_of(i)
         var generation = self.nodes[i].generation
         var was_kind = state.kind
         var was_exiting = state.exiting()
@@ -1234,37 +1322,69 @@ struct Scene(Movable):
                     self.exiting_[k] = self.exiting_[len(self.exiting_) - 1]
                     _ = self.exiting_.pop()
                     break
-        self.nodes[i].presence = state
+        self.set_presence(i, state)
         return acts^
 
     # ------------------------------------------------------------------------------------------
     # node tracks (storage.rs)
 
     def node_track(self, i: Int, p: PropId) -> Optional[TrackId]:
+        """storage.rs `node_track`: hot props read the node's `HotTrackSlab` slot, cold built-ins the
+        `cold_tracks` map (gated by `track_mask`)."""
         if Int(p.v) >= B:
             return Optional[TrackId]()
-        var k = i * B + Int(p.v)
-        var g = self.tr_gen[k]
-        if g == 0:
+        var h = hot_track_index(Int(p.v))
+        if h >= 0:
+            var slot = self.nodes[i].hot_slot
+            if slot == NO_SLOT:
+                return Optional[TrackId]()
+            var r = self.hot_tracks.get(slot, h)
+            if r:
+                return Optional[TrackId](TrackId(r.value().index, r.value().generation))
             return Optional[TrackId]()
-        return Optional[TrackId](TrackId(self.tr_idx[k], g))
+        if (self.nodes[i].track_mask & (UInt16(1) << p.v)) == 0:
+            return Optional[TrackId]()
+        return self.cold_tracks.get(cold_track_key(UInt32(i), Int(p.v)))
 
     def set_node_track(mut self, i: Int, p: PropId, id: TrackId):
-        if Int(p.v) < B:
-            var k = i * B + Int(p.v)
-            self.tr_idx[k] = id.index
-            self.tr_gen[k] = id.generation
-            self.nodes[i].track_mask |= UInt16(1) << p.v
+        if Int(p.v) >= B:
+            return
+        var h = hot_track_index(Int(p.v))
+        if h >= 0:
+            if self.nodes[i].hot_slot == NO_SLOT:
+                self.nodes[i].hot_slot = self.hot_tracks.alloc()
+            self.hot_tracks.set_cell(self.nodes[i].hot_slot, h, TrackRef(id.index, id.generation))
+        else:
+            self.cold_tracks[cold_track_key(UInt32(i), Int(p.v))] = id
+        self.nodes[i].track_mask |= UInt16(1) << p.v
 
     def clear_node_track(mut self, i: Int, p: PropId):
-        if Int(p.v) < B:
-            var k = i * B + Int(p.v)
-            self.tr_gen[k] = 0
-            self.nodes[i].track_mask &= ~(UInt16(1) << p.v)
+        if Int(p.v) >= B:
+            return
+        var bit = UInt16(1) << p.v
+        var h = hot_track_index(Int(p.v))
+        if h >= 0:
+            var slot = self.nodes[i].hot_slot
+            if slot != NO_SLOT:
+                self.hot_tracks.clear_cell(slot, h)
+                self.nodes[i].track_mask &= ~bit
+                if (self.nodes[i].track_mask & HOT_TRACK_MASK) == 0:
+                    self.hot_tracks.free_slot(slot)
+                    self.nodes[i].hot_slot = NO_SLOT
+        elif (self.nodes[i].track_mask & bit) != 0:
+            self.nodes[i].track_mask &= ~bit
+            _ = self.cold_tracks.pop(cold_track_key(UInt32(i), Int(p.v)), TrackId(0, 0))
 
     def clear_all_node_tracks(mut self, i: Int):
-        for p in range(B):
-            self.tr_gen[i * B + p] = 0
+        var cold_bits = self.nodes[i].track_mask & COLD_TRACK_MASK
+        if cold_bits != 0:
+            for k in range(B):
+                if (cold_bits & (UInt16(1) << UInt16(k))) != 0:
+                    _ = self.cold_tracks.pop(cold_track_key(UInt32(i), k), TrackId(0, 0))
+        var slot = self.nodes[i].hot_slot
+        if slot != NO_SLOT:
+            self.hot_tracks.free_slot(slot)
+            self.nodes[i].hot_slot = NO_SLOT
         self.nodes[i].track_mask = 0
 
     def presence_opacity_track(self, i: Int) -> Optional[TrackId]:
@@ -1418,14 +1538,9 @@ struct Scene(Movable):
             var i = Int(self.free.pop())
             self.nodes[i] = node^
             self.rests[i] = Rest.ZERO()
-            for p in range(B):
-                self.tr_gen[i * B + p] = 0
             return i
         self.nodes.append(node^)
         self.rests.append(Rest.ZERO())
-        for _ in range(B):
-            self.tr_idx.append(0)
-            self.tr_gen.append(0)
         return len(self.nodes) - 1
 
     def link_active_child(mut self, i: UInt32, parent: UInt32):
@@ -1528,7 +1643,11 @@ struct Scene(Movable):
                 if Int(self.travelling[k]) != i:
                     keep.append(self.travelling[k])
             self.travelling = keep^
+        self.release_presence_slot(i)
         self.clear_all_node_tracks(i)
+        self.transitions.release(self.nodes[i].transition, id)
+        self.visuals.release(self.nodes[i].visual, id)
+        self.nodes[i].visual = 0
         self.store.remove_node(id)
         if id.v in self.transition_motion:
             _ = self.transition_motion.pop(id.v, AnimPair(Anim.INSTANT(), Anim.INSTANT()))
@@ -1543,7 +1662,6 @@ struct Scene(Movable):
             self.resting_live -= 1
         self.nodes[i].pending_frame = Optional[Rect]()
         self.nodes[i].alive = False
-        self.nodes[i].presence = Presence.LANDED()
         self.nodes[i].path = Optional[Path]()
         self.nodes[i].reveal = Optional[Reveal]()
         self.nodes[i].anchor = Vec2(0.5, 0.5)
@@ -1646,32 +1764,12 @@ struct Scene(Movable):
                 self.promote(i)
 
     def presence_is_landed(self, i: Int) -> Bool:
-        """Whether node `i`'s presence compacts to a landed slot upstream (no `PresenceSlab` entry)."""
-        var p = self.nodes[i].presence
-        if p.kind != PKind.Present or not fx_bits_eq(p.at1, fx_id()):
-            return False
-        if fx_bits_eq(p.at0, fx_id()):
-            return True
-        var trans_fx = fx_of(self.nodes[i].transition.insertion.kit_rules(False))
-        if fx_bits_eq(p.at0, trans_fx):
-            return True
-        var suppressed = trans_fx
-        var changed = False
-        if p.at0[0] == 1.0 and trans_fx[0] < 1.0:
-            suppressed[0] = 1.0
-            changed = True
-        if p.at0[6] == 0.0 and trans_fx[6] > 0.0:
-            suppressed[6] = 0.0
-            changed = True
-        return changed and fx_bits_eq(p.at0, suppressed)
+        """Whether node `i`'s presence is a landed slot (no `PresenceSlab` entry)."""
+        return not self.nodes[i].presence.is_active()
 
     def presences_live_len(self) -> Int:
-        """Nodes holding a live (non-landed) presence entry upstream."""
-        var n = 0
-        for i in range(len(self.nodes)):
-            if self.nodes[i].alive and not self.presence_is_landed(i):
-                n += 1
-        return n
+        """Live `PresenceSlab` entries (upstream `presences.live_len()`)."""
+        return self.presences.live_len()
 
     def insert_resting_child(
         mut self,
@@ -2106,7 +2204,7 @@ struct Scene(Movable):
         var existing = self.slot(id)
         if existing:
             var i = existing.value()
-            self.nodes[i].transition = spec.transition
+            self.set_node_transition(i, spec.transition)
             var exiting = self.presence_exiting(i)
             if exiting and mount == Mount.Initial:
                 self.present_now(i)
@@ -2151,7 +2249,7 @@ struct Scene(Movable):
         var ancestor_fading = False
         var a = parent
         while a != NONE:
-            var ap = self.nodes[Int(a)].presence
+            var ap = self.presence_of(Int(a))
             if ap.kind == PKind.Present:
                 a = self.nodes[Int(a)].parent
             elif ap.kind == PKind.Entering:
@@ -2195,8 +2293,11 @@ struct Scene(Movable):
         var acts = step(
             presence, generation, Event.Mount(MountEv(ins, animate, entrance^, fx_entrance^))
         )
-        var node = Node(id, parent, spec.frame, spec.opacity, spec.transition, spec.radius, spec.fill, presence, generation)
+        var tid = self.transitions.intern(id, spec.transition)
+        var vid = self.visuals.intern(id, spec.radius, spec.fill)
+        var node = Node(id, parent, spec.frame, spec.opacity, tid, vid, generation)
         var i = self.alloc_node(node^)
+        self.set_presence(i, presence)
         if not is_default_anchor(ins.anchor):
             self.nodes[i].anchor = ins.anchor
         if ins.reveal:
@@ -2212,14 +2313,51 @@ struct Scene(Movable):
         var s = self.slot(id)
         if s and not self.presence_exiting(s.value()):
             var i = s.value()
-            if self.nodes[i].res and not fx_bits_eq(self.nodes[i].presence.at0, fx_id()):
+            if self.nodes[i].res and self.nodes[i].presence != PresenceSlot.landed_identity():
                 # set_resting_transition: a node that is not a landed identity leaves the tier
                 # when its insertion look changes.
-                var old_fx = fx_of(self.nodes[i].transition.insertion.kit_rules(False))
+                var old_fx = fx_of(self.node_transition(i).insertion.kit_rules(False))
                 var new_fx = fx_of(transition.insertion.kit_rules(False))
                 if not fx_bits_eq(old_fx, new_fx):
                     self.promote(i)
-            self.nodes[i].transition = transition
+            self.set_node_transition(i, transition)
+
+    def set_node_transition(mut self, i: Int, transition: Transition):
+        """intern.rs `set_node_transition`: swaps node `i`'s transition while keeping its presence look
+        bit for bit (a `LandedTransition` slot whose insertion look changes moves to the slab, and a
+        slab `Present` entry that now equals the new insertion look folds back to `LandedTransition`)."""
+        var id = self.nodes[i].id
+        var old = self.nodes[i].transition
+        var key = transition_key(transition)
+        if self.transitions.matches(old, id, key):
+            return
+        var slot = self.nodes[i].presence
+        # Snapshot the previous insertion look before interning, which overwrites an OVERFLOW entry.
+        var old_fx = fx_id()
+        if slot == PresenceSlot.landed_transition():
+            old_fx = fx_of(self.transitions.get(old, id).insertion.kit_rules(False))
+        var next = self.transitions._intern_with_key(id.v, transition, key)
+        var new_fx = fx_of(transition.insertion.kit_rules(False))
+        if slot == PresenceSlot.landed_transition():
+            if not fx_bits_eq(old_fx, new_fx):
+                var state = Presence(PKind.Present, old_fx, fx_id())
+                self.nodes[i].presence = PresenceSlot.active(self.presences.alloc(state))
+        elif slot.is_active():
+            var st = self.presences.get(slot.idx)
+            if st.kind == PKind.Present and fx_bits_eq(st.at1, fx_id()) and fx_bits_eq(st.at0, new_fx):
+                self.presences.free_slot(slot.idx)
+                self.nodes[i].presence = PresenceSlot.landed_transition()
+        if old != next:
+            self.transitions.release(old, id)
+            self.nodes[i].transition = next
+
+    def node_transition(self, i: Int) -> Transition:
+        """intern.rs `node_transition`: node `i`'s transition from the interned table."""
+        return self.transitions.get(self.nodes[i].transition, self.nodes[i].id)
+
+    def node_visual(self, i: Int) -> Tuple[Corners, Color]:
+        """intern.rs `node_visual`: node `i`'s base radius and fill from the interned table."""
+        return self.visuals.get(self.nodes[i].visual, self.nodes[i].id)
 
     def set_transition_motion(mut self, id: NodeId, enter: Anim, exit: Anim):
         self.transition_motion[id.v] = AnimPair(enter.copy(), exit.copy())
@@ -2254,13 +2392,13 @@ struct Scene(Movable):
         return Anim.from_spring(t.springs.enter)
 
     def enter_anim(self, i: Int) -> Anim:
-        return self.enter_anim_for(self.nodes[i].id, self.nodes[i].transition)
+        return self.enter_anim_for(self.nodes[i].id, self.node_transition(i))
 
     def exit_anim(self, i: Int) -> Anim:
         var m = self.transition_motion.get(self.nodes[i].id.v)
         if m:
             return m.value().exit.copy()
-        return Anim.from_spring(self.nodes[i].transition.springs.exit)
+        return Anim.from_spring(self.node_transition(i).springs.exit)
 
     def remove(mut self, id: NodeId):
         self.remove_delayed(id, 0.0)
@@ -2275,7 +2413,7 @@ struct Scene(Movable):
         self.mutation_gen_ += 1
         var p = self.presence_now(i)
         var p_fx = self.presence_opacity_now(i, p)
-        var rem = self.nodes[i].transition.removal.kit_rules(True)
+        var rem = self.node_transition(i).removal.kit_rules(True)
         var extra_delay = Float32(0.0)
         if not (self.presence_entering(i) or not isfinite(delay)):
             extra_delay = max(delay, Float32(0.0))
@@ -2338,7 +2476,7 @@ struct Scene(Movable):
     def revive(mut self, i: Int):
         var p = self.presence_now(i)
         var p_fx = self.presence_opacity_now(i, p)
-        var ins = self.nodes[i].transition.insertion.kit_rules(False)
+        var ins = self.node_transition(i).insertion.kit_rules(False)
         var entrance = self.enter_anim(i)
         if not ins.is_opacity_only():
             entrance.preserve_reduced_easing = False
@@ -2355,7 +2493,7 @@ struct Scene(Movable):
         self.apply(i, acts^)
 
     def present_now(mut self, i: Int):
-        var ins = self.nodes[i].transition.insertion.kit_rules(False)
+        var ins = self.node_transition(i).insertion.kit_rules(False)
         var acts = self.phase_step(i, Event.Land(ins))
         self.apply(i, acts^)
 
@@ -2697,9 +2835,9 @@ struct Scene(Movable):
         elif p == prop_FRAME().id:
             l = edges_lanes(n.frame)
         elif p == prop_RADIUS().id:
-            l = n.radius.write_lanes()
+            l = self.node_visual(i)[0].write_lanes()
         elif p == prop_FILL().id:
-            l = n.fill.write_lanes()
+            l = self.node_visual(i)[1].write_lanes()
         elif p == prop_OFFSET().id or p == prop_ROTATION().id or p == prop_BLUR().id or p == prop_MASK().id:
             pass
         else:
@@ -3124,8 +3262,9 @@ struct Scene(Movable):
             var s = self.sample(pt.value())
             if s:
                 p = D(s.value()[0][0], s.value()[1][0])
-        var at0 = self.nodes[i].presence.at0
-        var at1 = self.nodes[i].presence.at1
+        var pair = self.presence_pair(i)
+        var at0 = pair[0]
+        var at1 = pair[1]
         var size = List[D]()
         size.append(w[2].sub(w[0]))
         size.append(w[3].sub(w[1]))
@@ -3241,14 +3380,15 @@ struct Scene(Movable):
                 fx_active = Bool(tg) and tg.value().v == 1.0
             if self.presence_entering(b) and (sp_active or fx_active):
                 # Keep an already-active entrance fade intact; only strip transient blur.
-                var pr = self.nodes[b].presence
+                var pr = self.presence_of(b)
                 if pr.kind == PKind.Entering and (pr.at0[6] != 0.0 or pr.at1[6] != 0.0):
-                    self.nodes[b].presence.at0[6] = 0.0
-                    self.nodes[b].presence.at1[6] = 0.0
+                    pr.at0[6] = 0.0
+                    pr.at1[6] = 0.0
+                    self.set_presence(b, pr)
                     self.mark_dirty(b)
                 self.bind_reduced_match_completion(to, token)
                 return
-            if (not self.presence_entering(b)) and self.nodes[b].transition.insertion == Effect.IDENTITY():
+            if (not self.presence_entering(b)) and self.node_transition(b).insertion == Effect.IDENTITY():
                 if self.presence_exiting(b):
                     var acts = self.phase_step(b, Event.Appear())
                     self.apply(b, acts^)
@@ -3290,15 +3430,17 @@ struct Scene(Movable):
                 ia.token = token
                 self.track_animate(b, prop_TRAVEL(), Vec2(1.0, 1.0), ia^)
             return
-        var from_base_radius = self.nodes[a].radius
-        var from_base_fill = self.nodes[a].fill
+        var from_vis = self.node_visual(a)
+        var from_base_radius = from_vis[0]
+        var from_base_fill = from_vis[1]
         var radius = self.current(a, prop_RADIUS()).or_else(from_base_radius)
         if abs(radius_scale - 1.0) > 1e-5:
             radius = Corners(radius.v * radius_scale)
         var fill = self.current(a, prop_FILL()).or_else(from_base_fill)
         var from_rot = self.shown_rotation(a)
-        var to_radius = self.nodes[b].radius
-        var to_fill = self.nodes[b].fill
+        var to_vis = self.node_visual(b)
+        var to_radius = to_vis[0]
+        var to_fill = to_vis[1]
         # `to` is the one surface from now on: fully present, no presence effect.
         var acts = self.phase_step(b, Event.Appear())
         self.apply(b, acts^)
@@ -3327,7 +3469,7 @@ struct Scene(Movable):
         if not sb:
             return
         var b = sb.value()
-        if (not self.presence_entering(b)) and self.nodes[b].transition.insertion == Effect.IDENTITY():
+        if (not self.presence_entering(b)) and self.node_transition(b).insertion == Effect.IDENTITY():
             self.track_set(b, prop_TRAVEL(), Vec2.ZERO())
             var ia = Anim.INSTANT()
             ia.token = token
@@ -3681,7 +3823,7 @@ struct Scene(Movable):
             self.mark_all_dirty(True)
         self.apply_pending_resting_frames()
         self.present_parked_silently()
-        if not self.any_dirty:
+        if not self.any_dirty and not self.force_full_present:
             self.set_presented_scale(scale)
             return
         var reduced = self.store.reduced_motion()
@@ -3964,8 +4106,9 @@ struct Scene(Movable):
         var blv = self.values(i, prop_BLUR().id)
         if blv:
             own_blur = blv.value()[0]
-        var base_radius = self.nodes[i].radius
-        var base_fill = self.nodes[i].fill
+        var base_vis = self.node_visual(i)
+        var base_radius = base_vis[0]
+        var base_fill = base_vis[1]
         var radius = base_radius
         var rdv = self.values(i, prop_RADIUS().id)
         if rdv:
@@ -4037,7 +4180,7 @@ struct Scene(Movable):
             fl |= flags.CLIPPED
         if blur > 0.0:
             fl |= flags.FILTERED
-        var in_flow = (not self.presence_exiting(i)) or (not self.nodes[i].transition.pop_layout)
+        var in_flow = (not self.presence_exiting(i)) or (not self.node_transition(i).pop_layout)
         var parent_id = Optional[NodeId]()
         if parent != NONE:
             parent_id = Optional[NodeId](self.nodes[Int(parent)].id)

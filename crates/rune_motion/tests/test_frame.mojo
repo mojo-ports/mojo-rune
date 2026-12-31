@@ -1,11 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/scene/frame_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# DEFERRED (58.3 frame, 2026-12-28): same_paint_pose_compact (scene-level cases ported as test_same_paint_pose_matches_reference; the PrevPaintPose, anchor-snapshot, exiting-phase and compute_plain halves have no Mojo counterpart); exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 call replaced by the separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port).
+# DEFERRED (58.3 frame, updated 2026-12-31): none by name; 10 of 10 ported. same_paint_pose_compact keeps the scene-level
+# cases (test_same_paint_pose_matches_reference) and the storage cases (test_same_paint_pose_compact_storage_cases:
+# PrevPaintPose, has_extra via a non-base fill and an anchor change, Phase::Exiting generation, mask). Not applicable:
+# its compute_plain half (the port has no plain-active fast path); its PresentedExtra is built in the test from the
+# last presented snapshot (the port keeps no presented_extras map and no snapshot_anchor_before_change).
+# exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 call replaced by the
+# separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port).
 """Frame tests (frame_tests.rs): exact_rect, counter-slide bit cancellation, rest() grid-cell rules,
 custom-prop self-only ticks, paint_changed on size-only resize, shrink_to_live over many live nodes (order and
-idempotence; Vec pointer and capacity checks dropped), and the exact scroll pose. present_dirty is ported with both
-scenes on the full walk (no sparse dirty_slots path in the port); the Rust golden golden/frame_full_walk supplies
-the sparse side (run.sh exit 0). same_paint_pose_compact is partial (see the DEFERRED line).
+idempotence; Vec pointer and capacity checks dropped), and the exact scroll pose. present_dirty is ported with the
+reference scene on `force_full_present` (no sparse dirty_slots path in the port); the Rust golden
+golden/frame_full_walk supplies the sparse side (run.sh exit 0). same_paint_pose_compact: see the DEFERRED lines.
 exact_scroll_pose_and_exact_rest_with_y_f64 is ported with the bundled exact_rest_with_y_f64 check replaced
 by the separate exact_rest and exact_rest_y_f64 queries (no bundled query in the port)."""
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
@@ -19,7 +25,8 @@ from rune_motion.snap import snap_rect
 from rune_motion.spring import Spring
 from rune_motion.trace import MotionTrace, TraceHeader, flags
 from rune_motion.transition import Transition, Edge
-from rune_motion.value import Color, Corners, F32, Rect, Vec2
+from rune_motion.value import Color, Corners, F32, Rect, Sides, Vec2
+from rune_motion.scene_storage import LastPose, PresentedExtra, PrevPaintPose, RestPose, same_paint_pose_compact
 
 
 def spec(x: Float32, y: Float32, w: Float32, h: Float32) -> NodeSpec:
@@ -474,6 +481,139 @@ def test_same_paint_pose_matches_reference() raises:
     assert_true(ref_same_paint_pose(prev_mov, cur_mov, prev_world_n, prev_world_n, prev_origin_n, prev_origin_n, p_rest, r_rest))
 
 
+def _rest_pose(r: Rest) -> RestPose:
+    return RestPose(r.origin_x, r.origin_y, r.rest_x, r.rest_y, r.w, r.h, r.moving)
+
+
+def _capture(s: Scene, i: Int, with_extra: Bool, exiting_gen: UInt32) -> Tuple[PrevPaintPose, Presented]:
+    """Upstream `capture`: the node's last pose, world, origin, rest and presented scale. The port keeps no
+    `presented_extras` map, so `with_extra` builds the extra from the last presented snapshot (what upstream
+    stores when the presented visuals leave the base, or before an anchor change)."""
+    var p = s.presented(s.nodes[i].id).value()
+    var extra = Optional[PresentedExtra]()
+    if with_extra:
+        extra = Optional[PresentedExtra](PresentedExtra(p.radius, p.fill, p.mask, p.anchor, exiting_gen))
+    var last = LastPose.from_presented(p, with_extra, s.nodes[i].cascaded_intent)
+    var prev = PrevPaintPose(last, extra, s.nodes[i].world, s.nodes[i].origin, _rest_pose(s.rests[i]), s.presented_scale)
+    return (prev^, p)
+
+
+def test_same_paint_pose_compact_storage_cases() raises:
+    """Storage half of upstream same_paint_pose_compact_matches_reference_and_plain_active_fast_path: the
+    `scene_storage.same_paint_pose_compact` rules on a captured PrevPaintPose (scale change, non-base fill,
+    rest.moving gates, has_extra with an anchor change, Phase::Exiting generation and mask). The
+    compute_plain half is not applicable (no plain-active fast path in the port)."""
+    var s = Scene()
+    s.set_pixel_scale(1.0)
+    var n = NodeId(1)
+    var exact = NodeId(2)
+    s.insert(n, NodeSpec(Rect(0.01, 0.0, 20.0, 10.0)).with_transition(Transition.opacity()), Mount.Initial)
+    s.insert(exact, NodeSpec(Rect(1.0, 0.0, 20.0, 10.0)), Mount.Initial)
+    _ = s.frame_at(0.0)
+    var ni = s.slot(n).value()
+    var ei = s.slot(exact).value()
+
+    # Scale change: the fractional edge diverges between 1x and 2x; the integer edge matches at 4x.
+    var cn = _capture(s, ni, False, 0)
+    var prev_n = cn[0].copy()
+    var pres_n = cn[1]
+    var cur_2x = pres_n
+    cur_2x.rect = snap_rect(Rect(0.01, 0.0, 20.0, 10.0), 2.0)
+    var vis_n = s.node_visual(ni)
+    var anc_n = s.anchor_frac(n).value()
+    var got_2x = same_paint_pose_compact(
+        prev_n, cur_2x, prev_n.world, prev_n.origin, prev_n.rest, 2.0, vis_n[0], vis_n[1], anc_n, 0, True
+    )
+    assert_false(got_2x)
+    var rn = s.rests[ni]
+    assert_equal(got_2x, ref_same_paint_pose(pres_n, cur_2x, prev_n.world, prev_n.world, prev_n.origin, prev_n.origin, rn, rn))
+
+    var ce = _capture(s, ei, False, 0)
+    var prev_e = ce[0].copy()
+    var cur_4x = ce[1]
+    cur_4x.rect = snap_rect(Rect(1.0, 0.0, 20.0, 10.0), 4.0)
+    var vis_e = s.node_visual(ei)
+    assert_true(same_paint_pose_compact(
+        prev_e, cur_4x, prev_e.world, prev_e.origin, prev_e.rest, 4.0, vis_e[0], vis_e[1], s.anchor_frac(exact).value(), 0, False
+    ))
+
+    # Non-base visual difference with no extra (`cur_matches_base = false`).
+    var diff_fill = pres_n
+    diff_fill.fill = Color.rgba(0.5, 0.2, 0.1, 1.0)
+    assert_false(same_paint_pose_compact(
+        prev_n, diff_fill, prev_n.world, prev_n.origin, prev_n.rest, 1.0, vis_n[0], vis_n[1], anc_n, 0, False
+    ))
+
+    # `rest.moving` gates the rest-rect and ANIMATED | ANCESTOR_ANIMATED comparisons.
+    var p_mov = prev_n.copy()
+    var r_mov = prev_n.rest
+    p_mov.rest.moving = True
+    r_mov.moving = True
+    p_mov.last.flags = flags.ANIMATED
+    var c_mov = pres_n
+    c_mov.flags = 0
+    var pres_mov = pres_n
+    pres_mov.flags = flags.ANIMATED
+    var p_rest = rn
+    p_rest.moving = True
+    var r_rest = rn
+    r_rest.moving = True
+    assert_equal(
+        same_paint_pose_compact(p_mov, c_mov, p_mov.world, p_mov.origin, r_mov, 1.0, vis_n[0], vis_n[1], anc_n, 0, True),
+        ref_same_paint_pose(pres_mov, c_mov, p_mov.world, p_mov.world, p_mov.origin, p_mov.origin, p_rest, r_rest),
+    )
+    assert_false(same_paint_pose_compact(p_mov, c_mov, p_mov.world, p_mov.origin, r_mov, 1.0, vis_n[0], vis_n[1], anc_n, 0, True))
+    c_mov.flags = flags.ANIMATED
+    r_mov.rest_x += 1.0
+    assert_false(same_paint_pose_compact(p_mov, c_mov, p_mov.world, p_mov.origin, r_mov, 1.0, vis_n[0], vis_n[1], anc_n, 0, True))
+    p_mov.rest.moving = False
+    r_mov.moving = False
+    c_mov.flags = 0
+    assert_true(same_paint_pose_compact(p_mov, c_mov, p_mov.world, p_mov.origin, r_mov, 1.0, vis_n[0], vis_n[1], anc_n, 0, True))
+    p_rest.moving = False
+    r_rest.moving = False
+    r_rest.rest_x += 1.0
+    assert_true(ref_same_paint_pose(pres_mov, c_mov, p_mov.world, p_mov.world, p_mov.origin, p_mov.origin, p_rest, r_rest))
+
+    # has_extra through an anchor change: the extra keeps the old anchor, so a shifted anchor differs.
+    var next_anc = Vec2(0.2, 0.8)
+    var ca = _capture(s, ei, True, 0)
+    var prev_anc = ca[0].copy()
+    var shifted_anc = ca[1]
+    shifted_anc.anchor = Vec2(1.0 + 0.2 * 20.0, 0.8 * 10.0)
+    assert_true(Bool(prev_anc.extra))
+    assert_false(same_paint_pose_compact(
+        prev_anc, shifted_anc, prev_anc.world, prev_anc.origin, prev_anc.rest, 1.0, vis_e[0], vis_e[1], next_anc, 0, False
+    ))
+
+    # A non-base fill then an exit: the extra carries the exiting generation.
+    s.set(n, prop_FILL(), Color.rgba(0.9, 0.2, 0.1, 1.0))
+    _ = s.frame_at(0.01)
+    s.remove(n)
+    _ = s.frame_at(0.02)
+    var pres_ex0 = s.presented(n).value()
+    assert_true(pres_ex0.phase.is_exiting(), "expected exiting phase")
+    var generation = pres_ex0.phase.generation()
+    var cx = _capture(s, ni, True, generation)
+    var prev_ex = cx[0].copy()
+    var pres_ex = cx[1]
+    assert_true(Bool(prev_ex.extra))
+    var vis_x = s.node_visual(ni)
+    assert_true(same_paint_pose_compact(
+        prev_ex, pres_ex, prev_ex.world, prev_ex.origin, prev_ex.rest, 1.0, vis_x[0], vis_x[1], anc_n, 0, False
+    ))
+    var bad_gen = pres_ex
+    bad_gen.phase = Phase.Exiting(generation + 1)
+    assert_false(same_paint_pose_compact(
+        prev_ex, bad_gen, prev_ex.world, prev_ex.origin, prev_ex.rest, 1.0, vis_x[0], vis_x[1], anc_n, 0, False
+    ))
+    var bad_mask = pres_ex
+    bad_mask.mask = Mask(Sides.all(1.0), Sides())
+    assert_false(same_paint_pose_compact(
+        prev_ex, bad_mask, prev_ex.world, prev_ex.origin, prev_ex.rest, 1.0, vis_x[0], vis_x[1], anc_n, 0, False
+    ))
+
+
 def _presented_eq(a: Presented, b: Presented) -> Bool:
     return (
         a.node == b.node
@@ -576,10 +716,12 @@ def _step_both(
 
 def test_present_dirty_matches_full_walk_across_clean_paint_only_cascade_present_and_compact() raises:
     """Upstream present_dirty_matches_full_walk_across_clean_paint_only_cascade_present_and_compact. The
-    upstream fast side (sparse dirty_slots path) has no Mojo counterpart, so both scenes here run the full
-    walk. The Rust golden golden/frame_full_walk supplies the sparse side."""
+    reference scene sets `force_full_present`, as upstream. The port has no sparse dirty_slots path, so the
+    fast scene also walks the full order (with the clean early exit); the Rust golden golden/frame_full_walk
+    supplies the sparse side."""
     var fast = Scene()
     var reference = Scene()
+    reference.force_full_present = True
     _build_hierarchy(fast)
     _build_hierarchy(reference)
     var ids = List[NodeId]()

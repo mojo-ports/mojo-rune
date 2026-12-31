@@ -1,10 +1,13 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/scene/compact_edge_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# DEFERRED (58.3 compaction, 0 of 12 deferred by name, updated 2026-12-28): the three former blockers are ported value-only (see the docstrings): overflow_transition_migration (table of 65,535 interned transitions and OVERFLOW id dropped; presence look across switches kept), hot_track_slab_alloc_retire_and_live_compact_parity (hot slot and slab counts dropped; parity against the reference scene and store track retirement kept), visual_table_default_zero_alloc_dedup_overflow_and_compaction (visual table counts and the >65,534 overflow dropped; presented values and -0.0 / NaN payload bits kept).
-"""Compaction edge tests (compact_edge_tests.rs). Ported: 12 of 12 (2026-12-28; the three value-only ports above, idle prune test added with store track-slot compaction) (the transparent-red fill guard is split
-into a fill-guard test and a full test with the dead-set_touched half, which needs base-track retirement; the
-direct store_mut remove test is ported value-only, its hot-slot checks dropped). The value assertions are kept and
-the Vec capacity checks are dropped."""
+# DEFERRED (58.3 compaction, 0 of 12 deferred by name, updated 2026-12-31): none. Since the storage wiring (58.3 N4)
+# the slab, table and live-count assertions are kept: hot_tracks (hot_slot, live_len, modelled slots_cap),
+# cold_tracks, presences, the interned transition table with OVERFLOW, and the visual table with overflow and
+# promotion. Dropped (layout rule): Rust Vec capacity and pointer checks of the scene's own lists.
+"""Compaction edge tests (compact_edge_tests.rs). Ported: 12 of 12. The transparent-red fill guard is split into a
+fill-guard test and the full test with the dead-set_touched half (13 functions). The value assertions are kept and
+the Vec capacity checks of the scene's own lists are dropped; the modelled slab and table capacities
+(`HotTrackSlab.slots_cap`, `VisualTable.entries_cap`) are checked where upstream checks them."""
 from std.testing import assert_true, assert_equal, TestSuite
 from std.memory import bitcast
 from rune_motion.compact import shrink_to_live, estimated_bytes
@@ -14,9 +17,13 @@ from rune_motion.scene_types import *
 from rune_motion.spring import Spring
 from rune_motion.value import Color, Corners, F32, Rect, Vec2
 from rune_motion.curve import Anim, Velocity
-from rune_motion.store import MotionEvent, TrackId
+from rune_motion.store import AnimationStore, MotionEvent, TrackId
 from rune_motion.choreo import Choreography, Cue, Ops
 from rune_motion.transition import Transition, Edge
+from rune_motion.scene import NONE
+from rune_motion.scene_storage import NO_SLOT
+from rune_motion.scene_storage_slab import PresenceSlot
+from rune_motion.scene_intern import TransitionTable, VisualTable, InternRef, OVERFLOW_ID, transition_key
 
 
 def test_transparent_red_fill_guard_prevents_drift_after_shrink_to_live() raises:
@@ -463,11 +470,10 @@ def test_dead_settled_event_never_aliases_compacted_or_reallocated_track() raise
     assert_true(not empty.store.contains(dying_track.value()), "dead Settled track must not alias new slot-0 track")
 
 
-def test_direct_store_mut_remove_while_animating_keeps_reused_track_and_runner() raises:
-    """Ports compact_edge_tests.rs direct_store_mut_remove_prunes_stale_hot_slot_while_animating, value half only.
-    A track removed through store_mut() and its store slot reused by another node while `runner` animates: the
-    reused track keeps its value through shrink_to_live, and the runner still lands on its target. The hot-slot
-    and hot slab checks have no Mojo counterpart and are dropped."""
+def test_direct_store_mut_remove_prunes_stale_hot_slot_while_animating() raises:
+    """A track removed through store_mut() and its store slot reused by another node while `runner` animates:
+    the stale hot slot is pruned, the reused track keeps its value through shrink_to_live, and the runner
+    still lands on its target."""
     var scene = Scene()
     var root = NodeId(1)
     var victim = NodeId(2)
@@ -486,6 +492,8 @@ def test_direct_store_mut_remove_while_animating_keeps_reused_track_and_runner()
     _ = scene.frame_at(0.05)
     for i in range(200):
         scene.unmount(NodeId(UInt64(7000 + i)))
+    assert_true(scene.nodes[scene.slot(victim).value()].hot_slot != NO_SLOT)
+    assert_equal(scene.hot_tracks.live_len(), 2)
 
     # Remove `victim`'s track directly through store_mut() and reuse its store slot while `runner` animates.
     scene.store_mut().remove(victim, prop_OPACITY())
@@ -494,6 +502,11 @@ def test_direct_store_mut_remove_while_animating_keeps_reused_track_and_runner()
 
     shrink_to_live(scene)
     assert_true(scene.store.active_len() > 0, "runner keeps animating through compaction")
+    var victim_slot = scene.slot(victim).value()
+    assert_equal(scene.nodes[victim_slot].hot_slot, NO_SLOT, "stale hot_slot pruned while animating")
+    assert_equal(scene.nodes[victim_slot].track_mask, 0, "stale track_mask bit cleared")
+    assert_equal(scene.hot_tracks.live_len(), 1, "only live animating runner retains a hot slot")
+    assert_true(scene.hot_tracks.slots_cap <= 16, "hot slab compacted around runner")
     assert_true(scene.store.has(reuser, prop_SCALE()), "generation-reused store track untouched")
     assert_true(scene.get(reuser, prop_SCALE()).value().v == 1.25, "generation-reused store value untouched")
     assert_true(not scene.store.has(victim, prop_OPACITY()), "removed victim track stays removed")
@@ -504,11 +517,11 @@ def test_direct_store_mut_remove_while_animating_keeps_reused_track_and_runner()
 
 
 def test_idle_compaction_prunes_stale_cold_and_presence_opacity_handles_after_slot_reuse() raises:
-    """Ports compact_edge_tests.rs idle_compaction_prunes_stale_cold_and_presence_opacity_handles_after_slot_reuse,
-    value half. Idle store compaction relocates the survivor's track, prunes node_a's stale RADIUS and
-    presence-opacity handles (not re-stamped onto the 1-lane tracks that reuse their slots), leaves
-    mutation_gen unchanged, and the next frame re-presents node_a at its base radius. The cold_tracks drain
-    check has no Mojo counterpart (no cold slab) and is dropped."""
+    """Idle store compaction relocates the survivor's track, prunes node_a's stale cold RADIUS and
+    presence-opacity handles (not re-stamped onto the 1-lane tracks that reuse their slots) and drains
+    `cold_tracks`, leaves mutation_gen unchanged, and the next frame re-presents node_a at its base radius.
+    Then a whole-store replacement that recreates the same (index, generation) pairs for another owner is
+    pruned by owner as well."""
     var scene = Scene()
     var box = Rect(0.0, 0.0, 40.0, 40.0)
     var base_radius = Corners.all(2.0)
@@ -571,11 +584,23 @@ def test_idle_compaction_prunes_stale_cold_and_presence_opacity_handles_after_sl
         0,
         "stale RADIUS track_mask bit cleared",
     )
+    assert_equal(len(scene.cold_tracks), 0, "cold_tracks drained of stale entry")
     assert_true(not Bool(scene.presence_opacity_track(a_slot)), "stale presence_opacity handle pruned")
     assert_equal(len(scene.presence_opacity_tracks), 0)
 
     # Pruning dirties node_a, so the next frame re-presents its base radius and opacity.
     _ = scene.frame_at(0.1)
+    var emitted = False
+    for p in scene.changed():
+        if p.node == node_a:
+            emitted = True
+            assert_true(p.radius == base_radius, "pruned node_a emitted at its base radius")
+    assert_true(emitted, "pruned node_a emitted in changed()")
+    var in_paint = False
+    for q in scene.paint_changed():
+        if q == node_a:
+            in_paint = True
+    assert_true(in_paint, "pruned node_a emitted in paint_changed()")
     var presented_a = scene.presented(node_a).value()
     assert_true(presented_a.radius == base_radius, "pruned node_a re-presents at its base radius")
     assert_true(abs(presented_a.opacity - 1.0) < 1e-6, "pruned node_a re-presents at full opacity")
@@ -583,50 +608,104 @@ def test_idle_compaction_prunes_stale_cold_and_presence_opacity_handles_after_sl
     assert_true(abs(scene.presented(node_b_presence).value().opacity - 0.25) < 1e-6, "b_presence keeps its value")
     assert_true(abs(scene.presented(node_b_radius).value().opacity - 0.35) < 1e-6, "b_radius keeps its value")
 
+    # A whole-store replacement recreating the exact (index, generation) pairs for another (node, prop) owner
+    # is pruned too, and re-dirties the clean node.
+    var replaced = Scene()
+    replaced.insert(node_a, NodeSpec(box).with_radius(base_radius), Mount.Initial)
+    replaced.insert(node_b_radius, NodeSpec(box), Mount.Initial)
+    replaced.set(node_a, prop_RADIUS(), Corners.all(16.0))
+    replaced.set(node_a, prop_OPACITY(), F32(0.6))
+    replaced.set(node_a, prop_PRESENCE_OPACITY(), F32(0.5))
+    _ = replaced.frame_at(0.0)
+    var prev_r = replaced.store.track_id(node_a, prop_RADIUS()).value()
+    var prev_o = replaced.store.track_id(node_a, prop_OPACITY()).value()
+    var prev_p = replaced.store.track_id(node_a, prop_PRESENCE_OPACITY()).value()
 
-def test_overflow_transition_presence_look_survives_switches_value_path() raises:
-    """Overflow transition test. The Mojo port has no interned transition table, so there is no OVERFLOW id.
-    The 65,535 table entries are built as 65,535 live nodes, each with its own distinct offset transition
-    (entry 0 is the first table transition, as upstream). The switch sequence then runs on node 7 while the
-    table is full: the scale presence look survives each switch (scale -> blur -> scale -> offset), and the
-    presence entry folds back to landed when the look is again the resting one."""
-    var scene = Scene()
-    var id = NodeId(7)
-    var ov_scale = Transition.scale(0.92)
-    var ov_blur = Transition.blur(2.0)
+    _ = replaced.store_mut()
+    replaced.store = AnimationStore()
+    assert_true(replaced.store_mut().set(node_b_radius, prop_OPACITY(), F32(1.0)) == prev_r)
+    assert_true(replaced.store_mut().set(node_b_radius, prop_SCALE(), F32(1.0)) == prev_o)
+    assert_true(replaced.store_mut().set(node_b_radius, prop_BLUR(), F32(1.0)) == prev_p)
+    replaced.store_mut().set_scene_owned(prev_r, True)
+    replaced.store_mut().set_scene_owned(prev_o, True)
+    replaced.store_mut().set_scene_owned(prev_p, True)
+    replaced.store_mut().tick()
+    shrink_to_live(replaced)
+
+    var ra_slot = replaced.slot(node_a).value()
+    assert_equal(replaced.nodes[ra_slot].hot_slot, NO_SLOT, "replaced-store hot handle pruned")
+    assert_equal(replaced.nodes[ra_slot].track_mask, 0, "replaced-store track_mask cleared")
+    assert_equal(len(replaced.cold_tracks), 0)
+    assert_equal(len(replaced.presence_opacity_tracks), 0)
+    assert_true(replaced.store.get(node_b_radius, prop_OPACITY()).value().v == 1.0)
+    assert_true(replaced.store.get(node_b_radius, prop_SCALE()).value().v == 1.0)
+    assert_true(replaced.store.get(node_b_radius, prop_BLUR()).value().v == 1.0)
+    _ = replaced.frame_at(0.1)
+    var emitted_ra = False
+    for p in replaced.changed():
+        if p.node == node_a:
+            emitted_ra = True
+            assert_true(p.radius == base_radius, "replaced-store pruned node_a emitted at its base radius")
+    assert_true(emitted_ra, "replaced-store pruned node_a emitted in changed()")
+    var ra_paint = False
+    for q in replaced.paint_changed():
+        if q == node_a:
+            ra_paint = True
+    assert_true(ra_paint, "replaced-store pruned node_a in paint_changed()")
+    var presented_ra = replaced.presented(node_a).value()
+    assert_true(presented_ra.radius == base_radius)
+    assert_true(abs(presented_ra.opacity - 1.0) < 1e-6)
+
+
+def _same_transition(a: Transition, b: Transition) -> Bool:
+    return transition_key(a) == transition_key(b)
+
+
+def test_overflow_transition_migration_preserves_landed_presence_across_overflow_and_table() raises:
+    var table = TransitionTable()
     var first_table_t = Transition.offset(1.0, 0.0)
     for i in range(65535):
         var t = first_table_t if i == 0 else Transition.offset(Float32(i + 1), 0.0)
-        scene.insert(NodeId(UInt64(100000 + i)), NodeSpec(Rect(0.0, 0.0, 4.0, 4.0)).with_transition(t), Mount.Initial)
-    assert_equal(scene.len(), 65535, "65,535 distinct table transitions built")
-    assert_equal(scene.presences_live_len(), 0, "full table of landed transitions holds no presence entry")
+        var tid = table.intern(NodeId(UInt64(100000 + i)), t)
+        assert_true(tid != OVERFLOW_ID)
+    assert_equal(table.len(), 65535)
+
+    var scene = Scene()
+    scene.transitions = table^
+    var id = NodeId(7)
+    var ov_scale = Transition.scale(0.92)
+    var ov_blur = Transition.blur(2.0)
     scene.insert(id, NodeSpec(Rect(0.0, 0.0, 40.0, 20.0)).with_transition(ov_scale), Mount.Initial)
     var slot = scene.slot(id).value()
-    assert_true(scene.presence_is_landed(slot), "landed presence on insert")
-    assert_true(scene.presence_scales(id), "scale look on insert")
+    assert_equal(scene.nodes[slot].transition, OVERFLOW_ID)
+    assert_true(scene.nodes[slot].presence == PresenceSlot.landed_transition())
+    assert_true(scene.presence_scales(id))
 
-    # Switching to another look snapshots the previous scale look before it is overwritten.
+    # OVERFLOW -> OVERFLOW with a different insertion look snapshots the old look before the overflow entry
+    # is overwritten, and does not skip the presence carry because old == next == OVERFLOW.
     scene.set_transition(id, ov_blur)
-    assert_true(scene.nodes[slot].transition.insertion == ov_blur.insertion, "blur transition stored")
-    assert_true(scene.presence_scales(id), "previous scale look preserved across the blur switch")
-    assert_equal(scene.presences_live_len(), 1, "switch takes one presence entry")
+    assert_equal(scene.nodes[slot].transition, OVERFLOW_ID)
+    assert_true(_same_transition(scene.node_transition(slot), ov_blur))
+    assert_true(scene.nodes[slot].presence.is_active())
+    assert_true(scene.presence_scales(id), "previous overflow scale look preserved across OVERFLOW -> OVERFLOW")
 
-    # Switching back to the scale look folds the live entry back into landed.
+    # Switching back to `ov_scale` folds the slab entry back into LandedTransition.
     scene.set_transition(id, ov_scale)
-    assert_true(scene.presence_is_landed(slot), "back to the resting look folds to landed")
-    assert_equal(scene.presences_live_len(), 0)
+    assert_true(scene.nodes[slot].presence == PresenceSlot.landed_transition())
+    assert_equal(scene.presences.live_len(), 0)
 
+    # OVERFLOW -> table entry also snapshots the old look before interning drops the overflow entry.
     scene.set_transition(id, first_table_t)
-    assert_true(scene.nodes[slot].transition.insertion == first_table_t.insertion, "offset transition stored")
-    assert_true(scene.presence_scales(id), "previous scale look preserved across the offset switch")
-    assert_equal(scene.presences_live_len(), 1)
+    assert_true(scene.nodes[slot].transition != OVERFLOW_ID)
+    assert_true(_same_transition(scene.node_transition(slot), first_table_t))
+    assert_true(scene.nodes[slot].presence.is_active())
+    assert_true(scene.presence_scales(id), "previous overflow scale look preserved across OVERFLOW -> table")
 
 
-def test_hot_track_parity_across_live_compaction_value_path() raises:
-    """Hot track slab test (value half). The reference scene never has the 300 temporary nodes. After
-    compaction the animating nodes must match it exactly, frame by frame, and retired tracks must be gone
-    from the store. The hot slot numbers, the slab live/capacity counts and the slot-index asserts are
-    dropped: the port has no hot track slab."""
+def test_hot_track_slab_alloc_retire_and_live_compact_parity() raises:
+    """The reference scene never has the 300 temporary nodes. Resting nodes hold no hot slot; the hot slab
+    shrinks while animating, the animating nodes match the reference frame by frame, and retired hot tracks
+    free their slot (the slab capacity is the modelled Rust `Vec` capacity)."""
     var compacted = Scene()
     var reference = Scene()
     var root = NodeId(1)
@@ -635,6 +714,9 @@ def test_hot_track_parity_across_live_compaction_value_path() raises:
     var enterer = NodeId(4)
     compacted.insert(root, NodeSpec(Rect(0.0, 0.0, 800.0, 600.0)), Mount.Initial)
     reference.insert(root, NodeSpec(Rect(0.0, 0.0, 800.0, 600.0)), Mount.Initial)
+    assert_equal(compacted.nodes[compacted.slot(root).value()].hot_slot, NO_SLOT)
+    assert_equal(compacted.hot_tracks.live_len(), 0)
+    assert_equal(compacted.hot_tracks.slots_cap, 0)
 
     var fast = Spring(0.25, 0.0)
     for i in range(300):
@@ -644,6 +726,8 @@ def test_hot_track_parity_across_live_compaction_value_path() raises:
         compacted.set_frame(id, Rect(8.0, Float32(i) * 4.0, 40.0, 4.0), LayoutAnim.from_spring(fast))
     _ = compacted.frame_at(0.0)
     _ = reference.frame_at(0.0)
+    assert_equal(compacted.hot_tracks.live_len(), 300)
+    assert_true(compacted.hot_tracks.slots_cap >= 300)
 
     compacted.insert(mover, NodeSpec(Rect(10.0, 10.0, 100.0, 30.0)).with_parent(root), Mount.Initial)
     compacted.insert(fader, NodeSpec(Rect(10.0, 50.0, 100.0, 30.0)).with_parent(root), Mount.Initial)
@@ -674,7 +758,10 @@ def test_hot_track_parity_across_live_compaction_value_path() raises:
 
     var fader_op_tid = compacted.store.track_id(fader, prop_OPACITY()).value()
     var mover_frame_tid = compacted.store.track_id(mover, prop_FRAME()).value()
+    assert_equal(compacted.hot_tracks.live_len(), 3, "exactly mover, fader, enterer hold hot slots")
     shrink_to_live(compacted)
+    assert_equal(compacted.hot_tracks.live_len(), 3)
+    assert_true(compacted.hot_tracks.slots_cap <= 16, "hot track slab compacted while animating")
     assert_true(compacted.store.contains(fader_op_tid), "fader OPACITY track survives compaction while animating")
     assert_true(compacted.store.contains(mover_frame_tid), "mover FRAME track survives compaction while animating")
     var bytes_once = estimated_bytes(compacted)
@@ -713,21 +800,33 @@ def test_hot_track_parity_across_live_compaction_value_path() raises:
     assert_true(Bool(compacted.store.track_id(fader, prop_OPACITY())), "fader keeps non-base OPACITY")
     var enterer_slot = compacted.slot(enterer).value()
     assert_true(not Bool(compacted.presence_opacity_track(enterer_slot)), "enterer PRESENCE track retired")
+    assert_equal(compacted.nodes[compacted.slot(mover).value()].hot_slot, NO_SLOT, "mover retired FRAME & OFFSET")
+    assert_equal(compacted.nodes[enterer_slot].hot_slot, NO_SLOT, "enterer retired PRESENCE")
+    assert_true(compacted.nodes[compacted.slot(fader).value()].hot_slot != NO_SLOT, "fader keeps non-base OPACITY")
+    assert_equal(compacted.hot_tracks.live_len(), 1)
 
     compacted.animate(fader, prop_OPACITY(), F32(1.0), Anim.from_spring(fast))
     _ = compacted.frame_at(last_t + 6.0)
     shrink_to_live(compacted)
     assert_true(not Bool(compacted.store.track_id(fader, prop_OPACITY())), "fader OPACITY retired at base")
+    assert_equal(compacted.nodes[compacted.slot(fader).value()].hot_slot, NO_SLOT)
+    assert_equal(compacted.hot_tracks.live_len(), 0)
+    assert_equal(compacted.hot_tracks.slots_cap, 0)
 
 
-def test_visual_values_default_custom_transparent_and_bit_exact_value_path() raises:
-    """Visual table test (value half). The interned visual table, its entry counts, the overflow past
-    65,534 entries and the table-promotion checks are Rust-only storage and are not built. The presented
-    values are kept: default nodes, custom radius and fill pairs, a transparent red fill, and bit-exact
-    -0.0 and NaN payloads in radius and fill, which must stay distinct across presentation."""
+def test_visual_table_default_zero_alloc_dedup_overflow_and_compaction() raises:
+    """Default nodes share VisualId 0 with no table entry; custom visuals deduplicate (bitwise-distinct
+    colours stay apart); shrink_to_live drops the table when no custom visual is live; more than 65,534
+    custom visuals overflow and a live overflow entry is promoted on compaction; -0.0 and NaN payloads stay
+    bit-distinct in the table, in overflow, and through presentation (the presented-value checks are kept
+    from the earlier value port). The table capacity is the modelled Rust `Vec` capacity."""
     var scene = Scene()
     for i in range(200):
         scene.insert(NodeId(UInt64(i)), NodeSpec(Rect(0.0, Float32(i) * 4.0, 40.0, 4.0)), Mount.Initial)
+        assert_equal(scene.nodes[scene.slot(NodeId(UInt64(i))).value()].visual, 0)
+    assert_equal(scene.visuals.len(), 0)
+    assert_equal(scene.visuals.entries_cap, 0)
+    assert_equal(scene.visuals.overflow_len(), 0)
     _ = scene.frame_at(0.0)
     for i in range(200):
         var p = scene.presented(NodeId(UInt64(i))).value()
@@ -748,6 +847,9 @@ def test_visual_values_default_custom_transparent_and_bit_exact_value_path() rai
             Mount.Initial,
         )
     scene.insert(NodeId(2000), NodeSpec(Rect(0.0, 0.0, 40.0, 20.0)).with_fill(transparent_red), Mount.Initial)
+    # Slot 0 (default) + 3 distinct custom pairs = 4 entries.
+    assert_equal(scene.visuals.len(), 4)
+    assert_equal(scene.visuals.overflow_len(), 0)
     _ = scene.frame_at(0.0)
     assert_true(scene.presented(NodeId(1000)).value().radius == r_a, "custom radius A presented")
     assert_true(scene.presented(NodeId(1000)).value().fill == c_a, "custom fill A presented")
@@ -762,12 +864,75 @@ def test_visual_values_default_custom_transparent_and_bit_exact_value_path() rai
     scene.unmount(NodeId(2000))
     shrink_to_live(scene)
     assert_equal(scene.len(), 200, "custom-visual nodes gone, default nodes kept")
+    assert_equal(scene.visuals.len(), 0)
+    assert_equal(scene.visuals.entries_cap, 0)
+
+    # More than 65,534 custom visuals: overflow to OVERFLOW_ID, then promotion on compaction.
+    var table = VisualTable()
+    assert_equal(table.intern(NodeId(0), Corners.all(0.0), Color.TRANSPARENT()), 0)
+    var overflow_node = NodeId(0)
+    var overflow_r = Corners.all(0.0)
+    var overflow_vid = OVERFLOW_ID
+    var ov_c = Color.rgba(0.5, 0.25, 0.75, 1.0)
+    for i in range(1, 65535 + 2):
+        var r = Corners(SIMD[DType.float32, 4](Float32(i), 0.0, 0.0, 0.0))
+        var nid = NodeId(UInt64(10000 + i))
+        var vid = table.intern(nid, r, ov_c)
+        var got = table.get(vid, nid)
+        assert_true(got[0] == r and got[1] == ov_c)
+        if i == 65535:
+            overflow_node = nid
+            overflow_r = r
+            overflow_vid = vid
+    assert_equal(table.len(), 65535, "slot 0 default + 65,534 custom entries")
+    assert_equal(overflow_vid, OVERFLOW_ID)
+    assert_equal(table.overflow_len(), 2)
+    assert_equal(table.intern(NodeId(99999), Corners.all(0.0), Color.TRANSPARENT()), 0)
+    table.release(OVERFLOW_ID, NodeId(UInt64(10000 + 65535 + 1)))
+    assert_equal(table.overflow_len(), 1)
+
+    var compact_scene = Scene()
+    compact_scene.insert(overflow_node, NodeSpec(Rect(0.0, 0.0, 20.0, 20.0)), Mount.Initial)
+    compact_scene.visuals = table^
+    compact_scene.nodes[0].visual = overflow_vid
+    var refs = List[InternRef]()
+    refs.append(InternRef(True, overflow_node.v, overflow_vid))
+    compact_scene.visuals.compact_refs(refs)
+    compact_scene.nodes[0].visual = refs[0].id
+    assert_equal(compact_scene.visuals.len(), 2, "slot 0 default + promoted live overflow entry")
+    assert_equal(compact_scene.visuals.overflow_len(), 0)
+    assert_true(compact_scene.nodes[0].visual != OVERFLOW_ID)
+    var promoted = compact_scene.node_visual(0)
+    assert_true(promoted[0] == overflow_r and promoted[1] == ov_c)
 
     # Signed zero and distinct NaN payloads stay bit-distinct after presentation.
     var neg_zero_r = Corners(SIMD[DType.float32, 4](-0.0, 0.0, 0.0, 0.0))
     var neg_zero_c = Color.rgba(-0.0, 0.0, 0.0, 0.0)
     var nan_a = Corners(SIMD[DType.float32, 4](bitcast[DType.float32](UInt32(0x7FC0_0001)), 0.0, 0.0, 0.0))
     var nan_b = Corners(SIMD[DType.float32, 4](bitcast[DType.float32](UInt32(0x7FC0_0002)), 0.0, 0.0, 0.0))
+    var bit_table = VisualTable()
+    var v_neg = bit_table.intern(NodeId(1), neg_zero_r, neg_zero_c)
+    var v_nan_a = bit_table.intern(NodeId(2), nan_a, Color.TRANSPARENT())
+    var v_nan_b = bit_table.intern(NodeId(3), nan_b, Color.TRANSPARENT())
+    assert_true(v_neg != 0, "signed -0.0 must not alias default +0.0")
+    assert_true(v_nan_a != v_nan_b, "distinct NaN payloads must stay distinct")
+    var got_neg = bit_table.get(v_neg, NodeId(1))
+    assert_equal(got_neg[0].v[0].to_bits(), Float32(-0.0).to_bits())
+    assert_equal(got_neg[1].r.to_bits(), Float32(-0.0).to_bits())
+    assert_true(bit_table.get(v_nan_a, NodeId(2))[0].v[0].to_bits[DType.uint32]() == UInt32(0x7FC0_0001))
+    assert_true(bit_table.get(v_nan_b, NodeId(3))[0].v[0].to_bits[DType.uint32]() == UInt32(0x7FC0_0002))
+
+    var full_table = VisualTable()
+    for i in range(1, 65535):
+        _ = full_table.intern(NodeId(UInt64(50000 + i)), Corners(SIMD[DType.float32, 4](Float32(i), 0.0, 0.0, 0.0)), Color.WHITE())
+    assert_equal(full_table.intern(NodeId(900001), neg_zero_r, neg_zero_c), OVERFLOW_ID)
+    assert_equal(full_table.intern(NodeId(900002), nan_a, Color.TRANSPARENT()), OVERFLOW_ID)
+    assert_equal(full_table.intern(NodeId(900003), nan_b, Color.TRANSPARENT()), OVERFLOW_ID)
+    var ov = full_table.get(OVERFLOW_ID, NodeId(900001))
+    assert_equal(ov[0].v[0].to_bits(), Float32(-0.0).to_bits())
+    assert_equal(ov[1].r.to_bits(), Float32(-0.0).to_bits())
+    assert_true(full_table.get(OVERFLOW_ID, NodeId(900002))[0].v[0].to_bits[DType.uint32]() == UInt32(0x7FC0_0001))
+    assert_true(full_table.get(OVERFLOW_ID, NodeId(900003))[0].v[0].to_bits[DType.uint32]() == UInt32(0x7FC0_0002))
     var bits = Scene()
     bits.insert(NodeId(1), NodeSpec(Rect(0.0, 0.0, 40.0, 20.0)).with_radius(neg_zero_r).with_fill(neg_zero_c), Mount.Initial)
     bits.insert(NodeId(2), NodeSpec(Rect(0.0, 30.0, 40.0, 20.0)).with_radius(nan_a), Mount.Initial)

@@ -1,13 +1,16 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-motion/src/scene/compact_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# DEFERRED (58.3 compaction, 1 of 13 not ported, updated 2026-12-28): node_and_track_id_packing_size_locks: reason = Rust layout size locks (Optional[TrackId] is 12 B and Node is 832 B in Mojo, Rust asserts 8 B and 128 B); the lock is about the Rust memory layout, not behaviour.
-"""Compaction tests (compact_tests.rs). Ported: 12 of 13 (2026-12-28). The three value-only ports added on 2026-12-28 are: presence_slot_enter_land_exit_revive_and_slab_compact_transitions (presence slab entry counts via presences_live_len; entries_capacity dropped), cold_tracks_round_trip_and_remap_across_node_and_store_compaction (no cold track slab; cold_tracks.len() <= 13 dropped, presented values and targets kept), and shrink_to_live_bounds_active_out_capacity_and_compacts_at_one_point_five_x (out and paint_changed capacity bounds, nodes capacity and pointer checks dropped; unread changed entries, running spring, live counts, second-call estimated_bytes kept). The ported tests keep every value assertion
-(geometry, presented state, animation, paths, track ids and transition values after compaction) and drop the Vec
-capacity checks (no counterpart). estimated_bytes is ported as compact.mojo `estimated_bytes` (Mojo layout). transition_interning is ported value-only: the
-port has no interned transition table, so its table-size and u16 overflow checks are dropped.
-2026-12-28: AnimationStore.estimated_bytes and idle store track-slot compaction now exist (store.mojo, owned by
-58.3 since the store fix). The packing lock is Rust layout: Mojo TrackId is 8 B, but Optional[TrackId]
-is 12 B and Node is 832 B, not 8 / 128 B, so the Rust size asserts do not transfer."""
+# DEFERRED (58.3 compaction, 1 of 13 not ported, updated 2026-12-31): node_and_track_id_packing_size_locks: reason = Rust layout size locks (Optional[TrackId] is 12 B and Node is larger in Mojo, Rust asserts 8 B and 128 B); the lock is about the Rust memory layout, not behaviour.
+"""Compaction tests (compact_tests.rs). Ported: 12 of 13. Since the storage wiring (58.3 N4) the scene has the
+upstream storage: `presences` (PresenceSlab), `hot_tracks` / `cold_tracks`, and the interned `transitions` /
+`visuals` tables, so the table-size, overflow, presence-slab and cold-track assertions are kept. Dropped
+(layout rule): Rust `Vec` capacity and pointer checks of the scene's own lists (out, paint_changed, nodes,
+free), and the size locks above. The modelled slab capacities (`PresenceSlab.entries_capacity`) are kept.
+estimated_bytes is compact.mojo `estimated_bytes` (Mojo layout; the relative sizes are what is checked).
+The test functions carry the upstream names except test_presented_reconstructs_bit_exact_..., which
+matches upstream as is, and test_settled_at_base_tracks_retire_and_retired_node_keeps_its_values and
+test_shrink_to_live_active_out_and_sparse_threshold_value_path (upstream names end in the out-buffer capacity
+checks that stay dropped)."""
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_motion.compact import shrink_to_live, estimated_bytes
 from rune_motion.props import *
@@ -18,6 +21,9 @@ from rune_motion.spring import Spring
 from rune_motion.value import Color, Corners, F32, Rect, Sides, Vec2
 from rune_motion.curve import Anim
 from rune_motion.scene_phase import fx_id, fx_bits_eq
+from rune_motion.scene_storage_slab import PresenceSlot
+from rune_motion.scene_intern import TransitionTable, InternRef, OVERFLOW_ID, transition_key
+from rune_motion.scene_storage import cold_track_key
 from rune_motion.transition import Transition, Edge
 from std.math import tau
 
@@ -232,8 +238,8 @@ def test_sparse_path_lifecycle_allocates_only_while_travelling_and_clears_on_exi
 
 
 def test_settled_at_base_tracks_retire_and_retired_node_keeps_its_values() raises:
-    """Ports compact_tests.rs settled_at_base_tracks_retire_and_idle_out_buffer_shrinks_to_256, value checks only.
-    The Vec capacity checks and the cold_tracks checks have no Mojo counterpart."""
+    """Ports compact_tests.rs settled_at_base_tracks_retire_and_idle_out_buffer_shrinks_to_256. The value and
+    cold_tracks checks are kept; the Vec capacity checks (cold_tracks, out, paint_changed) are dropped."""
     var scene = Scene()
     var root = NodeId(1)
     scene.insert(root, NodeSpec(Rect(0.0, 0.0, 1000.0, 800.0)), Mount.Initial)
@@ -281,6 +287,11 @@ def test_settled_at_base_tracks_retire_and_retired_node_keeps_its_values() raise
     assert_equal(scene.store.track_len(), 2, "only non-base OPACITY and no-base SCROLL survive")
     assert_equal(scene.nodes[scene.slot(sample_id).value()].track_mask, 0, "retired node clears track_mask")
     assert_true(scene.store.has(keep_scroll, prop_SCROLL()), "live SCROLL track survives in store")
+    var scroll_slot = scene.slot(keep_scroll).value()
+    var scroll_tid = scene.store.track_id(keep_scroll, prop_SCROLL()).value()
+    assert_equal(len(scene.cold_tracks), 1, "only live no-base SCROLL cold track survives")
+    var cold = scene.cold_tracks.get(cold_track_key(UInt32(scroll_slot), Int(prop_SCROLL().id.v)))
+    assert_true(Bool(cold) and cold.value() == scroll_tid, "cold_tracks retains remapped TrackId for keep_scroll")
 
     # Presented snapshots, non-base tracks, and follow-up layout animations stay intact.
     var after = scene.presented(sample_id).value()
@@ -299,18 +310,19 @@ def test_settled_at_base_tracks_retire_and_retired_node_keeps_its_values() raise
     scene.unmount(keep_scroll)
     shrink_to_live(scene)
     assert_true(not scene.store.has(keep_scroll, prop_SCROLL()))
+    assert_equal(len(scene.cold_tracks), 0, "unmounting keep_scroll empties cold_tracks")
 
 
 def _landed_identity(scene: Scene, id: NodeId) -> Bool:
     """Upstream PresenceSlot::LandedIdentity: landed, with the identity look (no presence entry)."""
     var i = scene.slot(id).value()
-    return scene.presence_is_landed(i) and fx_bits_eq(scene.nodes[i].presence.at0, fx_id())
+    return scene.nodes[i].presence == PresenceSlot.landed_identity()
 
 
 def _landed_transition(scene: Scene, id: NodeId) -> Bool:
     """Upstream PresenceSlot::LandedTransition: landed, with the node's transition look (no presence entry)."""
     var i = scene.slot(id).value()
-    return scene.presence_is_landed(i) and not fx_bits_eq(scene.nodes[i].presence.at0, fx_id())
+    return scene.nodes[i].presence == PresenceSlot.landed_transition()
 
 
 def _same_presented(a: Presented, b: Presented, label: String) raises:
@@ -523,39 +535,65 @@ def test_active_store_compaction_runs_while_spring_animates_with_zero_discontinu
     shrink_to_live(compacted)
 
 
-def test_transition_values_survive_shrink_to_live_with_shared_transitions() raises:
-    """Ports compact_tests.rs transition_interning_deduplicates_compacts_and_handles_overflow, value half only.
-    The port keeps one Transition per node (no interned table), so the table-size and u16 overflow checks are
-    dropped; every node's transition value, and set_transition on a live node, must survive compaction."""
+def _same_transition(a: Transition, b: Transition) -> Bool:
+    return transition_key(a) == transition_key(b)
+
+
+def test_transition_interning_deduplicates_compacts_and_handles_overflow() raises:
     var scene = Scene()
     var t_a = Transition.opacity()
     var t_b = Transition.scale(0.95)
     for i in range(500):
-        var t = t_a
-        if i % 2 == 1:
-            t = t_b
-        scene.insert(NodeId(UInt64(i + 1)), NodeSpec(Rect(0.0, 0.0, 40.0, 20.0)).with_transition(t), Mount.Initial)
-    _ = scene.frame_at(0.0)
+        var t = t_a if i % 2 == 0 else t_b
+        scene.insert(NodeId(UInt64(i)), NodeSpec(Rect(0.0, 0.0, 40.0, 20.0)).with_transition(t), Mount.Initial)
+    assert_equal(scene.transitions.len(), 2, "500 nodes sharing 2 transitions intern to 2 table entries")
+    assert_equal(scene.transitions.overflow_len(), 0)
 
-    # Holes before the survivors so compaction relocates them.
-    for i in range(1, 200):
-        scene.unmount(NodeId(UInt64(i + 1)))
-    _ = scene.frame_at(0.1)
-
+    # Updating a node's transition updates its interned handle; re-setting the same transition is a no-op.
     var t_c = Transition.blur(2.0)
-    scene.set_transition(NodeId(1), t_c)
-    scene.set_transition(NodeId(300), Transition.scale(0.8))
-    var t_survivor = scene.nodes[scene.slot(NodeId(300)).value()].transition
-    shrink_to_live(scene)
+    scene.set_transition(NodeId(0), t_c)
+    assert_equal(scene.transitions.len(), 3)
+    var slot0 = scene.slot(NodeId(0)).value()
+    assert_true(_same_transition(scene.node_transition(slot0), t_c))
+    scene.set_transition(NodeId(0), t_c)
+    assert_equal(scene.transitions.len(), 3)
 
-    assert_equal(scene.len(), 301)
-    assert_true(scene.nodes[scene.slot(NodeId(1)).value()].transition.insertion == t_c.insertion, "set_transition value kept")
-    assert_true(scene.nodes[scene.slot(NodeId(201)).value()].transition.insertion == t_a.insertion, "shared opacity kept")
-    assert_true(scene.nodes[scene.slot(NodeId(202)).value()].transition.insertion == t_b.insertion, "shared scale kept")
-    assert_true(
-        scene.nodes[scene.slot(NodeId(300)).value()].transition.insertion == t_survivor.insertion,
-        "updated transition on a relocated node kept",
-    )
+    # More than 65,535 distinct transitions: overflow fallback, then compaction back into u16 slots.
+    var table = TransitionTable()
+    var overflow_node = NodeId(0)
+    var overflow_transition = Transition.opacity()
+    var overflow_tid = OVERFLOW_ID
+    for i in range(65535 + 2):
+        var t = Transition.offset(Float32(i), 0.0)
+        var nid = NodeId(UInt64(10000 + i))
+        var tid = table.intern(nid, t)
+        assert_true(_same_transition(table.get(tid, nid), t))
+        if i == 65535:
+            overflow_node = nid
+            overflow_transition = t
+            overflow_tid = tid
+    assert_equal(table.len(), 65535)
+    assert_equal(overflow_tid, OVERFLOW_ID)
+    assert_equal(table.overflow_len(), 2)
+    assert_true(_same_transition(table.get(overflow_tid, overflow_node), overflow_transition))
+
+    # Releasing another overflow entry marks the table dirty; compacting around one live overflow node
+    # reclaims every dead entry and promotes it back into the u16 table.
+    var second_overflow_node = NodeId(UInt64(10000 + 65535 + 1))
+    table.release(OVERFLOW_ID, second_overflow_node)
+    assert_equal(table.overflow_len(), 1)
+    var compact_scene = Scene()
+    compact_scene.insert(overflow_node, NodeSpec(Rect(0.0, 0.0, 20.0, 20.0)), Mount.Initial)
+    compact_scene.transitions = table^
+    compact_scene.nodes[0].transition = overflow_tid
+    var refs = List[InternRef]()
+    refs.append(InternRef(True, overflow_node.v, compact_scene.nodes[0].transition))
+    compact_scene.transitions.compact_refs(refs)
+    compact_scene.nodes[0].transition = refs[0].id
+    assert_equal(compact_scene.transitions.len(), 1)
+    assert_equal(compact_scene.transitions.overflow_len(), 0)
+    assert_true(compact_scene.nodes[0].transition != OVERFLOW_ID)
+    assert_true(_same_transition(compact_scene.node_transition(0), overflow_transition))
 
 
 def test_scene_estimated_bytes_tracks_growth_and_shrink_to_live() raises:
@@ -578,9 +616,20 @@ def test_scene_estimated_bytes_tracks_growth_and_shrink_to_live() raises:
         scene.remove(NodeId(UInt64(10 + i)))
     _ = scene.frame_at(1.0)
     assert_equal(scene.len(), 1, "all 1000 exiting children retired")
+    assert_equal(len(scene.changed()), 1000, "final exit frame emitted 1000 changed snapshots")
+    assert_equal(len(scene.paint_changed()), 1000, "final exit frame emitted 1000 paint_changed IDs")
+    var unread_changed = scene.changed()
+    var unread_paint = scene.paint_changed()
 
-    # First trim drops the dead store track slots and their lane storage.
+    # First trim keeps unread outputs and drops the dead store track slots and their lane storage.
     shrink_to_live(scene)
+    var kept_changed = scene.changed()
+    var kept_paint = scene.paint_changed()
+    assert_equal(len(kept_changed), len(unread_changed), "first shrink_to_live preserves unread changed()")
+    assert_equal(len(kept_paint), len(unread_paint), "first shrink_to_live preserves unread paint_changed()")
+    for k in range(len(unread_changed)):
+        assert_true(kept_changed[k].node == unread_changed[k].node)
+        assert_true(kept_paint[k] == unread_paint[k])
     assert_true(
         scene.store.estimated_bytes() < peak_store // 4,
         "shrink_to_live must drop store bytes",
@@ -588,6 +637,7 @@ def test_scene_estimated_bytes_tracks_growth_and_shrink_to_live() raises:
 
     # A clean idle frame, then a second trim, drops the node tables too.
     _ = scene.frame_at(1.1)
+    assert_true(len(scene.changed()) == 0 and len(scene.paint_changed()) == 0)
     shrink_to_live(scene)
     var rested_scene = estimated_bytes(scene)
     var rested_store = scene.store.estimated_bytes()
@@ -595,10 +645,10 @@ def test_scene_estimated_bytes_tracks_growth_and_shrink_to_live() raises:
     assert_true(rested_store < peak_store // 4, "shrink_to_live must keep store bytes down")
 
 
-def test_presence_enter_land_exit_revive_and_compact_value_path() raises:
-    """Presence slab test (value half). Landed nodes hold no presence entry; 120 entering nodes hold one
-    each; the entries are released when they land; exit -> revive mid-exit -> land -> exit -> unmount keeps
-    the opacity continuous. The slab capacity checks (entries_capacity) are dropped: no Vec capacity here."""
+def test_presence_slot_enter_land_exit_revive_and_slab_compact_transitions() raises:
+    """Landed nodes hold no presence slab entry; 120 entering nodes hold one each; the entries are released
+    when they land; exit -> revive mid-exit -> land -> exit -> unmount keeps the opacity continuous. The slab
+    capacity is the modelled Rust `Vec` capacity of `PresenceSlab`."""
     var scene = Scene()
     var id_node = NodeId(1)
     var trans_node = NodeId(2)
@@ -625,6 +675,7 @@ def test_presence_enter_land_exit_revive_and_compact_value_path() raises:
     assert_equal(scene.presences_live_len(), 0, "every settled node released its presence entry")
     shrink_to_live(scene)
     assert_equal(scene.presences_live_len(), 0)
+    assert_equal(scene.presences.entries_capacity(), 0, "empty presence slab releases heap capacity")
 
     var target = NodeId(100)
     scene.remove(target)
@@ -655,12 +706,12 @@ def test_presence_enter_land_exit_revive_and_compact_value_path() raises:
     assert_equal(scene.presences_live_len(), 0)
     shrink_to_live(scene)
     assert_equal(scene.presences_live_len(), 0)
+    assert_equal(scene.presences.entries_capacity(), 0)
 
 
 def test_cold_tracks_round_trip_and_remap_across_node_and_store_compaction() raises:
-    """Cold tracks test (value half). Dead holes carry store tracks ahead of survivors, so compaction moves
-    both scene slots and store track slots. Cold-slab counts (cold_tracks.len() <= 13) are dropped: the port
-    has no cold track slab; the presented values and the animating targets are kept."""
+    """Dead holes carry cold store tracks ahead of survivors, so compaction moves both scene slots and store
+    track slots; the `cold_tracks` map is rekeyed and pruned of dead entries."""
     var scene = Scene()
     var root = NodeId(1)
     var static_cold = NodeId(2)
@@ -709,6 +760,7 @@ def test_cold_tracks_round_trip_and_remap_across_node_and_store_compaction() rai
     assert_true(scene.slot(static_cold).value() < slot_before, "cold-track node slot compacted downward")
     _same_presented(scene.presented(static_cold).value(), static_before, "static cold preserved")
     assert_true(scene.get(static_cold, prop_SCROLL()).value() == custom_scroll, "static cold scroll kept")
+    assert_true(len(scene.cold_tracks) <= 13, "dead cold tracks pruned: " + String(len(scene.cold_tracks)))
 
     # Animating cold tracks run cleanly to their exact targets after slot + store compaction.
     var done = scene.frame_at(4.0)
@@ -771,6 +823,7 @@ def test_shrink_to_live_active_out_and_sparse_threshold_value_path() raises:
     sparse.insert(NodeId(9999), NodeSpec(Rect(0.0, 0.0, 40.0, 4.0)), Mount.Initial)
     _ = sparse.frame_at(0.2)
     assert_equal(sparse.len(), 151)
+    assert_equal(len(sparse.nodes), 151)
     shrink_to_live(sparse)
     assert_equal(sparse.len(), 151, "zero-dead-slot growth keeps every node")
 

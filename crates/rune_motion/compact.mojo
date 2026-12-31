@@ -13,15 +13,24 @@ Also ported: base-track retirement (`retire_settled_base_tracks`): a built-in tr
 that has settled back to the node's own base value is removed from the store, when no `set_touched`
 update is pending.
 
-Not ported (no counterpart): the Vec capacity shrinks, the hot/cold track slabs, interned transition/visual tables, the presence slab, and the sparse-map remaps of those storages.
+Also compacted: the `cold_tracks` keys follow their node's new arena index; the interned transition and
+visual tables rebuild around live nodes when sparse (refs in arena order; upstream passes active nodes, then
+resting ones, which only changes table ids); the presence slab and the hot track slab renumber when sparse.
+
+Not ported (no counterpart): the Vec capacity shrinks of the scene's scratch lists. The order of the passes
+differs from upstream (base retirement and the store pass run before the arena pass); the observable
+results are the same.
 """
 from std.collections import Dict
 from std.sys import size_of
-from rune_motion.props import PropId, prop_OPACITY, prop_FRAME, prop_OFFSET, prop_SCALE, prop_ROTATION
+from rune_motion.props import NodeId, PropId, prop_OPACITY, prop_FRAME, prop_OFFSET, prop_SCALE, prop_ROTATION
 from rune_motion.props import prop_BLUR, prop_RADIUS, prop_FILL, prop_MASK, prop_PRESENCE, prop_PRESENCE_OPACITY
 from rune_motion.scene import Scene, Node, Rest, B, NONE
 from rune_motion.store import TrackId
 from rune_motion.value import Color, Lanes, Rect
+from rune_motion.scene_storage import cold_track_key, split_cold_track_key
+from rune_motion.scene_storage_slab import PresenceSlot
+from rune_motion.scene_intern import InternRef
 
 
 def _remap_index(remap: List[UInt32], old_len: Int, x: UInt32) -> UInt32:
@@ -59,9 +68,9 @@ def _base_lanes(scene: Scene, i: Int, p: PropId) -> Optional[Tuple[Lanes, Int]]:
     if p == prop_ROTATION().id or p == prop_BLUR().id:
         return Optional[Tuple[Lanes, Int]]((Lanes(0), 1))
     if p == prop_RADIUS().id:
-        return Optional[Tuple[Lanes, Int]]((n.radius.write_lanes(), 4))
+        return Optional[Tuple[Lanes, Int]]((scene.node_visual(i)[0].write_lanes(), 4))
     if p == prop_FILL().id:
-        var fill = n.fill
+        var fill = scene.node_visual(i)[1]
         var l = fill.write_lanes()
         var rt = Color.read_lanes(l)
         if (
@@ -116,40 +125,80 @@ def _retire_settled_base_tracks(mut scene: Scene):
                     _ = scene.presence_opacity_tracks.pop(scene.nodes[i].id.v, TrackId(0, 0))
 
 
+def _owned_by(scene: Scene, tid: TrackId, node: NodeId, p: PropId) -> Bool:
+    """compact.rs `prune_stale_cached_tracks` test: the store still has `tid` and it belongs to `(node, p)`
+    (a handle recreated for another owner, e.g. after the store was replaced, is stale)."""
+    var o = scene.store.owner(tid)
+    return Bool(o) and o.value()[0] == node and o.value()[1] == p
+
+
+def _prune_stale_cached_tracks(mut scene: Scene):
+    """compact.rs `prune_stale_cached_tracks`: clears every cached hot, cold and presence-opacity handle whose
+    track is gone or now belongs to another `(node, prop)` owner. A pruned built-in handle dirties its node,
+    so the next frame re-presents the base value."""
+    for i in range(len(scene.nodes)):
+        var mask = scene.nodes[i].track_mask
+        if mask == 0:
+            continue
+        var nid = scene.nodes[i].id
+        for k in range(B):
+            if (mask & (UInt16(1) << UInt16(k))) == 0:
+                continue
+            var prop = PropId(UInt16(k))
+            var t = scene.node_track(i, prop)
+            if not (Bool(t) and _owned_by(scene, t.value(), nid, prop)):
+                scene.clear_node_track(i, prop)
+                if Bool(t):
+                    scene.mark_dirty(i)
+    if len(scene.presence_opacity_tracks) > 0:
+        var stale = List[UInt64]()
+        for key in scene.presence_opacity_tracks.keys():
+            var tid = scene.presence_opacity_tracks.get(key).value()
+            if not _owned_by(scene, tid, NodeId(key), prop_PRESENCE_OPACITY().id):
+                stale.append(key)
+        for k in range(len(stale)):
+            _ = scene.presence_opacity_tracks.pop(stale[k], TrackId(0, 0))
+
+
 def _compact_store_tracks(mut scene: Scene):
     """Prunes stale track handles, then idle store track-slot compaction (store `compact_idle_tracks`) with the
-    scene's cached handles remapped: the per-node-prop track slots (`tr_idx` / `tr_gen`, with their
-    `track_mask` bits) and `presence_opacity_tracks`. A handle whose track is gone (removed directly through
-    store_mut, or retired) is cleared, never re-stamped onto a track that reuses its slot."""
-    var n_slots = len(scene.tr_gen)
-    var slot_live = List[Bool]()
-    for k in range(n_slots):
-        var g = scene.tr_gen[k]
-        var live = g != 0 and scene.store.contains(TrackId(scene.tr_idx[k], g))
-        slot_live.append(live)
-        if not live:
-            scene.tr_idx[k] = 0
-            scene.tr_gen[k] = 0
-            var i = k // B
-            if i < len(scene.nodes):
-                scene.nodes[i].track_mask &= ~(UInt16(1) << UInt16(k % B))
-                if g != 0:
+    scene's cached handles remapped: the hot slab cells and `cold_tracks` entries (with their `track_mask`
+    bits) and `presence_opacity_tracks`. A handle whose track is gone (removed directly through store_mut, or
+    retired) is cleared, never re-stamped onto a track that reuses its slot."""
+    var h_node = List[Int]()
+    var h_prop = List[PropId]()
+    var h_id = List[TrackId]()
+    for i in range(len(scene.nodes)):
+        var mask = scene.nodes[i].track_mask
+        var nid = scene.nodes[i].id
+        if mask == 0:
+            continue
+        for k in range(B):
+            if (mask & (UInt16(1) << UInt16(k))) == 0:
+                continue
+            var prop = PropId(UInt16(k))
+            var t = scene.node_track(i, prop)
+            if Bool(t) and _owned_by(scene, t.value(), nid, prop):
+                h_node.append(i)
+                h_prop.append(prop)
+                h_id.append(t.value())
+            else:
+                scene.clear_node_track(i, prop)
+                if Bool(t):
                     # A pruned handle re-presents its node's base value on the next frame.
                     scene.mark_dirty(i)
     var po_nodes = List[UInt64]()
     var po_ids = List[TrackId]()
     for key in scene.presence_opacity_tracks.keys():
         var tid = scene.presence_opacity_tracks.get(key).value()
-        if scene.store.contains(tid):
+        if _owned_by(scene, tid, NodeId(key), prop_PRESENCE_OPACITY().id):
             po_nodes.append(key)
             po_ids.append(tid)
     var remap = scene.store.compact_idle_tracks()
     if len(remap) > 0:
-        for k in range(n_slots):
-            if slot_live[k]:
-                var ni = remap[Int(scene.tr_idx[k])]
-                scene.tr_idx[k] = ni
-                scene.tr_gen[k] = scene.store.t_meta[Int(ni)].generation
+        for j in range(len(h_id)):
+            var ni = remap[Int(h_id[j].index)]
+            scene.set_node_track(h_node[j], h_prop[j], TrackId(ni, scene.store.t_meta[Int(ni)].generation))
         for j in range(len(po_ids)):
             var ni = remap[Int(po_ids[j].index)]
             po_ids[j] = TrackId(ni, scene.store.t_meta[Int(ni)].generation)
@@ -158,13 +207,47 @@ def _compact_store_tracks(mut scene: Scene):
         scene.presence_opacity_tracks[po_nodes[j]] = po_ids[j]
 
 
+def _compact_slabs(mut scene: Scene):
+    """compact.rs step 3 and the closing hot-slab pass: the interned transition and visual tables rebuild
+    around live nodes when sparse, and the dense presence slab and the hot track slab renumber their live
+    entries when sparse (each node's handle moves with it). The arena holds active and resting nodes in one
+    list, so the intern refs are passed in arena order (upstream passes active nodes, then resting ones)."""
+    var trefs = List[InternRef]()
+    var vrefs = List[InternRef]()
+    for i in range(len(scene.nodes)):
+        ref n = scene.nodes[i]
+        trefs.append(InternRef(n.alive, n.id.v, n.transition))
+        vrefs.append(InternRef(n.alive, n.id.v, n.visual))
+    scene.transitions.compact_refs(trefs)
+    scene.visuals.compact_refs(vrefs)
+    for i in range(len(scene.nodes)):
+        if scene.nodes[i].alive:
+            scene.nodes[i].transition = trefs[i].id
+            scene.nodes[i].visual = vrefs[i].id
+    var alive = List[Bool]()
+    var pslots = List[PresenceSlot]()
+    var hslots = List[UInt32]()
+    for i in range(len(scene.nodes)):
+        alive.append(scene.nodes[i].alive)
+        pslots.append(scene.nodes[i].presence)
+        hslots.append(scene.nodes[i].hot_slot)
+    scene.presences.compact(pslots, alive)
+    scene.hot_tracks.compact(hslots, alive)
+    for i in range(len(scene.nodes)):
+        if scene.nodes[i].alive:
+            scene.nodes[i].presence = pslots[i]
+            scene.nodes[i].hot_slot = hslots[i]
+
+
 def estimated_bytes(scene: Scene) -> Int:
-    """Heap bytes the scene's arena, per-slot handles and store hold (Mojo layout, capacity times element
-    size). Stands in for upstream `Scene::estimated_bytes`; the relative sizes are what the tests check."""
+    """Heap bytes the scene's arena, track slabs, presence slab and store hold (Mojo layout, capacity times
+    element size; `cold_tracks` counts its entries). Stands in for upstream `Scene::estimated_bytes`; the
+    relative sizes are what the tests check."""
     var total = scene.nodes.capacity() * size_of[Node]()
     total += scene.rests.capacity() * size_of[Rest]()
-    total += scene.tr_idx.capacity() * size_of[UInt32]()
-    total += scene.tr_gen.capacity() * size_of[UInt32]()
+    total += scene.hot_tracks.estimated_bytes()
+    total += len(scene.cold_tracks) * (size_of[UInt64]() + size_of[TrackId]())
+    total += scene.presences.estimated_bytes()
     total += scene.store.estimated_bytes()
     return total
 
@@ -174,6 +257,8 @@ def shrink_to_live(mut scene: Scene):
     dead slots moves nothing. Safe while animations run (the store is not touched by the arena pass).
     Settled base tracks are retired first unless a `set_touched` update is still pending, then idle
     store track slots are compacted and the scene's track handles remapped."""
+    # Stale handles go first, so retirement never removes a track that now belongs to another owner.
+    _prune_stale_cached_tracks(scene)
     if not scene.store.has_live_pending_sets():
         _retire_settled_base_tracks(scene)
     _compact_store_tracks(scene)
@@ -186,13 +271,15 @@ def shrink_to_live(mut scene: Scene):
             live += 1
         else:
             remap.append(NONE)
-    if live == old_len and len(scene.free) == 0:
-        return
+    if live != old_len or len(scene.free) != 0:
+        _compact_arena(scene, remap, old_len)
+    _compact_slabs(scene)
 
+
+def _compact_arena(mut scene: Scene, remap: List[UInt32], old_len: Int):
+    """Moves live nodes to dense arena indices and remaps every arena index the scene holds."""
     var new_nodes = List[Node]()
     var new_rests = List[Rest]()
-    var new_tr_idx = List[UInt32]()
-    var new_tr_gen = List[UInt32]()
     for i in range(old_len):
         if not scene.nodes[i].alive:
             continue
@@ -204,9 +291,6 @@ def shrink_to_live(mut scene: Scene):
         n.prev_sibling = _remap_index(remap, old_len, n.prev_sibling)
         new_nodes.append(n^)
         new_rests.append(scene.rests[i].copy())
-        for p in range(B):
-            new_tr_idx.append(scene.tr_idx[i * B + p])
-            new_tr_gen.append(scene.tr_gen[i * B + p])
 
     var new_index = Dict[UInt64, UInt32]()
     for j in range(len(new_nodes)):
@@ -251,8 +335,14 @@ def shrink_to_live(mut scene: Scene):
 
     scene.nodes = new_nodes^
     scene.rests = new_rests^
-    scene.tr_idx = new_tr_idx^
-    scene.tr_gen = new_tr_gen^
+    if len(scene.cold_tracks) > 0:
+        var new_cold = Dict[UInt64, TrackId]()
+        for item in scene.cold_tracks.items():
+            var parts = split_cold_track_key(item.key)
+            var m = _remap_index(remap, old_len, parts[0])
+            if m != NONE:
+                new_cold[cold_track_key(m, parts[1])] = item.value
+        scene.cold_tracks = new_cold^
     scene.free = List[UInt32]()
     scene.index = new_index^
     scene.root_head = _remap_index(remap, old_len, scene.root_head)
