@@ -225,6 +225,12 @@ struct Tracked[T: Movable & Deinitable](Movable):
         """The value without recording a read."""
         return self.value
 
+    def clone(mut self, mut st: TrackedState) -> Tracked[Self.T] where conforms_to(Self.T, Copyable):
+        """Copies the value into a fresh cell and records a read of the source cell."""
+        st.record_key(self.key)
+        var copied = Self.T(copy=self.value)
+        return Tracked[Self.T](copied^, st)
+
     def get(ref self, mut st: TrackedState) -> ref[self] Self.T:
         """The value, recording a read in the active scope."""
         st.record_key(self.key)
