@@ -24,7 +24,10 @@ from rune_image.blocks import BlockFormat, astc_format, bc7_format
 from rune_image.lib import ImageError
 from rune_image.shared_types_72_1 import (
     DecodeFailure,
+    GpuHeadControl,
+    GpuHeadControlImpl,
     IndexedMinHeap,
+    make_gpu_head_control,
     LruKey,
     NO_HEAP,
     SlotExposure,
@@ -320,6 +323,63 @@ def test_indexed_min_heap_remove() raises:
     var noop = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
     heap.remove(NO_HEAP, noop)
     assert_equal(len(heap.entries), 3)
+
+
+struct FakeHeadControl(GpuHeadControlImpl):
+    """CPU fake of a GPU head (mirrors rune-render-core's PinnedTestControl): counts calls in a
+    shared cell and returns fixed results. No GPU call is made."""
+
+    var calls: ArcPointer[List[Int]]
+    var volatile_ok: Bool
+    var purge_result: Bool
+
+    def __init__(out self, volatile_ok: Bool, purge_result: Bool):
+        var c = List[Int]()
+        for _ in range(4):
+            c.append(0)
+        self.calls = ArcPointer[List[Int]](c^)
+        self.volatile_ok = volatile_ok
+        self.purge_result = purge_result
+
+    def set_volatile(self) -> Bool:
+        self.calls[][0] += 1
+        return self.volatile_ok
+
+    def make_non_volatile(self) -> Bool:
+        self.calls[][1] += 1
+        return self.volatile_ok
+
+    def purge_empty_for_test(self) -> Bool:
+        self.calls[][2] += 1
+        return self.purge_result
+
+    def release(self):
+        self.calls[][3] += 1
+
+
+def test_gpu_head_control_dispatches_to_impl() raises:
+    var fake = FakeHeadControl(True, False)
+    var calls = fake.calls.copy()
+    var ctl = make_gpu_head_control(fake^)
+    assert_true(ctl.set_volatile())
+    assert_false(ctl.purge_empty_for_test())
+    assert_true(ctl.make_non_volatile())
+    ctl.release()
+    assert_equal(calls[][0], 1)
+    assert_equal(calls[][1], 1)
+    assert_equal(calls[][2], 1)
+    assert_equal(calls[][3], 1)
+
+
+def test_gpu_head_control_copies_share_one_impl() raises:
+    var fake = FakeHeadControl(False, True)
+    var calls = fake.calls.copy()
+    var ctl = make_gpu_head_control(fake^)
+    var other = ctl.copy()
+    assert_false(other.set_volatile())
+    assert_true(ctl.purge_empty_for_test())
+    assert_equal(calls[][0], 1)
+    assert_equal(calls[][2], 1)
 
 
 def main() raises:

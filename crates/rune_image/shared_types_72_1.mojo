@@ -4,9 +4,10 @@
 """Shared items of the rune-image import cycle (part 72.1), first slice.
 
 Ported so far: `LruKey`, `NO_HEAP`, `SlotKey`, `SlotExposure`, `TailPageMeta` (with
-`tail_page_dimensions`, `tail_page_logical_bytes`). The rest of 72.1 (`Slot`, `Slots`,
-`HeadArena`, `IndexedMinHeap`, `AnimTrack`, `PendingData`, `PendingWrite`, the svg
-and gpu items) is not ported here; see the markers at the end of this file.
+`tail_page_dimensions`, `tail_page_logical_bytes`), `DecodeFailure`, `IndexedMinHeap`, and the
+`GpuHeadControl` vtable record (`GpuHeadControlImpl` trait, `make_gpu_head_control`). The rest of
+72.1 (`Slot`, `Slots`, `HeadArena`, `AnimTrack`, `PendingData`, `PendingWrite`, the svg and
+other gpu items) is not ported here; see the markers at the end of this file.
 
 Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no trait objects):
 - Rust tuple `LruKey = (u64, u64, u64)` is a struct with the same field order; `lt` is the Rust
@@ -19,8 +20,10 @@ Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no
 """
 
 from std.hash import Hashable, Hasher
+from std.memory import ArcPointer
 
 from rune_port_rt.`fn` import Fn2
+from rune_port_rt.dyn_fn import DynFn0, RcDynFn0
 
 from rune_image.blocks import BlockFormat, BlockKind, block_dimensions, level_byte_len
 from rune_image.lib import ImageError
@@ -344,6 +347,64 @@ struct IndexedMinHeap(Movable):
             pos = smallest
         self.entries[pos] = entry
         set_pos(entry.slot, UInt32(pos))
+
+
+trait GpuHeadControlImpl(Movable, Deinitable):
+    """Rust `trait GpuHeadControl` (residency/types.rs): the four methods a backend implements.
+
+    Rust's default `purge_empty_for_test` (returns false) is written out by each implementor.
+    """
+
+    def set_volatile(self) -> Bool:
+        ...
+
+    def make_non_volatile(self) -> Bool:
+        ...
+
+    def purge_empty_for_test(self) -> Bool:
+        ...
+
+    def release(self):
+        ...
+
+
+@fieldwise_init
+struct GpuHeadControl(Copyable):
+    """Class C vtable record for Rust `Arc<dyn GpuHeadControl>` (no GPU call is made in rune_image).
+
+    Each field is an `RcDynFn0` over one shared implementor, so copies of the record share one
+    object, as `Arc<dyn ..>` does. Non-raising, because upstream calls these from lifecycle code
+    with no `catch_unwind`.
+    """
+
+    var set_volatile: RcDynFn0[Bool]
+    var make_non_volatile: RcDynFn0[Bool]
+    var purge_empty_for_test: RcDynFn0[Bool]
+    var release: RcDynFn0[NoneType]
+
+
+def make_gpu_head_control[T: GpuHeadControlImpl](var v: T) -> GpuHeadControl:
+    """Rust `Arc::new(v) as Arc<dyn GpuHeadControl>`: the record shares one boxed `v`."""
+    var rc = ArcPointer[T](v^)
+
+    def sv() {var rc} -> Bool:
+        return rc[].set_volatile()
+
+    def mk() {var rc} -> Bool:
+        return rc[].make_non_volatile()
+
+    def pe() {var rc} -> Bool:
+        return rc[].purge_empty_for_test()
+
+    def rel() {var rc} -> None:
+        rc[].release()
+
+    return GpuHeadControl(
+        RcDynFn0[Bool](DynFn0[Bool](sv)),
+        RcDynFn0[Bool](DynFn0[Bool](mk)),
+        RcDynFn0[Bool](DynFn0[Bool](pe)),
+        RcDynFn0[NoneType](DynFn0[NoneType](rel)),
+    )
 
 
 # Markers: items of 72.1 still to port (each needs a closure, a trait object, Arc or a
