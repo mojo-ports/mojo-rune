@@ -10,7 +10,17 @@
 # Upstream `PendingGenerations` is pure data with no threads or closures, so the tests need
 # no platform FFI. The format! ids of the bounded test are built with String concatenation.
 from std.testing import assert_true, assert_equal, assert_not_equal, TestSuite
-from rune_notify.dispatch import PendingGenerations, PENDING_GENERATIONS_MAX
+from std.memory import ArcPointer
+from rune_port_rt.dyn_fn import RcDynFn1Raises, DynFn1Raises
+from rune_notify.dispatch import (
+    PendingGenerations,
+    PENDING_GENERATIONS_MAX,
+    set_handler,
+    deliver,
+    deliver_or_buffer,
+    take_pending,
+)
+from rune_notify.model import Click
 
 
 def test_pending_generations_remove_cancels_inflight_post() raises:
@@ -94,6 +104,47 @@ def test_pending_generations_stays_bounded_under_many_unique_and_repeated_ids() 
     assert_true(single.is_current("same-id", last))
     assert_true(single.complete("same-id", last))
     assert_equal(single.len(), 0)
+
+
+def _reset():
+    set_handler(None)
+    _ = take_pending()
+
+
+def test_deliver_without_handler_drops_click() raises:
+    _reset()
+    deliver(Click("n1", List[Tuple[String, String]]()))
+    assert_equal(len(take_pending()), 0)
+
+
+def test_deliver_or_buffer_buffers_then_delivers_to_installed_handler() raises:
+    _reset()
+    var hits = ArcPointer[Int](0)
+
+    def on_click(click: Click) raises {var hits} -> None:
+        hits[] = hits[] + 1
+
+    deliver_or_buffer(Click("n1", List[Tuple[String, String]]()), None)
+    deliver_or_buffer(Click("n2", List[Tuple[String, String]]()), None)
+    var buffered = take_pending()
+    assert_equal(len(buffered), 2)
+    assert_equal(buffered[0].id, "n1")
+    assert_equal(buffered[1].id, "n2")
+
+    set_handler(RcDynFn1Raises[Click, NoneType](DynFn1Raises[Click, NoneType](on_click^)))
+    deliver_or_buffer(Click("n3", List[Tuple[String, String]]()), None)
+    deliver(Click("n4", List[Tuple[String, String]]()))
+    assert_equal(hits[], 2)
+    assert_equal(len(take_pending()), 0)
+    _reset()
+
+
+def test_deliver_or_buffer_dedup_key_drops_repeat() raises:
+    _reset()
+    deliver_or_buffer(Click("a", List[Tuple[String, String]]()), Optional[String]("k"))
+    deliver_or_buffer(Click("a", List[Tuple[String, String]]()), Optional[String]("k"))
+    assert_equal(len(take_pending()), 1)
+    _reset()
 
 
 def main() raises:
