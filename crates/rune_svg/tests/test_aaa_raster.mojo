@@ -1,7 +1,7 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/aaa/raster_tests.rs (step 69.10).
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Ported (20 of 21 upstream tests, no threads or unwinding):
+# Ported (21 of 21 upstream tests, no threads or unwinding):
 #   fill_bounded_with_scratch_matches_fresh_across_shapes (heap_bytes, reset and the STACK_* tier constants are not ported)
 #   path_buf_copy_from_overwrites_conics_and_bounds (capacity and pointer identity are not checked)
 #   fill_tight_with_scratch_matches_fill_bounded_and_reuses_dirty_buffer (capacity check and the usize::MAX width case are omitted)
@@ -22,9 +22,7 @@
 #   extreme_coordinates_budgets_and_crisp_edges
 #   curves_transform_offset_and_scratch_reuse_parity (heap_bytes and reset checks not ported)
 #   empty_and_non_finite_paths_return_empty_without_panicking
-#
-# Not ported yet: scan_row_stack_and_heap_paths_match_fresh_without_bleed. It drives the
-# Mask::from_path builder of blit/mask.rs (step 69.11, still open), not the aaa API.
+#   scan_row_stack_and_heap_paths_match_fresh_without_bleed (the Mask builder of aaa/raster.rs, as mask_opts and render_vec; the test is in 69.11's Done-when)
 
 from std.math import inf, nan
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -39,7 +37,7 @@ from rune_svg.aaa.mod import (
     fill_bounded_with_scratch,
     fill_tight_with_scratch,
 )
-from rune_svg.aaa.scan import RenderPlan, ScanScratch, Segment, rasterize_segments
+from rune_svg.aaa.scan import RenderPlan, STACK_ROW_ACCUM, ScanScratch, Segment, rasterize_segments
 from rune_svg.aaa.raster import (
     MaskOpts,
     MaskStyle,
@@ -938,6 +936,88 @@ def test_aaa_mask_span_bounds_and_blit_full_alpha_match_at_on_sentinels_and_over
     extreme.top = -2147483648
     var hi_span = extreme.span_bounds(2147483647, 2147483647, 16)
     assert_equal(hi_span[1], hi_span[2])
+
+
+def _same_placement(a: Placement, b: Placement) raises:
+    assert_equal(Int(a.left), Int(b.left))
+    assert_equal(Int(a.top), Int(b.top))
+    assert_equal(Int(a.width), Int(b.width))
+    assert_equal(Int(a.height), Int(b.height))
+
+
+def _check_fresh_vs_reused(rings: PathBuf, opts: MaskOpts, mut reused: Scratch) raises:
+    var fresh = Scratch()
+    var exp = List[UInt8]()
+    var ep = render_vec(source_path(rings), opts, fresh, exp)
+    var act = List[UInt8]()
+    var ap = render_vec(source_path(rings), opts, reused, act)
+    _same_placement(ap, ep)
+    assert_equal(len(act), len(exp))
+    for i in range(len(exp)):
+        assert_equal(Int(act[i]), Int(exp[i]))
+
+
+def test_scan_row_stack_and_heap_paths_match_fresh_without_bleed() raises:
+    assert_equal(STACK_ROW_ACCUM, 256)
+    var rings = _concentric_squares()
+    var reused = Scratch()
+
+    var alpha_widths = List[Int]()
+    for w in [16, 255, 256, 400, 16, 256]:
+        alpha_widths.append(w)
+    var sub_widths = List[Int]()
+    for w in [16, 83, 84, 85, 120, 16, 84]:
+        sub_widths.append(w)
+
+    for wi in range(len(alpha_widths)):
+        for fi in range(2):
+            for ca in range(2):
+                var opts = mask_opts(fill_style(FILL_NON_ZERO if fi == 0 else FILL_EVEN_ODD))
+                opts.format = FORMAT_ALPHA
+                opts.has_size = True
+                opts.width = alpha_widths[wi]
+                opts.height = 32
+                opts.cell_accumulation = ca == 1
+                _check_fresh_vs_reused(rings, opts, reused)
+
+    for wi in range(len(sub_widths)):
+        for fi in range(2):
+            var opts = mask_opts(fill_style(FILL_NON_ZERO if fi == 0 else FILL_EVEN_ODD))
+            opts.format = FORMAT_SUBPIXEL
+            opts.has_size = True
+            opts.width = sub_widths[wi]
+            opts.height = 32
+            _check_fresh_vs_reused(rings, opts, reused)
+
+    # Even-length and odd-length dashes plus embolden aux_mask reuse across varying sizes.
+    var stroke = Stroke(2.0)
+    var dash_sets = List[List[Float32]]()
+    var even = List[Float32]()
+    even.append(4.0)
+    even.append(2.0)
+    dash_sets.append(even^)
+    var odd = List[Float32]()
+    odd.append(3.0)
+    odd.append(1.0)
+    odd.append(2.0)
+    dash_sets.append(odd^)
+    for di in range(len(dash_sets)):
+        var opts = mask_opts(MaskStyle(STYLE_STROKE, FILL_NON_ZERO, stroke, dash_sets[di].copy(), 0.5))
+        opts.has_size = True
+        opts.width = 32
+        opts.height = 32
+        _check_fresh_vs_reused(rings, opts, reused)
+
+    var sides = List[Int]()
+    sides.append(64)
+    sides.append(16)
+    sides.append(48)
+    for si in range(len(sides)):
+        var opts = mask_opts(embolden_style(1.5))
+        opts.has_size = True
+        opts.width = sides[si]
+        opts.height = sides[si]
+        _check_fresh_vs_reused(rings, opts, reused)
 
 
 def main() raises:

@@ -4,7 +4,8 @@
 # pure substitution helpers, and the TextEdit stateful substitution entry points in rich_document.mojo.
 # Golden: golden/golden_rich_corpus (the Rust side copies upstream lines 1-294 verbatim).
 # Remaining integration boundaries: RichEdit has no secondary-caret, IME, or display-transform state;
-# substitution entry points cannot gate on those fields, and InputBudget is not wired into RichEdit.
+# substitution entry points cannot gate on those fields. InputBudget is wired into RichEdit input
+# (typed, paste, Enter, IME commit, pills); substitution rewrites are not yet budget-gated.
 # Deviations:
 # - `TextReplacement.with` is named `with_text` (`with` is a Mojo keyword).
 # - `is_alphanumeric` is approximated as a letter or number general category (Rust uses the

@@ -1,0 +1,12 @@
+[package]
+name = "svg-blit-mask-golden"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+# Enables the rune-svg cfg(feature = "svg") items (the aaa scratch fills and copy_from) that blit/mask.rs uses.
+svg = []
+
+[dependencies]
+
+[workspace]

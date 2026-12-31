@@ -20,6 +20,10 @@
 # - Rich keyboard and command dispatch is layout-free. Up/Down and page commands use document
 #   endpoints because RichEdit does not own a text layout; callers needing visual-line navigation
 #   route through a layout navigator.
+# - Part 46.10 display-transform state: concealed ranges and replacement ranges are stored on
+#   RichEdit (canonicalised like display_rich.mojo, which imports this module, so the helpers are
+#   copied here). They are not rebased across later edits, and secure mode clears them. The
+#   substitution guard uses them to block overlapping rewrites, as Rust apply_substitution does.
 # - IME preedit state is retained on RichEdit and commits through one rich-history replacement.
 #   Native input-method window geometry is owned by the IME host.
 # - Soft breaks are stored as a plain sorted List[Int] (Rust Vec<u32>, which is also
@@ -27,6 +31,7 @@
 """Rich-text document state, rich marks and blocks, history, pills, and text substitutions."""
 
 from rune_edit.blocks import BlockStore, count_lines, kind_bit
+from rune_edit.budget import EditOrigin, InputBudget, fit_prefix
 from rune_edit.history import (
     KIND_OTHER,
     KIND_TEXT,
@@ -100,6 +105,57 @@ def _sanitize_pill_label(text: String) -> String:
     return out^
 
 
+def _canonical_concealed(text: String, ranges: List[Tuple[Int, Int]]) -> List[Tuple[Int, Int]]:
+    """Rust canonicalize_concealed (same as display_rich): clamp to char boundaries, drop empty,
+    sort, merge touching. Copied here because display_rich imports this module."""
+    var n = text.byte_length()
+    var kept = List[Tuple[Int, Int]]()
+    for r in ranges:
+        var s = _floor_char(text, min(r[0], n))
+        var e = _floor_char(text, min(r[1], n))
+        if s < e:
+            kept.append((s, e))
+    var ordered = List[Tuple[Int, Int]]()
+    for r in kept:
+        var pos = len(ordered)
+        while pos > 0 and (ordered[pos - 1][0] > r[0] or (ordered[pos - 1][0] == r[0] and ordered[pos - 1][1] > r[1])):
+            pos -= 1
+        ordered.insert(pos, r)
+    var out = List[Tuple[Int, Int]]()
+    for r in ordered:
+        if len(out) > 0 and r[0] <= out[len(out) - 1][1]:
+            var last = out.pop()
+            out.append((last[0], max(last[1], r[1])))
+        else:
+            out.append(r)
+    return out^
+
+
+def _canonical_replacements(
+    text: String, replacements: List[Tuple[Int, Int, String]]
+) -> List[Tuple[Int, Int, String]]:
+    """Clamp ranges to UTF-8 boundaries, stable-sort, and drop later overlaps (as display_rich)."""
+    var candidates = List[Tuple[Int, Int, String]]()
+    for r in replacements:
+        var s = _floor_char(text, min(r[0], text.byte_length()))
+        var e = _floor_char(text, min(r[1], text.byte_length()))
+        if s < e:
+            var pos = len(candidates)
+            while pos > 0 and (
+                candidates[pos - 1][0] > s
+                or (candidates[pos - 1][0] == s and candidates[pos - 1][1] > e)
+            ):
+                pos -= 1
+            candidates.insert(pos, (s, e, r[2].copy()))
+    var out = List[Tuple[Int, Int, String]]()
+    var last_end = 0
+    for r in candidates:
+        if len(out) == 0 or r[0] >= last_end:
+            out.append((r[0], r[1], r[2].copy()))
+            last_end = r[1]
+    return out^
+
+
 struct RichEdit(Movable):
     var text: String
     var anchor: Int
@@ -128,6 +184,9 @@ struct RichEdit(Movable):
     var single_line: Bool
     var return_inserts_newline: Bool
     var edited: Bool
+    var concealed: List[Tuple[Int, Int]]
+    var replacements: List[Tuple[Int, Int, String]]
+    var input_budget: Optional[InputBudget]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -157,6 +216,9 @@ struct RichEdit(Movable):
         self.single_line = False
         self.return_inserts_newline = False
         self.edited = False
+        self.concealed = List[Tuple[Int, Int]]()
+        self.replacements = List[Tuple[Int, Int, String]]()
+        self.input_budget = None
 
     @staticmethod
     def from_parts(var text: String, var marks: List[MarkRange], blocks: List[Block]) -> RichEdit:
@@ -206,6 +268,41 @@ struct RichEdit(Movable):
             ))
         return out^
 
+    def set_concealed(mut self, ranges: List[Tuple[Int, Int]]):
+        """Rust concealed setter: hidden ranges, canonicalised; empty while secure."""
+        if self.secure_mode:
+            self.concealed = List[Tuple[Int, Int]]()
+        else:
+            self.concealed = _canonical_concealed(self.text, ranges)
+
+    def with_concealed(var self, ranges: List[Tuple[Int, Int]]) -> Self:
+        self.set_concealed(ranges)
+        return self^
+
+    def concealed_ranges(self) -> List[Tuple[Int, Int]]:
+        return self.concealed.copy()
+
+    def set_replacements(mut self, var replacements: List[Tuple[Int, Int, String]]):
+        """Rust replacements setter: (start, end, display text), canonicalised; empty while secure."""
+        if self.secure_mode:
+            self.replacements = List[Tuple[Int, Int, String]]()
+        else:
+            self.replacements = _canonical_replacements(self.text, replacements)
+
+    def with_replacements(var self, var replacements: List[Tuple[Int, Int, String]]) -> Self:
+        self.set_replacements(replacements^)
+        return self^
+
+    def replacement_ranges(self) -> List[Tuple[Int, Int, String]]:
+        return self.replacements.copy()
+
+    def has_display_transforms(self) -> Bool:
+        """Rust has_display_transforms: concealment or replacement is active (never while secure)."""
+        return not self.secure_mode and (
+            len(_canonical_concealed(self.text, self.concealed)) > 0
+            or len(_canonical_replacements(self.text, self.replacements)) > 0
+        )
+
     def set_quote_style(mut self, var style: Optional[QuoteStyle]):
         self.quote_style_value = style^
 
@@ -222,6 +319,8 @@ struct RichEdit(Movable):
         self.secure_mode = on
         if on:
             self.disarm_typing_style()
+            self.concealed = List[Tuple[Int, Int]]()
+            self.replacements = List[Tuple[Int, Int, String]]()
 
     def set_single_line(mut self, on: Bool):
         self.single_line = on
@@ -231,6 +330,53 @@ struct RichEdit(Movable):
 
     def is_single_line(self) -> Bool:
         return self.single_line
+
+    def set_input_budget(mut self, budget: Optional[InputBudget]):
+        """Rust set_input_budget: length cap for typed, pasted, IME and programmatic input."""
+        self.input_budget = budget
+
+    def with_input_budget(var self, budget: InputBudget) -> Self:
+        self.input_budget = Optional[InputBudget](budget)
+        return self^
+
+    def get_input_budget(self) -> Optional[InputBudget]:
+        return self.input_budget
+
+    def _fit_budget(self, a: Int, b: Int, text: String, origin: Int) -> String:
+        """Rust fit_with: the longest grapheme-aligned prefix of `text` that fits in place of
+        a..b. `origin` 1 is user input, 2 is programmatic. Text already over the cap is not
+        shrunk, only prevented from growing."""
+        if text.byte_length() == 0 or not self.input_budget:
+            return text.copy()
+        var budget = self.input_budget.value()
+        var who = EditOrigin.User if origin == 1 else EditOrigin.Programmatic
+        if not budget.applies_to(who):
+            return text.copy()
+        var tail = self.text.byte_length() - b
+        if a + tail + text.byte_length() <= budget.max():
+            return text.copy()
+        var kept = budget.measure(String(self.text[byte=:a])) + budget.measure(String(self.text[byte=b:]))
+        var room = max(0, budget.max() - kept)
+        return fit_prefix(text, room, budget.unit)
+
+    def _budget_rejects(self, a: Int, b: Int, text: String, origin: Int) -> Bool:
+        """True when the budget admits none of `text` in place of a..b (full rejection)."""
+        return text.byte_length() > 0 and self._fit_budget(a, b, text, origin).byte_length() == 0
+
+    def _fits_all(self, a: Int, b: Int, text: String, origin: Int) -> Bool:
+        """Rust fits_all: all of `text` fits in place of a..b without truncation (pills are
+        atomic, so they never use the grapheme prefix)."""
+        if text.byte_length() == 0 or not self.input_budget:
+            return True
+        var budget = self.input_budget.value()
+        var who = EditOrigin.User if origin == 1 else EditOrigin.Programmatic
+        if not budget.applies_to(who):
+            return True
+        var tail = self.text.byte_length() - b
+        if a + tail + text.byte_length() <= budget.max():
+            return True
+        var kept = budget.measure(String(self.text[byte=:a])) + budget.measure(String(self.text[byte=b:]))
+        return kept + budget.measure(text) <= budget.max()
 
     def sanitize(self, text: String) -> String:
         return sanitize_with(self.single_line, self.secure_mode, text)
@@ -406,6 +552,12 @@ struct RichEdit(Movable):
         var clean = _sanitize_pill_label(label)
         if clean.byte_length() == 0:
             return
+        # Rust rejects a pill before syncing: the budget check reads raw state only.
+        var probe = self.cover_pills(
+            _floor_char(self.text, min(start, end)), _floor_char(self.text, max(start, end))
+        )
+        if not self._fits_all(probe[0], probe[1], clean, 2):
+            return
         self.sync_invariants()
         var a = _floor_char(self.text, min(start, end))
         var b = _floor_char(self.text, max(start, end))
@@ -448,12 +600,15 @@ struct RichEdit(Movable):
         self._replace_range_impl(start, end, replacement, -1, True)
 
     def insert(mut self, var text: String):
+        """Programmatic insert (Rust TextEdit::insert): capped only by AllEdits budgets."""
         var bounds = self.range()
-        self._replace_range_impl(bounds[0], bounds[1], text, -1, True, True, True)
+        self._replace_range_impl(bounds[0], bounds[1], text, -1, True, True, True, 2)
 
     def paste(mut self, text: String):
+        """User paste: sanitized, then capped by the active input budget."""
         var clean = self.sanitize(text)
-        self.insert(clean^)
+        var bounds = self.range()
+        self._replace_range_impl(bounds[0], bounds[1], clean^, -1, True, True, True, 1)
 
     def _delete_range(mut self, start: Int, end: Int):
         var a = min(start, end)
@@ -498,6 +653,8 @@ struct RichEdit(Movable):
     def _insert_line_break(mut self, next_block: Block, soft_break: Bool = False):
         self.sync_invariants()
         var bounds = self.range()
+        if self._budget_rejects(bounds[0], bounds[1], String("\n"), 1):
+            return
         var line_start = 0
         for i in range(min(bounds[0], self.text.byte_length())):
             if self.text.as_bytes()[i] == 10:
@@ -711,11 +868,15 @@ struct RichEdit(Movable):
             if clean.byte_length() == 0:
                 continue
             var bounds = self.range()
+            # Rust fits typed input against the raw selection, then covers pills.
+            var fitted = self._fit_budget(bounds[0], bounds[1], clean, 1)
+            if fitted.byte_length() == 0:
+                continue
             var covered = self.cover_pills(bounds[0], bounds[1])
             var start = covered[0]
             var end = covered[1]
-            var inserted_len = clean.byte_length()
-            self._replace_range_impl(start, end, clean^, -1, False)
+            var inserted_len = fitted.byte_length()
+            self._replace_range_impl(start, end, fitted^, -1, False, True, False, 0)
             var insert_end = self.focus
             var insert_start = insert_end - inserted_len
             _ = self.try_substitute_after_typed(typed, insert_start, insert_end)
@@ -883,6 +1044,11 @@ struct RichEdit(Movable):
         if self.single_line:
             self.paste(fragment_text)
             return
+        var fit_bounds = self.range()
+        if self._fit_budget(fit_bounds[0], fit_bounds[1], fragment_text, 1).byte_length() != fragment_text.byte_length():
+            # Rust paste_html: an over-budget rich paste falls back to truncated plain text.
+            self.paste(fragment_text)
+            return
         self.sync_invariants()
         var bounds = self.range()
         var covered = self.cover_pills(bounds[0], bounds[1])
@@ -948,10 +1114,17 @@ struct RichEdit(Movable):
         standalone: Bool,
         record: Bool = True,
         inherit_marks: Bool = False,
+        origin: Int = 1,
     ):
+        """`origin` selects the input budget: 1 user, 2 programmatic, 0 none (already fitted)."""
         self.sync_invariants()
         var a = _floor_char(self.text, min(start, end))
         var b = _floor_char(self.text, max(start, end))
+        if origin > 0 and replacement.byte_length() > 0:
+            # Rust replace_with_origin: a full rejection changes nothing, not even the selection.
+            replacement = self._fit_budget(a, b, replacement, origin)
+            if replacement.byte_length() == 0:
+                return
         var covered = self.cover_pills(a, b)
         a = covered[0]
         b = covered[1]
@@ -1041,6 +1214,24 @@ struct RichEdit(Movable):
             return String("\u201c") if opening else String("\u201d")
         return String("\u2018") if opening else String("\u2019")
 
+    def _substitution_blocked(self, a: Int, b: Int) -> Bool:
+        """Rust `apply_substitution` guard: a replaced range may not touch a pill or code, and
+        may not need a grown pill range (`cover_pills` must leave it unchanged)."""
+        var lo = min(a, b)
+        var hi = max(a, b)
+        if self.range_intersects_pill(lo, hi) or self.range_intersects_code(lo, hi):
+            return True
+        if self.has_display_transforms():
+            # Rust: concealed delimiters and replacement ranges that overlap the edit block it.
+            for r in _canonical_concealed(self.text, self.concealed):
+                if r[0] < hi and lo < r[1]:
+                    return True
+            for r in _canonical_replacements(self.text, self.replacements):
+                if r[0] < hi and lo < r[1]:
+                    return True
+        var covered = self.cover_pills(lo, hi)
+        return covered[0] != lo or covered[1] != hi
+
     def try_substitute_after_typed(mut self, typed: UInt32, insert_start: Int, insert_end: Int) -> Bool:
         if (
             self.secure_mode
@@ -1068,9 +1259,13 @@ struct RichEdit(Movable):
             var curly = self._resolve_quote(typed, opening)
             var replacement = word_with + curly if word_found and word_with.byte_length() > 0 else curly
             var start = word_start if word_found and word_with.byte_length() > 0 else insert_start
+            if self._substitution_blocked(start, insert_end):
+                return False
             self._replace_range_impl(start, insert_end, replacement, start + replacement.byte_length(), True)
             return True
         if word_found and word_with.byte_length() > 0:
+            if self._substitution_blocked(word_start, insert_start):
+                return False
             var boundary_len = insert_end - insert_start
             self._replace_range_impl(
                 word_start, insert_start, word_with,
@@ -1080,6 +1275,8 @@ struct RichEdit(Movable):
         if self.substitutions.smart_dashes and typed == 45:
             var dash = smart_dash_match(before, insert_start)
             if dash[0]:
+                if self._substitution_blocked(dash[1], insert_end):
+                    return False
                 self._replace_range_impl(dash[1], insert_end, dash[2], dash[1] + dash[2].byte_length(), True)
                 return True
         return False

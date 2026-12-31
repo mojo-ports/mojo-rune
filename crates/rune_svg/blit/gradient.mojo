@@ -3,7 +3,7 @@
 """Linear and elliptical radial SVG gradients with 1024-entry premultiplied LUTs and
 `Pad` / `Reflect` / `Repeat` spread modes."""
 
-from std.math import fmod, hypot, sqrt
+from std.math import hypot, sqrt
 
 from rune_svg.blit.pixmap import (
     Rgba,
@@ -33,19 +33,13 @@ comptime MAX_CACHED_STOPS: Int = 8
 
 
 def _rem_euclid32(t: Float32, m: Float32) -> Float32:
-    """Rust f32::rem_euclid for positive finite m."""
-    var r = fmod(t, m)
-    if r < 0.0:
-        return r + abs(m)
-    return r
+    """Rust f32::rem_euclid for positive finite m (Mojo float % is the floored remainder)."""
+    return t % m
 
 
 def _rem_euclid64(a: Float64, b: Float64) -> Float64:
-    """Rust f64::rem_euclid for positive finite b."""
-    var r = fmod(a, b)
-    if r < 0.0:
-        return r + abs(b)
-    return r
+    """Rust f64::rem_euclid for positive finite b (Mojo float % is the floored remainder)."""
+    return a % b
 
 
 struct GradientLut(Copyable, Movable):
@@ -144,7 +138,6 @@ struct GradientSampler(Copyable, Movable):
                 var b = -(px0 * dx + py0 * dy + fr * dr)
                 var c = px0 * px0 + py0 * py0 - fr * fr
                 return self._eval_radial(a, b, c, fr, dr)
-        return self.fallback_last
 
     def composite_row(
         self,
@@ -387,7 +380,7 @@ def _build_lut(
     var colors = List[Rgba]()
     if keyable:
         for stop in stops:
-            offsets.append(stop.offset.to_bits())
+            offsets.append(UInt32(stop.offset.to_bits()))
             colors.append(_resolve_stop_color(stop, opacity_u8, current_color))
     var is_hit = keyable and lut.has_key and _same_key(lut, offsets, colors)
     if not is_hit:

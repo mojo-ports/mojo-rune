@@ -1017,5 +1017,71 @@ def test_html_browser_notes_slack_docs_and_pills_round_trip() raises:
     assert_equal(len(outside.pills()), 0)
 
 
+def _assert_block_kinds(edit: RichEdit, expected: List[BlockKind]) raises:
+    var blocks = edit.blocks_dense()
+    assert_equal(len(blocks), len(expected))
+    for i in range(len(expected)):
+        assert_true(blocks[i].kind == expected[i])
+
+
+def _code_blocks(count: Int) -> List[Block]:
+    var out = List[Block]()
+    for _ in range(count):
+        out.append(Block(BlockKind.Code, 0))
+    return out^
+
+
+def test_return_on_blank_last_code_line_leaves_block_in_one_undo_step() raises:
+    var e = RichEdit("").rich_on()
+    e.set_blocks(_code_blocks(1))
+    e.key_text("let x = 1;")
+    _ = e.key(Key.Enter)
+    assert_equal(e.text, "let x = 1;\n")
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Code])
+
+    # Composing on a blank code line and pressing Return to commit stays in the block.
+    e.break_history_group()
+    e.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    assert_false(e.key(Key.Enter).submit)
+    e.ime(ImeEvent.commit("日"))
+    assert_equal(e.text, "let x = 1;\n日")
+    e.undo()
+    assert_equal(e.text, "let x = 1;\n")
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Code])
+
+    var out = e.key(Key.Enter)
+    assert_false(out.submit)
+    assert_equal(e.text, "let x = 1;\n")
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Paragraph])
+    assert_equal(e.anchor, 11)
+    assert_equal(e.focus, 11)
+    e.undo()
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Code])
+    e.redo()
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Paragraph])
+    e.key_text("after")
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Paragraph])
+    e.undo()
+    e.undo()
+    assert_equal(e.text, "let x = 1;\n")
+    _assert_block_kinds(e, [BlockKind.Code, BlockKind.Code])
+
+    # A blank line with more code below it is the code's own.
+    var mid = RichEdit.from_parts("a\n\nb", List[MarkRange](), _code_blocks(3))
+    mid.anchor = 2
+    mid.focus = 2
+    _ = mid.key(Key.Enter)
+    assert_equal(mid.text, "a\n\n\nb")
+    _assert_block_kinds(mid, [BlockKind.Code, BlockKind.Code, BlockKind.Code, BlockKind.Code])
+
+    # So is a non-blank last line, and a blank line under a selection.
+    var sel = RichEdit.from_parts("a\n", List[MarkRange](), _code_blocks(2))
+    sel.anchor = 0
+    sel.focus = 2
+    _ = sel.key(Key.Enter)
+    assert_equal(sel.text, "\n")
+    _assert_block_kinds(sel, [BlockKind.Code, BlockKind.Code])
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

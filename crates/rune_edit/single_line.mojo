@@ -33,7 +33,7 @@ enum Key(Copyable, ImplicitlyCopyable):
 
 
 @fieldwise_init
-struct EditHunk(Movable):
+struct EditHunk(Copyable, Movable):
     """One replacement, addressed in the document state immediately before it.
     """
 
@@ -43,7 +43,7 @@ struct EditHunk(Movable):
 
 
 @fieldwise_init
-struct EditSnapshot(Movable):
+struct EditSnapshot(Copyable, Movable):
     """One undo step as a sequence of changed ranges, never a document copy."""
 
     var changes: List[EditHunk]
@@ -81,7 +81,7 @@ def _union_carets(
 
 
 @fieldwise_init
-struct ImePreeditState(Movable):
+struct ImePreeditState(Copyable, Movable):
     var text: String
     var cursor_start: Int
     var cursor_end: Int
@@ -180,7 +180,7 @@ def _replace_bytes(
     return result^
 
 
-struct TextEdit:
+struct TextEdit(Copyable, Movable):
     var text: String
     var anchor: Int
     var focus: Int
