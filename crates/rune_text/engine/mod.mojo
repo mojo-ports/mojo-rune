@@ -38,6 +38,27 @@ def _same_variations(left: SpanInput, right: SpanInput) -> Bool:
     return True
 
 
+def _same_shaping_style(left: SpanInput, right: SpanInput) -> Bool:
+    if (
+        left.font_size.to_bits() != right.font_size.to_bits()
+        or left.locale != right.locale
+        or left.letter_spacing.to_bits() != right.letter_spacing.to_bits()
+        or left.word_spacing.to_bits() != right.word_spacing.to_bits()
+        or left.mono_shift_px.to_bits() != right.mono_shift_px.to_bits()
+        or left.synth_bold != right.synth_bold
+        or len(left.features) != len(right.features)
+        or len(left.variations) != len(right.variations)
+    ):
+        return False
+    for i in range(len(left.features)):
+        if (
+            left.features[i].tag != right.features[i].tag
+            or left.features[i].value != right.features[i].value
+        ):
+            return False
+    return _same_variations(left, right)
+
+
 def estimate_face_and_metric_counts(flattened: FlattenedSpans) -> Tuple[Int, Int]:
     """Bounds first-face and metric reservation from at most eight active styles."""
     var seen = List[Int]()
@@ -143,10 +164,58 @@ struct EngineScratch(Movable):
         var char_count = self.analysis.char_len()
         if char_count > 0:
             builder.clusters.reserve(char_count)
-        var estimated_runs = len(flattened.runs) + len(inline_boxes)
-        if len(self.analysis.levels) > 0:
-            for i in range(1, len(self.analysis.levels)):
-                if self.analysis.levels[i] != self.analysis.levels[i - 1]:
+        var estimated_runs = 0
+        if (
+            not flattened.has_multiple_styles
+            and len(self.analysis.levels) == 0
+            and len(inline_boxes) == 0
+        ):
+            if (
+                len(flattened.runs) > 0
+                and flattened.runs[0].char_start < flattened.runs[0].char_end
+            ):
+                estimated_runs = 1
+        else:
+            var has_previous = False
+            var previous_style_index = UInt32(0)
+            var previous_level = self.analysis.paragraph_level
+            for run_idx in range(len(flattened.runs)):
+                ref run = flattened.runs[run_idx]
+                if run.char_start >= run.char_end:
+                    continue
+                var style_index = Int(run.style_index)
+                ref style = flattened.styles[style_index]
+                var first_level = self.analysis.paragraph_level
+                var last_level = self.analysis.paragraph_level
+                if len(self.analysis.levels) >= run.char_end:
+                    first_level = self.analysis.levels[run.char_start]
+                    last_level = first_level
+                    for char_idx in range(run.char_start + 1, run.char_end):
+                        var level = self.analysis.levels[char_idx]
+                        if level != last_level:
+                            estimated_runs += 1
+                        last_level = level
+                if not has_previous:
+                    estimated_runs += 1
+                elif previous_level != first_level:
+                    estimated_runs += 1
+                elif previous_style_index != run.style_index:
+                    ref previous_style = flattened.styles[Int(previous_style_index)]
+                    if (
+                        not _same_shaping_style(previous_style, style)
+                        or not previous_style.same_font_query_as(style)
+                    ):
+                        estimated_runs += 1
+                has_previous = True
+                previous_style_index = run.style_index
+                previous_level = last_level
+            for box_idx in range(len(inline_boxes)):
+                ref box = inline_boxes[box_idx]
+                if (
+                    not box.is_transparent_overlay()
+                    and box.index > 0
+                    and box.index < text.byte_length()
+                ):
                     estimated_runs += 1
         if estimated_runs > 0:
             builder.runs.reserve(estimated_runs)
@@ -232,6 +301,6 @@ struct EngineScratch(Movable):
 
     def clear_caches(mut self):
         self.shaper.clear_caches()
-        self.analysis.clear()
+        self.analysis = Analysis()
         self.span_scratch.clear_and_shrink()
         self.breaker_scratch.clear_and_shrink()
