@@ -3,9 +3,10 @@
 """Skia's analytic anti-aliasing scan converter for a path, ported from SkScan_AAAPath.cpp,
 SkAnalyticEdge.cpp and SkEdgeBuilder.cpp: the edge walk and the strided fill.
 
-What's left out, as in Rust: the convex walk, inverse fills and the edge clipper; and the
-scratch-reusing fill variants (fill_bounded_with_scratch, fill_tight_with_scratch), which take
-raster.rs's Scratch and so come with step 69.10.
+What's left out, as in Rust: the convex walk, inverse fills and the edge clipper. The
+scratch-taking fills (fill_bounded_with_scratch, fill_tight_with_scratch) take an AaaFillScratch
+placeholder instead of raster.rs's Scratch, which would be an import cycle; they have no buffers
+to reuse yet.
 
 Deviations: Rule is two Int constants (RULE_NONZERO, RULE_EVENODD), as in aaa_stub.mojo. Edge
 indices use -1 where Rust uses usize::MAX. Scratch buffers are local lists (the Rust
@@ -332,11 +333,44 @@ def fill_bounded(path: PathBuf, rule: Int, w: Int, h: Int, mut out: List[UInt8])
     """Covers only the clipped bounding rectangle of `path` inside `out` (w x h, row-major)
     without clearing pixels outside it. Returns the clipped [x0, y0, x1, y1] when a region was
     written, None when nothing was (as Rust's fill_bounded)."""
+    if w == 0 or h == 0 or len(out) < w * h:
+        return None
+    return _fill_clipped(path, rule, w, h, out, False)
+
+
+struct AaaFillScratch(Movable):
+    """Stands in for Rust's AaaFillScratch. The fills here allocate their mask per call, so it
+    holds no buffers yet; the scratch-taking fills accept it so the call shape matches Rust."""
+
+    def __init__(out self):
+        pass
+
+
+def fill_bounded_with_scratch(
+    path: PathBuf, rule: Int, w: Int, h: Int, mut sc: AaaFillScratch, mut out: List[UInt8]
+) -> Optional[Tuple[Int, Int, Int, Int]]:
+    """`fill_bounded` with a scratch argument (Rust fill_bounded_with_scratch)."""
+    _ = sc
+    return fill_bounded(path, rule, w, h, out)
+
+
+def fill_tight_with_scratch(
+    path: PathBuf, rule: Int, w: Int, h: Int, mut sc: AaaFillScratch, mut out: List[UInt8]
+) -> Optional[Tuple[Int, Int, Int, Int]]:
+    """Writes the clipped rectangle of `path` compactly into `out`, row stride = its width. `out`
+    grows to max(len, width * height); bytes past width * height are left alone. Returns the
+    clipped [x0, y0, x1, y1], or None (and `out` unchanged) when nothing was written."""
+    _ = sc
     if w == 0 or h == 0:
         return None
-    var needed = w * h
-    if len(out) < needed:
-        return None
+    return _fill_clipped(path, rule, w, h, out, True)
+
+
+def _fill_clipped(
+    path: PathBuf, rule: Int, w: Int, h: Int, mut out: List[UInt8], tight: Bool
+) -> Optional[Tuple[Int, Int, Int, Int]]:
+    """Shared body of the bounded fills. `tight` picks the output layout (see fill_tight_with_scratch);
+    otherwise the caller has checked that `out` holds w * h bytes."""
     var b = path.bounds
     if not (
         abs(b.left) <= MAX_AAA_COORD
@@ -381,9 +415,11 @@ def fill_bounded(path: PathBuf, rule: Int, w: Int, h: Int, mut out: List[UInt8])
     _walk_edges(edges, rule, mask, ir1, ir3, ir0 << 16, ir2 << 16, skip_intersect)
     var src_x = clip0 - ir0
     var src_y0 = clip1 - ir1
+    if tight and len(out) < cw * ch:
+        out.resize(cw * ch, UInt8(0))
     for row in range(ch):
         var src_start = 1 + (src_y0 + row) * iw + src_x
-        var dst_start = (clip1 + row) * w + clip0
+        var dst_start = row * cw if tight else (clip1 + row) * w + clip0
         for k in range(cw):
             var a = Int(mask.data[src_start + k])
             if masked:

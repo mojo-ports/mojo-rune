@@ -1,7 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/aaa/raster_tests.rs (step 69.10).
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Ported (16 of 21 upstream tests, no threads or unwinding):
+# Ported (20 of 21 upstream tests, no threads or unwinding):
+#   fill_bounded_with_scratch_matches_fresh_across_shapes (heap_bytes, reset and the STACK_* tier constants are not ported)
+#   path_buf_copy_from_overwrites_conics_and_bounds (capacity and pointer identity are not checked)
+#   fill_tight_with_scratch_matches_fill_bounded_and_reuses_dirty_buffer (capacity check and the usize::MAX width case are omitted)
+#   aaa_mask_span_bounds_and_blit_full_alpha_match_at_on_sentinels_and_overflow (span_mut is span_bounds, which returns (skip, lo, hi))
 #   fill_bounded_rejects_short_slices_and_fixed_point_overflow_coordinates (the usize::MAX width case is omitted)
 #   flatten_without_leading_move_to_uses_transformed_origin
 #   scan_row_crossing_probe_cap_preserves_in_bounds_coverage
@@ -19,15 +23,22 @@
 #   curves_transform_offset_and_scratch_reuse_parity (heap_bytes and reset checks not ported)
 #   empty_and_non_finite_paths_return_empty_without_panicking
 #
-# Not ported yet: the 9 tests that call fill_bounded, fill_bounded_with_scratch,
-# fill_tight_with_scratch, the scan_row probes or the STACK_* stack/heap variants. Those are
-# the scratch-reusing fill variants of aaa/mod.mojo, which are not in this crate yet.
+# Not ported yet: scan_row_stack_and_heap_paths_match_fresh_without_bleed. It drives the
+# Mask::from_path builder of blit/mask.rs (step 69.11, still open), not the aaa API.
 
 from std.math import inf, nan
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from rune_svg.aaa.flatten import BoundsAcc, FlatSeg, flatten_commands, flatten_path_buf
-from rune_svg.aaa.mod import RULE_EVENODD, RULE_NONZERO, fill_bounded
+from rune_svg.aaa.blit import AaaMask, _blit_full_alpha, _safely_add
+from rune_svg.aaa.mod import (
+    AaaFillScratch,
+    RULE_EVENODD,
+    RULE_NONZERO,
+    fill_bounded,
+    fill_bounded_with_scratch,
+    fill_tight_with_scratch,
+)
 from rune_svg.aaa.scan import RenderPlan, ScanScratch, Segment, rasterize_segments
 from rune_svg.aaa.raster import (
     MaskOpts,
@@ -633,6 +644,300 @@ def test_scan_row_y_event_limit_preserves_in_bounds_coverage() raises:
     rasterize_segments(segs, plan, scan, out, 0)
     for i in range(8):
         assert_equal(Int(out[i]), Int(base[i]))
+
+
+def _shallow_triangle(span: Float32, y0: Float32, y1: Float32, y2: Float32) -> PathBuf:
+    var pb = PathBuilder()
+    pb.move_to(0.0, y0)
+    pb.line_to(span, y1)
+    pb.line_to(0.0, y2)
+    pb.close()
+    var done = pb^.finish()
+    return done.value().copy()
+
+
+def _zigzag_polygon(teeth: Int) -> PathBuf:
+    var pb = PathBuilder()
+    pb.move_to(1.0, 2.0)
+    for i in range(teeth):
+        pb.line_to(3.0 + Float32(i) * 4.0, 24.0)
+        pb.line_to(5.0 + Float32(i) * 4.0, 4.0)
+    pb.line_to(1.0 + Float32(teeth) * 4.0, 30.0)
+    pb.line_to(1.0, 30.0)
+    pb.close()
+    var done = pb^.finish()
+    return done.value().copy()
+
+
+def _concentric_squares() -> PathBuf:
+    var pb = PathBuilder()
+    pb.move_to(4.0, 4.0)
+    pb.line_to(28.0, 4.0)
+    pb.line_to(28.0, 28.0)
+    pb.line_to(4.0, 28.0)
+    pb.close()
+    pb.move_to(10.0, 10.0)
+    pb.line_to(22.0, 10.0)
+    pb.line_to(22.0, 22.0)
+    pb.line_to(10.0, 22.0)
+    pb.close()
+    var done = pb^.finish()
+    return done.value().copy()
+
+
+def _same_rect(a: Optional[Tuple[Int, Int, Int, Int]], b: Optional[Tuple[Int, Int, Int, Int]]) -> Bool:
+    if not a:
+        return not b
+    if not b:
+        return False
+    var x = a.value()
+    var y = b.value()
+    return x[0] == y[0] and x[1] == y[1] and x[2] == y[2] and x[3] == y[3]
+
+
+def _is_rect(r: Optional[Tuple[Int, Int, Int, Int]], x0: Int, y0: Int, x1: Int, y1: Int) -> Bool:
+    if not r:
+        return False
+    var v = r.value()
+    return v[0] == x0 and v[1] == y0 and v[2] == x1 and v[3] == y1
+
+
+def _assert_same_path(a: PathBuf, b: PathBuf) raises:
+    assert_equal(len(a.verbs), len(b.verbs))
+    for i in range(len(a.verbs)):
+        assert_equal(a.verbs[i], b.verbs[i])
+    assert_equal(len(a.points), len(b.points))
+    for i in range(len(a.points)):
+        assert_equal(a.points[i].x, b.points[i].x)
+        assert_equal(a.points[i].y, b.points[i].y)
+    assert_equal(len(a.weights), len(b.weights))
+    for i in range(len(a.weights)):
+        assert_equal(a.weights[i], b.weights[i])
+    assert_equal(a.bounds.left, b.bounds.left)
+    assert_equal(a.bounds.top, b.bounds.top)
+    assert_equal(a.bounds.right, b.bounds.right)
+    assert_equal(a.bounds.bottom, b.bounds.bottom)
+
+
+def test_fill_bounded_with_scratch_matches_fresh_across_shapes() raises:
+    var cases = List[Tuple[PathBuf, Int, Int, Int]]()
+    cases.append((_rect_path(2.0, 2.0, 14.0, 14.0), RULE_NONZERO, 24, 24))
+    cases.append((_shallow_triangle(64.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(511.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(512.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(700.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(700.0, 0.0, 1.0, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_rect_path(3.25, 4.5, 43.25, 44.5), RULE_NONZERO, 64, 64))
+    cases.append((_rect_path(1.0, 1.0, 33.0, 33.0), RULE_NONZERO, 40, 40))
+    cases.append((_rect_path(5.0, 5.0, 11.0, 11.0), RULE_NONZERO, 20, 20))
+    cases.append((_zigzag_polygon(8), RULE_NONZERO, 400, 36))
+    cases.append((_zigzag_polygon(80), RULE_NONZERO, 400, 36))
+    cases.append((_zigzag_polygon(80), RULE_EVENODD, 400, 36))
+    cases.append((_concentric_squares(), RULE_NONZERO, 32, 32))
+    cases.append((_concentric_squares(), RULE_EVENODD, 32, 32))
+    cases.append((_shallow_triangle(560.0, 0.5, 0.75, 1.0), RULE_EVENODD, 720, 4))
+    cases.append((_shallow_triangle(18.0, 0.25, 0.75, 1.0), RULE_NONZERO, 32, 4))
+
+    var sc = AaaFillScratch()
+    for _ in range(2):
+        for idx in range(len(cases)):
+            var path = cases[idx][0].copy()
+            var rule = cases[idx][1]
+            var w = cases[idx][2]
+            var h = cases[idx][3]
+            var expected = _zeros(w * h, 0xA5)
+            var actual = _zeros(w * h, 0xA5)
+            var exp_rect = fill_bounded(path, rule, w, h, expected)
+            var act_rect = fill_bounded_with_scratch(path, rule, w, h, sc, actual)
+            assert_true(_same_rect(act_rect, exp_rect))
+            for i in range(len(actual)):
+                assert_equal(Int(actual[i]), Int(expected[i]))
+
+    var rings = _concentric_squares()
+    var nz = _zeros(32 * 32, 0xA5)
+    var eo = _zeros(32 * 32, 0xA5)
+    assert_true(_is_rect(fill_bounded_with_scratch(rings, RULE_NONZERO, 32, 32, sc, nz), 4, 4, 28, 28))
+    assert_true(_is_rect(fill_bounded_with_scratch(rings, RULE_EVENODD, 32, 32, sc, eo), 4, 4, 28, 28))
+    assert_equal(Int(nz[16 * 32 + 16]), 255)
+    assert_equal(Int(eo[16 * 32 + 16]), 0)
+    assert_equal(Int(eo[6 * 32 + 6]), 255)
+    assert_equal(Int(eo[32 + 1]), 0xA5)
+
+    var guard_buf = _zeros(64, 0x5A)
+    var pb_h = PathBuilder()
+    pb_h.move_to(2.0, 5.0)
+    pb_h.line_to(50.0, 5.0)
+    var horiz = pb_h^.finish().value().copy()
+    var degenerate = List[PathBuf]()
+    degenerate.append(PathBuf())
+    degenerate.append(horiz.copy())
+    degenerate.append(_rect_path(100.0, 100.0, 120.0, 120.0))
+    for i in range(len(degenerate)):
+        assert_false(_is_some(fill_bounded_with_scratch(degenerate[i], RULE_NONZERO, 8, 8, sc, guard_buf)))
+        for k in range(len(guard_buf)):
+            assert_equal(Int(guard_buf[k]), 0x5A)
+    var no_out = List[UInt8]()
+    assert_false(_is_some(fill_bounded_with_scratch(rings, RULE_NONZERO, 0, 8, sc, no_out)))
+    assert_false(_is_some(fill_bounded_with_scratch(rings, RULE_NONZERO, 8, 0, sc, no_out)))
+
+
+def test_path_buf_copy_from_overwrites_conics_and_bounds() raises:
+    var pb = PathBuilder()
+    pb.set_keep_conics(True)
+    pb.move_to(0.0, 0.0)
+    for i in range(24):
+        var x = Float32(i + 1) * 5.0
+        pb.conic_to(x - 2.0, 12.0, x, 0.0, 0.7)
+    pb.close()
+    var big = pb^.finish().value().copy()
+    assert_true(len(big.weights) > 0)
+
+    var small = _rect_path(3.0, 4.0, 9.0, 11.0)
+    var dst = PathBuf()
+    dst.copy_from(big)
+    _assert_same_path(dst, big)
+    dst.copy_from(small)
+    _assert_same_path(dst, small)
+    assert_equal(len(dst.weights), 0)
+
+
+def test_fill_tight_with_scratch_matches_fill_bounded_and_reuses_dirty_buffer() raises:
+    var sc = AaaFillScratch()
+    var tight = List[UInt8]()
+
+    var small = _rect_path(200.0, 300.0, 212.0, 316.0)
+    assert_true(_is_rect(fill_tight_with_scratch(small, RULE_NONZERO, 512, 512, sc, tight), 200, 300, 212, 316))
+    assert_equal(len(tight), 12 * 16)
+    for i in range(len(tight)):
+        assert_equal(Int(tight[i]), 255)
+
+    var rs = PathBuilder()
+    rs.move_to(0.25, 0.0)
+    rs.line_to(140.75, 0.0)
+    rs.line_to(70.5, 1.0)
+    rs.close()
+    var right_slope = rs^.finish().value().copy()
+
+    var cases = List[Tuple[PathBuf, Int, Int, Int]]()
+    cases.append((_shallow_triangle(4.0, 0.25, 0.75, 1.0), RULE_NONZERO, 32, 4))
+    cases.append((_shallow_triangle(14.0, 0.25, 0.75, 1.0), RULE_NONZERO, 32, 4))
+    cases.append((_shallow_triangle(15.0, 0.25, 0.75, 1.0), RULE_NONZERO, 32, 4))
+    cases.append((_shallow_triangle(16.0, 0.25, 0.75, 1.0), RULE_NONZERO, 32, 4))
+    cases.append((_shallow_triangle(62.0, 0.25, 0.75, 1.0), RULE_NONZERO, 96, 4))
+    cases.append((_shallow_triangle(63.0, 0.25, 0.75, 1.0), RULE_NONZERO, 96, 4))
+    cases.append((_shallow_triangle(64.0, 0.25, 0.75, 1.0), RULE_NONZERO, 96, 4))
+    cases.append((_shallow_triangle(200.0, 0.0, 1.0, 1.0), RULE_NONZERO, 256, 4))
+    cases.append((_shallow_triangle(511.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(512.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((_shallow_triangle(640.0, 0.25, 0.75, 1.0), RULE_NONZERO, 720, 4))
+    cases.append((right_slope.copy(), RULE_NONZERO, 160, 4))
+    cases.append((_rect_path(-10.25, -5.5, 12.75, 8.25), RULE_NONZERO, 64, 64))
+    cases.append((_rect_path(50.25, 48.5, 90.0, 80.0), RULE_NONZERO, 64, 64))
+    cases.append((_rect_path(3.25, 4.5, 43.25, 44.5), RULE_NONZERO, 128, 128))
+    cases.append((_concentric_squares(), RULE_NONZERO, 32, 32))
+    cases.append((_concentric_squares(), RULE_EVENODD, 32, 32))
+    cases.append((_zigzag_polygon(24), RULE_EVENODD, 160, 36))
+
+    for idx in range(len(cases)):
+        var path = cases[idx][0].copy()
+        var rule = cases[idx][1]
+        var w = cases[idx][2]
+        var h = cases[idx][3]
+        var expected_full = _zeros(w * h, 0xA5)
+        tight = _zeros(len(tight), 0xA5)
+        var prev_len = len(tight)
+        var exp_rect = fill_bounded(path, rule, w, h, expected_full)
+        var act_rect = fill_tight_with_scratch(path, rule, w, h, sc, tight)
+        assert_true(_same_rect(act_rect, exp_rect))
+        if exp_rect:
+            var r = exp_rect.value()
+            var x0 = r[0]
+            var y0 = r[1]
+            var x1 = r[2]
+            var y1 = r[3]
+            var cw = x1 - x0
+            var tight_len = cw * (y1 - y0)
+            assert_equal(len(tight), max(prev_len, tight_len))
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    assert_equal(Int(tight[(y - y0) * cw + (x - x0)]), Int(expected_full[y * w + x]))
+            for i in range(tight_len, len(tight)):
+                assert_equal(Int(tight[i]), 0xA5)
+        else:
+            assert_equal(len(tight), prev_len)
+            for i in range(len(tight)):
+                assert_equal(Int(tight[i]), 0xA5)
+
+    var tiny = _rect_path(1.0, 1.0, 5.0, 5.0)
+    var snap_len = len(tight)
+    assert_true(_is_rect(fill_tight_with_scratch(tiny, RULE_NONZERO, 64, 64, sc, tight), 1, 1, 5, 5))
+    assert_equal(len(tight), snap_len)
+
+    var fresh = _zeros(8, 0x5A)
+    var rejects = List[PathBuf]()
+    rejects.append(PathBuf())
+    rejects.append(_rect_path(100.0, 100.0, 120.0, 120.0))
+    rejects.append(_rect_path(0.0, 0.0, 9000.0, 4.0))
+    for i in range(len(rejects)):
+        assert_false(_is_some(fill_tight_with_scratch(rejects[i], RULE_NONZERO, 32, 32, sc, fresh)))
+    assert_false(_is_some(fill_tight_with_scratch(tiny, RULE_NONZERO, 0, 8, sc, fresh)))
+    assert_false(_is_some(fill_tight_with_scratch(tiny, RULE_NONZERO, 8, 0, sc, fresh)))
+    assert_equal(len(fresh), 8)
+    for i in range(len(fresh)):
+        assert_equal(Int(fresh[i]), 0x5A)
+
+
+def test_aaa_mask_span_bounds_and_blit_full_alpha_match_at_on_sentinels_and_overflow() raises:
+    var w = 8
+    var top = 3
+    var left = -5
+    var h = 3
+    var seed = List[UInt8]()
+    for i in range(w * h + 2):
+        seed.append(UInt8((i * 37 + 11) & 0xFF))
+
+    var fulls = List[Int]()
+    fulls.append(0)
+    fulls.append(1)
+    fulls.append(7)
+    fulls.append(128)
+    fulls.append(250)
+    fulls.append(255)
+    for y in range(top - 1, top + h + 1):
+        for x in range(left - 3, left + w + 3):
+            for ln in range(-2, 13):
+                for full in fulls:
+                    var exp_mask = AaaMask(w, left, top, seed.copy())
+                    for i in range(ln):
+                        _safely_add(exp_mask, y, x + i, full)
+                    var act_mask = AaaMask(w, left, top, seed.copy())
+                    _blit_full_alpha(act_mask, y, x, ln, full)
+                    assert_equal(len(act_mask.data), len(exp_mask.data))
+                    for i in range(len(exp_mask.data)):
+                        assert_equal(Int(act_mask.data[i]), Int(exp_mask.data[i]))
+
+    # Leading negative offsets return the skip count and align with data[0].
+    var mask = AaaMask(w, left, top, seed.copy())
+    var sb = mask.span_bounds(top, left - 4, 8)
+    assert_equal(sb[0], 3)
+    assert_equal(sb[2] - sb[1], 5)
+    for i in range(5):
+        assert_equal(Int(mask.data[sb[1] + i]), Int(seed[i]))
+    var empty_n = mask.span_bounds(top, left, 0)
+    assert_equal(empty_n[1], empty_n[2])
+    var before = mask.span_bounds(top, left - 10, 4)
+    assert_equal(before[1], before[2])
+    var after = mask.span_bounds(top + h, left + w, 4)
+    assert_equal(after[1], after[2])
+
+    # Extreme differences never overflow or panic: the span is empty.
+    var extreme = AaaMask(4, 2147483647, 2147483647, seed.copy())
+    var lo_span = extreme.span_bounds(-2147483648, -2147483648, 16)
+    assert_equal(lo_span[1], lo_span[2])
+    extreme.left = -2147483648
+    extreme.top = -2147483648
+    var hi_span = extreme.span_bounds(2147483647, 2147483647, 16)
+    assert_equal(hi_span[1], hi_span[2])
 
 
 def main() raises:

@@ -122,6 +122,13 @@ struct PathBuf(Copyable, Movable):
             return True
         return False
 
+    def copy_from(mut self, other: PathBuf):
+        """Overwrites self with other's verbs, points, conic weights and bounds (Rust PathBuf::copy_from)."""
+        self.verbs = other.verbs.copy()
+        self.points = other.points.copy()
+        self.weights = other.weights.copy()
+        self.bounds = other.bounds
+
     def segments(self) -> SegmentsIter:
         return SegmentsIter(self.verbs.copy(), self.points.copy(), self.weights.copy())
 
