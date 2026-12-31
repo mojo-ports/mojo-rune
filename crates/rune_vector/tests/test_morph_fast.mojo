@@ -1,31 +1,35 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-vector/src/morph_fast_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Upstream morph_fast_tests.rs: 6 tests.
-
-Ported and passing: best_cyclic_shift_bit_exact_ties_range_and_non_finite,
-morph_and_trim_bit_exact_across_compound_edges.
-
-Deferred (need the thread-local scratch pool, which this port does not keep; see morph/scratch.mojo):
-- morph_scratch_lifecycle_reuse_trim_rest_and_epochs: pool pointer identity, trim and rest hooks, epochs.
-- morph_scratch_reentrancy_and_borrow_contention: TLS RefCell borrow contention.
-- morph_scratch_discards_on_unwind: needs catch_unwind (Mojo 1.3 has no unwinding).
-- morph_scratch_isolated_across_threads: needs threads (none in Mojo 1.3).
-"""
+"""Upstream morph_fast_tests.rs: 6 tests, including scratch reuse, trim/rest epochs, reentry,
+raised-error discard and per-thread isolation."""
 
 from std.math import cos, inf, isfinite, nan, sin
-from std.testing import assert_true, assert_equal, TestSuite
+from std.testing import assert_true, assert_false, assert_equal, TestSuite
+from rune_thread.job import spawn_job
 from rune_shape.path import Path, Subpath, V2, dist
 from rune_shape.shape import slice_polyline
+from rune_shape.shape_gradient import F4
 from rune_vector.morph.mod import (
     MAX_MORPH_SAMPLES,
     EXACT_SHIFT_LIMIT,
+    MorphPath,
     best_cyclic_shift,
     centroid,
+    ellipse_path,
     lerp,
     morph_paths,
+    rounded_rect_path,
     subpath_length,
     trim_path,
 )
+from rune_vector.morph.scratch import (
+    MorphScratchGuard,
+    _MorphScratchSlot,
+    current_morph_scratch_slot,
+    release_morph_scratch,
+    trim_morph_scratch,
+)
+from rune_vector.track import TrackEasing
 
 comptime TAU: Float32 = 6.28318548202514648
 comptime F32_MAX: Float32 = 3.4028234663852886e38
@@ -484,40 +488,179 @@ def random_path(mut rng: Rng) -> Path:
     return mkpath(subs^)
 
 
-# Markers for the 4 upstream pool tests (morph_fast_tests.rs). Not discovered by TestSuite (no
-# `test_` prefix), so they never count as passing. Each reason is the concrete mechanism that the
-# port cannot express; the recorded deviation is in morph/scratch.mojo (no thread-local pool).
+def _parked_point_ptr(slot: Pointer[_MorphScratchSlot, MutUntrackedOrigin]) -> Int:
+    if not slot[].parked or len(slot[].parked.value().spare) == 0:
+        return 0
+    return Int(slot[].parked.value().spare[0].unsafe_ptr())
 
 
-def marker_morph_scratch_lifecycle_reuse_trim_rest_and_epochs() raises:
-    """Upstream morph_scratch_lifecycle_reuse_trim_rest_and_epochs. Reason: asserts pointer identity
-    of buffers parked in the thread-local morph pool (`parked()`, `ptr::eq`), the trim and rest hook
-    epochs (`run_thread_trim_hooks`, `run_thread_rest_hooks`) and the RAII `MorphScratchGuard`
-    checkout order. The port has no thread-local pool or hook registration (morph/scratch.mojo)."""
-    pass
+def _seed_scratch_buffer(capacity: Int) -> Int:
+    var scratch_state = MorphScratchGuard()
+    scratch_state.scratch.spare.clear()
+    var points = List[V2]()
+    points.reserve(capacity)
+    var ptr = Int(points.unsafe_ptr())
+    scratch_state.scratch.spare.append(points^)
+    return ptr
 
 
-def marker_morph_scratch_reentrancy_and_borrow_contention() raises:
-    """Upstream morph_scratch_reentrancy_and_borrow_contention. Reason: the test holds a `RefCell`
-    borrow of the thread-local `MORPH_SCRATCH` cell and expects the morph inside it to succeed, and
-    checks that a nested `with_morph_scratch` gets a distinct buffer. Both need the TLS cell, which
-    the port does not have (morph/scratch.mojo). The nested-call output check is covered by the
-    reentrant sink test in test_morph_scratch.mojo."""
-    pass
+def test_morph_scratch_lifecycle_reuse_trim_rest_and_epochs() raises:
+    release_morph_scratch()
+    var a_pts = poly(32, 10.0, 0.0)
+    var b_pts = poly(32, 14.0, 0.4)
+    var a_subs = List[Subpath]()
+    a_subs.append(mksub(a_pts^, True))
+    var b_subs = List[Subpath]()
+    b_subs.append(mksub(b_pts^, True))
+    var a = mkpath(a_subs^)
+    var b = mkpath(b_subs^)
+
+    assert_equal(len(morph_paths(a, b, 0.4).subpaths), 1)
+    var slot = current_morph_scratch_slot()
+    assert_true(Bool(slot[].parked))
+    assert_equal(len(slot[].parked.value().spare), 2)
+    var seg_ptr = Int(slot[].parked.value().seg_dists.unsafe_ptr())
+    var spare0 = _parked_point_ptr(slot)
+    var spare1 = Int(slot[].parked.value().spare[1].unsafe_ptr())
+    assert_equal(len(morph_paths(a, b, 0.6).subpaths), 1)
+    slot = current_morph_scratch_slot()
+    assert_equal(Int(slot[].parked.value().seg_dists.unsafe_ptr()), seg_ptr)
+    assert_true(
+        (_parked_point_ptr(slot) == spare0 and Int(slot[].parked.value().spare[1].unsafe_ptr()) == spare1)
+        or (_parked_point_ptr(slot) == spare1 and Int(slot[].parked.value().spare[1].unsafe_ptr()) == spare0)
+    )
+
+    var t1 = trim_path(a, 0.1, 0.7, 0.5)
+    assert_true(len(t1.subpaths) > 0)
+    slot = current_morph_scratch_slot()
+    var lengths_ptr = Int(slot[].parked.value().lengths.unsafe_ptr())
+    var ring_ptr = Int(slot[].parked.value().ring.unsafe_ptr())
+    var t2 = trim_path(a, 0.2, 0.8, 0.9)
+    assert_true(len(t2.subpaths) > 0)
+    slot = current_morph_scratch_slot()
+    assert_equal(Int(slot[].parked.value().lengths.unsafe_ptr()), lengths_ptr)
+    assert_equal(Int(slot[].parked.value().ring.unsafe_ptr()), ring_ptr)
+
+    var ellipse_seed = _seed_scratch_buffer(256)
+    var ellipse = ellipse_path(V2(1.0, 2.0), V2(4.0, 6.0))
+    assert_equal(Int(ellipse.subpaths[0].points.unsafe_ptr()), ellipse_seed)
+    var rect_seed = _seed_scratch_buffer(64)
+    var rect = rounded_rect_path(F4(0.0, 0.0, 12.0, 8.0), F4(0.0))
+    assert_equal(Int(rect.subpaths[0].points.unsafe_ptr()), rect_seed)
+    var morph = MorphPath.between(a.copy(), b.copy(), 1.0, TrackEasing.Linear())
+    var sample_seed = _seed_scratch_buffer(128)
+    var sampled = morph.sample(0.5)
+    assert_equal(Int(sampled.subpaths[0].points.unsafe_ptr()), sample_seed)
+
+    var big = MorphScratchGuard()
+    big.scratch.seg_dists.reserve(2048)
+    var over = List[V2]()
+    over.reserve(2048)
+    big.scratch.spare.append(over^)
+    _ = big^
+    trim_morph_scratch()
+    slot = current_morph_scratch_slot()
+    if slot[].parked:
+        assert_true(slot[].parked.value().seg_dists.capacity() <= 128)
+        for points in slot[].parked.value().spare:
+            assert_true(points.capacity() <= 128)
+
+    release_morph_scratch()
+    var stale = MorphScratchGuard()
+    stale.scratch.seg_dists.reserve(64)
+    trim_morph_scratch()
+    var fresh = MorphScratchGuard()
+    fresh.scratch.seg_dists.reserve(16)
+    var fresh_ptr = Int(fresh.scratch.seg_dists.unsafe_ptr())
+    _ = stale^
+    slot = current_morph_scratch_slot()
+    assert_false(Bool(slot[].parked))
+    _ = fresh^
+    slot = current_morph_scratch_slot()
+    assert_equal(Int(slot[].parked.value().seg_dists.unsafe_ptr()), fresh_ptr)
+    release_morph_scratch()
 
 
-def marker_morph_scratch_discards_on_unwind() raises:
-    """Upstream morph_scratch_discards_on_unwind. Reason: `catch_unwind` around a `panic!` inside
-    `with_morph_scratch`, expecting the scratch to be dropped. Mojo 1.3 has no unwinding and no
-    `catch_unwind`, so a panic cannot be caught and the discard cannot be observed."""
-    pass
+def test_morph_scratch_reentrancy_and_borrow_contention() raises:
+    release_morph_scratch()
+    var a = MorphScratchGuard()
+    a.scratch.seg_dists.reserve(64)
+    var outer_ptr = Int(a.scratch.seg_dists.unsafe_ptr())
+    var b = MorphScratchGuard()
+    b.scratch.seg_dists.reserve(16)
+    var inner_ptr = Int(b.scratch.seg_dists.unsafe_ptr())
+    assert_true(outer_ptr != inner_ptr)
+    _ = b^
+    var slot = current_morph_scratch_slot()
+    assert_equal(Int(slot[].parked.value().seg_dists.unsafe_ptr()), inner_ptr)
+    _ = a^
+    slot = current_morph_scratch_slot()
+    assert_equal(Int(slot[].parked.value().seg_dists.unsafe_ptr()), inner_ptr)
+
+    var ap = poly(5, 5.0, 0.0)
+    var bp = poly(6, 8.0, 0.2)
+    var asubs = List[Subpath]()
+    asubs.append(mksub(ap^, True))
+    var bsubs = List[Subpath]()
+    bsubs.append(mksub(bp^, True))
+    var got = morph_paths(mkpath(asubs^), mkpath(bsubs^), 0.5)
+    assert_equal(len(got.subpaths), 1)
+    release_morph_scratch()
 
 
-def marker_morph_scratch_isolated_across_threads() raises:
-    """Upstream morph_scratch_isolated_across_threads. Reason: spawns an OS thread that must see an
-    empty thread-local pool while the main thread keeps its own. Mojo 1.3 has no threads and the port
-    has no thread-local storage, so the isolation property has no referent."""
-    pass
+def _raise_with_morph_scratch() raises:
+    var scratch_state = MorphScratchGuard()
+    scratch_state.scratch.seg_dists.reserve(32)
+    try:
+        raise Error("intentional scratch unwind")
+    except e:
+        scratch_state.poisoned = True
+        raise e^
+
+
+def test_morph_scratch_discards_on_unwind() raises:
+    release_morph_scratch()
+    var failed = False
+    try:
+        _raise_with_morph_scratch()
+    except:
+        failed = True
+    assert_true(failed)
+    var slot = current_morph_scratch_slot()
+    assert_false(Bool(slot[].parked))
+    assert_equal(slot[].active, 0)
+    release_morph_scratch()
+
+
+def test_morph_scratch_isolated_across_threads() raises:
+    release_morph_scratch()
+    var main = MorphScratchGuard()
+    main.scratch.seg_dists.reserve(16)
+    var main_ptr = Int(main.scratch.seg_dists.unsafe_ptr())
+    _ = main^
+
+    def worker() raises -> Int:
+        var slot = current_morph_scratch_slot()
+        if slot[].parked:
+            return 0
+        var scratch = MorphScratchGuard()
+        scratch.scratch.seg_dists.reserve(16)
+        var worker_ptr = Int(scratch.scratch.seg_dists.unsafe_ptr())
+        _ = scratch^
+        slot = current_morph_scratch_slot()
+        if not slot[].parked or Int(slot[].parked.value().seg_dists.unsafe_ptr()) != worker_ptr:
+            return 0
+        release_morph_scratch()
+        return 1
+
+    var handle = spawn_job(worker)
+    var result = handle^.join()
+    assert_true(result.ok)
+    assert_equal(result.value, 1)
+    var slot = current_morph_scratch_slot()
+    assert_true(Bool(slot[].parked))
+    assert_equal(Int(slot[].parked.value().seg_dists.unsafe_ptr()), main_ptr)
+    release_morph_scratch()
 
 
 def main() raises:

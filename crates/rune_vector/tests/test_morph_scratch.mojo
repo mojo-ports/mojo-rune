@@ -1,19 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-vector/src/morph_scratch_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Upstream morph_scratch_tests.rs: 5 tests (the done-when count of 6 includes one extra case).
+"""Upstream morph_scratch_tests.rs: 5 tests.
 
-Ported and passing: shift_cost_and_best_cyclic_shift_match_modulo_reference,
-into_helpers_match_reference_and_reuse_dirty_buffers (partial: see the deferred items below),
-reentrant_sink_preserves_exact_output_and_all_geometry_variants (the nested sample_into runs on a copy
-of the inner scene, since the sink owns its state).
+The three value and sink tests are ported and passing. Step 78.2 also ports the morph thread-local
+pool, `MorphPath.sample_into`, and reusable buffers for ellipse and sharp rounded-rectangle builders.
 
-Not yet ported:
-- MorphPath.sample_into: morph/mod.mojo (78.2) has no `sample_into`; the test uses `sample`.
-- Buffer-reuse counts in into_helpers: morph/mod.mojo (78.2) `ellipse_path_into` and `rounded_rect_path_into`
-  recycle `out` but do not take buffers back from `spare`, so the spare-length checks are dropped; output
-  equality against the reference is checked.
-
-Deferred (need the thread-local scratch pool and rest/trim hooks, or unwinding):
+Still deferred to the vector evaluation scratch work in Step 78.3:
 - eval_scratch_caps_oversized_buffers_and_releases_on_trim_and_rest_hooks: thread-local pool retention and hooks.
 - eval_scratch_panic_clears_caps_and_returns_slot: needs catch_unwind (Mojo 1.3 has no unwinding).
 Markers with these reasons are at the end of the file.
@@ -309,6 +301,19 @@ def test_into_helpers_match_reference_and_reuse_dirty_buffers() raises:
     recycle_points(List[V2](), spare)
     assert_equal(len(spare), 0)
 
+    var reused_points = vlist(V2(-1.0, -1.0), V2(-2.0, -2.0), V2(-3.0, -3.0))
+    reused_points.reserve(64)
+    var reused_ptr = Int(reused_points.unsafe_ptr())
+    var reused_path = Path()
+    reused_path.subpaths.append(Subpath(reused_points^, True))
+    ellipse_path_into(V2(10.0, 20.0), V2(5.0, 8.0), spare, reused_path)
+    assert_equal(Int(reused_path.subpaths[0].points.unsafe_ptr()), reused_ptr)
+    assert_equal(len(spare), 0)
+    reused_ptr = Int(reused_path.subpaths[0].points.unsafe_ptr())
+    rounded_rect_path_into(F4(0.0, 0.0, 10.0, 10.0), F4(0.0), spare, reused_path)
+    assert_equal(Int(reused_path.subpaths[0].points.unsafe_ptr()), reused_ptr)
+    assert_equal(len(spare), 0)
+
     var out = Path().polygon(vlist(V2(1.0, 2.0), V2(3.0, 4.0), V2(5.0, 6.0)))
     var ellipses = List[Tuple[V2, V2]]()
     ellipses.append((V2(10.0, 20.0), V2(5.0, 8.0)))
@@ -323,9 +328,6 @@ def test_into_helpers_match_reference_and_reuse_dirty_buffers() raises:
         assert_true(out == naive_ellipse_path(c[0], c[1]))
     ellipse_path_into(V2(0.0, 0.0), V2(0.0, 0.0), spare, out)
     assert_equal(len(out.subpaths), 0)
-    # Deferred: morph/mod.mojo (78.2) ellipse_path_into and rounded_rect_path_into recycle out into spare
-    # but build fresh paths (no take_points from spare), so the spare-count checks
-    # (`spare.len()` drops by one after a rounded rect) fail. Output equality is still checked below.
     rounded_rect_path_into(F4(0.0, 0.0, 10.0, 10.0), F4(0.0), spare, out)
 
     var rrects = List[Tuple[F4, F4]]()
@@ -362,10 +364,14 @@ def test_into_helpers_match_reference_and_reuse_dirty_buffers() raises:
     morphs.append(MorphPath.between(two.copy(), tri.copy(), 1.0, TrackEasing.SpringCurve(Spring.bouncy())))
     morphs.append(MorphPath.from_track(keyed^))
     var times = f64list(-1.0, nan64, 0.0, 1e-8, 0.25, 0.5, 1.0, 1.25, 1.5, 1.85, 2.5, 2.75, 3.0, 9.0, inf64)
+    var sampled_into = Path()
+    var sampled_spare = List[List[V2]]()
     for m in range(len(morphs)):
         for t in times:
-            # MorphPath.sample_into is not in morph/mod.mojo yet: checked through sample().
-            assert_true(morphs[m].sample(t) == naive_morph_sample(morphs[m], t))
+            var sampled = morphs[m].sample(t)
+            assert_true(sampled == naive_morph_sample(morphs[m], t))
+            morphs[m].sample_into(t, sampled_spare, sampled_into)
+            assert_true(sampled_into == sampled)
 
     var mixed = Path()
     mixed.subpaths.append(Subpath(List[V2](), False))

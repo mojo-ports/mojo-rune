@@ -3,8 +3,9 @@
 """Path primitives, affine path transform, arc-length-aligned path morphing (`MorphPath`,
 `morph_paths`) and per-stroke trim slicing (`trim_path`) with wrap-around offsets.
 
-Deviations: there is no thread-local pool (see morph/scratch.mojo). The `*_into` helpers take an
-explicit `spare` list and a `mut` out-parameter, and recycle into it. `Track<Path>::is_constant` and
+Scratch is pooled per pthread through `rune_thread.ThreadKey`; trim and rest hooks are explicit
+calls because the port's `RestHooks` registry is host-owned. The `*_into` helpers also take an
+explicit `spare` list and a `mut` out-parameter. `Track<Path>::is_constant` and
 `activity_at` are `path_track_is_constant` / `path_track_activity_at` (through `PathValue`, a wrapper
 with `==`). The json-only `vertex_count` / `key_count` are deferred (json feature).
 `Path.__eq__` is used where Rust compares `PartialEq` on paths.
@@ -16,9 +17,11 @@ from rune_shape.shape_gradient import F4
 from rune_shape.shape import slice_polyline
 from rune_vector.morph.scratch import (
     AlignedSubpath,
+    MorphScratchGuard,
     TrimScratch,
     clear_and_cap_vec,
     recycle_path,
+    recycle_aligned,
     recycle_points,
     take_points,
 )
@@ -53,23 +56,31 @@ def _all_finite4(a: Float32, b: Float32, c: Float32, d: Float32) -> Bool:
 
 def ellipse_path(center: V2, radius: V2) -> Path:
     """Closed ellipse at `center` with radii `radius`. Empty when an input is non-finite or a radius <= 0."""
+    var scratch_state = MorphScratchGuard()
+    var out = Path()
+    ellipse_path_into(center, radius, scratch_state.scratch.spare, out)
+    return out^
+
+
+def ellipse_path_into(center: V2, radius: V2, mut spare: List[List[V2]], mut out: Path):
+    """Writes an ellipse into `out`, taking and returning point buffers through `spare`."""
+    recycle_path(out, spare)
     var cx = center[0]
     var cy = center[1]
     var rx = radius[0]
     var ry = radius[1]
     if not _all_finite4(cx, cy, rx, ry) or rx <= 0.0 or ry <= 0.0:
-        return Path()
+        return
     var kx = rx * KAPPA
     var ky = ry * KAPPA
-    var start = List[V2]()
+    var start = take_points(spare, 64)
     start.append(V2(cx, cy - ry))
     var sub = Subpath()
     sub.points = start^
     sub.closed = False
-    var path = Path()
-    path.subpaths.append(sub^)
-    return (
-        path^.cubic_to(V2(cx + kx, cy - ry), V2(cx + rx, cy - ky), V2(cx + rx, cy))
+    out.subpaths.append(sub^)
+    out = (
+        out^.cubic_to(V2(cx + kx, cy - ry), V2(cx + rx, cy - ky), V2(cx + rx, cy))
         .cubic_to(V2(cx + rx, cy + ky), V2(cx + kx, cy + ry), V2(cx, cy + ry))
         .cubic_to(V2(cx - kx, cy + ry), V2(cx - rx, cy + ky), V2(cx - rx, cy))
         .cubic_to(V2(cx - rx, cy - ky), V2(cx - kx, cy - ry), V2(cx, cy - ry))
@@ -83,19 +94,27 @@ def circle_path(center: V2, radius: Float32) -> Path:
 
 def rounded_rect_path(rect: F4, radii: F4) -> Path:
     """Closed rounded rectangle for `rect = [x, y, w, h]` and corner `radii = [tl, tr, br, bl]`."""
+    var scratch_state = MorphScratchGuard()
+    var out = Path()
+    rounded_rect_path_into(rect, radii, scratch_state.scratch.spare, out)
+    return out^
+
+
+def rounded_rect_path_into(rect: F4, radii: F4, mut spare: List[List[V2]], mut out: Path):
+    """Writes a rounded rectangle into `out`, recycling sharp-rectangle points through `spare`."""
+    recycle_path(out, spare)
     var x = rect[0]
     var y = rect[1]
     var w = rect[2]
     var h = rect[3]
     if not (w > 0.0 and h > 0.0 and _all_finite4(x, y, w, h)):
-        return Path()
+        return
     var any_radius = False
     for i in range(4):
         if isfinite(radii[i]) and radii[i] > 0.0:
             any_radius = True
-    var out = Path()
     if not any_radius:
-        var pts = List[V2]()
+        var pts = take_points(spare, 4)
         pts.append(V2(x, y))
         pts.append(V2(x + w, y))
         pts.append(V2(x + w, y + h))
@@ -104,14 +123,13 @@ def rounded_rect_path(rect: F4, radii: F4) -> Path:
         sub.points = pts^
         sub.closed = True
         out.subpaths.append(sub^)
-        return out^
+        return
     var pts = rounded_rect_points_libm(rect, radii)
     if len(pts) >= 3:
         var sub = Subpath()
         sub.points = pts^
         sub.closed = True
         out.subpaths.append(sub^)
-    return out^
 
 
 def _ring(center: V2, count: Int, start: Float32, r_even: Float32, r_odd: Float32) -> Path:
@@ -255,6 +273,54 @@ def resample_subpath(points: List[V2], closed: Bool, count: Int) -> List[V2]:
                 f = 1.0
         out.append(lerp(seg_a, seg_b, f))
     return out^
+
+
+def _resample_subpath_into(
+    points: List[V2], closed: Bool, count: Int, mut seg_dists: List[Float32], mut out: List[V2]
+):
+    """Resamples into a recycled buffer while retaining segment-distance capacity in scratch."""
+    out.clear()
+    if count == 0 or len(points) == 0:
+        return
+    if len(points) == 1 or count == 1:
+        for _ in range(count):
+            out.append(points[0])
+        return
+    var open = 0 if closed else 1
+    var seg_count = len(points) - open
+    var denom = Float32(count - open)
+    seg_dists.clear()
+    var total: Float32 = 0.0
+    for i in range(len(points) - 1):
+        var d = dist(points[i], points[i + 1])
+        seg_dists.append(d)
+        total += d
+    if closed:
+        var wrap = dist(points[len(points) - 1], points[0])
+        seg_dists.append(wrap)
+        if len(points) > 2:
+            total += wrap
+    if not isfinite(total) or total <= 1e-6:
+        for _ in range(count):
+            out.append(points[0])
+        return
+    var seg_idx = 0
+    var acc: Float32 = 0.0
+    var seg_a = points[0]
+    var seg_b = points[1]
+    var seg_len = seg_dists[0]
+    for i in range(count):
+        var target = total * (Float32(i) / denom)
+        while seg_idx + 1 < seg_count and acc + seg_len < target:
+            acc += seg_len
+            seg_idx += 1
+            seg_a = points[seg_idx]
+            seg_b = points[seg_idx + 1] if seg_idx + 1 < len(points) else points[0]
+            seg_len = seg_dists[seg_idx]
+        var f: Float32 = 0.0
+        if seg_len > 1e-6:
+            f = min(max((target - acc) / seg_len, 0.0), 1.0)
+        out.append(lerp(seg_a, seg_b, f))
 
 
 def _points_finite(points: List[V2]) -> Bool:
@@ -414,6 +480,102 @@ def align_paths(src: Path, dst: Path) -> List[AlignedSubpath]:
     return out^
 
 
+def _resample_or_centroid_into(
+    sub: Subpath, other: Subpath, n: Int, mut seg_dists: List[Float32], mut spare: List[List[V2]]
+) -> List[V2]:
+    var out = take_points(spare, n)
+    if len(sub.points) == 0:
+        var c = centroid(other.points)
+        for _ in range(n):
+            out.append(c)
+    else:
+        _resample_subpath_into(sub.points, sub.closed, n, seg_dists, out)
+    return out^
+
+
+def _lone_into(sub: Subpath, grow: Bool, mut seg_dists: List[Float32], mut spare: List[List[V2]]) -> AlignedSubpath:
+    var n = min(len(sub.points), MAX_MORPH_SAMPLES)
+    var c = centroid(sub.points)
+    var own = take_points(spare, n)
+    _resample_subpath_into(sub.points, sub.closed, n, seg_dists, own)
+    var collapsed = take_points(spare, n)
+    for _ in range(n):
+        collapsed.append(c)
+    if grow:
+        return AlignedSubpath(collapsed^, own^, sub.closed)
+    return AlignedSubpath(own^, collapsed^, sub.closed)
+
+
+def _rotate_left(mut points: List[V2], shift: Int):
+    """Rotates a point ring in place, preserving the pooled allocation."""
+    var n = len(points)
+    if n <= 1 or shift == 0:
+        return
+    var k = shift % n
+    if k == 0:
+        return
+    var lo = 0
+    var hi = k - 1
+    while lo < hi:
+        var tmp = points[lo]
+        points[lo] = points[hi]
+        points[hi] = tmp
+        lo += 1
+        hi -= 1
+    lo = k
+    hi = n - 1
+    while lo < hi:
+        var tmp = points[lo]
+        points[lo] = points[hi]
+        points[hi] = tmp
+        lo += 1
+        hi -= 1
+    lo = 0
+    hi = n - 1
+    while lo < hi:
+        var tmp = points[lo]
+        points[lo] = points[hi]
+        points[hi] = tmp
+        lo += 1
+        hi -= 1
+
+
+def _align_paths_into(
+    src: Path,
+    dst: Path,
+    mut seg_dists: List[Float32],
+    mut spare: List[List[V2]],
+    mut out: List[AlignedSubpath],
+):
+    """Writes pairwise-resampled subpaths into reusable scratch rings."""
+    recycle_aligned(out, spare)
+    var count = max(len(src.subpaths), len(dst.subpaths))
+    for i in range(count):
+        var has_a = i < len(src.subpaths)
+        var has_b = i < len(dst.subpaths)
+        if has_a and has_b:
+            var sa = src.subpaths[i].copy()
+            var sb = dst.subpaths[i].copy()
+            if len(sa.points) == 0 and len(sb.points) == 0:
+                continue
+            var closed = sa.closed or sb.closed
+            var min_pts = 3 if closed else 2
+            var n = max(len(sa.points), len(sb.points))
+            if n < min_pts:
+                n = min_pts
+            n = min(n, MAX_MORPH_SAMPLES)
+            var ra = _resample_or_centroid_into(sa, sb, n, seg_dists, spare)
+            var rb = _resample_or_centroid_into(sb, sa, n, seg_dists, spare)
+            if closed:
+                var shift = best_cyclic_shift(ra, rb)
+                _rotate_left(rb, shift)
+            out.append(AlignedSubpath(ra^, rb^, closed))
+        elif has_a and len(src.subpaths[i].points) > 0:
+            out.append(_lone_into(src.subpaths[i].copy(), False, seg_dists, spare))
+        elif has_b and len(dst.subpaths[i].points) > 0:
+            out.append(_lone_into(dst.subpaths[i].copy(), True, seg_dists, spare))
+
+
 def _blend_aligned(aligned: List[AlignedSubpath], t_in: Float32) -> Path:
     var t = t_in
     if t < -0.5:
@@ -435,6 +597,36 @@ def _blend_aligned(aligned: List[AlignedSubpath], t_in: Float32) -> Path:
     return out^
 
 
+def _blend_aligned_into(
+    aligned: List[AlignedSubpath], t_in: Float32, mut spare: List[List[V2]], mut out: Path
+):
+    """Blends aligned subpaths into `out`, reusing any recycled result buffers."""
+    recycle_path(out, spare)
+    var t = min(max(t_in, -0.5), 1.5)
+    for sub in aligned:
+        var n = min(len(sub.from_pts), len(sub.to_pts))
+        var pts = take_points(spare, n)
+        for k in range(n):
+            pts.append(lerp(sub.from_pts[k], sub.to_pts[k], t))
+        var result = Subpath()
+        result.points = pts^
+        result.closed = sub.closed
+        out.subpaths.append(result^)
+
+
+def _copy_path_into(src: Path, mut spare: List[List[V2]], mut out: Path):
+    """Copies a path into `out` using recycled point buffers when available."""
+    recycle_path(out, spare)
+    for source in src.subpaths:
+        var points = take_points(spare, len(source.points))
+        for p in source.points:
+            points.append(p)
+        var sub = Subpath()
+        sub.points = points^
+        sub.closed = source.closed
+        out.subpaths.append(sub^)
+
+
 def morph_paths(src: Path, dst: Path, t: Float32) -> Path:
     """Morph between two flattened paths by arc-length resampling and shortest-shift alignment.
 
@@ -444,7 +636,18 @@ def morph_paths(src: Path, dst: Path, t: Float32) -> Path:
         return src.copy()
     if t == 1.0:
         return dst.copy()
-    return _blend_aligned(align_paths(src, dst), t)
+    var scratch_state = MorphScratchGuard()
+    _align_paths_into(
+        src,
+        dst,
+        scratch_state.scratch.seg_dists,
+        scratch_state.scratch.spare,
+        scratch_state.scratch.aligned,
+    )
+    var out = Path()
+    _blend_aligned_into(scratch_state.scratch.aligned, t, scratch_state.scratch.spare, out)
+    recycle_aligned(scratch_state.scratch.aligned, scratch_state.scratch.spare)
+    return out^
 
 
 def _trim_unit(v: Float32, nan: Float32) -> Float32:
@@ -466,7 +669,12 @@ def _rem_euclid1(v: Float32) -> Float32:
 
 
 def _append_length_slice(
-    path: Path, lengths: List[Float32], from_d: Float32, to_d: Float32, mut out: Path
+    path: Path,
+    lengths: List[Float32],
+    mut ring: List[V2],
+    from_d: Float32,
+    to_d: Float32,
+    mut out: Path,
 ):
     if to_d <= from_d + 1e-6:
         return
@@ -481,7 +689,11 @@ def _append_length_slice(
             elif hi > lo + 1e-6:
                 var src = path.subpaths[i].points.copy()
                 if path.subpaths[i].closed and len(src) > 0:
-                    src.append(src[0])
+                    ring.clear()
+                    for pt in src:
+                        ring.append(pt)
+                    ring.append(src[0])
+                    src = ring.copy()
                 var cut = slice_polyline(src, lo - done, hi - done)
                 if len(cut) >= 2:
                     var s = Subpath()
@@ -496,9 +708,22 @@ def trim_path_into(
 ):
     """Writes the trimmed `[start, end]` slice of `path` (shifted by wrapping `offset`) into `out`.
     Caches each subpath length once in `scratch.lengths` and recycles `out`'s buffers into `scratch.spare`."""
-    scratch.lengths.clear()
-    scratch.ring.clear()
-    recycle_path(out, scratch.spare)
+    _trim_path_into_lists(path, start, end, offset, scratch.lengths, scratch.ring, scratch.spare, out)
+
+
+def _trim_path_into_lists(
+    path: Path,
+    start: Float32,
+    end: Float32,
+    offset: Float32,
+    mut lengths: List[Float32],
+    mut ring: List[V2],
+    mut spare: List[List[V2]],
+    mut out: Path,
+):
+    lengths.clear()
+    ring.clear()
+    recycle_path(out, spare)
     var s_in = _trim_unit(start, 0.0)
     var e_in = _trim_unit(end, 1.0)
     var span = e_in - s_in
@@ -513,38 +738,34 @@ def trim_path_into(
     var total: Float32 = 0.0
     for sub in path.subpaths:
         var l = subpath_length(sub.points, sub.closed)
-        scratch.lengths.append(l)
+        lengths.append(l)
         total += l
     if not isfinite(total) or total <= 1e-6:
         return
     var s0 = _rem_euclid1(s_in + off)
     var e0 = s0 + span
     if e0 <= 1.0:
-        _append_length_slice(path, scratch.lengths, s0 * total, e0 * total, out)
+        _append_length_slice(path, lengths, ring, s0 * total, e0 * total, out)
     else:
-        _append_length_slice(path, scratch.lengths, s0 * total, total, out)
-        _append_length_slice(path, scratch.lengths, 0.0, (e0 - 1.0) * total, out)
+        _append_length_slice(path, lengths, ring, s0 * total, total, out)
+        _append_length_slice(path, lengths, ring, 0.0, (e0 - 1.0) * total, out)
 
 
 def trim_path(path: Path, start: Float32, end: Float32, offset: Float32) -> Path:
     """The normalized `[start, end]` slice (0..1) shifted by `offset` (wrapping modulo 1) along the arc length."""
+    var scratch_state = MorphScratchGuard()
     var out = Path()
-    var scratch = TrimScratch()
-    trim_path_into(path, start, end, offset, scratch, out)
+    _trim_path_into_lists(
+        path,
+        start,
+        end,
+        offset,
+        scratch_state.scratch.lengths,
+        scratch_state.scratch.ring,
+        scratch_state.scratch.spare,
+        out,
+    )
     return out^
-
-
-def ellipse_path_into(center: V2, radius: V2, mut spare: List[List[V2]], mut out: Path):
-    """Writes a closed ellipse into `out`, recycling `out`'s buffers into `spare`. Leaves `out`
-    empty for non-finite input or a radius <= 0."""
-    recycle_path(out, spare)
-    out = ellipse_path(center, radius)
-
-
-def rounded_rect_path_into(rect: F4, radii: F4, mut spare: List[List[V2]], mut out: Path):
-    """Writes a closed rounded rectangle into `out`, recycling `out`'s buffers into `spare`."""
-    recycle_path(out, spare)
-    out = rounded_rect_path(rect, radii)
 
 
 struct MorphSegment(Copyable):
@@ -667,16 +888,27 @@ struct MorphPath(Copyable):
         return self.track.duration()
 
     def sample(self, time_secs: Float64) -> Path:
-        """The morphed path at `time_secs`."""
+        """The morphed path at `time_secs`, using this thread's reusable point buffers."""
+        var scratch_state = MorphScratchGuard()
+        var out = Path()
+        self.sample_into(time_secs, scratch_state.scratch.spare, out)
+        return out^
+
+    def sample_into(self, time_secs: Float64, mut spare: List[List[V2]], mut out: Path):
+        """Samples into `out`, taking and returning its point buffers through `spare`."""
+        recycle_path(out, spare)
         var n = len(self.segments)
         if n == 0:
-            return sample_path(self.track, time_secs)
+            var sampled = sample_path(self.track, time_secs)
+            _copy_path_into(sampled, spare, out)
+            return
         var t = norm_time_f64(time_secs)
         var first_t = Float64(self.segments[0].t0)
         var last_t = Float64(self.segments[n - 1].t1)
         if t <= first_t + f32_time_eps(first_t) or t + f32_time_eps(last_t) >= last_t:
-            return sample_path(self.track, t)
-        # Last segment whose start is <= t, so zero-length step pairs jump cleanly.
+            var sampled = sample_path(self.track, t)
+            _copy_path_into(sampled, spare, out)
+            return
         var idx = 0
         var j = 1
         while j < n:
@@ -690,7 +922,9 @@ struct MorphPath(Copyable):
         var t1 = Float64(self.segments[idx].t1)
         var span = t1 - t0
         if span <= TIME_EPS or len(self.segments[idx].aligned) == 0:
-            return sample_path(self.track, t)
+            var sampled = sample_path(self.track, t)
+            _copy_path_into(sampled, spare, out)
+            return
         var u = (t - t0) / span
         if u < 0.0:
             u = 0.0
@@ -699,8 +933,10 @@ struct MorphPath(Copyable):
         var eased = self.segments[idx].easing.eval(u, span)
         if eased == 0.0 or eased == 1.0:
             var endpoint = t0 if eased == 0.0 else t1
-            return sample_path(self.track, endpoint)
-        return _blend_aligned(self.segments[idx].aligned, eased)
+            var sampled = sample_path(self.track, endpoint)
+            _copy_path_into(sampled, spare, out)
+            return
+        _blend_aligned_into(self.segments[idx].aligned, eased, spare, out)
 
     def is_constant(self) -> Bool:
         """True when every pose is identical."""
