@@ -2,19 +2,18 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Column flex clamp regressions: scroll-container min-content sizing, max-height clamps, nested scroll min-heights.
 
-Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 10 of 13. The measured-bubble tests use the
+Step 60.4 (upstream flex_column_clamp.rs, 13 tests). Ported here: 12 of 13. The measured-bubble tests use the
 store's erased `LeafMeasure` (ctx = PARA_IDX), set once per store; `measure_bubble(false)` and `(true)` are the
 `measure_bubble_full` and `measure_bubble_short` defs.
 Not ported (reason: the upstream tests need a per-call leaf measure closure, `measure_tall`
 or a probe-counting or ctx-keyed measure. Mojo 1.3 has no closures, and `solver.measure_leaf_size` reads only a
 fixed measure table (`set_measure_size`), so a measured leaf cannot vary with the available space here):
   - no_extra_remeasure_probe_when_cross_width_matches_or_fits_max_width (probe counting on a measure closure)
-  - remeasured_column_updates_unstretched_aspect_ratio_sibling_width (measure closure, aspect ratio)
   - remeasured_shrinkable_child_keeps_new_content_minimum_height (measure closures, RunMode/deferred min)
 """
 from std.testing import assert_true, TestSuite
 from std.math import ceil
-from rune_layout.geom import ASz, AvailableSpace, Sz, asz_max_content, asz_min_content
+from rune_layout.geom import ASz, AvailableSpace, Opt, Sz, asz_max_content, asz_min_content
 from rune_layout.length import Len
 from rune_layout.types import FlexDirection, AlignItems, AlignItemsKeyword, Overflow, BoxSizing
 from rune_layout.style import LayoutStyle
@@ -516,6 +515,45 @@ def test_auto_height_column_clamps_content_basis_preferred_height_and_margin_flo
         compute_layout(st, parent, avail_of(which, 300.0, 400.0))
         approx(st.box_layout(child).h, 24.0)
         approx(st.box_layout(parent).h, 40.0)
+
+
+def measure_face_sibling(a: MeasureArgs) -> Sz:
+    """Leaf (ctx 1) for the aspect-ratio test: width `known.width` or 400, height 80 when width is known else 20."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    if a.known.width.is_some():
+        return Sz(a.known.width.v, 80.0)
+    return Sz(400.0, 20.0)
+
+
+def test_remeasured_column_updates_unstretched_aspect_ratio_sibling_width() raises:
+    """Upstream remeasured_column_updates_unstretched_aspect_ratio_sibling_width."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var face_s = LayoutStyle.rune_base(FlexDirection.Row)
+    face_s.set_max_width(px(200.0))
+    var face = add_node(st, 2, face_s^, kids(), 1)
+    var sib_s = LayoutStyle.rune_base(FlexDirection.Row)
+    sib_s.set_flex_basis(px(0.0))
+    sib_s.set_flex_grow(1.0)
+    sib_s.set_flex_shrink(1.0)
+    sib_s.set_min_height(px(0.0))
+    sib_s.set_aspect_ratio(Opt.of(0.5))
+    var sib = add_node(st, 3, sib_s^, kids(), 1)
+    var lane_s = LayoutStyle.rune_base(FlexDirection.Column)
+    lane_s.set_size(px(295.0), px(200.0))
+    lane_s.set_align_items(AlignItems.new(AlignItemsKeyword.End))
+    var lane = add_node(st, 1, lane_s^, kids(face, sib))
+    st.finish_flatten()
+    st.set_leaf_measure(LeafMeasure(measure_face_sibling))
+    compute_layout(st, lane, asz_max_content())
+    var fl = st.box_layout(face)
+    var sl = st.box_layout(sib)
+    approx(fl.w, 200.0)
+    approx(fl.h, 80.0)
+    approx(sl.h, 120.0)
+    approx(sl.w, 60.0)
+    approx(sl.x, 235.0)
 
 
 def main() raises:

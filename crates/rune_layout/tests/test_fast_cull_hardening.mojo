@@ -2,18 +2,21 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Fast row/col sizing ignores min/max under content size and keeps inherent size.
 
-Step 60.3 (upstream fast_cull_hardening.rs, 5 tests). Ported: 3 of 5
+Step 60.3 (upstream fast_cull_hardening.rs, 5 tests). Ported: 3 of 5 whole
 (fast_row_and_fast_col_ignore_min_max_under_content_size_and_keep_inherent, for both row and column
 directions; scroll_cull_matches_fast_col_sizing_and_overflow_contribution, all four parts (a) to (d);
 non_finite_and_negative_insets_bail_out_of_cull_fast_row_and_fast_col, all parts).
 The upstream closures (set_main, set_cross, set_min_main, set_max_main, main_len, build_scroll_list's
 row_mut) become plain defs taking the direction flag or a prebuilt row style list. Each leaf and
 container uses a fixed size, so the measure is unused (leaves are added with measure 0).
-Not ported: culled_row_cache_clear_scopes_uniform_grid_overflow (needs the uniform-grid cache, step 60.11),
-scroll_cull_sorts_and_deduplicates_pinned_children (measure closures with per-context values).
+Not ported: culled_row_cache_clear_scopes_uniform_grid_overflow (needs the uniform-grid cache, step 60.11).
+scroll_cull_sorts_and_deduplicates_pinned_children: ported in part (sort, dedup, culled_count, pinned rows laid
+out, constructor edge cases). Open: its second stage, which sets pinned_children directly and expects
+set_scroll_cull_targets to re-normalize them; the port's set_scroll_cull_targets (store/mod.mojo) only assigns.
+Its measure-closure check of materialized rows is replaced by a box-height check on the pinned rows.
 Ported later in step 60.3: non_finite_and_negative_insets_bail_out_of_cull_fast_row_and_fast_col. Its
 fn-pointer case tables become integer case indices dispatched by `_apply_list_case`, `_apply_child_case`
-and `_apply_fast_case`. Ported: 3 of 5.
+and `_apply_fast_case`. Ported whole: 3 of 5; the sort test is ported in part (see above).
 """
 from std.math import inf, isfinite, nan
 from std.memory import bitcast
@@ -606,6 +609,54 @@ def test_non_finite_and_negative_insets_bail_out_of_cull_fast_row_and_fast_col()
     assert_true(_overflow_build(True, 200.0, 0.0, 3.0e38, 3.0e38), "cull must bail out (start, 3e38)")
     assert_true(_overflow_build(False, 200.0, 0.0, 3.0e38, 3.0e38), "cull must bail out (end, 3e38)")
     assert_true(_overflow_build(True, 3.0e38, 2.0e38, 1.0e38, 2.0e38), "cull must bail out (padded)")
+
+
+def _pins_eq(got: List[UInt32], want: List[UInt32]) raises:
+    assert_equal(len(got), len(want))
+    for i in range(len(want)):
+        assert_equal(got[i], want[i])
+
+
+def test_scroll_cull_sorts_and_deduplicates_pinned_children() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var rows = List[SlotId]()
+    for i in range(100):
+        var leaf = add_leaf(st, UInt64(1000 + i), fixed_style(80.0, 10.0))
+        rows.append(add_node(st, UInt64(100 + i), fixed_style(200.0, 20.0), kids(leaf)))
+    var list_id = add_node(st, 1, _cull_base_style(), rows)
+    st.finish_flatten()
+
+    # Unsorted with duplicates and length >= 15 to exercise multi-gap shell sort and dedup.
+    var raw = List[UInt32]()
+    for v in [95, 42, 88, 70, 42, 61, 95, 55, 79, 64, 51, 90, 73, 48, 83, 66, 58, 70]:
+        raw.append(UInt32(v))
+    var expected = List[UInt32]()
+    for v in [42, 48, 51, 55, 58, 61, 64, 66, 70, 73, 79, 83, 88, 90, 95]:
+        expected.append(UInt32(v))
+    var target = ScrollCullTarget(list_id, list_id, 0.0, 0.0, False, raw^)
+    _pins_eq(target.pinned_children, expected)
+
+    var armed = List[ScrollCullTarget]()
+    armed.append(target^)
+    st.set_scroll_cull_targets(armed^)
+    compute_layout(st, list_id, asz_max_content())
+    assert_true(st.scroll_cull_targets[0].has_result, "pinned cull must run")
+    var res = st.scroll_cull_targets[0].result
+    assert_equal(res.culled_count, UInt32(100 - 11 - len(expected)))
+    for i in range(len(expected)):
+        var p = Int(expected[i])
+        approx(st.box_layout(rows[p]).h, 20.0)
+
+    # Edge cases of the constructor normalization: empty, single element, already-sorted with duplicates.
+    _pins_eq(ScrollCullTarget(list_id, list_id, 0.0, 0.0, False, List[UInt32]()).pinned_children, List[UInt32]())
+    var one = List[UInt32]()
+    one.append(UInt32(7))
+    _pins_eq(ScrollCullTarget(list_id, list_id, 0.0, 0.0, False, one^).pinned_children, [UInt32(7)])
+    var dup = List[UInt32]()
+    for v in [12, 12, 34, 34]:
+        dup.append(UInt32(v))
+    _pins_eq(ScrollCullTarget(list_id, list_id, 0.0, 0.0, False, dup^).pinned_children, [UInt32(12), UInt32(34)])
 
 
 def main() raises:

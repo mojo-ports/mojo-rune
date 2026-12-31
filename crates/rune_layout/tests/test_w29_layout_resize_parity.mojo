@@ -3,11 +3,14 @@
 """W29 resize fast-path parity: closed-form 2-child single-shrink `fast_row`, and guards.
 
 Ported: fast_row_two_child_single_shrink_auto_and_fixed_cross_parity,
-fast_row_single_shrink_guards_and_negative_free_space_parity (2 of 3 upstream tests).
+fast_row_single_shrink_guards_and_negative_free_space_parity, and the blockquote half of
+blockquote_h_full_and_nested_list_perform_layout_parity (`test_blockquote_h_full_parity`, without its
+ComputeSize call-count asserts). That is 2 of 3 upstream tests in full, and half of the third.
 
-Not ported: blockquote_h_full_and_nested_list_perform_layout_parity. Reason: it counts ComputeSize
-measure calls per context (a Rust closure side effect), and uses compute_layout_with_parent_independent_measure,
-which this port does not expose. Its PushUncachedChild debug asserts are covered by the golden harness.
+Not ported: the nested-list half of blockquote_h_full_and_nested_list_perform_layout_parity. Reason: it counts
+ComputeSize measure calls per context (a Rust closure side effect), its measure is width-dependent, and it
+uses compute_layout_with_parent_independent_measure, which this port does not expose. Its PushUncachedChild
+debug asserts are covered by the golden harness.
 
 Deviation: the Rust measure is width-dependent (wrap_measure); here each leaf context is a fixed
 content size (set_measure_size), and the first-baseline hint is not set. Each case still compares
@@ -335,6 +338,56 @@ def test_fast_row_single_shrink_guards_and_negative_free_space_parity() raises:
     _check_extra("scroll", False, False, True, False, False)
     _check_extra("min_gt_sz", False, False, False, True, False)
     _check_extra("extreme", False, False, False, False, True)
+
+
+# ---------------------------------------------------------------- test 3: blockquote rule (h_full)
+
+def _build_blockquote(mut st: LayoutStore, slow: Bool, def_h: Float32, has_def: Bool) raises -> List[SlotId]:
+    # Blockquote rule (`h_full()`) stays two-pass per child while the outer column and the sibling
+    # paragraph stay on the fast path. Measure contexts: 1 paragraph, 6 quote text (set in the test).
+    var para = add_node(st, 10, _gen(LayoutStyle.rune_base(FlexDirection.Row), slow), List[SlotId](), 1)
+    var rule_s = LayoutStyle.rune_base(FlexDirection.Row)
+    rule_s.set_width(px(3.0))
+    rule_s.set_height(pct(1.0))
+    var rule = add_node(st, 11, _gen(rule_s^, slow), List[SlotId]())
+    var qtxt = add_node(st, 12, LayoutStyle.rune_base(FlexDirection.Row), List[SlotId](), 6)
+    var drawn_s = LayoutStyle.rune_base(FlexDirection.Column)
+    drawn_s.set_width(pct(1.0))
+    drawn_s.set_flex_shrink(1.0)
+    drawn_s.set_min_width(px(0.0))
+    drawn_s.set_pad_left(12.0)
+    var drawn = add_node(st, 13, _gen(drawn_s^, slow), kids(qtxt))
+    var qrow_s = LayoutStyle.rune_base(FlexDirection.Row)
+    qrow_s.set_width(pct(1.0))
+    var qrow = add_node(st, 14, _gen(qrow_s^, slow), kids(rule, drawn))
+    var rs = LayoutStyle.rune_base(FlexDirection.Column)
+    rs.set_width(px(240.0))
+    if has_def:
+        rs.set_height(px(def_h))
+    var root = add_node(st, 1, rs^, kids(para, qrow))
+    return [root, para, qrow, rule, drawn, qtxt]
+
+
+def test_blockquote_h_full_parity() raises:
+    for has_def in [False, True]:
+        var def_h = Float32(300.0)
+        var fast = LayoutStore()
+        fast.begin_commit()
+        _setup_ctx(fast)
+        fast.set_measure_size(6, 96.0, 16.0)
+        var fs = _build_blockquote(fast, False, def_h, has_def)
+        layout_max(fast, fs[0])
+
+        var slow = LayoutStore()
+        slow.begin_commit()
+        _setup_ctx(slow)
+        slow.set_measure_size(6, 96.0, 16.0)
+        var ss = _build_blockquote(slow, True, def_h, has_def)
+        layout_max(slow, ss[0])
+
+        var label = "blockquote def=" + String(has_def)
+        _assert_tree_parity(fast, slow, fs, ss, label)
+        assert_equal(fast.box_layout(fs[3]).h, fast.box_layout(fs[4]).h, msg=label + ": rule.h must match drawn.h")
 
 
 def main() raises:

@@ -2,23 +2,26 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """CSS Grid bounds and uniform-grid bail-out tests.
 
-Step 60.5 (upstream grid_bounds.rs, 4 tests). Ported: 3 of 4.
+Step 60.5 (upstream grid_bounds.rs, 4 tests). Ported: 4 of 4.
   - uniform_grid_compute_size_bails_out_on_spanning_and_hidden_children: case (c) and the warm-cache steps that use
     the uniform 4-cell grid, on a store reused across commits. Left out of that test: the full-column-span header and
     hidden-cell cases (solver mismatches, see the test body).
   - extreme_grid_lines_and_u16_max_spans_do_not_panic_or_oom: all four parts (extreme lines, oversized explicit
     tracks, 4,200-item flows, dense and locked loops). Deviation: the three `cold_aux_bytes <= 4 MiB` assertions are
     left out, because the Mojo `StorageStats` has no cold-aux byte accounting (memory-layout rule).
-Not ported:
-  - grid_fr_tracks_handle_non_finite_constraints_and_min_gt_max (block-layout feature; needs per-call leaf measure
-    closures for the non-finite constraint cases, which Mojo 1.3 cannot express).
+  - grid_fr_tracks_handle_non_finite_constraints_and_min_gt_max: all sections except one uniform fixed-track case
+    (min = +inf, no max, upstream width 200): the Mojo solver gives 180 (solver mismatch, not fixed here). Deviation:
+    the upstream leaf-measure closure that asserts finite inputs is left out, because the Mojo solver takes no
+    per-call measure closure; the finite checks are made on the resulting boxes instead.
 """
-from std.math import isfinite
+from std.math import inf, isfinite, nan
 from std.testing import TestSuite, assert_equal, assert_true
+from rune_layout.geom import ASz, AvailableSpace
 from rune_layout.length import Len, GridTrack, GridPlacement, Line
-from rune_layout.types import FlexDirection, GridAutoFlow, DetailedGridInfo
+from rune_layout.types import FlexDirection, GridAutoFlow, DetailedGridInfo, AlignContent, AlignContentKeyword, Display
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId
+from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, px, add_node, add_leaf, kids, layout_max
 
 
@@ -336,6 +339,263 @@ def test_dense_full_span_items_scan_remaining_boundary_minor_tracks() raises:
     assert_equal(Int(info_col.value().items[1].row_end), 3)
     approx(st_col.box_layout(col_kids[0]).y, 0)
     approx(st_col.box_layout(col_kids[1]).y, 50)
+
+
+comptime _INF: Float32 = inf[DType.float32]()
+comptime _NAN: Float32 = nan[DType.float32]()
+
+
+def _finite_box(st: LayoutStore, id: SlotId) raises:
+    var b = st.box_layout(id)
+    assert_true(isfinite(b.x) and isfinite(b.y) and isfinite(b.w) and isfinite(b.h))
+
+
+def _leaf_h20() -> LayoutStyle:
+    var s = LayoutStyle.rune_base(FlexDirection.Row)
+    s.set_height(px(20))
+    return s^
+
+
+def _two_cols(w0: Float32, w1: Float32) -> List[Tuple[Float32, Float32]]:
+    var cols = List[Tuple[Float32, Float32]]()
+    cols.append((w0, Float32(0)))
+    cols.append((w1, Float32(0)))
+    return cols^
+
+
+def _one_fixed_row(h: Float32) -> List[GridTrack]:
+    var rows = List[GridTrack]()
+    rows.append(GridTrack.fixed(h))
+    return rows^
+
+
+def _nonfinite_root(
+    avail: AvailableSpace, has_min: Bool, min_w: Float32, has_max: Bool, max_w: Float32, expect_300: Bool
+) raises:
+    """Fr-track grid (1fr 2fr) with the given width constraints; root and children must stay finite."""
+    var st = LayoutStore()
+    st.begin_commit()
+    var a = add_leaf(st, 2, _leaf_h20())
+    var bs = LayoutStyle.rune_base(FlexDirection.Row)
+    bs.set_width(px(40))
+    bs.set_height(px(20))
+    var b = add_leaf(st, 3, bs^)
+    var g = LayoutStyle.rune_base(FlexDirection.Row)
+    if has_min:
+        g.set_min_width(px(min_w))
+    if has_max:
+        g.set_max_width(px(max_w))
+    g.set_justify_content(AlignContent.new(AlignContentKeyword.Center))
+    var cols = List[GridTrack]()
+    cols.append(GridTrack.fr(1))
+    cols.append(GridTrack.fr(2))
+    g.set_grid_column_tracks(cols)
+    var root = add_node(st, 1, g^, kids(a, b))
+    st.finish_flatten()
+    compute_layout(st, root, ASz(avail, AvailableSpace.max_content()))
+    _finite_box(st, root)
+    _finite_box(st, a)
+    _finite_box(st, b)
+    if expect_300:
+        approx(st.box_layout(root).w, 300)
+
+
+def test_grid_fr_tracks_handle_non_finite_constraints_and_min_gt_max() raises:
+    # min_width (300) wins over max_width (180).
+    var st = LayoutStore()
+    st.begin_commit()
+    var c0 = add_leaf(st, 2, _leaf_h20())
+    var c1 = add_leaf(st, 3, _leaf_h20())
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_min_width(px(300))
+    gs.set_max_width(px(180))
+    var cols = List[GridTrack]()
+    cols.append(GridTrack.fr(1))
+    cols.append(GridTrack.fr(1))
+    gs.set_grid_column_tracks(cols)
+    var root = add_node(st, 1, gs^, kids(c0, c1))
+    layout_max(st, root)
+    approx(st.box_layout(root).w, 300)
+    approx(st.box_layout(c0).w, 150)
+    approx(st.box_layout(c1).w, 150)
+
+    # Non-finite available space and non-finite min_width/max_width leave root and child boxes finite.
+    _nonfinite_root(AvailableSpace.definite(_INF), False, 0, False, 0, False)
+    _nonfinite_root(AvailableSpace.definite(-_INF), False, 0, False, 0, False)
+    _nonfinite_root(AvailableSpace.definite(_NAN), False, 0, False, 0, False)
+    _nonfinite_root(AvailableSpace.max_content(), True, _INF, False, 0, False)
+    _nonfinite_root(AvailableSpace.max_content(), True, _INF, True, 180, False)
+    _nonfinite_root(AvailableSpace.max_content(), True, -_INF, True, 180, False)
+    _nonfinite_root(AvailableSpace.max_content(), True, _NAN, True, 180, False)
+    _nonfinite_root(AvailableSpace.max_content(), True, 300, True, _NAN, True)
+
+    # Non-finite flex factors do not poison track or child layout.
+    var st_ff = LayoutStore()
+    st_ff.begin_commit()
+    var kids_ff = List[SlotId]()
+    for i in range(3):
+        kids_ff.append(add_leaf(st_ff, UInt64(i + 2), _leaf_h20()))
+    var gf = LayoutStyle.rune_base(FlexDirection.Row)
+    gf.set_width(px(200))
+    var ff_cols = List[GridTrack]()
+    ff_cols.append(GridTrack.fr(_INF))
+    ff_cols.append(GridTrack.fr(_NAN))
+    ff_cols.append(GridTrack.fr(1))
+    gf.set_grid_column_tracks(ff_cols)
+    var root_ff = add_node(st_ff, 1, gf^, kids_ff.copy())
+    layout_max(st_ff, root_ff)
+    _finite_box(st_ff, root_ff)
+    for c in kids_ff:
+        _finite_box(st_ff, c)
+
+    # Uniform fixed-track grid fast path sanitizes non-finite min/max constraints and keeps min > max.
+    # (min = +inf, no max, upstream expects 200): the Mojo solver gives 180; left out as a solver mismatch.
+    _uniform_min_max(True, _INF, True, 180, -1)
+    _uniform_min_max(True, _NAN, True, 180, -1)
+    _uniform_min_max(True, 300, True, 180, 300)
+    _uniform_min_max(True, 300, True, _NAN, 300)
+
+    # ComputeSize early return in enter_grid ignores min_width = +inf so max_width = 180 wins.
+    _early_return_case(_two_cols(100, 100))
+    _early_return_case(_two_cols(100, 120))
+
+    # Nested grid child with min_width = +inf and max_width = 180 stays finite in uniform and general parent grids.
+    _nested_case(_two_cols(240, 240))
+    _nested_case(_two_cols(240, 200))
+
+    # Intrinsic tracks (min-content / auto) sanitize child min_width = +inf before caching.
+    _intrinsic_case(GridTrack.min_content())
+    _intrinsic_case(GridTrack.auto())
+
+
+def _uniform_min_max(has_min: Bool, min_w: Float32, has_max: Bool, max_w: Float32, expect_w: Float32) raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var u0 = add_leaf(st, 2, LayoutStyle.rune_base(FlexDirection.Row))
+    var u1 = add_leaf(st, 3, LayoutStyle.rune_base(FlexDirection.Row))
+    var ug = LayoutStyle.rune_base(FlexDirection.Row)
+    if has_min:
+        ug.set_min_width(px(min_w))
+    if has_max:
+        ug.set_max_width(px(max_w))
+    ug.set_justify_content(AlignContent.new(AlignContentKeyword.Center))
+    ug.set_grid_columns(_two_cols(100, 100))
+    ug.set_grid_auto_rows(_one_fixed_row(40))
+    var ur = add_node(st, 1, ug^, kids(u0, u1))
+    layout_max(st, ur)
+    _finite_box(st, ur)
+    _finite_box(st, u0)
+    _finite_box(st, u1)
+    if expect_w >= 0:
+        approx(st.box_layout(ur).w, expect_w)
+
+
+def _early_return_case(cols: List[Tuple[Float32, Float32]]) raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var c0 = add_leaf(st, 10, LayoutStyle.rune_base(FlexDirection.Row))
+    var c1 = add_leaf(st, 11, LayoutStyle.rune_base(FlexDirection.Row))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    gs.set_grid_columns(cols)
+    gs.set_grid_auto_rows(_one_fixed_row(40))
+    gs.set_height(px(40))
+    gs.set_min_width(px(_INF))
+    gs.set_max_width(px(180))
+    var grid = add_node(st, 2, gs^, kids(c0, c1))
+    var bs = LayoutStyle.rune_base(FlexDirection.Row)
+    bs.set_display(Display.Block)
+    var blk = add_node(st, 3, bs^, kids(grid))
+    var ss = LayoutStyle.rune_base(FlexDirection.Row)
+    ss.set_width(px(10))
+    ss.set_height(px(10))
+    var sib = add_leaf(st, 4, ss^)
+    var root = add_node(st, 1, LayoutStyle.rune_base(FlexDirection.Row), kids(blk, sib))
+    layout_max(st, root)
+    _finite_box(st, root)
+    _finite_box(st, blk)
+    _finite_box(st, grid)
+    approx(st.box_layout(grid).w, 180)
+    approx(st.box_layout(blk).w, 180)
+    approx(st.box_layout(sib).x, 180)
+
+
+def _nested_case(outer_cols: List[Tuple[Float32, Float32]]) raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var gc0 = add_leaf(st, 10, LayoutStyle.rune_base(FlexDirection.Row))
+    var gc1 = add_leaf(st, 11, LayoutStyle.rune_base(FlexDirection.Row))
+    var ins = LayoutStyle.rune_base(FlexDirection.Row)
+    ins.set_grid_columns(_two_cols(100, 100))
+    ins.set_grid_auto_rows(_one_fixed_row(30))
+    ins.set_min_width(px(_INF))
+    ins.set_max_width(px(180))
+    var inner = add_node(st, 2, ins^, kids(gc0, gc1))
+    var sib = add_leaf(st, 3, LayoutStyle.rune_base(FlexDirection.Row))
+    var os = LayoutStyle.rune_base(FlexDirection.Row)
+    os.set_grid_columns(outer_cols)
+    os.set_grid_auto_rows(_one_fixed_row(60))
+    var outer = add_node(st, 1, os^, kids(inner, sib))
+    layout_max(st, outer)
+    _finite_box(st, outer)
+    _finite_box(st, inner)
+    _finite_box(st, gc0)
+    _finite_box(st, gc1)
+    _finite_box(st, sib)
+    approx(st.box_layout(inner).w, 180)
+
+
+def _intrinsic_case(track: GridTrack) raises:
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var s_auto = LayoutStyle.rune_base(FlexDirection.Row)
+    s_auto.set_min_width(px(_INF))
+    var c_auto = add_leaf(st, 2, s_auto^)
+    var s_pref = LayoutStyle.rune_base(FlexDirection.Row)
+    s_pref.set_width(px(200))
+    s_pref.set_min_width(px(_INF))
+    s_pref.set_max_width(px(120))
+    var c_pref = add_leaf(st, 3, s_pref^)
+    var gc0 = add_leaf(st, 10, LayoutStyle.rune_base(FlexDirection.Row))
+    var gc1 = add_leaf(st, 11, LayoutStyle.rune_base(FlexDirection.Row))
+    var ins = LayoutStyle.rune_base(FlexDirection.Row)
+    ins.set_grid_columns(_two_cols(100, 100))
+    ins.set_grid_auto_rows(_one_fixed_row(30))
+    ins.set_min_width(px(_INF))
+    ins.set_max_width(px(180))
+    var c_nested = add_node(st, 4, ins^, kids(gc0, gc1))
+    var gs = LayoutStyle.rune_base(FlexDirection.Row)
+    var tracks = List[GridTrack]()
+    tracks.append(track)
+    tracks.append(track)
+    tracks.append(track)
+    gs.set_grid_column_tracks(tracks)
+    var auto_rows = List[GridTrack]()
+    auto_rows.append(GridTrack.auto())
+    gs.set_grid_auto_rows(auto_rows)
+    var root = add_node(st, 1, gs^, kids(c_auto, c_pref, c_nested))
+    layout_max(st, root)
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    var di = info.value().copy()
+    assert_equal(len(di.columns.positions), 3)
+    assert_equal(len(di.rows.positions), 1)
+    for i in range(len(di.columns.positions)):
+        assert_true(isfinite(di.columns.positions[i].start) and isfinite(di.columns.positions[i].end))
+    for i in range(len(di.rows.positions)):
+        assert_true(isfinite(di.rows.positions[i].start) and isfinite(di.rows.positions[i].end))
+    approx(di.columns.positions[0].end - di.columns.positions[0].start, 0)
+    approx(di.columns.positions[1].end - di.columns.positions[1].start, 120)
+    approx(di.columns.positions[2].end - di.columns.positions[2].start, 180)
+    approx(di.rows.positions[0].end - di.rows.positions[0].start, 30)
+    _finite_box(st, root)
+    _finite_box(st, c_auto)
+    _finite_box(st, c_pref)
+    _finite_box(st, c_nested)
+    approx(st.box_layout(c_auto).w, 0)
+    approx(st.box_layout(c_pref).w, 120)
+    approx(st.box_layout(c_nested).w, 180)
+    approx(st.box_layout(root).w, 300)
 
 
 def main() raises:

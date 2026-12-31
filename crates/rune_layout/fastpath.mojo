@@ -659,7 +659,7 @@ def record_fast_child(
     mut overflow_rect: Rc,
 ) -> Sz:
     var size = lo.size
-    store.boxes[cs_idx] = BoxLayout(cx, cy, size.width, size.height, fc.inset_l, fc.inset_t, fc.inset_r, fc.inset_b)
+    store.write_box(cs_idx, BoxLayout(cx, cy, size.width, size.height, fc.inset_l, fc.inset_t, fc.inset_r, fc.inset_b))
     for n in range(len(lo.oof_candidates)):
         var c = lo.oof_candidates[n]
         c.translate(cx, cy)

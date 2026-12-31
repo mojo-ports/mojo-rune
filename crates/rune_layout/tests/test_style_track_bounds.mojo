@@ -11,9 +11,9 @@ Not ported, with reasons:
   `from_style_ref_caps_...`, `zero_min_auto_repeat_...`, `grid_auto_track_setters_...`): the Mojo port has
   no `Style` struct or `from_style`, and no `grid_style()` accessor (read `style.grid` fields instead).
 - `take_box_placement_...`: the Mojo port has no `take_box_placement`.
-- `multi_span_4096_...`: ported only its sparse-span part (`test_multi_span_4096_sparse_spans_...`). The
-  fit-content part needs a width-dependent leaf measure (`MaxContent` gives 4096 * 16, definite gives 0), which
-  needs a closure, so it is left out.
+- `multi_span_4096_...`: ported in two tests, the sparse-span part (`test_multi_span_4096_sparse_spans_...`) and
+  the fit-content part (`test_multi_span_4096_staggered_fit_content_...`), whose width-dependent measure closure
+  is passed as an erased `LeafMeasure` (`rune_port_rt.dyn_fn.DynFn1`) through `LayoutStore.set_leaf_measure`.
 - `grid_measure_sanitizes_...`, `zero_min_auto_repeat_...`: not ported yet (closure-based measure and
   `from_style` inputs respectively).
 - `grid_negative_baseline_...`: needs a per-context baseline measure closure (Mojo 1.3 has no closures).
@@ -26,7 +26,8 @@ from std.testing import assert_equal, assert_true, TestSuite
 from rune_layout.length import GridTrack, GridPlacement, GridPlacementKind, Line, MAX_GRID_TRACKS, evenly_sized_tracks
 from rune_layout.types import FlexDirection, Display
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
+from rune_layout.geom import Sz
+from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure
 from rune_layout.testkit import approx, add_node, add_leaf, layout_max, kids, px
 
 
@@ -147,6 +148,56 @@ def test_multi_span_4096_sparse_spans_skip_empty_intermediate_spans() raises:
     approx(pos[MAX_GRID_TRACKS - 1].end - pos[MAX_GRID_TRACKS - 1].start, 1.0)
     approx(st.box_layout(root).w, 4106.0)
     approx(st.box_layout(c1).w, 4106.0)
+
+
+def test_multi_span_4096_staggered_fit_content_distribution() raises:
+    # 511 halving `fit-content` tracks + 1 `auto` track require 10 clamping passes (> old cap 8).
+    comptime BITS = 9
+    var total_tracks = 1 << BITS
+    var total_width = Float32(total_tracks) * 16.0
+    var tracks = List[GridTrack]()
+    var expected = List[Float32]()
+    var cum = Float32(0.0)
+    var share = Float32(16.0)
+    for p in range(BITS):
+        var group = 1 << (BITS - 1 - p)
+        var cap = cum + 1.0
+        for _ in range(group):
+            tracks.append(GridTrack.fit_content_px(cap))
+            expected.append(cap)
+        cum += share
+        share -= 1.0
+    tracks.append(GridTrack.auto())
+    expected.append(cum + share)
+
+    var st = LayoutStore()
+    st.set_retain_grid_info(True)
+    st.begin_commit()
+    var sp = LayoutStyle.rune_base(FlexDirection.Row)
+    sp.set_grid_place(0, total_tracks, 0, 1)
+    var spanner = add_leaf(st, 2, sp^, measure=1)
+    var gfc = LayoutStyle.rune_base(FlexDirection.Row)
+    gfc.set_grid_column_tracks(tracks)
+    var rows = List[Tuple[Float32, Float32]]()
+    rows.append((Float32(20.0), Float32(0.0)))
+    gfc.set_grid_rows(rows)
+    var root = add_node(st, 1, gfc^, kids(spanner))
+
+    def measure(a: MeasureArgs) {var total_width} -> Sz:
+        if a.ctx == 1:
+            return Sz(total_width if a.avail.width.is_max_content() else Float32(0.0), 20.0)
+        return Sz(0.0, 0.0)
+
+    st.set_leaf_measure(LeafMeasure(measure))
+    layout_max(st, root)
+    var info = st.detailed_grid_info(root)
+    assert_true(Bool(info))
+    var pos = info.value().columns.positions.copy()
+    assert_equal(len(pos), total_tracks)
+    for i in range(total_tracks):
+        var got = pos[i].end - pos[i].start
+        assert_true(abs(got - expected[i]) <= 1e-2, String("col ", i, ": expected ", expected[i], ", got ", got))
+    approx(st.box_layout(root).w, total_width)
 
 
 def main() raises:

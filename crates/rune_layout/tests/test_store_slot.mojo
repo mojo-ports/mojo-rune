@@ -5,7 +5,8 @@
 Status of step 60.9 (upstream slot.rs inline tests, 2 total): 9 subset tests here pass (checked 9 of 9).
 0 of 2 upstream tests pass whole. Not ported, with reasons:
 - `default_style_flags_and_bit_budget` (part): needs `LayoutStyle::compute_style_flags`, not in
-  style.mojo (outside this part's Owns).
+  style.mojo (outside this part's Owns). solver.mojo `compute_style_cache_flags` covers only the
+  width, height and cache-ignore bits, not STYLE_SIMPLE_BOX, so the simple-box asserts cannot be ported.
 - `style_flags_stay_synced_across_mutations_aborts_and_compaction`: needs LayoutStore
   begin_commit, sync_node, begin_children, push_child, set_style_and_mark_ancestors,
   restore_style_after_subtree, begin_partial_commit, abort_full_commit, abort_partial_commit

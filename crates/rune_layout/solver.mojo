@@ -112,7 +112,7 @@ from rune_layout.types import (
     DetailedGridItemsInfo,
 )
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId, NO_SLOT, ScrollCullResult
+from rune_layout.store import LayoutStore, SlotId, NO_SLOT, ScrollCullResult, MeasureArgs, LeafCall
 from rune_layout.aspect import resolve_container_size_and_ratio, resolve_flex_child_sizing, round_len
 from rune_layout.grid import (
     GridTrackState,
@@ -220,7 +220,7 @@ def mk_input(
 
 
 def clear_box(mut store: LayoutStore, idx: Int):
-    store.boxes[idx] = BoxLayout.zero()
+    store.clear_box_layout(idx)
     store.cache.clear(idx)
 
 
@@ -245,7 +245,7 @@ def set_box_layout(
     padding: Rc,
     border: Rc,
 ):
-    store.boxes[idx] = BoxLayout(
+    store.write_box(idx, BoxLayout(
         x,
         y,
         size.width,
@@ -254,7 +254,7 @@ def set_box_layout(
         _inset_side(padding.top, border.top),
         _inset_side(padding.right, border.right),
         _inset_side(padding.bottom, border.bottom),
-    )
+    ))
 
 
 def _inset_side(padding: Float32, border: Float32) -> Float32:
@@ -268,6 +268,8 @@ def _inset_side(padding: Float32, border: Float32) -> Float32:
 def measure_leaf_size(store: LayoutStore, slot: SlotId, known: OSz, avail: ASz) -> Sz:
     """Default leaf measure: a fixed content size registered with `set_measure_size` (zero otherwise)."""
     var i = slot.idx()
+    if store.has_ctx[i] and store.leaf_measure:
+        return store.leaf_measure.value()(MeasureArgs(store.ctx[i], known, avail))
     if store.has_ctx[i]:
         var c = Int(store.ctx[i])
         if c < len(store.measure_tab):
@@ -926,11 +928,23 @@ def compute_child_layout_ex(
         cache_put(store, idx, input, hid)
         return hid^
     if store.child_len[idx] == 0:
-        var fo = LayoutOutput.from_outer_size(Sz(0.0, 0.0))
-        if try_leaf_fast(store, slot, input, fo):
-            out = fo^
+        var call = LeafCall(store.has_ctx[idx], UInt64(store.node_idx[idx]), input.run_mode, input.axis)
+        if store.leaf_observer:
+            _ = store.leaf_observer.value()(call)
+        var custom: Optional[LayoutOutput] = None
+        if store.leaf_layout:
+            custom = store.leaf_layout.value()(call)
+        if custom:
+            out = custom.take()
+            # Upstream `eval_leaf`: `out.baselines.first = out.baselines.first.filter(|b| !b.is_nan())`.
+            if out.first_baseline.s and out.first_baseline.v != out.first_baseline.v:
+                out.first_baseline = Opt.none()
         else:
-            out = compute_leaf(store, slot, input)
+            var fo = LayoutOutput.from_outer_size(Sz(0.0, 0.0))
+            if try_leaf_fast(store, slot, input, fo):
+                out = fo^
+            else:
+                out = compute_leaf(store, slot, input)
     else:
         match disp:
             case Display.Flex:
@@ -1552,7 +1566,7 @@ def compute_block(mut store: LayoutStore, slot: SlotId, input0: LayoutInput) -> 
             var target_extra_x = final_free_x * 0.5 if rec.center else final_free_x
             var dx = target_extra_x - rec.applied_extra_x
             if dx != 0.0 and is_finite(dx):
-                store.boxes[rec.slot_idx].x = fz(store.boxes[rec.slot_idx].x + dx)
+                store.set_box_x(rec.slot_idx, fz(store.boxes[rec.slot_idx].x + dx))
                 for q in range(rec.oof_start, rec.oof_end):
                     var cq = oof_cands[q]
                     cq.sx.area = Line[Float32](fz(cq.sx.area.start + dx), fz(cq.sx.area.end + dx))

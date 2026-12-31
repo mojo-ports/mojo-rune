@@ -3,14 +3,23 @@
 """`LayoutStore`: phase-aligned SoA arenas indexed by `SlotId(UInt32)` plus the commit lifecycle.
 
 Ported subset: keyed slot reuse, free list, per-commit mount marking, children arena with
-compaction, dirty tracking, query API. Not ported: parking / exiting / partial commits, the
-compact cache, cull caches and prev-box restore (see the crate README in the port report).
+compaction, dirty tracking, query API, box-written bits with the pre-commit `prev_boxes` log,
+retired-slot snapshots and `restore_prev_boxes` (prev.rs), `clear_slot_cache`, the upstream
+`mark_dirty_and_ancestors` / `set_style_and_mark_ancestors` signatures with an ancestor list, and
+erased leaf closures passed down to the solver (`LeafMeasure`, `LeafObserver`, `LeafLayout`).
+Not ported: parking / exiting / partial commits and their undo journals, full-commit abort,
+slot compaction with remap, the standalone `CompactCache` / `CacheOverflowPool`, the
+`CulledColumnCache`, and trim (see the crate README in the port report).
 """
-from rune_layout.geom import Opt, Rc, Sz
+from std.memory import bitcast
+from rune_layout.geom import Opt, Rc, Sz, OSz, ASz
+from rune_port_rt.dyn_fn import DynFn1
 from rune_layout.style import LayoutStyle
-from rune_layout.types import BoxLayout, DetailedGridInfo, Display
+from rune_layout.types import BoxLayout, DetailedGridInfo, Display, RunMode, RequestedAxis, LayoutOutput
 from rune_layout.cache import LayoutCache
 from rune_layout.store.uniform import UniformDirtyEvent, UniformGridCache, invalidate_uniform_grid_ancestor
+from rune_layout.store.slot import box_bit_eq
+from rune_layout.store.prev import PrevBox, PrevBoxIndex, lookup_prev
 
 comptime NO_SLOT: UInt32 = 0xFFFFFFFF
 comptime STATE_FREE: UInt8 = 0
@@ -113,6 +122,58 @@ struct ScrollCullTarget(Copyable):
         self.result = ScrollCullResult(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0)
 
 
+@fieldwise_init
+struct MeasureArgs(Copyable, ImplicitlyCopyable):
+    """Arguments of an erased leaf measure: the leaf's measure context plus upstream's `(known, avail)`."""
+
+    var ctx: UInt64
+    var known: OSz
+    var avail: ASz
+
+
+comptime LeafMeasure = DynFn1[MeasureArgs, Sz]
+"""Erased leaf measure closure (upstream's `compute_leaf_layout(.., |known, avail| ..)` with `ctx` captured)."""
+
+
+@fieldwise_init
+struct LeafCall(Copyable, ImplicitlyCopyable):
+    """One call of upstream's outer `compute_layout(.., |inp, ctx, style| ..)` closure on a cache miss of a leaf."""
+
+    var has_ctx: Bool
+    var ctx: UInt64  # upstream's `ctx`: the slot's node index (valid only when `has_ctx`)
+    var run_mode: RunMode
+    var axis: RequestedAxis
+
+
+comptime LeafObserver = DynFn1[LeafCall, Bool]
+"""Erased observer of leaf closure calls (return value unused). Lets tests count probes per context."""
+
+comptime LeafLayout = DynFn1[LeafCall, Optional[LayoutOutput]]
+"""Erased leaf closure that may return the whole `LayoutOutput` (upstream's outer closure returning
+its own output instead of `compute_leaf_layout`); `None` falls back to the built-in leaf layout."""
+
+
+struct PrevBoxesCursor[o: Origin[mut=False]]:
+    """Borrowed reader over the store's pre-commit `prev_boxes` log (upstream `prev::PrevBoxesCursor`)."""
+
+    var store: Pointer[LayoutStore, Self.o]
+    var boxes_clean: Bool
+
+    def __init__(out self, store: Pointer[LayoutStore, Self.o]):
+        self.store = store
+        self.boxes_clean = store[].boxes_clean
+
+    def prev_box_layout(mut self, slot: SlotId) -> BoxLayout:
+        """Same answer as `LayoutStore.prev_box_layout`."""
+        if not self.boxes_clean or not self.store[].is_box_written(slot):
+            return self.store[].try_box_layout(slot)
+        return self.prev_box_layout_written(slot)
+
+    def prev_box_layout_written(mut self, slot: SlotId) -> BoxLayout:
+        """Lookup when the caller already checked `boxes_clean_since_apply()` and `is_box_written(slot)`."""
+        return lookup_prev(self.store[].prev_boxes, self.store[].prev_box_index, slot.id)
+
+
 struct LayoutStore(Movable):
     # --- SoA arenas, all indexed by SlotId
     var styles: List[LayoutStyle]
@@ -149,6 +210,15 @@ struct LayoutStore(Movable):
     var grid_infos: Dict[UInt64, DetailedGridInfo]  # key = slot id
     var retain_grid_info: Bool
     var uniform_grids: Dict[UInt64, UniformGridCache]  # key = slot id
+    var leaf_measure: Optional[LeafMeasure]  # erased measure for leaves with a context; None = fixed table
+    var leaf_observer: Optional[LeafObserver]  # sees every leaf closure call (upstream's outer closure)
+    var leaf_layout: Optional[LeafLayout]  # may replace the built-in leaf layout for one call
+    # --- box-written tracking (upstream store/prev.rs)
+    var box_written_slots: List[UInt64]
+    var boxes_clean: Bool  # upstream `boxes_clean_since_apply`
+    var prev_boxes: List[PrevBox]
+    var prev_box_index: PrevBoxIndex
+    var retired_boxes: List[Tuple[UInt64, BoxLayout]]
 
     def __init__(out self):
         self.styles = List[LayoutStyle]()
@@ -183,6 +253,142 @@ struct LayoutStore(Movable):
         self.grid_infos = Dict[UInt64, DetailedGridInfo]()
         self.retain_grid_info = False
         self.uniform_grids = Dict[UInt64, UniformGridCache]()
+        self.leaf_measure = None
+        self.leaf_observer = None
+        self.leaf_layout = None
+        self.box_written_slots = List[UInt64]()
+        self.boxes_clean = False
+        self.prev_boxes = List[PrevBox]()
+        self.prev_box_index = PrevBoxIndex()
+        self.retired_boxes = List[Tuple[UInt64, BoxLayout]]()
+
+    def set_leaf_observer(mut self, var f: LeafObserver):
+        """Installs an observer called once per leaf closure call (cache misses only, as upstream)."""
+        self.leaf_observer = Optional[LeafObserver](f^)
+
+    def clear_leaf_observer(mut self):
+        self.leaf_observer = None
+
+    def set_leaf_layout(mut self, var f: LeafLayout):
+        """Installs a leaf closure that may return the whole output; caches are kept (as for the observer)."""
+        self.leaf_layout = Optional[LeafLayout](f^)
+
+    def clear_leaf_layout(mut self):
+        self.leaf_layout = None
+
+    # ------------------------------------------------- box-written tracking (prev.rs)
+    def mark_new_box_written(mut self, idx: Int):
+        """Marks a freshly pushed slot written without logging a previous box (prev.rs line 180)."""
+        if not self.boxes_clean:
+            return
+        var word = idx >> 6
+        while len(self.box_written_slots) <= word:
+            self.box_written_slots.append(0)
+        self.box_written_slots[word] |= UInt64(1) << UInt64(idx & 63)
+
+    def mark_box_written(mut self, idx: Int):
+        """Marks `idx` written since the last `clear_box_written`, logging its prior box on the first write."""
+        if not self.boxes_clean:
+            return
+        var word = idx >> 6
+        while len(self.box_written_slots) <= word:
+            self.box_written_slots.append(0)
+        var bit = UInt64(1) << UInt64(idx & 63)
+        if (self.box_written_slots[word] & bit) == 0:
+            self.box_written_slots[word] |= bit
+            if idx < len(self.boxes):
+                self.prev_box_index.record(UInt32(idx), len(self.prev_boxes))
+                self.prev_boxes.append(PrevBox(UInt32(idx), self.boxes[idx]))
+
+    def write_box(mut self, idx: Int, next: BoxLayout):
+        """`set_box_layout_precomputed` (cull.rs line 224): writes and logs only a bit-different box."""
+        if not box_bit_eq(self.boxes[idx], next):
+            self.mark_box_written(idx)
+            self.boxes[idx] = next
+
+    def clear_box_layout(mut self, idx: Int):
+        """`clear_box_layout` (query.rs line 130), without the uniform-grid eviction."""
+        if not box_bit_eq(self.boxes[idx], BoxLayout.zero()):
+            self.mark_box_written(idx)
+            self.boxes[idx] = BoxLayout.zero()
+
+    def set_box_x(mut self, idx: Int, next_x: Float32):
+        """`set_box_x` (query.rs line 146)."""
+        if bitcast[DType.uint32](self.boxes[idx].x) != bitcast[DType.uint32](next_x):
+            self.mark_box_written(idx)
+            self.boxes[idx].x = next_x
+
+    def record_retired_slot(mut self, key: UInt64, slot_id: UInt32):
+        """Snapshots a retiring slot's pre-commit box keyed by `key` (prev.rs line 225)."""
+        if not self.boxes_clean:
+            return
+        var prev = self.prev_box_layout(SlotId(slot_id))
+        self.mark_box_written(Int(slot_id))
+        if key != 0:
+            self.retired_boxes.append((key, prev))
+
+    def clear_box_written(mut self):
+        for i in range(len(self.box_written_slots)):
+            self.box_written_slots[i] = 0
+        self.boxes_clean = True
+        self.prev_boxes.clear()
+        self.retired_boxes.clear()
+
+    def restore_prev_boxes(mut self):
+        """Restores every slot overwritten since `clear_box_written` to its saved box (prev.rs line 252)."""
+        for i in range(len(self.prev_boxes)):
+            var e = self.prev_boxes[i]
+            if Int(e.slot) < len(self.boxes):
+                self.boxes[Int(e.slot)] = e.box
+        self.clear_box_written()
+
+    def boxes_clean_since_apply(self) -> Bool:
+        return self.boxes_clean
+
+    def has_any_box_written(self) -> Bool:
+        for w in self.box_written_slots:
+            if w != 0:
+                return True
+        return False
+
+    def is_box_written(self, slot: SlotId) -> Bool:
+        if not self.boxes_clean:
+            return True
+        var idx = slot.idx()
+        var word = idx >> 6
+        if word >= len(self.box_written_slots):
+            return False
+        return (self.box_written_slots[word] & (UInt64(1) << UInt64(idx & 63))) != 0
+
+    def box_written_words(self) -> List[UInt64]:
+        """Copy of upstream `box_written_slots()` (the bitset words)."""
+        return self.box_written_slots.copy()
+
+    def try_box_layout(self, id: SlotId) -> BoxLayout:
+        if id.idx() < len(self.boxes):
+            return self.boxes[id.idx()]
+        return BoxLayout.zero()
+
+    def prev_box_layout(self, slot: SlotId) -> BoxLayout:
+        """The box `slot` had before its first write since `clear_box_written`, else its current box."""
+        if not self.boxes_clean or not self.is_box_written(slot):
+            return self.try_box_layout(slot)
+        return lookup_prev(self.prev_boxes, self.prev_box_index, slot.id)
+
+    def prev_boxes_cursor(self) -> PrevBoxesCursor[origin_of(self)]:
+        return PrevBoxesCursor(Pointer(to=self))
+
+    def has_retired_boxes(self) -> Bool:
+        return len(self.retired_boxes) > 0
+
+    def retired_box(self, key: UInt64) -> Optional[BoxLayout]:
+        """First snapshot recorded for `key` (upstream sorts stably and dedups, keeping the first)."""
+        if key == 0:
+            return None
+        for i in range(len(self.retired_boxes)):
+            if self.retired_boxes[i][0] == key:
+                return self.retired_boxes[i][1]
+        return None
 
     def clear_all_caches(mut self):
         for i in range(len(self.styles)):
@@ -193,6 +399,12 @@ struct LayoutStore(Movable):
         for i in range(len(self.height_mono)):
             self.height_mono[i] = 0
         self.scroll_cull_targets = targets^
+
+    def clear_scroll_cull_targets(mut self):
+        """Disarms culling (query.rs line 537); the auto-height memo is dropped as in `set_scroll_cull_targets`."""
+        for i in range(len(self.height_mono)):
+            self.height_mono[i] = 0
+        self.scroll_cull_targets.clear()
 
     def is_scroll_cull_node(self, slot: Int) -> Bool:
         for i in range(len(self.scroll_cull_targets)):
@@ -208,6 +420,15 @@ struct LayoutStore(Movable):
         while len(self.measure_tab) <= c:
             self.measure_tab.append(Sz(Float32.max, Float32.max))
         self.measure_tab[c] = Sz(w, h)
+
+    def set_leaf_measure(mut self, var f: LeafMeasure):
+        """Installs an erased measure called for every leaf registered with a measure context."""
+        self.leaf_measure = Optional[LeafMeasure](f^)
+        self.clear_all_caches()
+
+    def clear_leaf_measure(mut self):
+        self.leaf_measure = None
+        self.clear_all_caches()
 
     def set_measure_size(mut self, ctx: UInt64, w: Float32, h: Float32):
         """Registers the fixed content size returned by the default leaf measure for context `ctx`."""
@@ -259,6 +480,11 @@ struct LayoutStore(Movable):
         self.free_slots.clear()
         self.in_commit = False
         self.live = 0
+        self.box_written_slots.clear()
+        self.boxes_clean = False
+        self.prev_boxes.clear()
+        self.prev_box_index.release()
+        self.retired_boxes.clear()
 
     def stats(self) -> StorageStats:
         return StorageStats(
@@ -269,6 +495,8 @@ struct LayoutStore(Movable):
         var id: UInt32
         if len(self.free_slots) > 0:
             id = self.free_slots.pop()
+            self.mark_box_written(Int(id))
+            self.boxes[Int(id)] = BoxLayout.zero()
         else:
             id = UInt32(len(self.styles))
             self.styles.append(LayoutStyle())
@@ -286,6 +514,7 @@ struct LayoutStore(Movable):
             self.dirty.append(True)
             self.cache.push_slot()
             self.cache_flags.append(255)
+            self.mark_new_box_written(Int(id))
         self.key_map[key] = id
         self.keys[Int(id)] = key
         self.live += 1
@@ -293,6 +522,7 @@ struct LayoutStore(Movable):
 
     def _retire_slot(mut self, id: UInt32):
         var i = Int(id)
+        self.record_retired_slot(self.keys[i], id)
         var _ = self.key_map.pop(self.keys[i], 0)
         self.dead_children += Int(self.child_len[i])
         self.child_len[i] = 0
@@ -516,7 +746,10 @@ struct LayoutStore(Movable):
         for k in keys:
             if except_key and except_key.value() == k:
                 continue
-            var ug = self.uniform_grids[k].copy()
+            var r = self.uniform_grids.get(k)
+            if not r:
+                continue
+            var ug = r.value().copy()
             ug.dirty.step(UniformDirtyEvent.overflow())
             self.uniform_grids[k] = ug^
 
@@ -539,6 +772,44 @@ struct LayoutStore(Movable):
         if len(self.grid_infos) > 0 and self.styles[i].display() != Display.Grid:
             var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
         self.cache.invalidate_for_style_restore(i)
+
+    def set_style_and_mark_ancestors(mut self, id: SlotId, var style: LayoutStyle, ancestors: List[SlotId]):
+        """Upstream signature: replaces the style and clears the caches of `id` and the listed `ancestors`."""
+        self.styles[id.idx()] = style^
+        self.cache_flags[id.idx()] = 255
+        if len(self.grid_infos) > 0 and self.styles[id.idx()].display() != Display.Grid:
+            var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
+        self.mark_dirty_and_ancestors(id, ancestors)
+
+    def mark_dirty_and_ancestors(mut self, id: SlotId, ancestors: List[SlotId]):
+        """Upstream signature (query.rs line 414): clears `id` and each listed ancestor, stopping at the
+        first ancestor that was already empty when no uniform grid is tracked."""
+        self.dirty[id.idx()] = True
+        self.cache.clear(id.idx())
+        var tracking = len(self.uniform_grids) > 0
+        if tracking:
+            try:
+                self.invalidate_uniform_grid_ancestor_slot(id.id, False)
+            except:
+                pass
+        for a in ancestors:
+            var ai = a.idx()
+            var was_empty = self.cache.is_empty(ai)
+            self.dirty[ai] = True
+            self.cache.clear(ai)
+            if tracking:
+                try:
+                    self.invalidate_uniform_grid_ancestor_slot(a.id, False)
+                except:
+                    pass
+            elif was_empty:
+                break
+
+    def clear_slot_cache(mut self, id: SlotId):
+        """Drops `id`'s cached layout and steps every uniform grid to `Overflow` (query.rs line 447)."""
+        if id.idx() < len(self.cache.nodes):
+            self.cache.clear(id.idx())
+        self.overflow_uniform_grids(None)
 
     def mark_dirty_and_ancestors(mut self, id: SlotId):
         var cur = id.id
