@@ -10,6 +10,7 @@ from std.memory import ArcPointer, Pointer, bitcast
 from std.math import isfinite
 
 from rune_text.layout.cache.fast import KeyMap
+from rune_text.layout.cache.prob_ring import ProbRing, PROB_MAX_AGE_COMMITS
 from rune_text.layout.cache.pool import (
     len_slots,
     new_broken_paragraph_pool,
@@ -88,6 +89,7 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
     var prepared: UInt32
     var single_line_adv: Float32
     var tracker_token: UInt
+    var pinned: Bool
 
     def __init__(
         out self, value: Self.T, used: UInt32, cost: UInt32, shape: UInt64
@@ -99,6 +101,7 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
         self.prepared = 0
         self.single_line_adv = _nan32()
         self.tracker_token = 0
+        self.pinned = False
 
     def with_min_cost(self, min_cost: UInt64) -> Self:
         var out = self.copy()
@@ -113,6 +116,14 @@ struct Entry[T: ImplicitlyCopyable & Deinitable](Copyable, ImplicitlyCopyable):
         var out = self.copy()
         out.tracker_token = token
         return out^
+
+    def with_pinned(self, pinned: Bool) -> Self:
+        var out = self.copy()
+        out.pinned = pinned
+        return out^
+
+    def is_pinned(self) -> Bool:
+        return self.pinned
 
     def with_tracked_whole(self) -> Self:
         var out = self.copy()
@@ -216,6 +227,8 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
     var has_probationary_: Bool
     var tracker: LayoutTrackerHandle
     var recycle: Optional[BrokenParagraphPool]
+    var prob_ring: Optional[ProbRing]
+    var prob_ring_overflow_: Bool
 
     def __init__(out self):
         self.map = KeyMap[Entry[Self.T]]()
@@ -227,6 +240,8 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
         self.has_probationary_ = False
         self.tracker = LayoutTrackerHandle.shared()
         self.recycle = None
+        self.prob_ring = None
+        self.prob_ring_overflow_ = False
 
     def len(self) -> Int:
         return len(self.map)
@@ -317,6 +332,59 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
     def get(self, key: UInt64) -> Optional[Entry[Self.T]]:
         return self.map.get(key)
 
+    def keys(self) -> List[UInt64]:
+        var out = List[UInt64]()
+        for key in self.map:
+            out.append(key)
+        return out^
+
+    def replace_entry(mut self, key: UInt64, entry: Entry[Self.T]) raises:
+        if key not in self.map:
+            return
+        self.map[key] = entry
+        self._rescan_probationary()
+        if not entry.is_promoted():
+            self._push_prob_ring(key, entry.used)
+
+    def prob_ring_overflow(self) -> Bool:
+        return self.prob_ring_overflow_
+
+    def prob_ring_len(self) -> Int:
+        if self.prob_ring:
+            return self.prob_ring.value().len()
+        return 0
+
+    def take_expired_prob_ring(
+        mut self, generation: UInt32
+    ) -> List[Tuple[UInt64, UInt32]]:
+        if self.prob_ring_overflow_ or not self.prob_ring:
+            return List[Tuple[UInt64, UInt32]]()
+        return self.prob_ring.value().take_expired(generation)
+
+    def mark_prob_ring_overflow(mut self):
+        self.prob_ring = None
+        self.prob_ring_overflow_ = True
+
+    def rebuild_prob_ring(mut self, generation: UInt32) raises:
+        var ring = ProbRing()
+        var has_expired = False
+        for key in self.map:
+            var entry = self.map[key]
+            if entry.is_promoted():
+                continue
+            if (
+                _generation_delta(generation, entry.used)
+                > PROB_MAX_AGE_COMMITS
+                or not ring.push(key, entry.used)
+            ):
+                has_expired = True
+                break
+        if has_expired:
+            self.mark_prob_ring_overflow()
+        else:
+            self.prob_ring = Optional[ProbRing](ring^)
+            self.prob_ring_overflow_ = False
+
     def insert(mut self, key: UInt64, entry: Entry[Self.T]) raises:
         var replacing = key in self.map
         var rescan_prob = False
@@ -368,15 +436,19 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
             self.prob_bytes_ = 0
         if self.prob_bytes_ == 0:
             self.has_probationary_ = False
+        if not entry.is_promoted():
+            self._push_prob_ring(key, entry.used)
         if rescan_prob:
             self._rescan_probationary()
 
-    def remove(mut self, key: UInt64) raises -> Optional[Entry[Self.T]]:
+    def remove(
+        mut self, key: UInt64, externally_pinned: Bool = True
+    ) raises -> Optional[Entry[Self.T]]:
         if key not in self.map:
             return None
         var entry = self.map.pop(key)
         if entry.tracker_token != 0:
-            self.tracker.release_ptr(entry.tracker_token, True)
+            self.tracker.release_ptr(entry.tracker_token, externally_pinned)
         self.bytes -= min(self.bytes, UInt64(entry.cost))
         if entry.used == self.used_gen:
             self.used_gen_bytes -= min(self.used_gen_bytes, UInt64(entry.cost))
@@ -386,6 +458,9 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
             self.prob_bytes_ = 0
         elif entry.used == self.oldest_prob_gen and not entry.is_promoted():
             self._rescan_probationary()
+        if len(self.map) == 0:
+            self.prob_ring = None
+            self.prob_ring_overflow_ = False
         return Optional[Entry[Self.T]](entry)
 
     def note_used_touch(
@@ -461,6 +536,14 @@ struct Cache[T: ImplicitlyCopyable & Deinitable](Movable):
                 if diff != 0 and diff < UInt32(0x80000000):
                     self.oldest_prob_gen = entry.used
             self.prob_bytes_ += UInt64(entry.cost)
+
+    def _push_prob_ring(mut self, key: UInt64, used: UInt32):
+        if self.prob_ring_overflow_:
+            return
+        if not self.prob_ring:
+            self.prob_ring = Optional[ProbRing](ProbRing())
+        if not self.prob_ring.value().push(key, used):
+            self.mark_prob_ring_overflow()
 
     def used_gen_bytes_at(self, generation: UInt32) -> UInt64:
         return self.used_gen_bytes if self.used_gen == generation else 0
