@@ -7,7 +7,7 @@ The sweeps replay scratch Rust printers (verbatim copies of `SlotExposure`, of t
 their count and FNV-1a 64 hash against the printer's output. Equal hashes mean identical text.
 
 Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_1.mojo):
-- closure-based (`impl FnMut` arguments): IndexedMinHeap, HeadArena, Slots::retain,
+- closure-based (`impl FnMut` arguments): HeadArena, Slots::retain,
   Slots::move_slot/insert/remove, dispatch_gpu_upload, svg_rgba_with_size*, rasterize_in_browser.
 - Arc/Weak-based: AnimTrack, PendingData::StreamFrame, SvgRasterOptions, DefaultSvgFonts,
   GpuUploadPayload, GpuPinSet.
@@ -17,11 +17,14 @@ Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_
 Upstream tests: none are listed for 72.1 in the plan, so no upstream test is ported here.
 """
 
+from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
+from rune_port_rt.`fn` import Fn2
 from rune_image.blocks import BlockFormat, astc_format, bc7_format
 from rune_image.lib import ImageError
 from rune_image.shared_types_72_1 import (
     DecodeFailure,
+    IndexedMinHeap,
     LruKey,
     NO_HEAP,
     SlotExposure,
@@ -246,6 +249,77 @@ def test_touch_upgrades_offscreen() raises:
     assert_true(e == SlotExposure.offscreen_touched())
     assert_true(e.touch(True))
     assert_true(e == SlotExposure.visible_touched())
+
+
+def record_pos(pos_of: ArcPointer[List[UInt32]], slot: UInt32, pos: UInt32):
+    """Rust `set_pos` closure: stores the heap position of `slot` (`NO_HEAP` on removal)."""
+    pos_of[][Int(slot)] = pos
+
+
+def new_pos_table() -> ArcPointer[List[UInt32]]:
+    var t = List[UInt32]()
+    for _ in range(8):
+        t.append(NO_HEAP)
+    return ArcPointer[List[UInt32]](t^)
+
+
+def check_positions(heap: IndexedMinHeap, pos_of: ArcPointer[List[UInt32]]) raises:
+    """Every live entry's recorded position equals its index in the heap array."""
+    for i in range(len(heap.entries)):
+        assert_equal(pos_of[][Int(heap.entries[i].slot)], UInt32(i))
+
+
+def test_indexed_min_heap_order_and_positions() raises:
+    var pos_of = new_pos_table()
+    var heap = IndexedMinHeap()
+    var keys = List[UInt64]()
+    for k in [5, 1, 7, 3, 6, 2]:
+        keys.append(UInt64(k))
+    for i in range(len(keys)):
+        var f = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](
+            pos_of, record_pos
+        )
+        heap.push(LruKey(keys[i], 0, UInt64(i)), UInt32(i), f)
+    check_positions(heap, pos_of)
+    assert_equal(heap.peek_slot().value(), UInt32(1))
+
+    # update slot 2 (key 7) to the smallest key: it must become the new minimum.
+    var upd = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+    heap.update_key(pos_of[][2], LruKey(0, 0, 2), upd)
+    check_positions(heap, pos_of)
+    assert_equal(heap.peek_slot().value(), UInt32(2))
+
+    # pop returns keys in ascending order and clears the popped slots' positions.
+    var last = UInt64(0)
+    var popped = 0
+    while True:
+        var pf = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+        var got = heap.pop(pf)
+        if not got:
+            break
+        var e = got.value()
+        assert_true(last <= e.key.last_touch)
+        last = e.key.last_touch
+        assert_equal(pos_of[][Int(e.slot)], NO_HEAP)
+        popped += 1
+    assert_equal(popped, 6)
+
+
+def test_indexed_min_heap_remove() raises:
+    var pos_of = new_pos_table()
+    var heap = IndexedMinHeap()
+    for i in range(4):
+        var f = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+        heap.push(LruKey(UInt64(10 - i), 0, 0), UInt32(i), f)
+    var rm = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+    heap.remove(pos_of[][1], rm)
+    assert_equal(len(heap.entries), 3)
+    assert_equal(pos_of[][1], NO_HEAP)
+    check_positions(heap, pos_of)
+    # removing NO_HEAP is a no-op
+    var noop = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+    heap.remove(NO_HEAP, noop)
+    assert_equal(len(heap.entries), 3)
 
 
 def main() raises:

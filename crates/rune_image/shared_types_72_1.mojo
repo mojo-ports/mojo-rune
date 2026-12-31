@@ -20,6 +20,8 @@ Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no
 
 from std.hash import Hashable, Hasher
 
+from rune_port_rt.`fn` import Fn2
+
 from rune_image.blocks import BlockFormat, BlockKind, block_dimensions, level_byte_len
 from rune_image.lib import ImageError
 
@@ -223,10 +225,130 @@ struct DecodeFailure(Copyable, Movable):
         return DecodeFailure(error^, False)
 
 
+@fieldwise_init
+struct _HeapEntry(Copyable, ImplicitlyCopyable):
+    """One `(LruKey, slot)` pair of `IndexedMinHeap`."""
+
+    var key: LruKey
+    var slot: UInt32
+
+
+struct IndexedMinHeap(Movable):
+    """Contiguous binary min-heap of `(LruKey, slot)` with back-indices kept in sync.
+
+    Rust `set_pos: impl FnMut(u32, u32)` is `set_pos: Fn2[UInt32, UInt32, NoneType, E]` (called as
+    `set_pos(slot, pos)`); the closure is passed down, never stored. The Rust `to_u32` overflow
+    check is not repeated (the heap is never built near `u32::MAX` entries).
+    """
+
+    var entries: List[_HeapEntry]
+
+    def __init__(out self):
+        self.entries = List[_HeapEntry]()
+
+    def peek_slot(self) -> Optional[UInt32]:
+        if len(self.entries) == 0:
+            return None
+        return self.entries[0].slot
+
+    def push[E: Copyable & Deinitable](
+        mut self, key: LruKey, slot: UInt32, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ):
+        var pos = len(self.entries)
+        self.entries.append(_HeapEntry(key, slot))
+        self._sift_up(pos, set_pos)
+
+    def pop[E: Copyable & Deinitable](
+        mut self, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ) -> Optional[_HeapEntry]:
+        if len(self.entries) == 0:
+            return None
+        return self._remove_at(0, set_pos)
+
+    def remove[E: Copyable & Deinitable](
+        mut self, pos: UInt32, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ):
+        if pos == NO_HEAP or Int(pos) >= len(self.entries):
+            return
+        _ = self._remove_at(Int(pos), set_pos)
+
+    def update_key[E: Copyable & Deinitable](
+        mut self, pos: UInt32, new_key: LruKey, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ):
+        if pos == NO_HEAP or Int(pos) >= len(self.entries):
+            return
+        var idx = Int(pos)
+        var old_key = self.entries[idx].key
+        if new_key == old_key:
+            return
+        self.entries[idx].key = new_key
+        if new_key.lt(old_key):
+            self._sift_up(idx, set_pos)
+        else:
+            self._sift_down(idx, set_pos)
+
+    def clear(mut self):
+        self.entries.clear()
+
+    def _remove_at[E: Copyable & Deinitable](
+        mut self, idx: Int, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ) -> _HeapEntry:
+        # Rust `swap_remove`: the last entry fills the hole.
+        var removed = self.entries[idx]
+        var last = self.entries.pop()
+        if idx < len(self.entries):
+            self.entries[idx] = last
+        set_pos(removed.slot, NO_HEAP)
+        if idx < len(self.entries):
+            if self.entries[idx].key.lt(removed.key):
+                self._sift_up(idx, set_pos)
+            else:
+                self._sift_down(idx, set_pos)
+        return removed
+
+    def _sift_up[E: Copyable & Deinitable](
+        mut self, start: Int, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ):
+        var pos = start
+        var entry = self.entries[pos]
+        while pos > 0:
+            var parent = (pos - 1) // 2
+            var moved = self.entries[parent]
+            if not entry.key.lt(moved.key):
+                break
+            self.entries[pos] = moved
+            set_pos(moved.slot, UInt32(pos))
+            pos = parent
+        self.entries[pos] = entry
+        set_pos(entry.slot, UInt32(pos))
+
+    def _sift_down[E: Copyable & Deinitable](
+        mut self, start: Int, set_pos: Fn2[UInt32, UInt32, NoneType, E]
+    ):
+        var pos = start
+        var n = len(self.entries)
+        var entry = self.entries[pos]
+        while True:
+            var left = 2 * pos + 1
+            if left >= n:
+                break
+            var right = left + 1
+            var smallest = left
+            if right < n and self.entries[right].key.lt(self.entries[left].key):
+                smallest = right
+            var moved = self.entries[smallest]
+            if not moved.key.lt(entry.key):
+                break
+            self.entries[pos] = moved
+            set_pos(moved.slot, UInt32(pos))
+            pos = smallest
+        self.entries[pos] = entry
+        set_pos(entry.slot, UInt32(pos))
+
+
 # Markers: items of 72.1 still to port (each needs a closure, a trait object, Arc or a
 # type from a later part):
-# - closure-based: IndexedMinHeap (push/pop/update_key take `set_pos: impl FnMut`),
-#   HeadArena (its callers pass closures), Slots::retain (`keep: impl FnMut`),
+# - closure-based: HeadArena (its callers pass closures), Slots::retain (`keep: impl FnMut`),
 #   Slots::move_slot/insert/remove (take the page slice plus callbacks),
 #   dispatch_gpu_upload, svg_rgba_with_size* (closure preflight), rasterize_in_browser.
 # - Arc/Weak-based: AnimTrack (Weak<StreamMotion>), PendingData::StreamFrame (Arc<[Mip]>),
