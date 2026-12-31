@@ -31,7 +31,7 @@ from rune_text.engine.spans import (
 from rune_text.engine.family_stack import FamilyStack
 from rune_text.engine.shaper.mod import AsciiFontHint
 from rune_text.engine.shaper.span_metrics import finalize_span_metrics
-from rune_text_fonts.collection import FontCollection
+from rune_text_fonts.collection import FamilyId, FontCollection
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import (
     AlignmentBaseline,
@@ -41,7 +41,7 @@ from rune_text_types.engine_types import (
     InlineBox,
     VerticalAlign,
 )
-from rune_text_types.tt_locale import Synthesis
+from rune_text_types.tt_locale import FontStyle, FontWeight, Synthesis
 from rune_unicode.script import Script as UnicodeScript
 
 
@@ -526,6 +526,48 @@ def test_finalize_span_metrics_uses_fallback_and_preserves_style_flags() raises:
     assert_equal(len(builder.style_span_ids), 2)
     assert_equal(builder.style_span_ids[0], UInt32(3))
     assert_equal(builder.style_span_ids[1], UInt32(7))
+
+
+def test_family_stack_eq_and_same_font_query_as_parity() raises:
+    var ids = List[FamilyId]()
+    for i in range(1, 10):
+        ids.append(FamilyId(UInt32(i)))
+    var inline_ids = List[FamilyId]()
+    inline_ids.append(ids[0])
+    inline_ids.append(ids[1])
+    var inline = FamilyStack.from_slice(inline_ids)
+    var heap = FamilyStack.from_slice(ids)
+    heap.set_explicit_len(4)
+    var shared = heap.into_shared()
+    var same_shared = shared.copy()
+    var different_explicit = shared.copy()
+    different_explicit.set_explicit_len(2)
+    var different_items = shared.copy()
+    different_items.items[8] = FamilyId(99)
+    var empty = FamilyStack()
+    var empty_copy = empty.copy()
+    assert_true(shared.equals(same_shared))
+    assert_true(heap.equals(shared))
+    assert_true(not shared.equals(different_explicit))
+    assert_true(not shared.equals(different_items))
+    assert_true(inline.equals(inline.copy()))
+    assert_true(empty.equals(empty_copy))
+
+    var base = SpanInput.plain(shared.copy(), 14.0)
+    var same_query = base.copy()
+    same_query.span_id = 42
+    same_query.font_size = 18.0
+    same_query.letter_spacing = 0.25
+    assert_true(base.same_font_query_as(same_query))
+    var diff_weight = base.copy()
+    diff_weight.weight = FontWeight.new(600.0)
+    assert_true(not base.same_font_query_as(diff_weight))
+    var diff_style = base.copy()
+    diff_style.font_style = FontStyle.Italic()
+    assert_true(not base.same_font_query_as(diff_style))
+    var diff_families = base.copy()
+    diff_families.families.set_explicit_len(2)
+    assert_true(not base.same_font_query_as(diff_families))
 
 
 def test_ascii_font_hint_compares_face_identity() raises:
