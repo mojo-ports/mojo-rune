@@ -1,0 +1,12 @@
+[package]
+name = "clipboard_macos_uti_golden"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rune-core = { path = "../../../../../upstream/src/crates/rune-core" }
+rune-image = { path = "../../../../../upstream/src/crates/rune-image" }
+rune-objc = { path = "../../../../../upstream/src/crates/rune-objc", features = ["app-kit", "foundation"] }
+rune-transfer = { path = "../../../../../upstream/src/crates/rune-transfer" }
+
+[workspace]
