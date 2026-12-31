@@ -4,13 +4,16 @@
 
 Deviations from upstream:
 - Mojo 1.3 has no way to add trait conformance to builtin scalars, so the scalar impls are the
-  free functions `zeroize_scalar_*`. Only user structs implement `Zeroize`.
-- `List` does not expose spare capacity, so `zeroize_bytes` zeroes the `len` bytes and then clears
-  the list; the spare-capacity scrub of upstream `Vec` is not reproduced.
+  free functions `zeroize_scalar[dt]` (any integer or float width) and `zeroize_scalar_*`. Only user
+  structs implement `Zeroize`. Fixed arrays (`InlineArray`) are not importable in Mojo 1.3, so they
+  have no impl; `String` has no capacity API, so its spare bytes are not scrubbed.
+- Upstream `Vec` scrubs spare capacity with volatile stores; here `zeroize_bytes` memsets the whole
+  allocated capacity (`List.capacity()` and `unsafe_ptr()`) with `memset_s`, then clears the list.
 - `Zeroizing` calls `zeroize` on its inner value in `__deinit__`; `Debug` redaction is `__repr__`.
 """
 
-from rune_core.wipe import wipe_bytes
+from std.ffi import external_call
+from std.sys import size_of
 
 
 trait Zeroize(Movable, Deinitable):
@@ -21,8 +24,12 @@ trait Zeroize(Movable, Deinitable):
 
 
 def zeroize_bytes(mut buf: List[UInt8]):
-    """Zeroes every byte, then clears the list (upstream `Vec<u8>` zeroize without spare scrub)."""
-    wipe_bytes(buf)
+    """Zeroes the length and spare capacity of `buf`, then clears it (upstream `Vec<u8>` zeroize)."""
+    var cap = buf.capacity()
+    if cap > 0:
+        _ = external_call["memset_s", Int32, Int, Int, Int32, Int](
+            Int(buf.unsafe_ptr()), cap, Int32(0), cap
+        )
     buf.clear()
 
 
@@ -32,6 +39,24 @@ def zeroize_range(mut buf: List[UInt8], start: Int, end: Int):
     var hi = min(len(buf), end)
     for i in range(lo, hi):
         buf[i] = 0
+
+
+def zeroize_list[T: Zeroize](mut buf: List[T]):
+    """Zeroizes each element, scrubs the spare capacity past `len` (upstream `Vec<Z>` zeroize),
+    then clears the list. Spare bytes are memset from `size_of[T]()` with `memset_s`."""
+    for i in range(len(buf)):
+        buf[i].zeroize()
+    var size = size_of[T]()
+    var spare = (buf.capacity() - len(buf)) * size
+    if spare > 0:
+        var start = Int(buf.unsafe_ptr()) + len(buf) * size
+        _ = external_call["memset_s", Int32, Int, Int, Int32, Int](start, spare, Int32(0), spare)
+    buf.clear()
+
+
+def zeroize_scalar[dt: DType](mut v: Scalar[dt]):
+    """Zeroes an integer or float scalar of any width (upstream `impl Zeroize for u8..isize`)."""
+    v = 0
 
 
 def zeroize_scalar_int(mut v: Int):

@@ -433,6 +433,11 @@ struct KeyEvent(Copyable):
                 if h == PRIMARY:
                     return Optional[Int](99)  # 'c'
                 return Optional[Int]()
+            case Key.Delete():
+                # Shift+Delete cuts off macOS; no other modifier may be held.
+                if not platform.mac() and held(self.mods, platform) == SHIFT:
+                    return Optional[Int](120)  # 'x'
+                return Optional[Int]()
             case _:
                 return Optional[Int]()
 

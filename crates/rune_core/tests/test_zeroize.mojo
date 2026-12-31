@@ -1,14 +1,36 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/zeroize.rs (inline tests)
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Ports the four inline tests of zeroize.rs, with these gaps (marked in each test):
-# - spare-capacity checks (upstream reads Vec/String spare bytes): not portable, List hides spare.
-# - drop/clone counters (upstream Rc<Cell>): no shared counters in Mojo 1.3 without closures.
-# - Option<T>, char, and generic array/Vec impls: no trait conformance for builtins (see zeroize.mojo).
+# - spare-capacity checks cover List[UInt8] and generic List[T] (via zeroize_list); String has no
+#   capacity API in Mojo 1.3, so its spare check is not ported.
+# - drop counters use ArcPointer[Int]; Clone and clone_from are not ported (Mojo has no Clone trait).
+# - Option<T>, char, and fixed arrays: no trait conformance for builtins, InlineArray not importable.
+from std.memory import ArcPointer
 from std.testing import assert_true, assert_equal, assert_false, TestSuite
 from rune_core.zeroize import (
-    Zeroize, Zeroizing, zeroize_bytes, zeroize_range, zeroize_scalar_int,
-    zeroize_scalar_u8, zeroize_scalar_bool,
+    Zeroize, Zeroizing, zeroize_bytes, zeroize_list, zeroize_range, zeroize_scalar,
+    zeroize_scalar_int, zeroize_scalar_u8, zeroize_scalar_bool,
 )
+
+
+struct Rec(Zeroize):
+    var a: UInt64
+
+    def __init__(out self, a: UInt64):
+        self.a = a
+
+    def zeroize(mut self):
+        zeroize_scalar(self.a)
+
+
+struct Spy(Zeroize):
+    var hits: ArcPointer[Int]
+
+    def __init__(out self, hits: ArcPointer[Int]):
+        self.hits = hits
+
+    def zeroize(mut self):
+        self.hits[] = self.hits[] + 1
 
 
 struct SecretBytes(Zeroize):
@@ -50,20 +72,47 @@ def test_slices_arrays_and_scalars() raises:
     var c = True
     zeroize_scalar_bool(c)
     assert_false(c)
-    # Not ported: upstream fixed arrays [u8; 32] and [u64; 8] and signed ints i8..i128, char,
-    # Option<T> (no trait conformance for builtins in Mojo 1.3; see zeroize.mojo).
+    # Signed and wider integer widths through the generic dtype scalar.
+    var i8v: Int8 = -1
+    zeroize_scalar(i8v)
+    assert_equal(i8v, 0)
+    var i32v: Int32 = -3
+    zeroize_scalar(i32v)
+    assert_equal(i32v, 0)
+    var u64v: UInt64 = 0xFFFF_FFFF_FFFF_FFFF
+    zeroize_scalar(u64v)
+    assert_equal(u64v, 0)
+    # Not ported: upstream fixed arrays [u8; 32] and [u64; 8], char, and Option<T>
+    # (no trait conformance for builtins in Mojo 1.3; see zeroize.mojo).
 
 
 def test_heap_buffers_and_spare_capacity() raises:
-    # Ported: the zeroed-length and clear behaviour of heap buffers.
+    # Upstream check_spare: after zeroize the list is empty and every allocated byte is zero.
     var v = _bytes_of(41, 0x5A)
+    var cap = v.capacity()
+    assert_true(cap >= 41)
     zeroize_bytes(v)
     assert_equal(len(v), 0)
+    assert_equal(v.capacity(), cap)
+    var p = v.unsafe_ptr()
+    for i in range(cap):
+        assert_equal(p[unsafe_offset=i], 0)
     var empty = List[UInt8]()
     zeroize_bytes(empty)
     assert_equal(len(empty), 0)
-    # Not ported: upstream check_spare reads the spare capacity bytes after zeroize. List does
-    # not expose spare capacity, so the zero-spare assertions cannot be made here.
+    # Generic Vec<Z>: items are zeroized, then the spare capacity of 8-byte elements is scrubbed.
+    var recs = List[Rec]()
+    for i in range(9):
+        recs.append(Rec(UInt64(i + 1) * 0x0101_0101_0101_0101))
+    var rcap = recs.capacity()
+    assert_true(rcap >= 9)
+    zeroize_list(recs)
+    assert_equal(len(recs), 0)
+    assert_equal(recs.capacity(), rcap)
+    var rp = recs.unsafe_ptr()
+    for i in range(rcap):
+        assert_equal(rp[unsafe_offset=i].a, 0)
+    # Not ported: upstream String spare check (no String capacity API in Mojo 1.3).
 
 
 def test_zeroizing_wrapper() raises:
@@ -71,7 +120,19 @@ def test_zeroizing_wrapper() raises:
     var wrapped = Zeroizing(SecretBytes(_bytes_of(4, 0x77)))
     wrapped.zeroize()
     assert_equal(len(wrapped.inner.data), 0)
-    # Not ported: upstream counts Spy zeroize calls on drop (needs shared Rc<Cell> counters).
+    # Drop counter: the guard's destructor calls zeroize once more (upstream Spy count 1 then 2).
+    var hits = ArcPointer[Int](0)
+    _spy_guard(hits)
+    assert_equal(hits[], 2)
+
+
+def _spy_guard(hits: ArcPointer[Int]) raises:
+    # Mojo destroys a value after its last use, so the count is read while `spy_val` is still used;
+    # the destructor's zeroize then runs after this read.
+    var spy_val = Zeroizing(Spy(hits))
+    spy_val.zeroize()
+    var seen = spy_val.inner.hits[]
+    assert_equal(seen, 1)
 
 
 def test_zeroizing_debug_redacts_and_clone_from_zeroizes() raises:
@@ -80,8 +141,8 @@ def test_zeroizing_debug_redacts_and_clone_from_zeroizes() raises:
     var dbg = secret.__repr__()
     assert_equal(dbg, "Zeroizing { .. }")
     assert_false("A" in dbg)
-    # Not ported: Clone and clone_from (Mojo structs are not Clone here) and the Probe check
-    # that clone_from zeroizes the destination before copying (needs shared counters).
+    # Not ported: Clone and clone_from (Mojo has no Clone trait here), so the Probe check that
+    # clone_from zeroizes the destination before copying and the Vec/String clone_from cases.
 
 
 def main() raises:

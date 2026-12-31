@@ -182,6 +182,34 @@ def test_edit_command_recognizes_insert_off_macos_only() raises:
         assert_equal(Bool(a), Bool(b))
 
 
+def test_edit_command_recognizes_delete_off_macos_only() raises:
+    var ps = platforms()
+    var NONE = -1  # sentinel: expect None
+    var x = 120
+    var evs = List[KeyEvent]()
+    var wants = List[List[Int]]()
+    evs.append(KeyEvent(Key.Delete(), m(shift=True))); wants.append([NONE, x, x])
+    evs.append(KeyEvent(Key.Delete(), m())); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(shift=True, ctrl=True, cmd=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(shift=True, ctrl=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(shift=True, cmd=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(shift=True, alt=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(shift=True, logo=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(ctrl=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(alt=True))); wants.append([NONE, NONE, NONE])
+    evs.append(KeyEvent(Key.Delete(), m(logo=True))); wants.append([NONE, NONE, NONE])
+    for i in range(len(evs)):
+        for idx in range(3):
+            var got = evs[i].edit_command_on(ps[idx])
+            if wants[i][idx] == NONE:
+                assert_true(not got)
+            else:
+                assert_true(opt_eq(got, wants[i][idx]))
+        var a = evs[i].edit_command()
+        var b = evs[i].edit_command_on(KeyPlatform.current())
+        assert_equal(Bool(a), Bool(b))
+
+
 def test_browser_platform_detection() raises:
     def S(s: String) -> Optional[String]:
         return Optional[String](s)
