@@ -251,7 +251,8 @@ struct LayoutStore(Movable):
     var snap_staged: Int
     var snap_boxes_clean: Bool
     var snap_grid_infos: Dict[UInt64, DetailedGridInfo]
-    var snap_uniform_grids: Dict[UInt64, UniformGridCache]
+    var uniform_undo_keys: List[UInt64]  # uniform-grid entries touched inside the open commit (upstream uniform_grid_undo)
+    var uniform_undo_vals: List[Optional[UniformGridCache]]  # their value before the first touch; None = absent
     var style_undo_idx: List[UInt32]  # styles overwritten inside the open commit (restored on abort)
     var style_undo: List[LayoutStyle]
 
@@ -324,7 +325,8 @@ struct LayoutStore(Movable):
         self.snap_staged = 0
         self.snap_boxes_clean = False
         self.snap_grid_infos = Dict[UInt64, DetailedGridInfo]()
-        self.snap_uniform_grids = Dict[UInt64, UniformGridCache]()
+        self.uniform_undo_keys = List[UInt64]()
+        self.uniform_undo_vals = List[Optional[UniformGridCache]]()
         self.style_undo_idx = List[UInt32]()
         self.style_undo = List[LayoutStyle]()
 
@@ -555,6 +557,7 @@ struct LayoutStore(Movable):
         var r = self.uniform_grids.get(k)
         if not r:
             return
+        self._journal_uniform(k)
         var ug = r.value().copy()
         ug.dirty.step(UniformDirtyEvent.overflow())
         self.uniform_grids[k] = ug^
@@ -667,11 +670,7 @@ struct LayoutStore(Movable):
         self.cache_flags[i] = 255
         if len(self.grid_infos) > 0:
             var _ = self.grid_infos.pop(UInt64(id), DetailedGridInfo())
-        if len(self.uniform_grids) > 0:
-            try:
-                _ = self.uniform_grids.pop(UInt64(id))
-            except:
-                pass
+        self.remove_uniform_grid(UInt64(id))
         self.free_slots.append(id)
 
     # ------------------------------------------------------------- commit
@@ -720,6 +719,10 @@ struct LayoutStore(Movable):
         var r = self.key_map.get(key)
         var slot: SlotId
         var changed = False
+        var is_new = not r
+        var style_chg = False
+        var kids_chg = False
+        var meas_chg = False
         if r:
             slot = SlotId(r.value())
             var i = slot.idx()
@@ -731,10 +734,13 @@ struct LayoutStore(Movable):
             self.node_idx[i] = node_idx
             if not self.styles[i].same_as(style):
                 changed = True
+                style_chg = True
             if self.has_ctx[i] != has_measure or (has_measure and self.ctx[i] != measure):
                 changed = True
+                meas_chg = True
             if force_measure_dirty:
                 changed = True
+                meas_chg = True
             var old_start = Int(self.child_start[i])
             var old_len = Int(self.child_len[i])
             var kids_changed = old_len != child_len
@@ -743,6 +749,7 @@ struct LayoutStore(Movable):
                     if self.curr_children[old_start + k] != self.child_scratch[child_mark + k]:
                         kids_changed = True
                         break
+            kids_chg = kids_changed
             if kids_changed or children_dirty:
                 changed = True
             if kids_changed:
@@ -775,10 +782,62 @@ struct LayoutStore(Movable):
         var cs = Int(self.child_start[i])
         for k in range(Int(self.child_len[i])):
             self.parents[Int(self.curr_children[cs + k])] = slot.id
+        self._reconcile_uniform_parent(
+            UInt32(i), is_new, style_chg, kids_chg, meas_chg, children_dirty, style.display() != Display.Grid
+        )
         self._journal_style(i)
         self.styles[i] = style^
         self.child_scratch.shrink(child_mark)
         return SyncResult(slot, changed)
+
+    def _reconcile_uniform_parent(
+        mut self,
+        slot: UInt32,
+        is_new: Bool,
+        style_chg: Bool,
+        kids_chg: Bool,
+        meas_chg: Bool,
+        children_dirty: Bool,
+        not_grid: Bool,
+    ):
+        """Upstream commit.rs Live reconcile (line 684): a cached uniform grid survives a child change when
+        the container itself is unchanged, and each changed child's ordinal is marked dirty. Children have
+        already been synced, so `dirty[child]` holds this commit's result for them."""
+        if len(self.uniform_grids) == 0:
+            return
+        var key = UInt64(slot)
+        if key not in self.uniform_grids:
+            return
+        var i = Int(slot)
+        if is_new or style_chg or kids_chg or meas_chg or not_grid or self.child_len[i] == 0:
+            self.remove_uniform_grid(key)
+            return
+        var cs = Int(self.child_start[i])
+        var n = Int(self.child_len[i])
+        var dirty_ords = List[UInt32]()
+        var any_oof = False
+        for k in range(n):
+            var c = Int(self.curr_children[cs + k])
+            if self.dirty[c]:
+                dirty_ords.append(UInt32(k))
+                if self.styles[c].position().is_out_of_flow():
+                    any_oof = True
+        if any_oof:
+            self.remove_uniform_grid(key)
+            return
+        if len(dirty_ords) == 0 and not children_dirty:
+            return
+        var got = self.uniform_grids.get(key)
+        if not got:
+            return
+        self._journal_uniform(key)
+        var ug = got.value().copy()
+        if len(dirty_ords) > 0:
+            for o in dirty_ords:
+                ug.dirty.step(UniformDirtyEvent.mark_child(o))
+        else:
+            ug.dirty.step(UniformDirtyEvent.overflow())
+        self.uniform_grids[key] = ug^
 
     def finish_flatten(mut self):
         """Ends the flatten phase (all `sync_node` calls done). Closes the commit snapshot, so an abort
@@ -865,14 +924,37 @@ struct LayoutStore(Movable):
             return r.value().copy()
         return None
 
+    def _journal_uniform(mut self, key: UInt64):
+        """Saves `uniform_grids[key]` (or its absence) before the first in-commit touch, so an abort restores it.
+
+        Upstream `record_uniform_grid_undo` / `record_uniform_grid_existing` (partial.rs line 325). Keys at or
+        above `snap_len` are slots created in the commit; abort drops them, so they are not journaled."""
+        if not self.txn_active or key >= UInt64(self.snap_len):
+            return
+        self.uniform_undo_keys.append(key)
+        var r = self.uniform_grids.get(key)
+        if r:
+            self.uniform_undo_vals.append(Optional[UniformGridCache](r.value().copy()))
+        else:
+            self.uniform_undo_vals.append(Optional[UniformGridCache]())
+
     def insert_uniform_grid(mut self, key: UInt64, var cache: UniformGridCache):
-        """`LayoutStore::insert_uniform_grid` (partial.rs line 364), without the undo record."""
-        # TODO(S9): record uniform_grid_undo
+        """`LayoutStore::insert_uniform_grid` (partial.rs line 364)."""
+        self._journal_uniform(key)
         self.uniform_grids[key] = cache^
+
+    def remove_uniform_grid(mut self, key: UInt64):
+        """`LayoutStore::remove_uniform_grid` (partial.rs line 373)."""
+        if key in self.uniform_grids:
+            self._journal_uniform(key)
+            try:
+                _ = self.uniform_grids.pop(key)
+            except:
+                pass
 
     def invalidate_uniform_grid_ancestor_slot(mut self, slot: UInt32, is_oof: Bool) raises:
         """Drops the entry for an out-of-flow ancestor, or steps an in-flow one to `Overflow` (partial.rs line 377)."""
-        # TODO(S9): record_uniform_grid_existing(slot)
+        self._journal_uniform(UInt64(slot))
         invalidate_uniform_grid_ancestor(self.uniform_grids, slot, is_oof)
 
     def overflow_uniform_grids(mut self, except_key: Optional[UInt64]):
@@ -888,13 +970,19 @@ struct LayoutStore(Movable):
             var r = self.uniform_grids.get(k)
             if not r:
                 continue
+            self._journal_uniform(k)
             var ug = r.value().copy()
             ug.dirty.step(UniformDirtyEvent.overflow())
             self.uniform_grids[k] = ug^
 
     def set_style_and_mark_ancestors(mut self, id: SlotId, var style: LayoutStyle):
+        """Replaces the style of `id`, drops its uniform entry and clears its cache and its ancestors'.
+
+        Upstream `set_style_and_mark_ancestors` (query.rs line 324) with the ancestor chain walked through
+        `parents`, since the store's parent links are the ancestor list."""
         self.styles[id.idx()] = style^
         self.cache_flags[id.idx()] = 255
+        self.remove_uniform_grid(UInt64(id.id))
         self.mark_dirty_and_ancestors(id)
 
     def restore_style_after_subtree(mut self, id: SlotId, var style: LayoutStyle):
@@ -902,27 +990,35 @@ struct LayoutStore(Movable):
 
         Ported subset of `store/query.rs` line 386."""
         # TODO(S16): full-commit undo journal (needs S6/S13)
-        # TODO(S16): uniform-grid removal (needs S8)
         # TODO(S16): invalidate_cull_column_slot (needs S10)
         # TODO(S16): clear_hidden_cleared (needs S15)
         var i = id.idx()
+        self._journal_style(i)
         self.styles[i] = style^
         self.cache_flags[i] = 255
+        self.remove_uniform_grid(UInt64(id.id))
         if len(self.grid_infos) > 0 and self.styles[i].display() != Display.Grid:
             var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
         self.cache.invalidate_for_style_restore(i)
 
     def set_style_and_mark_ancestors(mut self, id: SlotId, var style: LayoutStyle, ancestors: List[SlotId]):
-        """Upstream signature: replaces the style and clears the caches of `id` and the listed `ancestors`."""
+        """Upstream signature (query.rs line 324): replaces the style, drops `id`'s uniform entry and clears the
+        caches of `id` and the listed `ancestors`. An out-of-flow style drops an ancestor's uniform entry."""
+        var is_oof = style.position().is_out_of_flow()
+        self._journal_style(id.idx())
         self.styles[id.idx()] = style^
         self.cache_flags[id.idx()] = 255
+        self.remove_uniform_grid(UInt64(id.id))
         if len(self.grid_infos) > 0 and self.styles[id.idx()].display() != Display.Grid:
             var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
-        self.mark_dirty_and_ancestors(id, ancestors)
+        self._mark_dirty_and_ancestors_list(id, ancestors, is_oof)
 
     def mark_dirty_and_ancestors(mut self, id: SlotId, ancestors: List[SlotId]):
         """Upstream signature (query.rs line 414): clears `id` and each listed ancestor, stopping at the
         first ancestor that was already empty when no uniform grid is tracked."""
+        self._mark_dirty_and_ancestors_list(id, ancestors, False)
+
+    def _mark_dirty_and_ancestors_list(mut self, id: SlotId, ancestors: List[SlotId], is_oof: Bool):
         self.dirty[id.idx()] = True
         self.cache.clear(id.idx())
         var tracking = len(self.uniform_grids) > 0
@@ -938,7 +1034,7 @@ struct LayoutStore(Movable):
             self.cache.clear(ai)
             if tracking:
                 try:
-                    self.invalidate_uniform_grid_ancestor_slot(a.id, False)
+                    self.invalidate_uniform_grid_ancestor_slot(a.id, is_oof)
                 except:
                     pass
             elif was_empty:
@@ -1021,7 +1117,8 @@ struct LayoutStore(Movable):
         self.snap_staged = self.n_staged
         self.snap_boxes_clean = self.boxes_clean
         self.snap_grid_infos = self.grid_infos.copy()
-        self.snap_uniform_grids = self.uniform_grids.copy()
+        self.uniform_undo_keys.clear()
+        self.uniform_undo_vals.clear()
         self.style_undo_idx.clear()
         self.style_undo.clear()
         self.txn_active = True
@@ -1045,7 +1142,8 @@ struct LayoutStore(Movable):
         self.snap_free = List[UInt32]()
         self.snap_key_map = Dict[UInt64, UInt32]()
         self.snap_grid_infos = Dict[UInt64, DetailedGridInfo]()
-        self.snap_uniform_grids = Dict[UInt64, UniformGridCache]()
+        self.uniform_undo_keys.clear()
+        self.uniform_undo_vals.clear()
 
     def _abort_txn(mut self):
         """Restores the snapshot taken by `_begin_txn`: slots appended in the commit are dropped,
@@ -1074,7 +1172,7 @@ struct LayoutStore(Movable):
         self.n_parked = self.snap_parked
         self.n_staged = self.snap_staged
         self.grid_infos = self.snap_grid_infos.copy()
-        self.uniform_grids = self.snap_uniform_grids.copy()
+        self._replay_uniform_undo(n)
         self._truncate_slots(n)
         self.clear_all_caches()
         # boxes: `restore_prev_boxes` puts back every box logged since the last `clear_box_written`
@@ -1085,6 +1183,31 @@ struct LayoutStore(Movable):
         self.in_partial = False
         self.in_commit = False
         self._end_txn()
+
+    def _replay_uniform_undo(mut self, n: Int):
+        """Replays the uniform-grid journal in reverse (so the earliest saved value wins; upstream
+        `replay_uniform_grid_undo`), then drops entries for slots at `n` and above, which the commit created."""
+        for j in range(len(self.uniform_undo_keys) - 1, -1, -1):
+            var k = self.uniform_undo_keys[j]
+            var v = self.uniform_undo_vals[j].copy()
+            if v:
+                self.uniform_grids[k] = v.value().copy()
+            elif k in self.uniform_grids:
+                try:
+                    _ = self.uniform_grids.pop(k)
+                except:
+                    pass
+        self.uniform_undo_keys.clear()
+        self.uniform_undo_vals.clear()
+        var stale = List[UInt64]()
+        for k in self.uniform_grids.keys():
+            if k >= UInt64(n):
+                stale.append(k)
+        for k in stale:
+            try:
+                _ = self.uniform_grids.pop(k)
+            except:
+                pass
 
     def _truncate_slots(mut self, n: Int):
         """Drops every per-slot entry at index `n` and above (their cache blocks are released)."""

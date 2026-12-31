@@ -113,6 +113,14 @@ from rune_layout.types import (
 )
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, NO_SLOT, ScrollCullResult, MeasureArgs, LeafCall
+from rune_layout.store.uniform import (
+    MAX_UNIFORM_GRID_DIRTY,
+    OverflowEdges,
+    UniformDirtyState,
+    UniformGridCache,
+    UniformGridSig,
+    rect_bits,
+)
 from rune_layout.aspect import resolve_container_size_and_ratio, resolve_flex_child_sizing, round_len
 from rune_layout.grid import (
     GridTrackState,
@@ -5800,9 +5808,9 @@ def _grid_child_baseline(first: Opt, height0: Float32, overflow_y: Overflow) -> 
     return f.unwrap_or(height)
 
 
-# ------------------------------------------------------------------ uniform grid (port of grid/uniform.rs, uncached)
-# The upstream `UniformGridCache` / dirty-cell incremental path needs the commit/dirty machinery of the store, which
-# this port does not have; every layout here runs the upstream "Full" pass.
+# ------------------------------------------------------------------ uniform grid (port of grid/uniform.rs)
+# `try_enter_uniform_grid` keeps the `UniformGridCache` of the store and re-lays out only the dirty ordinals of a
+# cached container (the upstream incremental path). The journaled store methods record every cache write.
 def _fixed_length(t: GridTrack) -> Opt:
     if (
         t.min_tag == TrackTag.Fixed
@@ -6005,39 +6013,204 @@ def _is_uniform_align(a: AlignContent) -> Bool:
     )
 
 
+def _uniform_sig(hdr: _UniformHeader, st: LayoutStyle, count: Int) -> UniformGridSig:
+    """The cache signature (upstream `UniformHeader.sig`): every input that shapes the cells and the outer size."""
+    return UniformGridSig(
+        count,
+        UInt32(hdr.cols),
+        UInt32(hdr.rows),
+        bitcast[DType.uint32](hdr.col_w),
+        bitcast[DType.uint32](hdr.row_h),
+        bitcast[DType.uint32](hdr.gap_w),
+        bitcast[DType.uint32](hdr.gap_h),
+        rect_bits(hdr.pad),
+        rect_bits(hdr.border),
+        bitcast[DType.uint32](hdr.outer_w),
+        bitcast[DType.uint32](hdr.outer_h),
+        st.align_items(),
+        st.justify_items(),
+        st.align_content(),
+        st.justify_content(),
+        hdr.flow,
+    )
+
+
+def _uniform_cell(
+    mut store: LayoutStore,
+    ord: Int,
+    child: SlotId,
+    hdr: _UniformHeader,
+    col_origin: Float32,
+    row_origin: Float32,
+    justify_items: AlignItems,
+    align_items: AlignItems,
+    is_scroll: Bool,
+    mut oof: List[OofCandidate],
+) -> Tuple[Rc, Opt]:
+    """Lays out one grid item in its track area and places its box (upstream `step_uniform_grid` cell body).
+
+    Returns the item's scrollable overflow contribution and, for `ord == 0`, the first baseline (else None)."""
+    var col: Int
+    var row: Int
+    if hdr.flow.is_row():
+        col = ord % hdr.cols
+        row = ord // hdr.cols
+    else:
+        col = ord // hdr.rows
+        row = ord % hdr.rows
+    var col_w = hdr.col_w
+    var row_h = hdr.row_h
+    var col_step = hdr.col_w + hdr.gap_w
+    var row_step = hdr.row_h + hdr.gap_h
+    var left = col_origin + Float32(col) * col_step
+    var top = row_origin + Float32(row) * row_step
+    var right = col_origin + Float32(col) * col_step + col_w
+    var bottom = row_origin + Float32(row) * row_step + row_h
+    var area_ctx = OSz(Opt.of(col_w), Opt.of(row_h))
+    var ci = child.idx()
+    var cs = store.styles[ci].copy()
+    var cpad = _rc_fz(resolve_rect_or_zero(cs.padding(), Opt.of(col_w)))
+    var cborder = _rc_fz(resolve_rect_or_zero(cs.border(), Opt.of(col_w)))
+    var pbs = rc_sum_axes(rc_add(cpad, cborder))
+    var pb = Sz(fz(pbs.width), fz(pbs.height))
+    var adj = pb if cs.box_sizing() == BoxSizing.ContentBox else Sz(0.0, 0.0)
+    var inh = osz_finite(osz_add(resolve_size(cs.size(), area_ctx), adj))
+    var min_sz = osz_max(
+        osz_or(osz_finite(osz_add(resolve_size(cs.min_size(), area_ctx), adj)), OSz(Opt.of(pb.width), Opt.of(pb.height))),
+        pb,
+    )
+    var max_sz = osz_finite(osz_add(resolve_size(cs.max_size(), area_ctx), adj))
+    var jso = cs.justify_self()
+    var js = jso.v if jso.s else justify_items
+    var aso = cs.align_self()
+    var as_ = aso.v if aso.s else align_items
+    var ah = js
+    if js.keyword == AlignItemsKeyword.Normal:
+        ah = AlignItems.new(AlignItemsKeyword.Start) if inh.width.s else AlignItems.new(AlignItemsKeyword.Stretch)
+    var av = as_
+    if as_.keyword == AlignItemsKeyword.Normal:
+        av = AlignItems.new(AlignItemsKeyword.Start) if inh.height.s else AlignItems.new(AlignItemsKeyword.Stretch)
+    var m = cs.margin()
+    var ml = _opt_fz(m.left.resolve_to_option(Opt.of(col_w)))
+    var mr = _opt_fz(m.right.resolve_to_option(Opt.of(col_w)))
+    var mt = _opt_fz(m.top.resolve_to_option(Opt.of(col_w)))
+    var mb = _opt_fz(m.bottom.resolve_to_option(Opt.of(col_w)))
+    var amw_raw = Opt.of(col_w).subo(ml).subo(mr)
+    var amw = max(fz(amw_raw.v), 0.0)
+    var amh_raw = Opt.of(row_h).subo(mt).subo(mb)
+    var amh = max(fz(amh_raw.v), 0.0)
+    var w = inh.width
+    if not w.s:
+        if ml.s and mr.s and ah.keyword == AlignItemsKeyword.Stretch:
+            w = Opt.of(amw)
+    var h = inh.height
+    if not h.s:
+        if mt.s and mb.s and av.keyword == AlignItemsKeyword.Stretch:
+            h = Opt.of(amh)
+    var known = osz_clamp(osz_finite(OSz(w, h)), min_sz, max_sz)
+    var ins = cs.inset()
+    var ih_l = _opt_fz(ins.left.resolve_to_option(Opt.of(col_w)))
+    var ih_r = _opt_fz(ins.right.resolve_to_option(Opt.of(col_w)))
+    var iv_t = _opt_fz(ins.top.resolve_to_option(Opt.of(row_h)))
+    var iv_b = _opt_fz(ins.bottom.resolve_to_option(Opt.of(row_h)))
+    var inp = LayoutInput(
+        known,
+        BSz(True, True),
+        area_ctx,
+        ASz(
+            AvailableSpace.definite(amw),
+            AvailableSpace.definite(amh),
+        ),
+        SizingMode.InherentSize,
+        RequestedAxis.Both,
+        RunMode.PerformLayout,
+        Line[Bool](False, False),
+    )
+    var lo = compute_child_layout(store, child, inp)
+    var lo_sz = Sz(fz(lo.size.width), fz(lo.size.height))
+    var sz = _sz_clamp(_osz_unwrap_or(known, lo_sz), min_sz, max_sz)
+    var cpos = cs.position()
+    var xp = _align_item_axis(left, right, ah, sz.width, cpos, ih_l, ih_r, ml, mr, 0.0)
+    var yp = _align_item_axis(top, bottom, av, sz.height, cpos, iv_t, iv_b, mt, mb, 0.0)
+    var baseline = Opt.none()
+    if ord == 0:
+        baseline = Opt.of(yp.no_rel + _grid_child_baseline(lo.first_baseline, sz.height, cs.overflow_y))
+    for n in range(len(lo.oof_candidates)):
+        var oc = lo.oof_candidates[n]
+        oc.translate(xp.with_rel, yp.with_rel)
+        oof.append(oc)
+    set_box_layout(store, ci, xp.with_rel, yp.with_rel, sz, cpad, cborder)
+    var contrib = compute_scrollable_overflow_contribution(
+        Point[Float32](xp.with_rel - hdr.border.left, yp.with_rel - hdr.border.top),
+        sz,
+        lo.scrollable_overflow_rect,
+        cs.overflow_x,
+        cs.overflow_y,
+        cs.contain(),
+        is_scroll,
+    )
+    return (contrib, baseline)
+
+
 def try_enter_uniform_grid(mut store: LayoutStore, slot: SlotId, inputs: LayoutInput) -> Optional[LayoutOutput]:
-    """`inputs.known_dimensions` is already `known_outer`. None = fall back to the general grid."""
+    """`inputs.known_dimensions` is already `known_outer`. None = fall back to the general grid.
+
+    Port of upstream `try_enter_uniform_grid` (grid/uniform.rs) with its `UniformGridCache`. A `PerformLayout`
+    whose entry has the same signature and a dirty set (`Clean` or `Dirty`) lays out only the dirty ordinals and
+    applies them to the stored overflow edges; a rejected edge update falls back to a full pass. Every other case
+    runs the full pass and stores a fresh entry when no item is out of flow and the overflow is finite. Every
+    store write goes through the journaled store methods, so an aborted commit restores the entry."""
     var idx = slot.idx()
+    var key = UInt64(idx)
     var c_start = Int(store.child_start[idx])
     var count = Int(store.child_len[idx])
     if count == 0:
         return None
     var is_compute = inputs.run_mode == RunMode.ComputeSize
-    var hdro = _resolve_uniform_header(store.styles[idx], inputs, count)
+    var st = store.styles[idx].copy()
+    var hdro = _resolve_uniform_header(st, inputs, count)
     if not hdro:
+        store.remove_uniform_grid(key)
         return None
     var hdr = hdro.value()
-    ref st = store.styles[idx]
-    if not is_compute:
-        if (
-            (not _is_uniform_align(st.align_content()))
-            or (not _is_uniform_align(st.justify_content()))
-            or st.align_items().keyword == AlignItemsKeyword.Baseline
-        ):
-            return None
     for k in range(count):
         if not _is_valid_uniform_child(store.styles[Int(store.curr_children[c_start + k])]):
+            store.remove_uniform_grid(key)
             return None
     if is_compute:
+        # Upstream keeps a child-proof-only entry here; this port drops it, so the next PerformLayout runs in full.
+        store.remove_uniform_grid(key)
         return LayoutOutput.from_outer_size(Sz(hdr.outer_w, hdr.outer_h))
-    var eff_iw = max(hdr.outer_w - hdr.inset_sum.width, 0.0)
-    var eff_ih = max(hdr.outer_h - hdr.inset_sum.height, 0.0)
+
+    # Bail out on space-between/around/evenly (step != track + gap) or baseline alignment.
+    if (
+        (not _is_uniform_align(st.align_content()))
+        or (not _is_uniform_align(st.justify_content()))
+        or st.align_items().keyword == AlignItemsKeyword.Baseline
+    ):
+        store.remove_uniform_grid(key)
+        return None
+
+    var sig = _uniform_sig(hdr, st, count)
+    var have = store.uniform_grids.get(key)
+    var use_cache = False
+    var dirty_ords = List[UInt32]()
+    if have:
+        var ug = have.value().copy()
+        if ug.sig == sig and ug.overflow.finite:
+            var ds = ug.dirty.dirty_slice()
+            if ds and len(ds.value()) <= MAX_UNIFORM_GRID_DIRTY:
+                dirty_ords = ds.value().copy()
+                use_cache = True
+
     var jc = st.justify_content()
     if jc.keyword == AlignContentKeyword.Normal:
         jc = AlignContent.new(AlignContentKeyword.Start)
     var ac = st.align_content()
     if ac.keyword == AlignContentKeyword.Normal:
         ac = AlignContent.new(AlignContentKeyword.Start)
+    var eff_iw = max(hdr.outer_w - hdr.inset_sum.width, 0.0)
+    var eff_ih = max(hdr.outer_h - hdr.inset_sum.height, 0.0)
     var fw = eff_iw - hdr.tracks_w
     var fh = eff_ih - hdr.tracks_h
     var col_origin = hdr.inset.left + compute_alignment_offset(
@@ -6049,118 +6222,59 @@ def try_enter_uniform_grid(mut store: LayoutStore, slot: SlotId, inputs: LayoutI
     var col_step = hdr.col_w + hdr.gap_w
     var row_step = hdr.row_h + hdr.gap_h
     var is_scroll = st.overflow_x.is_scroll_container() or st.overflow_y.is_scroll_container()
-    var col_w = hdr.col_w
-    var row_h = hdr.row_h
-    var area_ctx = OSz(Opt.of(col_w), Opt.of(row_h))
     var justify_items = st.justify_items()
     var align_items = st.align_items()
-    var overflow = Rc(0.0, 0.0, 0.0, 0.0)
-    var first_baseline = Opt.none()
     var oof = List[OofCandidate]()
-    var cols_u = hdr.cols
-    var rows_u = hdr.rows
-    for ord in range(count):
-        var child = SlotId(store.curr_children[c_start + ord])
-        var ci = child.idx()
-        var col: Int
-        var row: Int
-        if hdr.flow.is_row():
-            col = ord % cols_u
-            row = ord // cols_u
-        else:
-            col = ord // rows_u
-            row = ord % rows_u
-        var left = col_origin + Float32(col) * col_step
-        var top = row_origin + Float32(row) * row_step
-        var right = col_origin + Float32(col) * col_step + col_w
-        var bottom = row_origin + Float32(row) * row_step + row_h
-        ref cs = Pointer(to=store.styles[ci]).unsafe_origin_cast[MutAnyOrigin]()[]
-        var cpad = _rc_fz(resolve_rect_or_zero(cs.padding(), Opt.of(col_w)))
-        var cborder = _rc_fz(resolve_rect_or_zero(cs.border(), Opt.of(col_w)))
-        var pbs = rc_sum_axes(rc_add(cpad, cborder))
-        var pb = Sz(fz(pbs.width), fz(pbs.height))
-        var adj = pb if cs.box_sizing() == BoxSizing.ContentBox else Sz(0.0, 0.0)
-        var inh = osz_finite(osz_add(resolve_size(cs.size(), area_ctx), adj))
-        var min_sz = osz_max(
-            osz_or(osz_finite(osz_add(resolve_size(cs.min_size(), area_ctx), adj)), OSz(Opt.of(pb.width), Opt.of(pb.height))),
-            pb,
-        )
-        var max_sz = osz_finite(osz_add(resolve_size(cs.max_size(), area_ctx), adj))
-        var jso = cs.justify_self()
-        var js = jso.v if jso.s else justify_items
-        var aso = cs.align_self()
-        var as_ = aso.v if aso.s else align_items
-        var ah = js
-        if js.keyword == AlignItemsKeyword.Normal:
-            ah = AlignItems.new(AlignItemsKeyword.Start) if inh.width.s else AlignItems.new(AlignItemsKeyword.Stretch)
-        var av = as_
-        if as_.keyword == AlignItemsKeyword.Normal:
-            av = AlignItems.new(AlignItemsKeyword.Start) if inh.height.s else AlignItems.new(AlignItemsKeyword.Stretch)
-        var m = cs.margin()
-        var ml = _opt_fz(m.left.resolve_to_option(Opt.of(col_w)))
-        var mr = _opt_fz(m.right.resolve_to_option(Opt.of(col_w)))
-        var mt = _opt_fz(m.top.resolve_to_option(Opt.of(col_w)))
-        var mb = _opt_fz(m.bottom.resolve_to_option(Opt.of(col_w)))
-        var amw_raw = Opt.of(col_w).subo(ml).subo(mr)
-        var amw = max(fz(amw_raw.v), 0.0)
-        var amh_raw = Opt.of(row_h).subo(mt).subo(mb)
-        var amh = max(fz(amh_raw.v), 0.0)
-        var w = inh.width
-        if not w.s:
-            if ml.s and mr.s and ah.keyword == AlignItemsKeyword.Stretch:
-                w = Opt.of(amw)
-        var h = inh.height
-        if not h.s:
-            if mt.s and mb.s and av.keyword == AlignItemsKeyword.Stretch:
-                h = Opt.of(amh)
-        var known = osz_clamp(osz_finite(OSz(w, h)), min_sz, max_sz)
-        var ins = cs.inset()
-        var ih_l = _opt_fz(ins.left.resolve_to_option(Opt.of(col_w)))
-        var ih_r = _opt_fz(ins.right.resolve_to_option(Opt.of(col_w)))
-        var iv_t = _opt_fz(ins.top.resolve_to_option(Opt.of(row_h)))
-        var iv_b = _opt_fz(ins.bottom.resolve_to_option(Opt.of(row_h)))
-        var inp = LayoutInput(
-            known,
-            BSz(True, True),
-            area_ctx,
-            ASz(
-                AvailableSpace.definite(amw),
-                AvailableSpace.definite(amh),
-            ),
-            SizingMode.InherentSize,
-            RequestedAxis.Both,
-            RunMode.PerformLayout,
-            Line[Bool](False, False),
-        )
-        var lo = compute_child_layout(store, child, inp)
-        var lo_sz = Sz(fz(lo.size.width), fz(lo.size.height))
-        var sz = _sz_clamp(_osz_unwrap_or(known, lo_sz), min_sz, max_sz)
-        var cpos = cs.position()
-        var xp = _align_item_axis(left, right, ah, sz.width, cpos, ih_l, ih_r, ml, mr, 0.0)
-        var yp = _align_item_axis(top, bottom, av, sz.height, cpos, iv_t, iv_b, mt, mb, 0.0)
-        if ord == 0:
-            first_baseline = Opt.of(yp.no_rel + _grid_child_baseline(lo.first_baseline, sz.height, cs.overflow_y))
-        for n in range(len(lo.oof_candidates)):
-            var oc = lo.oof_candidates[n]
-            oc.translate(xp.with_rel, yp.with_rel)
-            oof.append(oc)
-        set_box_layout(store, ci, xp.with_rel, yp.with_rel, sz, cpad, cborder)
-        overflow = rc_union(
-            overflow,
-            compute_scrollable_overflow_contribution(
-                Point[Float32](xp.with_rel - hdr.border.left, yp.with_rel - hdr.border.top),
-                sz,
-                lo.scrollable_overflow_rect,
-                cs.overflow_x,
-                cs.overflow_y,
-                cs.contain(),
-                is_scroll,
-            ),
-        )
-    var ov_rect = overflow
+    var first_baseline = Opt.none()
+    var ovf = OverflowEdges.new()
+    var done = False
+    if use_cache:
+        var ug = have.value().copy()
+        var contribs = List[Tuple[UInt32, Rc]]()
+        var first = ug.first_baseline
+        for d in range(len(dirty_ords)):
+            var ord = Int(dirty_ords[d])
+            if ord >= count:
+                use_cache = False
+                break
+            var child = SlotId(store.curr_children[c_start + ord])
+            var r = _uniform_cell(
+                store, ord, child, hdr, col_origin, row_origin, justify_items, align_items, is_scroll, oof
+            )
+            contribs.append((dirty_ords[d], r[0]))
+            if ord == 0:
+                first = r[1]
+        if use_cache:
+            var cand = ug.overflow.copy()
+            if cand.apply_incremental(contribs):
+                ovf = cand^
+                first_baseline = first
+                done = True
+        if not done:
+            oof = List[OofCandidate]()
+    if not done:
+        for ord in range(count):
+            var child = SlotId(store.curr_children[c_start + ord])
+            var r = _uniform_cell(
+                store, ord, child, hdr, col_origin, row_origin, justify_items, align_items, is_scroll, oof
+            )
+            ovf.push_full(UInt32(ord), r[0])
+            if ord == 0:
+                first_baseline = r[1]
+
+    var ov_rect = ovf.rect
     if is_scroll:
         ov_rect.right += hdr.pad.right
         ov_rect.bottom += hdr.pad.bottom
+    if len(oof) == 0 and ovf.finite:
+        store.insert_uniform_grid(
+            key,
+            UniformGridCache(
+                sig^, col_origin, row_origin, col_step, row_step, first_baseline, ovf.copy(), is_scroll, UniformDirtyState()
+            ),
+        )
+    else:
+        store.remove_uniform_grid(key)
     var size = Sz(hdr.outer_w, hdr.outer_h)
     var out = LayoutOutput.from_sizes_and_baselines(size, ov_rect, first_baseline)
     out.oof_candidates = oof^
