@@ -6,25 +6,24 @@ Ported here: the threshold and capacity constants, `past_threshold`, the platfor
 predicates (specialised to macOS, the only target Mojo 1.3 builds here), `DragItem`, drag outcomes,
 start payloads, and the image selection helper.
 
-`DragItem` is ported without promises: `DragItem.promise`, `promise_bytes`, `promised_file` and
-`promises()` need `drag_out::promise` (step 123.3) and are not here, so `is_empty` ignores them.
-Its `on_image` callback (upstream `Arc<dyn Fn(&DragImage) + Send + Sync>`) is stored as an
-`RcDynFn1`, which shares one boxed closure the way `Arc` does. The OS session itself
-(NSDraggingSource, OLE, Wayland, XDND) needs FFI and threads and is not ported.
-`DragImage.over` is implemented for the PNG formats supported by `rune_codecs`; ICC-managed and
-interlaced PNGs remain unsupported. The `DragEnds` `Rc<RefCell<...>>` alias is deferred because
-this runtime layer has no shared mutable cell equivalent.
-
+DragItem promise builders use the shared PromisedFile state from step 123.3. Its on_image callback
+(upstream Arc<dyn Fn(&DragImage) + Send + Sync>) is stored as an RcDynFn1, which shares one boxed
+closure the way Arc does. The OS session itself (NSDraggingSource, OLE, Wayland, XDND) needs FFI
+and threads and is not ported.
+DragImage.over is implemented for the PNG formats supported by rune_codecs; ICC-managed and
+interlaced PNGs remain unsupported. The DragEnds Rc<RefCell<...>> alias is deferred because this
+runtime layer has no shared mutable cell equivalent.
 Deviation: builder methods take and return `DragItem` by value (`var self` ... `-> DragItem`),
 and the fields are `_`-prefixed because Mojo does not allow a field and a method of one name.
 """
 
 from rune_core.color import Color
-from rune_port_rt.dyn_fn import DynFn1, RcDynFn1
+from rune_port_rt.dyn_fn import DynFn0, DynFn1, RcDynFn1
 from rune_transfer.clipboard.uri_list import sanitize_url, sanitize_url_title
 from rune_transfer.drag_out.drag_image import DragImage
 from rune_transfer.drag_out.operation import DragOperation, DragOperations
 from rune_transfer.drag_out.png_enc import encode_png
+from rune_transfer.drag_out.promise.mod import BytesResult, IoResult, PromisedFile
 
 comptime DRAG_THRESHOLD: Float32 = 4.0  # AppKit views commonly use 4 points
 comptime MAX_CUSTOM_DATA_BYTES: Int = 32 * 1024 * 1024  # matches clipboard::MAX_IMAGE_BYTES
@@ -86,6 +85,7 @@ struct DragItem(Copyable, Movable):
     under the pointer, the offered operations, and the `on_image` callback."""
 
     var _files: List[String]
+    var _promises: List[PromisedFile]
     var _png: Optional[List[UInt8]]
     var _text: Optional[String]
     var _url: Optional[String]
@@ -100,6 +100,7 @@ struct DragItem(Copyable, Movable):
 
     def __init__(out self):
         self._files = List[String]()
+        self._promises = List[PromisedFile]()
         self._png = None
         self._text = None
         self._url = None
@@ -119,6 +120,27 @@ struct DragItem(Copyable, Movable):
     def file(var self, path: String) -> DragItem:
         """Add a file (or folder or app bundle) by path; repeat for several."""
         self._files.append(path)
+        return self^
+
+    def promise[F: def(String) -> IoResult](
+        var self, name: String, var write: F
+    ) -> DragItem:
+        """Adds a promised file. The writer runs once after a drop is accepted."""
+        var writer = DynFn1[String, IoResult](write^)
+        self._promises.append(PromisedFile.new(name, writer^))
+        return self^
+
+    def promise_bytes[F: def() -> BytesResult](
+        var self, name: String, var produce: F
+    ) -> DragItem:
+        """Adds a promised file produced lazily as bytes after a drop is accepted."""
+        var producer = DynFn0[BytesResult](produce^)
+        self._promises.append(PromisedFile.bytes(name, producer^))
+        return self^
+
+    def promised_file(var self, var file: PromisedFile) -> DragItem:
+        """Adds an existing promised file with optional MIME and size hints."""
+        self._promises.append(file^)
         return self^
 
     def png(var self, var bytes: List[UInt8]) -> DragItem:
@@ -223,6 +245,9 @@ struct DragItem(Copyable, Movable):
     def paths(self) -> List[String]:
         return self._files.copy()
 
+    def promises(self) -> List[PromisedFile]:
+        return self._promises.copy()
+
     def png_data(self) -> Optional[List[UInt8]]:
         return self._png.copy()
 
@@ -268,9 +293,10 @@ struct DragItem(Copyable, Movable):
         return self._backing.copy()
 
     def is_empty(self) -> Bool:
-        """Carries nothing a target could receive (promises are not ported)."""
+        """Carries no files, promises, image, text, URL, or custom MIME forms."""
         return (
             len(self._files) == 0
+            and len(self._promises) == 0
             and not self._png
             and not self._text
             and not self._url
