@@ -370,6 +370,27 @@ struct PersistentCacheError(Copyable, Movable):
 
 
 @fieldwise_init
+struct ConditionalRequest(Copyable, Movable):
+    """Rust `ConditionalRequest`: the metadata a conditional fetcher receives. Validators are None when absent."""
+
+    var max_bytes: Int
+    var etag: Optional[String]
+    var last_modified: Optional[String]
+
+
+@fieldwise_init
+struct FetchResponse(Copyable, Movable):
+    """Rust `FetchResponse`. `kind`: 0 NotModified (304, `bytes` empty), 1 Fresh (200, `bytes` is the payload)."""
+
+    var kind: Int
+    var bytes: List[UInt8]
+    var etag: Optional[String]
+    var last_modified: Optional[String]
+    var cache_control: Optional[String]
+    var content_type: Optional[String]
+
+
+@fieldwise_init
 struct PersistentCache(Copyable, Movable):
     """Rust `PersistentCache` without its store (see the module docstring)."""
 
