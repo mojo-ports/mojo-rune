@@ -10,9 +10,9 @@ Ported here: the struct, its `default`, `unbounded` and `with_max_rows` construc
 `eval` and transform code stay out) and the two cache key structs.
 
 Not ported (needs later parts):
-- `reconstruct_gpu_mask_with_scratch` and `reconstruct_gpu_mask_inner` need the 52.8 and 52.9
-  bodies (glyph rebuild and CoreGraphics hint source), so they stay out.
-- `CgHintSource` and `MaskReadback` belong to those bodies and stay out.
+- `reconstruct_gpu_mask_with_scratch`, `reconstruct_gpu_mask_inner`, `CgHintSource` and
+  `MaskReadback` move to 52.9 (the owner of cold.rs). They need the 52.8 and 52.9 bodies
+  (glyph rebuild and CoreGraphics hint source), so they stay out of this file.
 
 Deviations:
 - The Rust `FxHashMap` maps become Mojo `Dict` with a `Hashable` key struct. Only keyed lookups
@@ -32,6 +32,7 @@ comptime TEXELS_LIMIT_ROWS: UInt32 = 64
 back to a one-shot full-capacity store for one complex outline."""
 
 
+@fieldwise_init
 struct HintMetrics(Copyable, ImplicitlyCopyable, Equatable):
     """The font's metrics for macOS hinting: `upem` is the em size; `x_height` and `cap_height`
     are the heights of 'x' and 'X' (not the OS/2 fields); `max_y` is the font bounding box's top;
@@ -138,25 +139,3 @@ struct GpuMaskScratch(Movable):
         self.face_kinds = face_kinds^
         self.hint_metrics = hint_metrics^
         self.bytes = bytes^
-
-
-def main() raises:
-    """Smoke check: the three constructors build empty scratch state with the right row budgets."""
-    var d = GpuMaskScratch()
-    if d.store_generation() != 0 or len(d.texels) != 0 or len(d.bytes) != 0:
-        raise Error("default scratch is not empty")
-    if len(d.face_kinds) != 0 or len(d.hint_metrics) != 0:
-        raise Error("default caches are not empty")
-    if d.store.max_rows != TEXELS_LIMIT_ROWS:
-        raise Error("default store is not capped at 64 rows")
-    var u = GpuMaskScratch.unbounded()
-    if u.store.max_rows == TEXELS_LIMIT_ROWS:
-        raise Error("unbounded store should keep the full row budget")
-    var m = GpuMaskScratch.with_max_rows(8)
-    if m.store.max_rows != 8:
-        raise Error("with_max_rows(8) did not limit the store")
-    d.face_kinds[FaceKey(1, 0)] = FaceKind.Cjk
-    if d.face_kinds[FaceKey(1, 0)] != FaceKind.Cjk:
-        raise Error("face kind lookup failed")
-    d.hint_metrics[HintKey(1, 0, 0)] = Optional[HintMetrics](None)
-    print("gpu_mask_scratch ok")

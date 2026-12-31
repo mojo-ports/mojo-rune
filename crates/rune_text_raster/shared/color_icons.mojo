@@ -20,8 +20,11 @@ Deviations:
 - Rust `shrink_to` has no Mojo equivalent, so `trim_with_mode` does not shrink any map. The gauge
   estimate therefore uses the entry count, not the Rust bucket capacity.
 - `IconKind` is imported from `rune_text_types.tt_icon`. It is not re-exported here.
-- The Rust `has_used()`, `image_count` and `has_dynamic_kind` test hooks read fields directly
-  where the field has the same name; `gauge_bytes` and `dynamic_kind_count` are methods.
+- The Rust `has_used()` test hook is not ported: the `has_used` field is read directly. The
+  other test hooks are methods: `image_count`, `has_dynamic_kind`, `dynamic_kind_count`,
+  `gauge_bytes`.
+- `begin_frame` and `trim_with_mode` rebuild the maps instead of `retain` in place, and the
+  `shrink_or_reset` step is dropped (see above).
 
 Not ported here (each stays in the part that owns its dependency):
 - The `RasterState` methods `kind_cached`, `kind_cached_dynamic`, `icon_kind`, `icon_kind_source`,
@@ -35,11 +38,11 @@ Not ported here (each stays in the part that owns its dependency):
 - The web `rasterize` for `wasm32` (`web-color-icons`), which needs `color_canvas`.
 """
 
-from std.sys import size_of
+from std.hash import Hasher
 from rune_core.color import Color
 from rune_motion.math import round_away
 from rune_motion.oklab import srgb_encode
-from rune_image.pixels import Pixels
+from rune_image.pixels.mod import Pixels
 from rune_text_types.tt_icon import IconKind
 from rune_text_types.tt_icon_data import IconCacheKey
 from rune_text_raster.atlas.cache_gauge import CacheLease, hashbrown_map_bytes
@@ -69,8 +72,7 @@ enum Kind(Copyable, ImplicitlyCopyable, Equatable):
     case Mono
     case AnimatedMono
     case Color
-    """Its own colours, and `currentColor` parts that take the element's colour."""
-    case ColorAndCurrent
+    case ColorAndCurrent  # Its own colours, and `currentColor` parts that take the element's colour.
 
 
 def kind_to_public(kind: Kind) -> IconKind:
@@ -205,7 +207,7 @@ def srgb8(color: Color) -> Rgb8:
     )
 
 
-def contains_ascii_ci(haystack: StringSlice, needle: StringSlice) -> Bool:
+def contains_ascii_ci(haystack: String, needle: String) -> Bool:
     """`contains_ascii_ci`: ASCII case-insensitive substring test over bytes."""
     var h = haystack.as_bytes()
     var n = needle.as_bytes()
@@ -230,7 +232,7 @@ def contains_ascii_ci(haystack: StringSlice, needle: StringSlice) -> Bool:
     return False
 
 
-def has_markup_escape(s: StringSlice) -> Bool:
+def has_markup_escape(s: String) -> Bool:
     """True when the text holds an XML or CSS escape: `&` or `\\`."""
     for b in s.as_bytes():
         if b == UInt8(38) or b == UInt8(92):
@@ -298,22 +300,20 @@ struct ColorIcons(Movable, Defaultable):
         return len(self.images) > 0
 
     def _retain_used_images(mut self):
-        """`images.retain(|_, e| e.used)`."""
-        var dead = List[ImageKey]()
+        """`images.retain(|_, e| e.used)`, by rebuilding the map."""
+        var kept = Dict[ImageKey, Entry]()
         for entry in self.images.items():
-            if not entry.value.used:
-                dead.append(entry.key)
-        for k in dead:
-            _ = self.images.pop(k)
+            if entry.value.used:
+                kept[entry.key] = entry.value.copy()
+        self.images = kept^
 
     def _retain_used_dynamic(mut self):
-        """`dynamic_kinds.retain(|_, (_, used)| *used)`."""
-        var dead = List[UInt64]()
+        """`dynamic_kinds.retain(|_, (_, used)| *used)`, by rebuilding the map."""
+        var kept = Dict[UInt64, DynamicKind]()
         for entry in self.dynamic_kinds.items():
-            if not entry.value.used:
-                dead.append(entry.key)
-        for k in dead:
-            _ = self.dynamic_kinds.pop(k)
+            if entry.value.used:
+                kept[entry.key] = entry.value.copy()
+        self.dynamic_kinds = kept^
 
     def _recount_bytes(mut self):
         """`bytes = images' pixel bytes, summed`."""
@@ -325,20 +325,22 @@ struct ColorIcons(Movable, Defaultable):
 
     def evict_dynamic(mut self, id: UInt64):
         """Drops the classification and every cached image of dynamic icon `id`."""
-        var removed_kind = False
-        if id in self.dynamic_kinds:
-            _ = self.dynamic_kinds.pop(id)
-            removed_kind = True
+        var removed_kind = id in self.dynamic_kinds
+        var kept_dyn = Dict[UInt64, DynamicKind]()
+        for entry in self.dynamic_kinds.items():
+            if entry.key != id:
+                kept_dyn[entry.key] = entry.value
+        self.dynamic_kinds = kept_dyn^
         var removed_img = False
-        var dead = List[ImageKey]()
+        var kept = Dict[ImageKey, Entry]()
         for entry in self.images.items():
             if entry.key.icon == IconCacheKey.Dynamic(id):
-                dead.append(entry.key)
-        for k in dead:
-            var e = self.images.pop(k)
-            if e.pixels:
-                self.bytes = max(0, self.bytes - bytes_of(e.pixels.value()))
-            removed_img = True
+                removed_img = True
+                if entry.value.pixels:
+                    self.bytes = max(0, self.bytes - bytes_of(entry.value.pixels.value()))
+            else:
+                kept[entry.key] = entry.value.copy()
+        self.images = kept^
         self.has_used = self.has_used and (len(self.images) > 0 or len(self.dynamic_kinds) > 0)
         if removed_kind or removed_img:
             self.sync_gauge()
@@ -374,25 +376,19 @@ struct ColorIcons(Movable, Defaultable):
             dirty = True
         if self.has_used:
             self.has_used = False
-            var image_keys = List[ImageKey]()
+            var image_kept = Dict[ImageKey, Entry]()
             for entry in self.images.items():
-                image_keys.append(entry.key)
-            for k in image_keys:
-                var e = self.images.pop(k)
-                e.used = False
-                self.images[k] = e^
-            var dyn_keys = List[UInt64]()
+                image_kept[entry.key] = Entry(entry.value.pixels.copy(), False)
+            self.images = image_kept^
+            var dyn_kept = Dict[UInt64, DynamicKind]()
             for entry in self.dynamic_kinds.items():
-                dyn_keys.append(entry.key)
-            for k in dyn_keys:
-                var d = self.dynamic_kinds.pop(k)
-                d.used = False
-                self.dynamic_kinds[k] = d
+                dyn_kept[entry.key] = DynamicKind(entry.value.kind, False)
+            self.dynamic_kinds = dyn_kept^
         if dirty:
             self.sync_gauge()
 
 
-def main():
+def main() raises:
     """Smoke check: the defaults, the gauge of an empty cache, and the pure helpers."""
     var icons = ColorIcons()
     print("estimated_bytes(empty) =", icons.estimated_bytes())
@@ -402,6 +398,14 @@ def main():
     icons.release_images()
     icons.evict_dynamic(UInt64(7))
     print("gauge_bytes =", icons.gauge_bytes())
+    icons.dynamic_kinds[UInt64(7)] = DynamicKind(Kind.Color, True)
+    icons.has_used = True
+    icons.begin_frame()
+    print("dynamic after begin_frame =", icons.dynamic_kind_count(), icons.dynamic_kinds[UInt64(7)].used, icons.has_used)
+    icons.sync_gauge()
+    print("gauge with one dynamic kind =", icons.gauge_bytes())
+    icons.evict_dynamic(UInt64(7))
+    print("after evict =", icons.dynamic_kind_count(), icons.has_dynamic_kind(UInt64(7)))
     print("kind(Color) =", kind_to_public(Kind.Color) == IconKind.Color)
     print("kind(AnimatedMono) =", kind_to_public(Kind.AnimatedMono) == IconKind.AnimatedMono)
     var red = srgb8(Color.srgb_u8(255, 0, 0))

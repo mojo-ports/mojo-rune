@@ -2,9 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """FaceKind: what kind of font face a glyph comes from, which decides whether outlines can draw it.
 
-Only the enum is ported here. `face_kind(font)` (the classifier that reads the font tables) and
-`outline_hinting_with` need the font parser and the hinting bodies of later parts, so they stay
-out of this file.
+Only the enum is ported here. `face_kind()` and `outline_hinting_with` stay in 52.8 (face_kind
+also needs apple_hvgl `is_hvgl_only` from 52.3), so they stay out of this file.
 """
 
 
