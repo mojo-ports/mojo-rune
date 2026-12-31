@@ -7,7 +7,7 @@
 // copied verbatim).
 extern crate alloc;
 
-#[path = "../../../../upstream/src/crates/rune-alloc/src/sort.rs"]
+#[path = "@STAGE@/sort.rs"]
 mod sort;
 
 mod canvas {
@@ -49,13 +49,13 @@ mod layout {
             }
         }
     }
-    #[path = "../../../../upstream/src/crates/rune-mermaid/src/layout/order.rs"]
+    #[path = "@STAGE@/order.rs"]
     pub(crate) mod order;
     #[path = "@STAGE@/layered.rs"]
     pub(crate) mod layered;
 }
 
-#[path = "../../../../upstream/src/crates/rune-mermaid/src/layout/route/curve.rs"]
+#[path = "@STAGE@/curve.rs"]
 mod curve;
 
 use layout::layered::{self, Graph, GCluster, GEdge, Spacing, LoopSide};

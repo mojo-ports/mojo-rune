@@ -13,6 +13,10 @@ ln -s "$up/layered.rs" "$stage/layered.rs"
 ln -s "$up/layered/along.rs" "$stage/along.rs"
 ln -s "$up/layered/loops.rs" "$stage/loops.rs"
 ln -s "$up/layered/ranking.rs" "$stage/ranking.rs"
+# The driver also compiles sort.rs, order.rs and curve.rs through #[path]; stage them too.
+ln -s "$repo/upstream/src/crates/rune-alloc/src/sort.rs" "$stage/sort.rs"
+ln -s "$up/order.rs" "$stage/order.rs"
+ln -s "$up/route/curve.rs" "$stage/curve.rs"
 sed "s|@STAGE@|$stage|g" "$here/rust_driver_main.rs" > "$stage/main.rs"
 rustc -O --edition 2024 -o "$stage/printer" "$stage/main.rs" 2>"$stage/rustc.log" || { cat "$stage/rustc.log"; exit 1; }
 python3 -I "$here/gen_graphs.py" "$stage/corpus.txt"

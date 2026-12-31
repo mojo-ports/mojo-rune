@@ -1,7 +1,7 @@
 #!/bin/sh
 # Golden diff for part 73.6: upstream from_url/bitmap.rs (header probe, before the wasm-only WebBitmap)
 # and from_url/path.rs (Rust, via rust_driver) against the Mojo ports from_url/bitmap.mojo and from_url/path.mojo.
-# Upstream root: $RUNE_UPSTREAM (default: the read-only upstream checkout's crates directory).
+# Upstream root: $RUNE_UPSTREAM (default: the repo's upstream/src checkout).
 # Usage: sh crates/rune_image/golden/from_url_bitmap/run.sh   (from the repo root)
 set -e
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
