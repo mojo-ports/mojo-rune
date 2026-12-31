@@ -10,8 +10,11 @@ are not ported here.
 
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
+from rune_audio.error import DecodeLimits
 from rune_audio.ogg.ident import OggCodec, parse_opus_head, probe_ogg
+from rune_audio.ogg.mod import OggPacketReader, parse_page_at
 from rune_audio.probe import AudioFormat, probe
+from rune_audio.wav import decode_wav, decode_wav_with_limits
 
 
 def ascii(s: StaticString) -> List[UInt8]:
@@ -190,6 +193,112 @@ def test_probe_detects_supported_and_unknown_magic() raises:
     assert_true(probe(u8s([0x00, 0x00, 0x00, 0x04, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6F, 0x6D])) == AudioFormat.Unknown)
     assert_true(probe(List[UInt8]()) == AudioFormat.Unknown)
     assert_true(probe(u8s([0x52, 0x49, 0x46, 0x46])) == AudioFormat.Unknown)
+
+
+def wav_bytes(samples: List[Int], ch: Int, rate: Int, bits: Int) -> List[UInt8]:
+    """Minimal PCM WAV: RIFF header, 16-byte fmt chunk, data chunk with the given samples (16-bit LE)."""
+    var fmt = List[UInt8]()
+    push_le(fmt, 1, 2)
+    push_le(fmt, ch, 2)
+    push_le(fmt, rate, 4)
+    push_le(fmt, rate * ch * bits // 8, 4)
+    push_le(fmt, ch * bits // 8, 2)
+    push_le(fmt, bits, 2)
+    var data = List[UInt8]()
+    for s in samples:
+        push_le(data, s, bits // 8)
+    var body = ascii("WAVE")
+    for b in ascii("fmt "):
+        body.append(b)
+    push_le(body, len(fmt), 4)
+    for b in fmt:
+        body.append(b)
+    for b in ascii("data"):
+        body.append(b)
+    push_le(body, len(data), 4)
+    for b in data:
+        body.append(b)
+    var out = ascii("RIFF")
+    push_le(out, len(body), 4)
+    for b in body:
+        out.append(b)
+    return out^
+
+
+def test_wav_truncation_and_limits_fail_cleanly() raises:
+    var wav = wav_bytes([0, 0, 0, 0], 2, 48_000, 16)  # 2 stereo frames
+    # Every strict prefix must fail.
+    for cut in range(len(wav)):
+        var prefix = List[UInt8]()
+        for i in range(cut):
+            prefix.append(wav[i])
+        var failed = False
+        try:
+            _ = decode_wav(prefix)
+        except:
+            failed = True
+        assert_true(failed)
+    with assert_raises(contains="InvalidSignature"):
+        _ = decode_wav(ascii("NOPE12345678"))
+    # RIFF/WAVE with a fmt chunk and no data chunk.
+    var fmt_only = ascii("RIFF")
+    push_le(fmt_only, 4 + 8 + 16, 4)
+    for b in ascii("WAVEfmt "):
+        fmt_only.append(b)
+    push_le(fmt_only, 16, 4)
+    for b in [1, 0, 1, 0, 0x80, 0xBB, 0, 0, 0x00, 0x77, 1, 0, 2, 0, 16, 0]:
+        fmt_only.append(UInt8(b))
+    with assert_raises(contains="MissingData"):
+        _ = decode_wav(fmt_only)
+
+    var frames_lim = DecodeLimits.default()
+    frames_lim.max_frames = 1
+    with assert_raises(contains="FramesExceeded { frames: 2, max: 1 }"):
+        _ = decode_wav_with_limits(wav, frames_lim)
+    var ch_lim = DecodeLimits.default()
+    ch_lim.max_channels = 1
+    with assert_raises(contains="ChannelsExceeded { channels: 2, max: 1 }"):
+        _ = decode_wav_with_limits(wav, ch_lim)
+    var rate_lim = DecodeLimits.default()
+    rate_lim.max_sample_rate = 44_100
+    with assert_raises(contains="SampleRateExceeded { sample_rate: 48000, max: 44100 }"):
+        _ = decode_wav_with_limits(wav, rate_lim)
+    var bytes_lim = DecodeLimits.default()
+    bytes_lim.max_bytes = 8
+    with assert_raises(contains="MemoryLimitExceeded { needed: Some(16), max: 8 }"):
+        _ = decode_wav_with_limits(wav, bytes_lim)
+
+
+def test_ogg_truncation_and_negative_cases_fail_cleanly() raises:
+    var payload = List[UInt8]()
+    for _ in range(255):
+        payload.append(7)
+    var unfinished = build_ogg_page(0x02, 0xFFFF_FFFF_FFFF_FFFF, 1, 0, [255], payload)
+    var head = List[UInt8]()
+    for i in range(26):
+        head.append(unfinished[i])
+    with assert_raises(contains="UnexpectedEof"):
+        _ = parse_page_at(head, 0)
+    var almost = List[UInt8]()
+    for i in range(len(unfinished) - 1):
+        almost.append(unfinished[i])
+    with assert_raises(contains="UnexpectedEof"):
+        _ = parse_page_at(almost, 0)
+    var r = OggPacketReader(unfinished.copy(), DecodeLimits.default())
+    with assert_raises(contains="UnexpectedEof"):
+        _ = r.next_packet()
+    assert_true(not r.next_packet())
+
+    var bad_bos_cont = build_ogg_page(0x03, 0, 1, 0, [1], [0])
+    var r2 = OggPacketReader(bad_bos_cont^, DecodeLimits.default())
+    with assert_raises(contains="InvalidHeader"):
+        _ = r2.next_packet()
+
+    var small = DecodeLimits.default()
+    small.max_bytes = 100
+    var r3 = OggPacketReader(unfinished^, small)
+    with assert_raises(contains="MemoryLimitExceeded { needed: Some(255), max: 100 }"):
+        _ = r3.next_packet()
 
 
 def main() raises:
