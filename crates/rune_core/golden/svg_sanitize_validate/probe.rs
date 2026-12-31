@@ -68,17 +68,87 @@ fn err_line(i: usize, e: &SvgDiagnostic) -> String {
     format!("d{i} err|{}|{element}|{attribute}|{}", kind(e.kind), dash(&e.message))
 }
 
+// Generated documents: a 31-bit LCG (no overflow in u64) picks each part of a structured SVG.
+// Attributes use single quotes so no generated document contains a double quote. The Mojo
+// driver uses the same generator and lists.
+const VIEWBOXES: &[&str] = &[
+    "0 0 16 16", "0 0 24 24", "0 0 -1 16", "2 3 10 10", "0 0 16 8", "abc", "0 0 1e400 2", "0 0",
+];
+const SIZES: &[&str] = &["", "16", "16px", "8", "1e9", "abc"];
+const EXTRAS: &[&str] = &[
+    "", "fill='#ff0000'", "onload='x()'", "style='fill: red'", "style='behavior: url(x)'",
+    "xmlns='http://www.w3.org/2000/svg'", "class='x'", "stroke='#abc'", "opacity='0.5'",
+    "preserveAspectRatio='xMidYMid meet'",
+];
+const KIDS: &[&str] = &[
+    "<path d='M0 0'/>", "<path d='M0 0L24 24'/>", "<path d='M0 0 Q1 1'/>",
+    "<path d='M0 0' fill='url(#g)'/>", "<path d='M0 0 L 1e400 2'/>",
+    "<circle cx='8' cy='8' r='4'/>", "<rect width='8' height='8'/>", "<script>x</script>",
+    "<image href='a.png'/>", "<use href='#a'/>", "<title>t</title>",
+    "<animate attributeName='opacity' from='0' to='1' dur='1s'/>",
+    "<polyline points='0,0 1,1 2'/>", "<foreignObject/>", "<defs><path id='a' d='M0 0'/></defs>",
+    "<g transform='rotate(45)'><path d='M0 0'/></g>",
+    "<g transform='scale(1e9)'><path d='M0 0'/></g>", "<metadata>m</metadata>",
+];
+
+fn lcg_next(s: &mut u64) -> usize {
+    *s = (*s * 1103515245 + 12345) & 0x7fff_ffff;
+    (*s >> 8) as usize
+}
+
+fn pick(s: &mut u64, list: &[&str]) -> String {
+    list[lcg_next(s) % list.len()].to_string()
+}
+
+fn generated_cases() -> Vec<String> {
+    let mut s: u64 = 1;
+    let mut out = Vec::new();
+    for _ in 0..1000 {
+        let mut doc = String::from("<svg viewBox='");
+        doc.push_str(&pick(&mut s, VIEWBOXES));
+        doc.push('\'');
+        let w = pick(&mut s, SIZES);
+        if !w.is_empty() {
+            doc.push_str(&format!(" width='{w}'"));
+        }
+        let h = pick(&mut s, SIZES);
+        if !h.is_empty() {
+            doc.push_str(&format!(" height='{h}'"));
+        }
+        let extra = pick(&mut s, EXTRAS);
+        if !extra.is_empty() {
+            doc.push(' ');
+            doc.push_str(&extra);
+        }
+        doc.push('>');
+        let n = 1 + lcg_next(&mut s) % 3;
+        for _ in 0..n {
+            doc.push_str(&pick(&mut s, KIDS));
+        }
+        doc.push_str("</svg>");
+        out.push(doc);
+    }
+    out
+}
+
+fn emit(i: usize, doc: &str) {
+    match admit_icon_svg(doc) {
+        Ok(out) => println!(
+            "d{i} ok|{:08x}|{}|{}|{}",
+            out.view.to_bits(),
+            out.animated,
+            out.is_color,
+            dash(&out.body)
+        ),
+        Err(e) => println!("{}", err_line(i, &e)),
+    }
+}
+
 pub fn run() {
     for (i, doc) in CASES.iter().enumerate() {
-        match admit_icon_svg(doc) {
-            Ok(out) => println!(
-                "d{i} ok|{:08x}|{}|{}|{}",
-                out.view.to_bits(),
-                out.animated,
-                out.is_color,
-                dash(&out.body)
-            ),
-            Err(e) => println!("{}", err_line(i, &e)),
-        }
+        emit(i, doc);
+    }
+    for (j, doc) in generated_cases().iter().enumerate() {
+        emit(CASES.len() + j, doc);
     }
 }

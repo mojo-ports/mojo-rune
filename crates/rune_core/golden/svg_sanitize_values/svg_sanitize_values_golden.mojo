@@ -417,6 +417,64 @@ def _root_and_clock_section() raises:
             print(prefix + "ok")
 
 
+def _lcg(mut s: UInt64) -> UInt64:
+    s = (s * 1103515245 + 12345) % 2147483648
+    return s >> 8
+
+
+def _gen_number(mut s: UInt64) -> String:
+    var out = String("")
+    var sign = _lcg(s) % 3
+    if sign == 1:
+        out += "-"
+    elif sign == 2:
+        out += "+"
+    var int_len = _lcg(s) % 6
+    for _ in range(Int(int_len)):
+        out += String(_lcg(s) % 10)
+    if _lcg(s) % 2 == 0:
+        out += "."
+        var frac_len = _lcg(s) % 5
+        for _ in range(Int(frac_len)):
+            out += String(_lcg(s) % 10)
+    if _lcg(s) % 3 == 0:
+        out += "e"
+        var esign = _lcg(s) % 3
+        if esign == 1:
+            out += "-"
+        elif esign == 2:
+            out += "+"
+        var exp_len = 1 + _lcg(s) % 3
+        for _ in range(Int(exp_len)):
+            out += String(_lcg(s) % 10)
+    return out^
+
+
+def _generated_section() raises:
+    var s: UInt64 = 20261230
+    for i in range(400):
+        var r = read_path_number(_gen_number(s))
+        var prefix = "gennum#" + String(i) + " "
+        if r[2]:
+            print(prefix + _diag(r[2].value()))
+        else:
+            print(prefix + "ok|" + _bits64(r[0]) + "@" + String(r[1]))
+    for i in range(300):
+        var r = parse_fast_f32(_gen_number(s))
+        var prefix = "genfast#" + String(i) + " "
+        if r:
+            print(prefix + "some|" + _bits32(r.value()))
+        else:
+            print(prefix + "none")
+    for i in range(300):
+        var k = Float32(_lcg(s))
+        var shift = _lcg(s) % 32
+        var v = k / Float32(UInt64(1) << shift)
+        if _lcg(s) % 2 == 1:
+            v = -v
+        print("genfmt#" + String(i) + " " + _fmt(v))
+
+
 def main() raises:
     _path_section()
     _num_section()
@@ -426,3 +484,4 @@ def main() raises:
     _presentation_section()
     _dash_and_points_section()
     _root_and_clock_section()
+    _generated_section()

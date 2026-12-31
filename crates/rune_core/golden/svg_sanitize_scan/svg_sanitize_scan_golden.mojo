@@ -126,7 +126,79 @@ def _run_doc(i: Int, doc: String, max_attrs: Int):
     print(pre + "overflow")
 
 
+def _frags() -> List[String]:
+    var f = List[String]()
+    f.append("<svg")
+    f.append(">")
+    f.append("/>")
+    f.append("</svg>")
+    f.append(" ")
+    f.append("a")
+    f.append("=")
+    f.append(";")
+    f.append("1")
+    f.append("x")
+    f.append("&amp;")
+    f.append("&lt;")
+    f.append("&foo;")
+    f.append("&#x41;")
+    f.append("&amp")
+    f.append("<!--")
+    f.append("-->")
+    f.append("<?xml")
+    f.append("?>")
+    f.append("<![CDATA[")
+    f.append("]]>")
+    f.append("<!DOCTYPE")
+    f.append("<g>")
+    f.append("</g>")
+    f.append("<path")
+    f.append("d=M0")
+    f.append("version=1.0")
+    f.append("encoding=utf-8")
+    f.append("<")
+    f.append("</")
+    f.append("~")
+    f.append("text")
+    f.append("xlink:href=#a")
+    f.append("style=fill:red")
+    f.append("<text>")
+    f.append("</text>")
+    f.append("b=two")
+    f.append("|")
+    f.append("<1")
+    f.append("/")
+    f.append("--")
+    f.append("?")
+    return f^
+
+
+def _lcg_next(mut s: UInt64) -> Int:
+    s = (s * 1103515245 + 12345) & 0x7FFFFFFF
+    return Int(s >> 8)
+
+
+def _generated_cases() -> List[Tuple[String, Int]]:
+    # Same generator as generated_cases() in probe.rs: 1000 documents, 1 to 8 fragments each.
+    var frags = _frags()
+    var out = List[Tuple[String, Int]]()
+    var s = UInt64(1)
+    for _ in range(1000):
+        var n = 1 + _lcg_next(s) % 8
+        var doc = String("")
+        for _ in range(n):
+            doc += frags[_lcg_next(s) % len(frags)]
+        var max_attrs = 4
+        if _lcg_next(s) % 2 != 0:
+            max_attrs = 2
+        out.append((doc, max_attrs))
+    return out^
+
+
 def main():
     var cases = _cases()
     for i in range(len(cases)):
         _run_doc(i, cases[i][0], cases[i][1])
+    var gen = _generated_cases()
+    for j in range(len(gen)):
+        _run_doc(len(cases) + j, gen[j][0], gen[j][1])

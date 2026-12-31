@@ -273,3 +273,26 @@ def shrink_tracked_slab(mut st: TrackedState):
 
 def tracked_slab_bytes(st: TrackedState) -> Int:
     return st.slab.tracked_slab_bytes()
+
+
+def key_holds(st: TrackedState, key: UInt64, version: UInt64) -> Bool:
+    """Upstream `key_holds`: whether a packed (key, version) pair still holds."""
+    return st.slab.entry_holds(CellKey.unpack(key), version)
+
+
+def all_hold_generational(st: TrackedState, reads: List[Tuple[UInt64, UInt64]]) -> Bool:
+    """Upstream `all_hold_generational`: every recorded (key, version) pair still holds."""
+    for r in reads:
+        if not key_holds(st, r[0], r[1]):
+            return False
+    return True
+
+
+def key_slot(key: UInt64) -> UInt32:
+    """Upstream `key_slot`: the slot encoded in a packed cell key."""
+    return CellKey.unpack(key).slot
+
+
+def key_version(version: UInt64) -> UInt64:
+    """Upstream `key_version`: the write count of a snapshot, without the dead flag."""
+    return version & ~DEAD

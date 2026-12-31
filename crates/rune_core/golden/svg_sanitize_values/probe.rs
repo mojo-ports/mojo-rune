@@ -387,6 +387,73 @@ fn root_and_clock_cases() {
     }
 }
 
+// Deterministic generated cases: a fixed LCG (modulus 2^31) drives the same inputs in the Mojo
+// driver, so the goldens cover 1000 generated cases on top of the hand-written ones above.
+fn lcg(s: &mut u64) -> u64 {
+    *s = (*s * 1103515245 + 12345) % 2147483648;
+    *s >> 8
+}
+
+fn gen_number(s: &mut u64) -> String {
+    let mut out = String::new();
+    match lcg(s) % 3 {
+        0 => {}
+        1 => out.push('-'),
+        _ => out.push('+'),
+    }
+    let int_len = lcg(s) % 6;
+    for _ in 0..int_len {
+        out.push_str(&(lcg(s) % 10).to_string());
+    }
+    if lcg(s) % 2 == 0 {
+        out.push('.');
+        let frac_len = lcg(s) % 5;
+        for _ in 0..frac_len {
+            out.push_str(&(lcg(s) % 10).to_string());
+        }
+    }
+    if lcg(s) % 3 == 0 {
+        out.push('e');
+        match lcg(s) % 3 {
+            0 => {}
+            1 => out.push('-'),
+            _ => out.push('+'),
+        }
+        let exp_len = 1 + lcg(s) % 3;
+        for _ in 0..exp_len {
+            out.push_str(&(lcg(s) % 10).to_string());
+        }
+    }
+    out
+}
+
+fn generated_cases() {
+    let mut s: u64 = 20261230;
+    for i in 0..400 {
+        let c = gen_number(&mut s);
+        match read_path_number(&c) {
+            Ok((v, pos)) => println!("gennum#{i} ok|{}@{}", bits64(v), pos),
+            Err(e) => println!("gennum#{i} {}", fail(&e)),
+        }
+    }
+    for i in 0..300 {
+        let c = gen_number(&mut s);
+        match parse_fast_f32(&c) {
+            Some(v) => println!("genfast#{i} some|{}", bits32(v)),
+            None => println!("genfast#{i} none"),
+        }
+    }
+    for i in 0..300 {
+        let k = lcg(&mut s) as f32;
+        let shift = lcg(&mut s) % 32;
+        let mut v = k / ((1u64 << shift) as f32);
+        if lcg(&mut s) % 2 == 1 {
+            v = -v;
+        }
+        println!("genfmt#{i} {}", fmt_num(v));
+    }
+}
+
 pub fn run() {
     path_cases();
     num_cases();
@@ -396,4 +463,5 @@ pub fn run() {
     presentation_cases();
     dash_and_points_cases();
     root_and_clock_cases();
+    generated_cases();
 }

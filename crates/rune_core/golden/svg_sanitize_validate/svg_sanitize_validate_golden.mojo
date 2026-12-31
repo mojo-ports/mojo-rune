@@ -107,15 +107,74 @@ def _err_line(i: Int, e: SvgDiagnostic) -> String:
     return "d" + String(i) + " err|" + _kind(e.kind) + "|" + element + "|" + attribute + "|" + _dash(e.message)
 
 
+def _lcg_next(mut s: UInt64) -> Int:
+    s = (s * 1103515245 + 12345) & 0x7FFFFFFF
+    return Int(s >> 8)
+
+
+def _pick(mut s: UInt64, list: List[String]) -> String:
+    return list[_lcg_next(s) % len(list)]
+
+
+def _generated_cases() -> List[String]:
+    # Same generator as generated_cases() in probe.rs: 1000 structured SVG documents.
+    var viewboxes: List[String] = [
+        "0 0 16 16", "0 0 24 24", "0 0 -1 16", "2 3 10 10", "0 0 16 8", "abc", "0 0 1e400 2", "0 0",
+    ]
+    var sizes: List[String] = ["", "16", "16px", "8", "1e9", "abc"]
+    var extras: List[String] = [
+        "", "fill='#ff0000'", "onload='x()'", "style='fill: red'", "style='behavior: url(x)'",
+        "xmlns='http://www.w3.org/2000/svg'", "class='x'", "stroke='#abc'", "opacity='0.5'",
+        "preserveAspectRatio='xMidYMid meet'",
+    ]
+    var kids: List[String] = [
+        "<path d='M0 0'/>", "<path d='M0 0L24 24'/>", "<path d='M0 0 Q1 1'/>",
+        "<path d='M0 0' fill='url(#g)'/>", "<path d='M0 0 L 1e400 2'/>",
+        "<circle cx='8' cy='8' r='4'/>", "<rect width='8' height='8'/>", "<script>x</script>",
+        "<image href='a.png'/>", "<use href='#a'/>", "<title>t</title>",
+        "<animate attributeName='opacity' from='0' to='1' dur='1s'/>",
+        "<polyline points='0,0 1,1 2'/>", "<foreignObject/>", "<defs><path id='a' d='M0 0'/></defs>",
+        "<g transform='rotate(45)'><path d='M0 0'/></g>",
+        "<g transform='scale(1e9)'><path d='M0 0'/></g>", "<metadata>m</metadata>",
+    ]
+    var out = List[String]()
+    var s = UInt64(1)
+    for _ in range(1000):
+        var doc = String("<svg viewBox='") + _pick(s, viewboxes) + "'"
+        var w = _pick(s, sizes)
+        if len(w.as_bytes()) > 0:
+            doc += " width='" + w + "'"
+        var h = _pick(s, sizes)
+        if len(h.as_bytes()) > 0:
+            doc += " height='" + h + "'"
+        var extra = _pick(s, extras)
+        if len(extra.as_bytes()) > 0:
+            doc += " " + extra
+        doc += ">"
+        var n = 1 + _lcg_next(s) % 3
+        for _ in range(n):
+            doc += _pick(s, kids)
+        doc += "</svg>"
+        out.append(doc)
+    return out^
+
+
+def _emit(i: Int, doc: String):
+    var r = admit_icon_svg(doc)
+    if r[0]:
+        ref out = r[0].value()
+        print(
+            "d" + String(i) + " ok|" + _bits32(out.view) + "|" + _bool(out.animated) + "|"
+            + _bool(out.is_color) + "|" + _dash(out.body)
+        )
+    else:
+        print(_err_line(i, r[1].value()))
+
+
 def main():
     var cases = _cases()
     for i in range(len(cases)):
-        var r = admit_icon_svg(cases[i])
-        if r[0]:
-            ref out = r[0].value()
-            print(
-                "d" + String(i) + " ok|" + _bits32(out.view) + "|" + _bool(out.animated) + "|"
-                + _bool(out.is_color) + "|" + _dash(out.body)
-            )
-        else:
-            print(_err_line(i, r[1].value()))
+        _emit(i, cases[i])
+    var gen = _generated_cases()
+    for j in range(len(gen)):
+        _emit(len(cases) + j, gen[j])

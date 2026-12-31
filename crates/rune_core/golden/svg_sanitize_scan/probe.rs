@@ -118,8 +118,42 @@ fn run_doc(i: usize, doc: &str, max_attrs: usize) {
     println!("d{i} overflow");
 }
 
+// Generated documents: a 31-bit LCG (no overflow in u64) picks 1 to 8 fragments per document and
+// a max_attrs of 2 or 4. The Mojo driver uses the same generator and fragment list.
+const FRAGS: &[&str] = &[
+    "<svg", ">", "/>", "</svg>", " ", "a", "=", ";", "1", "x", "&amp;", "&lt;", "&foo;",
+    "&#x41;", "&amp", "<!--", "-->", "<?xml", "?>", "<![CDATA[", "]]>", "<!DOCTYPE", "<g>", "</g>",
+    "<path", "d=M0", "version=1.0", "encoding=utf-8", "<", "</", "~", "text",
+    "xlink:href=#a", "style=fill:red", "<text>", "</text>", "b=two", "|", "<1", "/",
+    "--", "?",
+];
+
+fn lcg_next(s: &mut u64) -> usize {
+    *s = (*s * 1103515245 + 12345) & 0x7fff_ffff;
+    (*s >> 8) as usize
+}
+
+fn generated_cases() -> Vec<(String, usize)> {
+    let mut s: u64 = 1;
+    let mut out = Vec::new();
+    for _ in 0..1000 {
+        let n = 1 + lcg_next(&mut s) % 8;
+        let mut doc = String::new();
+        for _ in 0..n {
+            doc.push_str(FRAGS[lcg_next(&mut s) % FRAGS.len()]);
+        }
+        let max_attrs = if lcg_next(&mut s) % 2 == 0 { 4 } else { 2 };
+        out.push((doc, max_attrs));
+    }
+    out
+}
+
 pub fn run() {
     for (i, (doc, max_attrs)) in CASES.iter().enumerate() {
         run_doc(i, doc, *max_attrs);
+    }
+    let base = CASES.len();
+    for (j, (doc, max_attrs)) in generated_cases().iter().enumerate() {
+        run_doc(base + j, doc, *max_attrs);
     }
 }
