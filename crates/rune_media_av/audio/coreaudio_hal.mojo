@@ -12,9 +12,11 @@ Ported readers: `default_device_id`, `is_device_alive`, `read_nominal_sample_rat
 because `coreaudio.rs` is not ported yet), `read_cfstring_property`, `enumerate_audio_device_ids`,
 `find_device_id_by_uid`.
 
-Not ported in this part: the queue setters `set_queue_current_device` and `bind_output_queue_device`
-(AudioQueue FFI), the CFString creation, and the default-output and device-alive listener
-registration with their `catch_unwind` callbacks. Those belong to a later macOS platform part.
+Queue setters (AudioQueue FFI): `set_queue_current_device` and `bind_output_queue_device`, with
+`_create_cfstring` for the temporary UID string.
+
+Not ported in this part: the default-output and device-alive listener registration with their
+`catch_unwind` callbacks (they need `QueueSignal`). Those belong to a later macOS platform part.
 """
 
 from std.collections import Optional
@@ -22,6 +24,7 @@ from std.ffi import external_call
 from std.math import isfinite, round
 from std.os import abort
 
+from rune_media_av.audio.types import AudioOutputError
 from rune_objc.runtime.mod import (
     RTLD_DEFAULT,
     as_fn,
@@ -204,6 +207,18 @@ def _cfstring_to_string_and_release(cf: Int) -> Optional[String]:
     return result
 
 
+def _create_cfstring(s: String) -> Int:
+    """Rust `CFStringCreateWithBytes` over the UTF-8 bytes of `s` (default allocator): a new
+    `CFStringRef` the caller releases, or `0` on failure."""
+    var c = cstr(s)
+    var n = len(c) - 1
+    var r = as_fn[def(Int, Int, Int, UInt32, UInt8) thin abi("C") -> Int](
+        _symbol("CFStringCreateWithBytes")
+    )(0, Int(c.unsafe_ptr()), n, K_CF_STRING_ENCODING_UTF8, 0)
+    _ = len(c)
+    return r
+
+
 def _total_channels(list_addr: Int, byte_len: Int) -> UInt16:
     """Rust `audio_buffer_list_total_channels`: sums `number_channels` over the buffers of an
     `AudioBufferList` of `byte_len` bytes, saturating to `UInt16.MAX`; `0` if invalid."""
@@ -374,3 +389,37 @@ def read_output_device_timing(device: UInt32) -> CoreAudioOutputTiming:
         ).or_else(0),
         _read_first_output_stream_latency(device),
     )
+
+
+def set_queue_current_device(queue: Int, uid: String) -> Tuple[Bool, Int32]:
+    """Rust `set_queue_current_device`: `(created, status)`. `created` is False when the temporary
+    CFString for `uid` could not be made; otherwise `status` is the OSStatus of
+    `AudioQueueSetProperty` (`0` on success). The caller owns `queue`."""
+    var cf_uid = _create_cfstring(uid)
+    if cf_uid == 0:
+        return (False, Int32(0))
+    var p = box_value(cf_uid)
+    var status = as_fn[def(Int, UInt32, Int, UInt32) thin abi("C") -> Int32](
+        _symbol("AudioQueueSetProperty")
+    )(queue, K_AUDIO_QUEUE_PROPERTY_CURRENT_DEVICE, p, UInt32(8))
+    free(p)
+    as_fn[def(Int) thin abi("C") -> None](_symbol("CFRelease"))(cf_uid)
+    return (True, status)
+
+
+def bind_output_queue_device(queue: Int, uid: String) -> Optional[AudioOutputError]:
+    """Rust `bind_output_queue_device`: assigns the queue's current device to `uid`. `None` on
+    success; otherwise the error Rust maps to `OpenFailed` (no CFString) or `DeviceNotFound`
+    (non-zero OSStatus)."""
+    var r = set_queue_current_device(queue, uid)
+    if not r[0]:
+        return Optional[AudioOutputError](
+            AudioOutputError.open_failed("couldn't allocate CoreFoundation device UID")
+        )
+    if r[1] != 0:
+        return Optional[AudioOutputError](
+            AudioOutputError.device_not_found(
+                "couldn't bind audio queue to device '" + uid + "' (OSStatus " + String(r[1]) + ")"
+            )
+        )
+    return None

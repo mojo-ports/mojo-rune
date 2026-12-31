@@ -14,7 +14,7 @@ Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_
 - need later parts: Slot and Slots struct (FrameInner, ImagePage), PendingData::Frame,
   PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
   from_url items, set_default_svg_fonts and the other svg_* functions.
-Upstream tests: none are listed for 72.1 in the plan, so no upstream test is ported here.
+Upstream test ported: indexed_min_heap_edge_cases_and_invariants (residency/heap_tests.rs); the random BTreeMap differential test is not ported.
 """
 
 from std.memory import ArcPointer
@@ -306,6 +306,117 @@ def test_indexed_min_heap_order_and_positions() raises:
         assert_equal(pos_of[][Int(e.slot)], NO_HEAP)
         popped += 1
     assert_equal(popped, 6)
+
+
+def setter(pos_of: ArcPointer[List[UInt32]]) -> Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]]:
+    return Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
+
+
+def model_index(keys: List[LruKey], key: LruKey) -> Int:
+    """Index of `key` in the model (linear stand-in for the Rust BTreeMap), or -1."""
+    for i in range(len(keys)):
+        if keys[i] == key:
+            return i
+    return -1
+
+
+def assert_heap_invariants(
+    heap: IndexedMinHeap,
+    pos_of: ArcPointer[List[UInt32]],
+    model_keys: List[LruKey],
+    model_slots: List[UInt32],
+) raises:
+    """Rust `assert_heap_invariants`: sizes, back-indices, heap order, membership and the minimum."""
+    assert_equal(len(heap.entries), len(model_keys))
+    var in_heap = List[Bool]()
+    for _ in range(len(pos_of[])):
+        in_heap.append(False)
+    for idx in range(len(heap.entries)):
+        var e = heap.entries[idx]
+        assert_equal(pos_of[][Int(e.slot)], UInt32(idx))
+        var m = model_index(model_keys, e.key)
+        assert_true(m >= 0)
+        assert_equal(model_slots[m], e.slot)
+        if idx > 0:
+            var parent = (idx - 1) // 2
+            assert_false(e.key.lt(heap.entries[parent].key))
+        in_heap[Int(e.slot)] = True
+    for s in range(len(pos_of[])):
+        if not in_heap[s]:
+            assert_equal(pos_of[][s], NO_HEAP)
+    if len(model_keys) == 0:
+        assert_false(heap.peek_slot().__bool__())
+        return
+    var best = 0
+    for i in range(1, len(model_keys)):
+        if model_keys[i].lt(model_keys[best]):
+            best = i
+    assert_equal(heap.peek_slot().value(), model_slots[best])
+
+
+def model_add(mut keys: List[LruKey], mut slots: List[UInt32], key: LruKey, slot: UInt32):
+    keys.append(key)
+    slots.append(slot)
+
+
+def model_del(mut keys: List[LruKey], mut slots: List[UInt32], key: LruKey):
+    var i = model_index(keys, key)
+    _ = keys.pop(i)
+    _ = slots.pop(i)
+
+
+def test_indexed_min_heap_edge_cases_and_invariants() raises:
+    """Port of upstream `indexed_min_heap_edge_cases_and_invariants` (residency/heap_tests.rs)."""
+    var pos_of = new_pos_table()
+    var heap = IndexedMinHeap()
+    var mk = List[LruKey]()
+    var ms = List[UInt32]()
+
+    assert_false(heap.peek_slot().__bool__())
+    assert_false(heap.pop(setter(pos_of)).__bool__())
+    heap.remove(NO_HEAP, setter(pos_of))
+    heap.remove(99, setter(pos_of))
+    heap.update_key(NO_HEAP, LruKey(1, 1, 1), setter(pos_of))
+    heap.update_key(99, LruKey(1, 1, 1), setter(pos_of))
+    assert_equal(len(heap.entries), 0)
+
+    var touches = List[UInt64]()
+    for t in [30, 10, 20, 40]:
+        touches.append(UInt64(t))
+    for slot in range(4):
+        var key = LruKey(touches[slot], UInt64(slot), 1)
+        heap.push(key, UInt32(slot), setter(pos_of))
+        model_add(mk, ms, key, UInt32(slot))
+        assert_heap_invariants(heap, pos_of, mk, ms)
+
+    # Equal-key update is a no-op; decrease and increase both keep heap order.
+    heap.update_key(pos_of[][2], LruKey(20, 2, 1), setter(pos_of))
+    assert_heap_invariants(heap, pos_of, mk, ms)
+
+    model_del(mk, ms, LruKey(40, 3, 1))
+    model_add(mk, ms, LruKey(5, 3, 1), 3)
+    heap.update_key(pos_of[][3], LruKey(5, 3, 1), setter(pos_of))
+    assert_heap_invariants(heap, pos_of, mk, ms)
+
+    model_del(mk, ms, LruKey(5, 3, 1))
+    model_add(mk, ms, LruKey(50, 3, 1), 3)
+    heap.update_key(pos_of[][3], LruKey(50, 3, 1), setter(pos_of))
+    assert_heap_invariants(heap, pos_of, mk, ms)
+
+    # Removing a middle element and the last element keeps all back-indices valid.
+    model_del(mk, ms, LruKey(20, 2, 1))
+    heap.remove(pos_of[][2], setter(pos_of))
+    assert_equal(pos_of[][2], NO_HEAP)
+    assert_heap_invariants(heap, pos_of, mk, ms)
+
+    var last = heap.entries[len(heap.entries) - 1]
+    model_del(mk, ms, last.key)
+    heap.remove(pos_of[][Int(last.slot)], setter(pos_of))
+    assert_equal(pos_of[][Int(last.slot)], NO_HEAP)
+    assert_heap_invariants(heap, pos_of, mk, ms)
+
+    heap.clear()
+    assert_equal(len(heap.entries), 0)
 
 
 def test_indexed_min_heap_remove() raises:

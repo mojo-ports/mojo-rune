@@ -1,21 +1,24 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/lib.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Port of lib.rs (step 124.5), pure part only: the click-link parsers and the non-Windows
-`set_click_retention` no-op.
+"""Port of lib.rs (step 124.5), pure part only: the click-link parsers and the no-op paths of the
+cross-platform API for targets other than Windows, Linux, Android and iOS (this port targets
+macOS).
 
 Ported: `click_from_url_with_scheme` (a thin wrapper over `protocol.parse_protocol_click`),
-`click_from_url` (always None here: the Rust source returns a click only on Windows, and this
-port targets macOS) and `set_click_retention` (returns 0 here, as the Rust non-Windows branch).
+`click_from_url` (always None here: the Rust source returns a click only on Windows),
+`set_click_retention` (returns 0, as the Rust non-Windows branch), `register` and `adopt` (no-ops
+returning Ok), `set_badge` and `clear_badge` (false, not iOS), `serve_activations` (Ok, not
+Windows) and `wait_activation` (None, not Windows).
 
-Not ported yet: `register`, `adopt`, `available`, `post`, `remove`, `delivered`, `remove_group`,
-`prepare`, `on_click`, `set_badge`, `clear_badge`, `serve_activations`,
-`wait_activation`, `app_focused`, `open_settings`, `bring_to_front`, and the permission handler
+Not ported yet: `available`, `post`, `remove`, `delivered`, `remove_group`, `prepare`, `on_click`,
+`app_focused`, `open_settings`, `bring_to_front`, and the permission handler
 (`on_permission_change`, `deliver_permission`). They dispatch to the platform modules (`mac`,
 `linux`, `windows`, `android`, `ios`, `web`) and to callbacks that run on other threads, so they
 wait for 124.6 to 124.12 and for rune_thread.
 """
 
-from rune_notify.model import Click
+from rune_notify.image import Dur
+from rune_notify.model import Click, Identity
 from rune_notify.protocol import parse_protocol_click
 
 
@@ -37,3 +40,37 @@ def set_click_retention(max: Int) -> Int:
     returns 0 (the applied limit on Windows)."""
     _ = max
     return 0
+
+
+def register(identity: Identity):
+    """Rust `register`. Only Android, Linux and Windows record the identity; elsewhere it is a
+    no-op that returns Ok, so this returns nothing."""
+    _ = identity
+
+
+def adopt(identity: Identity):
+    """Rust `adopt`. Only Windows reads the identity; elsewhere a no-op that returns Ok."""
+    _ = identity
+
+
+def set_badge(count: UInt32) -> Bool:
+    """Rust `set_badge`. Only iOS sets the badge count; elsewhere this returns false."""
+    _ = count
+    return False
+
+
+def clear_badge() -> Bool:
+    """Rust `clear_badge`: `set_badge(0)`."""
+    return set_badge(0)
+
+
+def serve_activations(clsid: String):
+    """Rust `serve_activations`. Only Windows serves the toast activator; elsewhere a no-op that
+    returns Ok."""
+    _ = clsid
+
+
+def wait_activation(clsid: String, timeout: Dur) -> Optional[Click]:
+    """Rust `wait_activation`. Only Windows waits for a toast activation; elsewhere None."""
+    _ = (clsid, timeout)
+    return None
