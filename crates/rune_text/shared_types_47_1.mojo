@@ -14,7 +14,14 @@ from rune_core.tok import OpticalSize, TextStyle
 from rune_core.text import Affinity
 from rune_text.engine.breaker.mod import BrokenParagraph
 from rune_text.engine.shaped.mod import ShapedParagraph
-from rune_text.engine.views.mod import LineView, get
+from rune_text.engine.views.mod import (
+    ClusterView,
+    InlineBoxView,
+    LineView,
+    PositionedItem,
+    cluster_at_byte,
+    get,
+)
 from rune_text_types.tt_block import CodeBlockLayout
 from rune_text_types.tt_direction import Flow
 from rune_text_types.tt_edit_hint_records import (
@@ -22,11 +29,16 @@ from rune_text_types.tt_edit_hint_records import (
     EditHintRecord,
     EditSplice,
 )
-from rune_text_types.tt_span import Span, TextDecoration
+from rune_text_types.tt_span import (
+    PILL_BOX,
+    Span,
+    TextDecoration,
+    is_hidden_size,
+)
 from rune_text_types.tt_span_proof import SpanProof
 from rune_text_types.tt_spec import HangingIndent, LineLayout
-from rune_text_types.tt_boxes import SpanBoxRun
-from rune_text_types.engine_types import Alignment, BreakReason
+from rune_text_types.tt_boxes import INLINE_BOX, SpanBoxRun
+from rune_text_types.engine_types import Alignment, BoundingBox, BreakReason
 from rune_text_types.tt_pill import PillChip
 
 
@@ -113,6 +125,388 @@ def layout_heap_bytes(layout: BrokenParagraph) -> Int:
     ):
         total += layout.shaped.heap_bytes() + 2 * size_of[UInt]()
     return total
+
+
+# The Rust iterator accepts a closure; the Mojo port returns those callback
+# records through caller-owned storage so 48.6 can consume the same data.
+def for_each_pill_box(
+    mut layout: BrokenParagraph,
+    line: Int,
+    replaced_only: Bool,
+    mut out: List[Tuple[InlineBoxView, Int, Optional[Int]]],
+):
+    var lookup = PillBoxLookup()
+    var initialized = False
+    for_each_pill_box_with_lookup(
+        layout, line, replaced_only, lookup, initialized, out
+    )
+
+
+def for_each_pill_box_with_lookup(
+    mut layout: BrokenParagraph,
+    line: Int,
+    replaced_only: Bool,
+    mut lookup: PillBoxLookup,
+    mut initialized: Bool,
+    mut out: List[Tuple[InlineBoxView, Int, Optional[Int]]],
+):
+    out.clear()
+    if not initialized:
+        lookup.clear()
+        for i in range(len(layout.shaped.inline_boxes)):
+            var metadata = layout.shaped.inline_boxes[i].inline_box
+            if metadata.id & PILL_BOX != 0:
+                lookup[metadata.id] = (
+                    UInt(metadata.index), Bool(metadata.baseline)
+                )
+        initialized = True
+    var line_view = get(layout, line)
+    if not line_view:
+        return
+    var items = line_view.value().items()
+    while True:
+        var next_item = items.next()
+        if not next_item:
+            break
+        match next_item.value():
+            case PositionedItem.InlineBox(var box):
+                if (
+                    box.id & PILL_BOX == 0
+                    or box.width <= 0.0
+                ):
+                    continue
+                if box.id not in lookup:
+                    continue
+                var metadata = lookup.get(box.id, (UInt(0), False))
+                var index = Int(metadata[0])
+                var replaced = metadata[1]
+                if replaced_only and (not replaced or box.id & UInt64(1) != 0):
+                    continue
+                var replaced_end: Optional[Int] = None
+                if replaced and box.id & UInt64(1) == 0:
+                    var trailing_id = box.id | UInt64(1)
+                    replaced_end = Optional[Int](index + 1)
+                    if trailing_id in lookup:
+                        var trailing = lookup.get(
+                            trailing_id, (UInt(0), False)
+                        )
+                        replaced_end = Optional[Int](Int(trailing[0]))
+                out.append((box, index, replaced_end))
+            case _:
+                pass
+
+
+def _replaced_inline_cluster(
+    mut layout: BrokenParagraph, index: Int
+) -> Optional[ClusterView]:
+    var cluster = cluster_at_byte(layout, index)
+    if not cluster:
+        return None
+    var value = cluster.value()
+    var text_range = value.text_range()
+    if (
+        value.advance() == 0.0
+        and text_range[0] == index
+        and text_range[1] > index
+    ):
+        return cluster
+    return None
+
+
+def _push_range_interval(
+    mut intervals: List[Tuple[Float64, Float64, Float64, Float64]],
+    x0: Float32,
+    x1: Float32,
+    y0: Float32,
+    y1: Float32,
+):
+    intervals.append((Float64(x0), Float64(x1), Float64(y0), Float64(y1)))
+
+
+def _push_range_interval_f64(
+    mut intervals: List[Tuple[Float64, Float64, Float64, Float64]],
+    x0: Float64,
+    x1: Float64,
+    y0: Float64,
+    y1: Float64,
+):
+    intervals.append((x0, x1, y0, y1))
+
+
+def _finish_line_intervals(
+    mut intervals: List[Tuple[Float64, Float64, Float64, Float64]],
+    line_index: Int,
+    mut rects: List[Tuple[BoundingBox, UInt]],
+):
+    # A line can have disjoint bidi runs. Sort and merge only touching intervals.
+    for i in range(1, len(intervals)):
+        var current = intervals[i]
+        var j = i
+        while j > 0 and intervals[j - 1][0] > current[0]:
+            intervals[j] = intervals[j - 1]
+            j -= 1
+        intervals[j] = current
+    if len(intervals) == 0:
+        return
+    var x0 = intervals[0][0]
+    var x1 = intervals[0][1]
+    var y0 = intervals[0][2]
+    var y1 = intervals[0][3]
+    for i in range(1, len(intervals)):
+        var next = intervals[i]
+        if next[0] <= x1 + 0.5:
+            x1 = max(x1, next[1])
+            y0 = min(y0, next[2])
+            y1 = max(y1, next[3])
+        else:
+            if x1 > x0:
+                rects.append((
+                    BoundingBox.new(Float32(x0), Float32(y0), Float32(x1), Float32(y1)),
+                    UInt(line_index),
+                ))
+            x0 = next[0]
+            x1 = next[1]
+            y0 = next[2]
+            y1 = next[3]
+    if x1 > x0:
+        rects.append((
+            BoundingBox.new(Float32(x0), Float32(y0), Float32(x1), Float32(y1)),
+            UInt(line_index),
+        ))
+
+
+def range_boxes_into(
+    mut layout: BrokenParagraph,
+    a: Int,
+    b: Int,
+    pill_boxes: Bool,
+    mut rects: List[Tuple[BoundingBox, UInt]],
+    mut intervals: List[Tuple[Float64, Float64, Float64, Float64]],
+):
+    rects.clear()
+    intervals.clear()
+    if a >= b or len(layout.lines) == 0:
+        return
+    var plain = len(layout.shaped.inline_boxes) == 0
+    var justified = layout.alignment == Alignment.Justify
+    var pill_lookup = PillBoxLookup()
+    var pill_lookup_initialized = False
+    var inline_lookup = Dict[UInt64, UInt]()
+    var inline_lookup_initialized = False
+    var group_starts = List[Int]()
+    var group_ends = List[Int]()
+    var group_seams = List[Float64]()
+    for line_index in range(len(layout.lines)):
+        var line_view = get(layout, line_index)
+        if not line_view:
+            continue
+        var line = line_view.value()
+        var line_range = line.text_range()
+        if line_range[0] > line_range[1]:
+            continue
+        if line_range[0] >= b:
+            break
+        if line_range[1] <= a:
+            continue
+        var metrics = line.metrics()
+        var y0 = min(metrics.block_min_coord, metrics.content_block_min_coord)
+        var y1 = max(metrics.block_max_coord, metrics.content_block_max_coord)
+        var start = Float64(metrics.inline_min_coord + metrics.offset)
+        var end = start + Float64(metrics.advance)
+        if justified and plain:
+            end = start
+            var full_runs = line.runs()
+            while True:
+                var next_run = full_runs.next()
+                if not next_run:
+                    break
+                end += Float64(next_run.value().advance())
+        intervals.clear()
+        if plain and a <= line_range[0] and line_range[1] <= b:
+            _push_range_interval_f64(
+                intervals, start, end, Float64(y0), Float64(y1)
+            )
+        else:
+            var runs = line.runs()
+            while True:
+                var next_run = runs.next()
+                if not next_run:
+                    break
+                var run = next_run.value()
+                if is_hidden_size(run.font_size()):
+                    continue
+                var run_range = run.text_range()
+                if (
+                    (run_range[0] < run_range[1] and run_range[1] <= a)
+                    or b <= run_range[0]
+                ):
+                    continue
+                var x = Float64(run.offset())
+                var clusters = run.visual_clusters()
+                while True:
+                    var next_cluster = clusters.next()
+                    if not next_cluster:
+                        break
+                    var cluster = next_cluster.value()
+                    var cluster_range = cluster.text_range()
+                    var advance = Float64(cluster.advance())
+                    if (
+                        a <= cluster_range[0]
+                        and cluster_range[0] < b
+                        and advance > 0.0
+                    ):
+                        _push_range_interval_f64(
+                            intervals, x, x + advance, Float64(y0), Float64(y1)
+                        )
+                    x += advance
+
+            var pill_items = List[
+                Tuple[InlineBoxView, Int, Optional[Int]]
+            ]()
+            for_each_pill_box_with_lookup(
+                layout,
+                line_index,
+                not pill_boxes,
+                pill_lookup,
+                pill_lookup_initialized,
+                pill_items,
+            )
+            for pill_item_index in range(len(pill_items)):
+                var pill_item = pill_items[pill_item_index]
+                var box = pill_item[0]
+                var index = pill_item[1]
+                if pill_item[2]:
+                    var replaced_end = pill_item[2].value()
+                    if index < b and a < replaced_end:
+                        var image_y0 = box.y
+                        var image_y1 = box.y + box.height
+                        if pill_boxes:
+                            image_y0 = min(y0, image_y0)
+                            image_y1 = max(y1, image_y1)
+                        _push_range_interval(
+                            intervals,
+                            box.x,
+                            box.x + box.width,
+                            image_y0,
+                            image_y1,
+                        )
+                elif pill_boxes:
+                    var contains_pill_edge = False
+                    if box.id & UInt64(1) == 0:
+                        contains_pill_edge = a <= index and index < b
+                    elif index > 0:
+                        contains_pill_edge = a <= index - 1 and index - 1 < b
+                    if contains_pill_edge:
+                        _push_range_interval(
+                            intervals, box.x, box.x + box.width, y0, y1
+                        )
+
+            if pill_boxes:
+                var items = line.items()
+                while True:
+                    var next_item = items.next()
+                    if not next_item:
+                        break
+                    match next_item.value():
+                        case PositionedItem.InlineBox(var box):
+                            if box.id & INLINE_BOX == 0 or box.width <= 0.0:
+                                continue
+                            if not inline_lookup_initialized:
+                                inline_lookup.clear()
+                                for i in range(len(layout.shaped.inline_boxes)):
+                                    var metadata = layout.shaped.inline_boxes[i].inline_box
+                                    if metadata.id & INLINE_BOX != 0:
+                                        inline_lookup[metadata.id] = UInt(metadata.index)
+                                inline_lookup_initialized = True
+                            if box.id not in inline_lookup:
+                                continue
+                            var index = Int(inline_lookup.get(box.id, UInt(0)))
+                            var replaced_cluster = _replaced_inline_cluster(
+                                layout, index
+                            )
+                            if not replaced_cluster:
+                                continue
+                            var cluster_range = replaced_cluster.value().text_range()
+                            if index < b and a < cluster_range[1]:
+                                _push_range_interval(
+                                    intervals,
+                                    box.x,
+                                    box.x + box.width,
+                                    min(y0, box.y),
+                                    max(y1, box.y + box.height),
+                                )
+                        case _:
+                            pass
+
+        if (
+            line.break_reason() == BreakReason.Explicit
+            and line_range[1] > line_range[0]
+            and a <= line_range[1] - 1
+            and line_range[1] - 1 < b
+        ):
+            var newline_cluster = cluster_at_byte(layout, line_range[1] - 1)
+            if newline_cluster:
+                var newline = newline_cluster.value()
+                var metrics_for_newline = newline.run().metrics()
+                var newline_width = (
+                    Float64(metrics_for_newline.ascent)
+                    + Float64(metrics_for_newline.descent)
+                ) * 0.25
+                if newline_width > 0.0:
+                    if newline.is_rtl():
+                        _push_range_interval_f64(
+                            intervals,
+                            start - newline_width,
+                            start,
+                            Float64(y0),
+                            Float64(y1),
+                        )
+                    else:
+                        _push_range_interval_f64(
+                            intervals,
+                            end,
+                            end + newline_width,
+                            Float64(y0),
+                            Float64(y1),
+                        )
+
+        var group_start = len(rects)
+        _finish_line_intervals(intervals, line_index, rects)
+        if len(rects) > group_start:
+            group_starts.append(group_start)
+            group_ends.append(len(rects))
+            group_seams.append(Float64(metrics.block_min_coord))
+        intervals.clear()
+
+    for i in range(1, len(group_starts)):
+        var prev_start = group_starts[i - 1]
+        var prev_end = group_ends[i - 1]
+        var next_start = group_starts[i]
+        var next_end = group_ends[i]
+        var prev_min_y0 = Float64(rects[prev_start][0].y0)
+        var prev_max_y1 = Float64(rects[prev_start][0].y1)
+        var curr_min_y0 = Float64(rects[next_start][0].y0)
+        var curr_max_y1 = Float64(rects[next_start][0].y1)
+        for j in range(prev_start + 1, prev_end):
+            prev_min_y0 = min(prev_min_y0, Float64(rects[j][0].y0))
+            prev_max_y1 = max(prev_max_y1, Float64(rects[j][0].y1))
+        for j in range(next_start + 1, next_end):
+            curr_min_y0 = min(curr_min_y0, Float64(rects[j][0].y0))
+            curr_max_y1 = max(curr_max_y1, Float64(rects[j][0].y1))
+        if prev_max_y1 <= curr_min_y0:
+            continue
+        var seam = group_seams[i]
+        if not isfinite(seam) or seam <= prev_min_y0 or seam >= curr_max_y1:
+            seam = (prev_max_y1 + curr_min_y0) * 0.5
+        var split = Float32(seam)
+        for j in range(prev_start, prev_end):
+            var rect = rects[j][0]
+            rect.y1 = max(rect.y0, min(rect.y1, split))
+            rects[j] = (rect, rects[j][1])
+        for j in range(next_start, next_end):
+            var rect = rects[j][0]
+            rect.y0 = min(rect.y1, max(rect.y0, split))
+            rects[j] = (rect, rects[j][1])
 
 
 def _valid_utf8_boundary(content: String, at: Int) -> Bool:
@@ -690,12 +1084,12 @@ struct CachedBoxLine(Movable):
 
 # `FxHashMap` / `SmallVec` are represented by `Dict` / `List`; the nested optional
 # map retains the distinction between an unbuilt pill lookup and a built empty lookup.
+comptime PillBoxLookup = Dict[UInt64, Tuple[UInt, Bool]]
+
 @fieldwise_init
 struct RangeBoxCache(Movable):
     var lines: Dict[Tuple[UInt, UInt], CachedBoxLine]
-    var pill_lookups: Dict[
-        UInt, Optional[Dict[UInt64, Tuple[UInt, Bool]]]
-    ]
+    var pill_lookups: Dict[UInt, Optional[PillBoxLookup]]
     var intervals: List[Tuple[Float64, Float64, Float64, Float64]]
 
 

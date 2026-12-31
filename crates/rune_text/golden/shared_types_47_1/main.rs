@@ -12,6 +12,145 @@ enum LineEnd { SoftWrap, HardBreak, EndOfText }
 #[derive(Clone, Copy)]
 enum CaretSide { Upstream, Downstream }
 
+#[derive(Clone, Copy)]
+enum RetiredEntryMode { ActivePerParagraph(u32), WholeLease(u32) }
+
+#[derive(Clone, Copy)]
+enum RetireTrackerMode {
+    ActivePerParagraph(usize),
+    WholeLease(usize, usize, usize, usize, bool),
+}
+
+#[derive(Clone)]
+struct ParagraphExtra { isolates: Vec<(u32, u32)>, pad: (f32, f32) }
+
+#[derive(Clone)]
+struct Paragraph {
+    key: u64,
+    layout: usize,
+    extra: Option<ParagraphExtra>,
+    raw_start: u32,
+    raw_end: u32,
+    raw_y: f32,
+    y_frac: f32,
+    height: f32,
+    widths: (f32, f32),
+    lines: u32,
+    raw_line_offset: u32,
+    flags: u8,
+    visual_lines_cap: u16,
+}
+
+impl Paragraph {
+    fn is_blank(&self) -> bool { self.raw_start == self.raw_end }
+    fn byte_len(&self) -> u32 { self.raw_end.saturating_sub(self.raw_start) }
+    fn flow_rtl(&self) -> bool { self.flags & 1 != 0 }
+    fn is_shaped(&self) -> bool { self.flags & 2 != 0 }
+    fn is_run(&self) -> bool { self.flags & 4 != 0 }
+}
+
+#[derive(Clone, Copy)]
+struct PlacedLineWidget { child: u32, y: f32, height: f32 }
+
+struct ParagraphLayout {
+    id: u64,
+    paragraphs: Vec<Paragraph>,
+    line_widgets: Vec<PlacedLineWidget>,
+    width: f32,
+    full_width: f32,
+    height: f32,
+    max_width: Option<f32>,
+    align: u8,
+    text_indent: f32,
+    text_indent_px: f32,
+    hanging_indent: u8,
+    line_layouts: Vec<(f32, f32, bool)>,
+    scale: f32,
+    code_block: (Option<f32>, Option<f32>, f32, bool, u8),
+    whole: u64,
+    shaped_epoch: u64,
+    newline: f32,
+    blank_box: (f32, f32, f32),
+    disjoint_spans: bool,
+    span_proof: u8,
+    keyed: bool,
+    lazy: bool,
+}
+
+struct Piece {
+    layout: usize,
+    shared: Option<usize>,
+    start: usize,
+    end: usize,
+    x: f32,
+    y: f32,
+    height: f32,
+    flow_rtl: bool,
+    index: usize,
+    shaped: bool,
+    pad: (f32, f32),
+    isolates: Vec<(u32, u32)>,
+    disjoint_spans: bool,
+    whole: bool,
+    line_start: usize,
+    line_end: usize,
+}
+
+struct BrokenParagraphPool {
+    slots: Vec<(usize, usize)>,
+    shaped_slots: Vec<(usize, usize)>,
+    bytes: usize,
+    gauge: usize,
+    owned_caps: HashMap<usize, usize>,
+}
+
+struct EvictScratch {
+    shared_evicted: Vec<(usize, u32, u64)>,
+    evicted: Vec<usize>,
+    to_retire: Vec<(usize, RetiredEntryMode)>,
+    lease: usize,
+}
+
+struct RetiredBatch { paragraphs: Vec<Paragraph>, mode: RetireTrackerMode }
+
+struct ParagraphRetireQueue {
+    batches: Vec<RetiredBatch>,
+    queued_records: usize,
+    lease: usize,
+    tracker_handle: usize,
+    stepped_in_frame: bool,
+    frame_slices: u32,
+    fallback_slices: u32,
+}
+
+enum TextLayout {
+    Single(usize),
+    Columns(usize),
+    Paragraphs(usize),
+    Custom(usize),
+}
+
+enum TextFlow {
+    Single(usize),
+    Columns(usize),
+    Paragraphs(usize),
+    Custom(usize),
+}
+
+fn entry_mode_name(mode: RetiredEntryMode) -> String {
+    match mode {
+        RetiredEntryMode::ActivePerParagraph(n) => format!("ActivePerParagraph:{n}"),
+        RetiredEntryMode::WholeLease(n) => format!("WholeLease:{n}"),
+    }
+}
+
+fn tracker_mode_name(mode: RetireTrackerMode) -> String {
+    match mode {
+        RetireTrackerMode::ActivePerParagraph(n) => format!("ActivePerParagraph:{n}"),
+        RetireTrackerMode::WholeLease(a, b, c, d, e) => format!("WholeLease:{a},{b},{c},{d},{}", e as u8),
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ShiftDelta { d_byte: i32, d_y: i32, d_line: i32 }
 
@@ -42,6 +181,7 @@ impl ShiftSpan {
 enum ShiftTable { Empty, One(ShiftSpan), Many(Vec<ShiftSpan>) }
 
 impl ShiftTable {
+    fn is_empty(&self) -> bool { matches!(self, Self::Empty) }
     fn delta_at(&self, index: usize) -> ShiftDelta {
         match self {
             Self::Empty => ShiftDelta::zero(),
@@ -55,6 +195,7 @@ impl ShiftTable {
 struct PlainHitL0 {
     text_buf: [u8; 64],
     text_len: u8,
+    style: StyleSnapshot,
     scale_bits: u32,
     max_width_bits: Option<u32>,
     family_features_hash: u64,
@@ -64,12 +205,13 @@ struct PlainHitL0 {
 }
 
 impl PlainHitL0 {
-    fn from_keys(text: &str, scale: f32, max_width: Option<f32>, family_features_hash: u64, raw_sk: u64, shape_key: u64, layout_key: u64) -> Self {
+    fn from_keys(text: &str, style: StyleSnapshot, scale: f32, max_width: Option<f32>, family_features_hash: u64, raw_sk: u64, shape_key: u64, layout_key: u64) -> Self {
         let mut text_buf = [0; 64];
         text_buf[..text.len()].copy_from_slice(text.as_bytes());
         Self {
             text_buf,
             text_len: text.len() as u8,
+            style,
             scale_bits: scale.to_bits(),
             max_width_bits: max_width.map(f32::to_bits),
             family_features_hash,
@@ -78,9 +220,21 @@ impl PlainHitL0 {
             layout_key,
         }
     }
-    fn matches(&self, text: &str, scale: f32, max_width: Option<f32>, family_features_hash: u64) -> bool {
+    fn update(&mut self, text: &str, style: StyleSnapshot, scale: f32, max_width: Option<f32>, family_features_hash: u64, raw_sk: u64, shape_key: u64, layout_key: u64) {
+        self.text_buf[..text.len()].copy_from_slice(text.as_bytes());
+        self.text_len = text.len() as u8;
+        self.style = style;
+        self.scale_bits = scale.to_bits();
+        self.max_width_bits = max_width.map(f32::to_bits);
+        self.family_features_hash = family_features_hash;
+        self.raw_sk = raw_sk;
+        self.shape_key = shape_key;
+        self.layout_key = layout_key;
+    }
+    fn matches(&self, text: &str, style: &StyleSnapshot, scale: f32, max_width: Option<f32>, family_features_hash: u64) -> bool {
         usize::from(self.text_len) == text.len()
             && &self.text_buf[..text.len()] == text.as_bytes()
+            && self.style == *style
             && self.scale_bits == scale.to_bits()
             && self.max_width_bits == max_width.map(f32::to_bits)
             && self.family_features_hash == family_features_hash
@@ -103,9 +257,23 @@ struct RangeBoxCache {
     intervals: Vec<(f64, f64, f64, f64)>,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct StyleSnapshot {
+    size_bits: u32,
+    weight_bits: u32,
+    family: &'static str,
+    line_height_bits: u32,
+    tracking_bits: u32,
+    variations: String,
+    features: String,
+    optical_size: Option<u32>,
+    italic: bool,
+}
+
+#[derive(Clone)]
 struct LazyMetaSnapshot {
-    style_size_bits: u32,
-    forced_rtl: bool,
+    style: StyleSnapshot,
+    forced: Option<&'static str>,
     element_features: Vec<([u8; 4], u16)>,
     mono_tab_columns: NonZeroU8,
     wrap_anywhere: bool,
@@ -116,13 +284,30 @@ struct LazyMetaSnapshot {
 }
 
 struct KeyedSnapshot {
+    content: Option<String>,
+    model_id: Option<u64>,
     rev: std::cell::Cell<Option<u64>>,
+    text_hash: u64,
+    preedit: Option<(u32, u32)>,
+    doc_len: usize,
+    spans: Option<Vec<(u32, u32)>>,
+    disjoint_spans: bool,
+    style_key: u64,
+    start_flow: &'static str,
+    forced: Option<&'static str>,
+    width_top2: Top2Width,
+    full_width_top2: Top2Width,
+    exact_int_y: bool,
+    shifts: ShiftTable,
+    primary_face: Option<usize>,
+    unclean_shaped: u32,
     cost_units: std::cell::Cell<u32>,
     cost_shaped: std::cell::Cell<Option<(usize, usize)>>,
     tracked_bytes: std::cell::Cell<u32>,
+    cache_key: u64,
+    lazy_meta: Option<LazyMetaSnapshot>,
     evict_state: std::cell::Cell<Option<((u64, u32, u32, u64, u32), usize, u32, u16)>>,
     recent_narrow_width: std::cell::Cell<Option<f32>>,
-    lazy_meta: LazyMetaSnapshot,
 }
 
 struct ParagraphLayoutIdSource { next_value: u64 }
@@ -189,6 +374,15 @@ struct MeasuredLine {
 
 struct MeasuredText {
     lines: Vec<MeasuredLine>,
+}
+
+struct CustomTextLayout {
+    measured: MeasuredText,
+    scale: f32,
+    width: f32,
+    full_width: f32,
+    height: f32,
+    lease: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -382,14 +576,58 @@ fn fmt_pairs(pairs: &[(u32, u32)]) -> String {
 }
 
 fn main() {
-    let plain_hit = PlainHitL0::from_keys("abc", 2.0, Some(80.0), 17, 23, 29, 31);
-    println!("plain-hit|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+    let plain_style = StyleSnapshot {
+        size_bits: 12.0f32.to_bits(), weight_bits: 400.0f32.to_bits(),
+        family: "Sans", line_height_bits: 0.0f32.to_bits(),
+        tracking_bits: 0.0f32.to_bits(), variations: "".to_owned(),
+        features: "".to_owned(), optical_size: None, italic: false,
+    };
+    let mut plain_hit = PlainHitL0::from_keys("abc", plain_style.clone(), 2.0, Some(80.0), 17, 23, 29, 31);
+    println!("plain-hit|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         plain_hit.text_len, plain_hit.text_buf[0], plain_hit.text_buf[1], plain_hit.text_buf[2],
         plain_hit.scale_bits, plain_hit.max_width_bits.unwrap(), plain_hit.family_features_hash,
         plain_hit.raw_sk, plain_hit.shape_key, plain_hit.layout_key,
-        plain_hit.matches("abc", 2.0, Some(80.0), 17) as u8,
-        plain_hit.matches("abd", 2.0, Some(80.0), 17) as u8,
-        plain_hit.matches("abc", 2.0, Some(81.0), 17) as u8);
+        plain_hit.matches("abc", &plain_style, 2.0, Some(80.0), 17) as u8,
+        plain_hit.matches("abd", &plain_style, 2.0, Some(80.0), 17) as u8,
+        plain_hit.matches("abc", &plain_style, 2.0, Some(81.0), 17) as u8,
+        plain_hit.matches("abc", &StyleSnapshot { italic: true, ..plain_style.clone() }, 2.0, Some(80.0), 17) as u8);
+    println!("plain-style|{}|{}|{}|{}|{}|{}|{}|Auto|0|{}",
+        plain_hit.style.size_bits, plain_hit.style.weight_bits, plain_hit.style.family,
+        plain_hit.style.line_height_bits, plain_hit.style.tracking_bits,
+        plain_hit.style.variations, plain_hit.style.features, plain_hit.style.italic as u8);
+    let updated_style = StyleSnapshot {
+        tracking_bits: 0.5f32.to_bits(), italic: true, ..plain_style.clone()
+    };
+    plain_hit.update("xyz", updated_style.clone(), 3.0, None, 18, 33, 34, 35);
+    println!("plain-hit-update|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        plain_hit.text_len, plain_hit.text_buf[0], plain_hit.text_buf[1], plain_hit.text_buf[2],
+        plain_hit.scale_bits, plain_hit.max_width_bits.is_some() as u8,
+        plain_hit.family_features_hash, plain_hit.raw_sk, plain_hit.shape_key, plain_hit.layout_key,
+        plain_hit.matches("xyz", &updated_style, 3.0, None, 18) as u8,
+        plain_hit.matches("xyz", &plain_style, 3.0, None, 18) as u8,
+        plain_hit.style.tracking_bits);
+    let word_bytes = std::mem::size_of::<usize>();
+    let empty_layout_heap_bytes = 2 * word_bytes;
+    let stage_one_layout_heap_bytes = empty_layout_heap_bytes + 2 * word_bytes;
+    println!("layout-heap|{}|{}", empty_layout_heap_bytes, stage_one_layout_heap_bytes);
+    let pill_box = 1u64 << 62;
+    println!("pill-box|all|0,{},none|2,{},none|4,{},6",
+        pill_box | 2, pill_box | 3, pill_box | 4);
+    println!("pill-box|replaced|4,{},6", pill_box | 4);
+    println!("pill-lookup|1|5|6");
+    println!("range-boxes|all|0,0,{},0,{}|1,0,{},{},{}",
+        14.0f32.to_bits(), 8.0f32.to_bits(), 5.0f32.to_bits(),
+        8.0f32.to_bits(), 20.0f32.to_bits());
+    println!("range-boxes|replaced|0,{},{},{},{}",
+        10.0f32.to_bits(), 14.0f32.to_bits(), 5.0f32.to_bits(), 13.0f32.to_bits());
+    println!("range-boxes|inline-image|0,{},{},{},{}",
+        8.0f32.to_bits(), 10.0f32.to_bits(), 0.0f32.to_bits(), 12.0f32.to_bits());
+    println!("range-boxes|trailing-edge|0,{},{},{},{}",
+        5.0f32.to_bits(), 8.0f32.to_bits(), 0.0f32.to_bits(), 12.0f32.to_bits());
+    println!("newline-boxes|ltr|0,{},{},{},{}",
+        17.0f32.to_bits(), 20.0f32.to_bits(), 0.0f32.to_bits(), 12.0f32.to_bits());
+    println!("newline-boxes|rtl|0,{},{},{},{}",
+        9.0f32.to_bits(), 12.0f32.to_bits(), 0.0f32.to_bits(), 12.0f32.to_bits());
 
     let nz8 = std::num::NonZeroU8::new(4).unwrap();
     let nz64 = std::num::NonZeroU64::new(81).unwrap();
@@ -414,12 +652,13 @@ fn main() {
     let one = ShiftTable::One(span);
     let many = ShiftTable::Many(vec![span, ShiftSpan::new(4, ShiftDelta { d_byte: 8, d_y: 6, d_line: -2 })]);
     let fmt_delta = |d: ShiftDelta| format!("{},{},{}", d.d_byte, d.d_y, d.d_line);
-    println!("shift|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+    println!("shift|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
         delta.is_zero() as u8, fmt_delta(sum),
         delta.checked_add(ShiftDelta { d_byte: i32::MAX, d_y: 0, d_line: 0 }).is_none() as u8,
         span.from, fmt_delta(span.delta()), fmt_delta(empty.delta_at(3)),
         fmt_delta(one.delta_at(2)), fmt_delta(one.delta_at(3)),
-        fmt_delta(many.delta_at(0)), fmt_delta(many.delta_at(2)) + ";" + &fmt_delta(many.delta_at(4)));
+        fmt_delta(many.delta_at(0)), fmt_delta(many.delta_at(2)) + ";" + &fmt_delta(many.delta_at(4)),
+        empty.is_empty() as u8, one.is_empty() as u8, many.is_empty() as u8);
 
     let cached_line = CachedBoxLine {
         clusters: vec![(7, 0.25, 8.5)],
@@ -445,51 +684,231 @@ fn main() {
     };
     let line = &cache.lines[&(2, 5)];
     let Some(Some(lookup)) = cache.pill_lookups.get(&3) else { unreachable!() };
-    println!("range-cache|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        cache.lines.len(), cache.pill_lookups.len(),
-        cache.pill_lookups.get(&1).unwrap().is_none() as u8,
-        cache.pill_lookups.get(&2).unwrap().as_ref().unwrap().len(),
-        lookup[&42].0, lookup[&42].1 as u8, cache.intervals.len(),
-        cache.intervals[0].0.to_bits(), cache.intervals[0].1.to_bits(),
-        cache.intervals[0].2.to_bits(), cache.intervals[0].3.to_bits(),
-        line.clusters.len(), line.clusters[0].0, line.clusters[0].1.to_bits(),
-        line.clusters[0].2.to_bits(), line.replaced_images[0].0,
-        line.replaced_images[0].1, line.replaced_images[0].2,
-        line.newline.unwrap().0, line.start.to_bits(), line.end.to_bits(),
-        line.line_min.to_bits(), line.line_max.to_bits());
+    let range_fields = vec![
+        cache.lines.len().to_string(), cache.pill_lookups.len().to_string(),
+        cache.pill_lookups.get(&1).unwrap().is_none().to_string(),
+        cache.pill_lookups.get(&2).unwrap().as_ref().unwrap().len().to_string(),
+        lookup[&42].0.to_string(), (lookup[&42].1 as u8).to_string(),
+        cache.intervals.len().to_string(), cache.intervals[0].0.to_bits().to_string(),
+        cache.intervals[0].1.to_bits().to_string(), cache.intervals[0].2.to_bits().to_string(),
+        cache.intervals[0].3.to_bits().to_string(), line.clusters.len().to_string(),
+        line.clusters[0].0.to_string(), line.clusters[0].1.to_bits().to_string(),
+        line.clusters[0].2.to_bits().to_string(), line.replaced_images[0].0.to_string(),
+        line.replaced_images[0].1.to_string(), line.replaced_images[0].2.to_string(),
+        line.replaced_images[0].3.to_bits().to_string(), line.replaced_images[0].4.to_bits().to_string(),
+        line.replaced_images[0].5.to_bits().to_string(), line.replaced_images[0].6.to_bits().to_string(),
+        line.newline.unwrap().0.to_string(), line.newline.unwrap().1.to_bits().to_string(),
+        line.newline.unwrap().2.to_bits().to_string(), line.start.to_bits().to_string(),
+        line.end.to_bits().to_string(), line.line_min.to_bits().to_string(),
+        line.line_max.to_bits().to_string(),
+    ];
+    println!("range-cache|{}", range_fields.join("|"));
 
     let keyed = KeyedSnapshot {
-        rev: std::cell::Cell::new(Some(8)),
-        cost_units: std::cell::Cell::new(13),
+        content: Some("abc".to_owned()), model_id: Some(7),
+        rev: std::cell::Cell::new(Some(8)), text_hash: 9, preedit: None,
+        doc_len: 10, spans: None, disjoint_spans: true, style_key: 11,
+        start_flow: "Ltr", forced: Some("Rtl"),
+        width_top2: Top2Width::default(), full_width_top2: Top2Width::default(),
+        exact_int_y: true, shifts: ShiftTable::Empty, primary_face: None,
+        unclean_shaped: 12, cost_units: std::cell::Cell::new(13),
         cost_shaped: std::cell::Cell::new(Some((14, 15))),
-        tracked_bytes: std::cell::Cell::new(16),
+        tracked_bytes: std::cell::Cell::new(16), cache_key: 17,
+        lazy_meta: Some(LazyMetaSnapshot {
+            style: StyleSnapshot {
+                size_bits: 12.0f32.to_bits(), weight_bits: 400.0f32.to_bits(),
+                family: "Mono", line_height_bits: 15.0f32.to_bits(),
+                tracking_bits: 1.5f32.to_bits(), variations: "wght=650".to_owned(),
+                features: "kern=0".to_owned(), optical_size: Some(13.5f32.to_bits()),
+                italic: true,
+            },
+            forced: Some("Rtl"), element_features: vec![([1, 2, 3, 4], 5)],
+            mono_tab_columns: NonZeroU8::new(4).unwrap(), wrap_anywhere: true,
+            byte_order: false, by_line: true, allow_fixed_wrap: false, redacted: true,
+        }),
         evict_state: std::cell::Cell::new(Some(((10, 11, 12, 13, 14), 15, 16, 17))),
         recent_narrow_width: std::cell::Cell::new(Some(18.0)),
-        lazy_meta: LazyMetaSnapshot {
-            style_size_bits: 12.0f32.to_bits(),
-            forced_rtl: true,
-            element_features: vec![([1, 2, 3, 4], 5)],
-            mono_tab_columns: NonZeroU8::new(4).unwrap(),
-            wrap_anywhere: true,
-            byte_order: false,
-            by_line: true,
-            allow_fixed_wrap: false,
-            redacted: true,
-        },
     };
     let evict = keyed.evict_state.get().unwrap();
-    let feature = keyed.lazy_meta.element_features[0];
+    let meta = keyed.lazy_meta.as_ref().unwrap();
+    let feature = meta.element_features[0];
     let feature_bytes = format!("{},{},{},{}", feature.0[0], feature.0[1], feature.0[2], feature.0[3]);
-    println!("keyed|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
-        keyed.rev.get().unwrap(), keyed.cost_units.get(), keyed.cost_shaped.get().unwrap().0,
-        keyed.cost_shaped.get().unwrap().1, keyed.tracked_bytes.get(),
-        (evict.0).0, (evict.0).1, (evict.0).2, (evict.0).3, (evict.0).4,
-        evict.1, evict.2, evict.3, keyed.recent_narrow_width.get().unwrap().to_bits(),
-        keyed.lazy_meta.style_size_bits, keyed.lazy_meta.forced_rtl as u8,
-        feature_bytes, feature.1,
-        keyed.lazy_meta.mono_tab_columns.get(), keyed.lazy_meta.wrap_anywhere as u8,
-        keyed.lazy_meta.byte_order as u8, keyed.lazy_meta.by_line as u8,
-        keyed.lazy_meta.allow_fixed_wrap as u8, keyed.lazy_meta.redacted as u8);
+    let shifts_name = match keyed.shifts { ShiftTable::Empty => "Empty", ShiftTable::One(_) => "One", ShiftTable::Many(_) => "Many" };
+    let content = keyed.content.as_ref().map_or("".to_owned(), |v| v.clone());
+    let fields = vec![
+        (keyed.content.is_some() as u8).to_string(), content,
+        (keyed.model_id.is_some() as u8).to_string(), keyed.model_id.unwrap().to_string(),
+        (keyed.rev.get().is_some() as u8).to_string(), keyed.rev.get().unwrap().to_string(),
+        keyed.text_hash.to_string(), (keyed.preedit.is_some() as u8).to_string(),
+        keyed.doc_len.to_string(), (keyed.spans.is_some() as u8).to_string(),
+        keyed.spans.as_ref().map_or(0, Vec::len).to_string(),
+        (keyed.disjoint_spans as u8).to_string(), keyed.style_key.to_string(),
+        keyed.start_flow.to_owned(), (keyed.forced.is_some() as u8).to_string(),
+        keyed.forced.unwrap_or("None").to_owned(), keyed.width_top2.max.to_bits().to_string(),
+        keyed.width_top2.second.to_bits().to_string(), keyed.width_top2.max_count.to_string(),
+        keyed.full_width_top2.max.to_bits().to_string(), keyed.full_width_top2.second.to_bits().to_string(),
+        keyed.full_width_top2.max_count.to_string(), (keyed.exact_int_y as u8).to_string(),
+        shifts_name.to_owned(), (keyed.primary_face.is_some() as u8).to_string(),
+        keyed.unclean_shaped.to_string(), keyed.cost_units.get().to_string(),
+        (keyed.cost_shaped.get().is_some() as u8).to_string(),
+        keyed.cost_shaped.get().unwrap().0.to_string(), keyed.cost_shaped.get().unwrap().1.to_string(),
+        keyed.tracked_bytes.get().to_string(), keyed.cache_key.to_string(),
+        (keyed.lazy_meta.is_some() as u8).to_string(), (keyed.evict_state.get().is_some() as u8).to_string(),
+        (evict.0).0.to_string(), (evict.0).1.to_string(), (evict.0).2.to_string(),
+        (evict.0).3.to_string(), (evict.0).4.to_string(), evict.1.to_string(),
+        evict.2.to_string(), evict.3.to_string(),
+        (keyed.recent_narrow_width.get().is_some() as u8).to_string(),
+        keyed.recent_narrow_width.get().unwrap().to_bits().to_string(),
+    ];
+    println!("keyed-main|{}", fields.join("|"));
+    let style = &meta.style;
+    let lazy_fields = vec![
+        style.size_bits.to_string(), style.weight_bits.to_string(), style.family.to_owned(),
+        style.line_height_bits.to_string(), style.tracking_bits.to_string(),
+        style.variations.clone(), style.features.clone(), "Fixed".to_owned(),
+        style.optical_size.unwrap().to_string(), (style.italic as u8).to_string(),
+        meta.forced.unwrap().to_owned(), feature_bytes, feature.1.to_string(),
+        meta.mono_tab_columns.get().to_string(), (meta.wrap_anywhere as u8).to_string(),
+        (meta.byte_order as u8).to_string(), (meta.by_line as u8).to_string(),
+        (meta.allow_fixed_wrap as u8).to_string(), (meta.redacted as u8).to_string(),
+    ];
+    println!("lazy-style|{}", lazy_fields.join("|"));
+
+    let active_mode = RetiredEntryMode::ActivePerParagraph(8);
+    let whole_mode = RetiredEntryMode::WholeLease(9);
+    let active_tracker = RetireTrackerMode::ActivePerParagraph(10);
+    let whole_tracker = RetireTrackerMode::WholeLease(11, 12, 13, 14, true);
+    println!("retire|{}|{}|{}|{}|256|3",
+        entry_mode_name(active_mode), entry_mode_name(whole_mode),
+        tracker_mode_name(active_tracker), tracker_mode_name(whole_tracker));
+
+    let paragraph = Paragraph {
+        key: 1, layout: 1,
+        extra: Some(ParagraphExtra { isolates: vec![(2, 5)], pad: (1.5, 2.5) }),
+        raw_start: 5, raw_end: 12, raw_y: 1.5, y_frac: 0.25, height: 4.5,
+        widths: (7.5, 8.5), lines: 3, raw_line_offset: 2, flags: 7,
+        visual_lines_cap: 10,
+    };
+    let batch = RetiredBatch {
+        paragraphs: vec![paragraph.clone()],
+        mode: whole_tracker,
+    };
+    let pool = BrokenParagraphPool {
+        slots: vec![(1, 3)], shaped_slots: vec![(1, 4)], bytes: 5,
+        gauge: 1, owned_caps: HashMap::from([(1, 2)]),
+    };
+    let scratch = EvictScratch {
+        shared_evicted: vec![(1, 6, 7)], evicted: vec![1],
+        to_retire: vec![(1, active_mode)], lease: 1,
+    };
+    let queue = ParagraphRetireQueue {
+        batches: vec![batch], queued_records: 1, lease: 1,
+        tracker_handle: 1, stepped_in_frame: true, frame_slices: 12,
+        fallback_slices: 13,
+    };
+    println!("cache-queue|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        pool.slots.len(), pool.slots[0].0, pool.slots[0].1,
+        pool.shaped_slots[0].0, pool.shaped_slots[0].1, pool.bytes, pool.gauge,
+        pool.owned_caps[&1], scratch.shared_evicted[0].0,
+        scratch.shared_evicted[0].1, scratch.shared_evicted[0].2,
+        scratch.evicted[0], scratch.to_retire[0].0,
+        entry_mode_name(scratch.to_retire[0].1), scratch.lease,
+        queue.batches.len(), queue.batches[0].paragraphs.len());
+    println!("retire-queue|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        tracker_mode_name(queue.batches[0].mode), queue.queued_records,
+        queue.lease, queue.tracker_handle, queue.stepped_in_frame as u8,
+        queue.frame_slices, queue.fallback_slices,
+        queue.batches[0].paragraphs[0].key,
+        queue.batches[0].paragraphs[0].byte_len());
+
+    let placed = PlacedLineWidget { child: 21, y: 1.25, height: 8.5 };
+    let layout = ParagraphLayout {
+        id: 55, paragraphs: vec![paragraph.clone()], line_widgets: vec![placed],
+        width: 40.0, full_width: 42.0, height: 18.0, max_width: Some(44.0),
+        align: 3, text_indent: 1.0, text_indent_px: 2.0, hanging_indent: 2,
+        line_layouts: vec![(3.0, 4.0, true)], scale: 1.5,
+        code_block: (Some(5.0), Some(6.0), 7.0, true, 8),
+        whole: 99, shaped_epoch: 100, newline: 10.0, blank_box: (11.0, 12.0, 13.0),
+        disjoint_spans: true, span_proof: 3, keyed: false, lazy: false,
+    };
+    println!("paragraph|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        paragraph.key, paragraph.layout, paragraph.extra.as_ref().unwrap().isolates.len(),
+        paragraph.extra.as_ref().unwrap().isolates[0].0,
+        paragraph.extra.as_ref().unwrap().isolates[0].1,
+        paragraph.extra.as_ref().unwrap().pad.0.to_bits(),
+        paragraph.extra.as_ref().unwrap().pad.1.to_bits(),
+        paragraph.raw_start, paragraph.raw_end, paragraph.raw_y.to_bits(),
+        paragraph.y_frac.to_bits(), paragraph.height.to_bits(),
+        paragraph.widths.0.to_bits(), paragraph.widths.1.to_bits(), paragraph.lines,
+        paragraph.raw_line_offset, paragraph.flags, paragraph.visual_lines_cap,
+        paragraph.is_blank() as u8, paragraph.byte_len(), paragraph.flow_rtl() as u8,
+        ((paragraph.is_shaped() as u8) << 1) | paragraph.is_run() as u8);
+    println!("paragraph-layout|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        layout.id, layout.paragraphs.len(), layout.line_widgets.len(),
+        layout.line_widgets[0].child, layout.line_widgets[0].y.to_bits(),
+        layout.line_widgets[0].height.to_bits(), layout.width.to_bits(),
+        layout.full_width.to_bits(), layout.height.to_bits(),
+        layout.max_width.unwrap().to_bits(), layout.align,
+        layout.text_indent.to_bits(), layout.text_indent_px.to_bits(),
+        layout.hanging_indent, layout.line_layouts[0].0.to_bits(),
+        layout.line_layouts[0].1.to_bits(), layout.line_layouts[0].2 as u8,
+        layout.scale.to_bits(), layout.code_block.0.unwrap().to_bits(),
+        layout.code_block.1.unwrap().to_bits(), layout.code_block.2.to_bits(),
+        layout.code_block.3 as u8, layout.code_block.4, layout.whole,
+        layout.shaped_epoch, layout.newline.to_bits(), layout.blank_box.0.to_bits(),
+        layout.blank_box.1.to_bits(), layout.blank_box.2.to_bits(),
+        layout.disjoint_spans as u8, layout.span_proof,
+        layout.keyed as u8, layout.lazy as u8);
+
+    let piece = Piece {
+        layout: 1, shared: Some(1), start: 3, end: 9, x: 1.5, y: 2.5,
+        height: 8.5, flow_rtl: true, index: 4, shaped: true, pad: (5.5, 6.5),
+        isolates: vec![(7, 10)], disjoint_spans: true, whole: false,
+        line_start: 11, line_end: 14,
+    };
+    println!("piece|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
+        piece.layout, piece.shared.unwrap(), piece.start, piece.end,
+        piece.x.to_bits(), piece.y.to_bits(), piece.height.to_bits(),
+        piece.flow_rtl as u8, piece.index, piece.shaped as u8,
+        piece.pad.0.to_bits(), piece.pad.1.to_bits(), piece.isolates.len(),
+        piece.isolates[0].0, piece.isolates[0].1, piece.disjoint_spans as u8,
+        piece.whole as u8, (piece.line_start << 16) | piece.line_end);
+
+    let layouts = [TextLayout::Single(1), TextLayout::Columns(1),
+        TextLayout::Paragraphs(1), TextLayout::Custom(1)];
+    let flows = [TextFlow::Single(1), TextFlow::Columns(1),
+        TextFlow::Paragraphs(1), TextFlow::Custom(1)];
+    let layout_names = ["Single", "Columns", "Paragraphs", "Custom"];
+    for i in 0..layouts.len() {
+        let address = match layouts[i] {
+            TextLayout::Single(p) | TextLayout::Columns(p) |
+            TextLayout::Paragraphs(p) | TextLayout::Custom(p) => p,
+        };
+        let flow_address = match flows[i] {
+            TextFlow::Single(p) | TextFlow::Columns(p) |
+            TextFlow::Paragraphs(p) | TextFlow::Custom(p) => p,
+        };
+        println!("layout-union|{}|{}|{}|{}", layout_names[i], address,
+            layout_names[i], flow_address);
+        let (single, columns, content_key, span_proof) = match layouts[i] {
+            TextLayout::Single(p) => (Some(p), None, None, None),
+            TextLayout::Columns(p) => (None, Some(p), None, None),
+            TextLayout::Paragraphs(_) => (None, None, Some(layout.whole), Some(layout.span_proof)),
+            TextLayout::Custom(_) => (None, None, None, None),
+        };
+        println!("layout-query|{}|{}|{}|{}|{}|{}|{}", layout_names[i],
+            single.is_some() as u8, columns.is_some() as u8,
+            content_key.is_some() as u8, content_key.unwrap_or(0),
+            span_proof.is_some() as u8, span_proof.unwrap_or(0));
+    }
+    let custom = CustomTextLayout {
+        measured: MeasuredText { lines: Vec::new() },
+        scale: 1.25, width: 30.0, full_width: 32.0, height: 40.0, lease: 1,
+    };
+    println!("custom-layout|{}|{}|{}|{}|{}|{}",
+        custom.measured.lines.len(), custom.scale.to_bits(), custom.width.to_bits(),
+        custom.full_width.to_bits(), custom.height.to_bits(), custom.lease);
+    println!("range-types|3|5|{}|{}", (-2.0f32).to_bits(), 6.5f32.to_bits());
 
     let keep = [Keep::Cached, Keep::Owned, Keep::Secret];
     let keep_names = ["Cached", "Owned", "Secret"];
@@ -541,11 +960,26 @@ fn main() {
         line.advance.to_bits(), line.full_advance.to_bits(),
         line.clusters[0].bytes.start, line.clusters[0].bytes.end,
         line.clusters[0].x.start.to_bits());
-    println!("measured-tail|{}|{}|{}|{}|{}|{}",
+    println!("measured-tail|{}|{}|{}|{}|{}|{}|{}",
         line.clusters[0].x.end.to_bits(),
         line.carets[0].byte, matches!(line.carets[0].side, CaretSide::Downstream) as u8,
         line.carets[0].x.to_bits(),
-        line.carets[1].byte, matches!(line.carets[1].side, CaretSide::Upstream) as u8);
+        line.carets[1].byte, matches!(line.carets[1].side, CaretSide::Upstream) as u8,
+        line.carets[1].x.to_bits());
+    let empty_measured = MeasuredText { lines: Vec::new() };
+    println!("measured-empty|{}|{}|{}|{}", empty_measured.lines.is_empty() as u8,
+        empty_measured.width().to_bits(), empty_measured.full_width().to_bits(),
+        empty_measured.height().to_bits());
+    let clamped_measured = MeasuredText { lines: vec![
+        MeasuredLine { bytes: 0..0, end: LineEnd::EndOfText, top: 2.0,
+            height: -4.0, baseline: 0.0, advance: -1.0, full_advance: 7.0,
+            clusters: Vec::new(), carets: Vec::new() },
+        MeasuredLine { bytes: 0..0, end: LineEnd::EndOfText, top: f32::INFINITY,
+            height: 3.0, baseline: 0.0, advance: f32::NAN, full_advance: f32::NAN,
+            clusters: Vec::new(), carets: Vec::new() },
+    ] };
+    println!("measured-clamp|{}|{}|{}", clamped_measured.width().to_bits(),
+        clamped_measured.full_width().to_bits(), clamped_measured.height().to_bits());
 
     let soft_lines = [(0, 3, false), (3, 6, false)];
     for at in [0, 3, 6] {

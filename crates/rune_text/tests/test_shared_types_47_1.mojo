@@ -7,12 +7,13 @@ from std.testing import TestSuite, assert_equal, assert_true
 from rune_text import shared_types_47_1 as shared
 from rune_core.tok import OpticalSize, TextStyle
 from rune_core.text import Affinity
-from rune_text.engine.breaker.mod import BrokenParagraph, LineRecord
-from rune_text.engine.shaped.mod import ShapedParagraph
-from rune_text_types.tt_boxes import SpanBox, SpanBoxRun
-from rune_text_types.tt_span import Span
+from rune_text.engine.breaker.mod import BrokenParagraph, GlyphSliceRecord, LineExtra, LineRecord, VisualItem
+from rune_text.engine.shaped.mod import ShapedCluster, ShapedInlineBox, ShapedParagraph, ShapedRun
+from rune_text.engine.unicode import Whitespace
+from rune_text_types.tt_boxes import INLINE_BOX, SpanBox, SpanBoxRun
+from rune_text_types.tt_span import PILL_BOX, Span
 from rune_text_types.tt_pill import PillChip
-from rune_text_types.engine_types import Alignment, BreakReason
+from rune_text_types.engine_types import Alignment, BidiLevel, BoundingBox, BreakReason, FontMetrics, InlineBox
 from rune_text_types.tt_block import CodeBlockLayout
 from rune_text_types.tt_direction import Flow
 from rune_text_types.tt_edit_hint_records import (
@@ -40,6 +41,152 @@ def test_inside_requires_nonempty_pill_contained_by_piece() raises:
     assert_true(not shared.inside(pill, 2, 6))
     var empty = PillChip[Int](5, 5)
     assert_true(not shared.inside(empty, 0, 10))
+
+
+def sample_range_boxes_layout() -> BrokenParagraph:
+    var layout = BrokenParagraph.empty()
+    var lead = InlineBox.new(PILL_BOX | UInt64(2), 0, 5.0, 5.0)
+    var trail = InlineBox.new(PILL_BOX | UInt64(3), 2, 3.0, 5.0)
+    var generic = InlineBox.new(INLINE_BOX | UInt64(1), 3, 2.0, 5.0)
+    var replaced = InlineBox.new(PILL_BOX | UInt64(4), 4, 4.0, 8.0)
+    replaced.baseline = Optional[Float32](3.0)
+    var replaced_trail = InlineBox.new(PILL_BOX | UInt64(5), 6, 0.0, 8.0)
+    var next_line = InlineBox.new(PILL_BOX | UInt64(6), 8, 5.0, 5.0)
+    var boxes = List[InlineBox]()
+    boxes.append(lead)
+    boxes.append(trail)
+    boxes.append(generic)
+    boxes.append(replaced)
+    boxes.append(replaced_trail)
+    boxes.append(next_line)
+    for i in range(len(boxes)):
+        var ascent = Float32(3.0 if i == 3 else 2.0)
+        var descent = Float32(5.0 if i == 3 else 3.0)
+        layout.shaped.inline_boxes.append(
+            ShapedInlineBox(boxes[i], BidiLevel(0), 0, ascent, descent, 0.0)
+        )
+    layout.shaped.clusters.append(
+        ShapedCluster.new(
+            3, 1, 0.0, 0, 0, False, Whitespace.None_, False, False, False, True
+        )
+    )
+    layout.shaped.runs.append(
+        ShapedRun(3, 4, 0, 1, 0, 0, 0, 0, 12.0, 0.0, 0.0, 0, 0, 0, BidiLevel(UInt8(0)), False, 0)
+    )
+    layout.shaped.font_metrics.append(FontMetrics.fallback(12.0))
+    layout.items.append(VisualItem.inline_box(0.0, 5.0, 0, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(5.0, 3.0, 1, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(8.0, 2.0, 2, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(10.0, 4.0, 3, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(14.0, 0.0, 4, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(0.0, 5.0, 5, 0, BidiLevel(0)))
+    layout.lines.append(
+        LineRecord.new(0, 5, BreakReason.Regular, 0.0, 8.0, 12.0, 14.0).with_byte_range(0, 8)
+    )
+    layout.lines.append(
+        LineRecord.new(5, 1, BreakReason.Regular, 8.0, 15.0, 20.0, 5.0).with_byte_range(8, 11)
+    )
+    return layout^
+
+
+def test_pill_box_iteration_and_cached_lookup() raises:
+    var layout = sample_range_boxes_layout()
+    var all_boxes = List[Tuple[shared.InlineBoxView, Int, Optional[Int]]]()
+    shared.for_each_pill_box(layout, 0, False, all_boxes)
+    assert_equal(len(all_boxes), 3)
+    assert_equal(all_boxes[0][1], 0)
+    assert_equal(all_boxes[1][1], 2)
+    assert_equal(all_boxes[2][1], 4)
+    assert_true(all_boxes[2][2])
+    assert_equal(all_boxes[2][2].value(), 6)
+    shared.for_each_pill_box(layout, 0, True, all_boxes)
+    assert_equal(len(all_boxes), 1)
+    assert_equal(all_boxes[0][2].value(), 6)
+    var lookup = shared.PillBoxLookup()
+    var initialized = False
+    shared.for_each_pill_box_with_lookup(
+        layout, 0, False, lookup, initialized, all_boxes
+    )
+    assert_true(initialized)
+    assert_equal(len(lookup), 5)
+    assert_equal(lookup[PILL_BOX | UInt64(5)][0], UInt(6))
+
+
+def test_range_boxes_merges_intervals_filters_replaced_images_and_clamps_seam() raises:
+    var layout = sample_range_boxes_layout()
+    var rects = List[Tuple[BoundingBox, UInt]]()
+    var intervals = List[Tuple[Float64, Float64, Float64, Float64]]()
+    shared.range_boxes_into(layout, 0, 11, True, rects, intervals)
+    assert_equal(len(rects), 2)
+    assert_equal(rects[0][0].x0, 0.0)
+    assert_equal(rects[0][0].x1, 14.0)
+    assert_equal(rects[0][0].y0, 0.0)
+    assert_equal(rects[0][0].y1, 8.0)
+    assert_equal(rects[1][0].x1, 5.0)
+    assert_equal(rects[1][0].y0, 8.0)
+    assert_equal(rects[1][0].y1, 20.0)
+    shared.range_boxes_into(layout, 4, 6, False, rects, intervals)
+    assert_equal(len(rects), 1)
+    assert_equal(rects[0][0].x0, 10.0)
+    assert_equal(rects[0][0].x1, 14.0)
+    assert_equal(rects[0][0].y0, 5.0)
+    assert_equal(rects[0][0].y1, 13.0)
+    shared.range_boxes_into(layout, 3, 4, True, rects, intervals)
+    assert_equal(len(rects), 1)
+    assert_equal(rects[0][0].x0, 8.0)
+    assert_equal(rects[0][0].x1, 10.0)
+    assert_equal(rects[0][0].y0, 0.0)
+    assert_equal(rects[0][0].y1, 12.0)
+    shared.range_boxes_into(layout, 1, 2, True, rects, intervals)
+    assert_equal(len(rects), 1)
+    assert_equal(rects[0][0].x0, 5.0)
+    assert_equal(rects[0][0].x1, 8.0)
+
+
+def sample_newline_layout(rtl: Bool) -> BrokenParagraph:
+    var layout = BrokenParagraph.empty()
+    var level = BidiLevel(UInt8(1 if rtl else 0))
+    layout.alignment = Alignment.Start if rtl else Alignment.Justify
+    layout.shaped.clusters.append(
+        ShapedCluster.new(
+            0, 1, 5.0, 0, 0, False, Whitespace.None_, False, False, False, True
+        )
+    )
+    layout.shaped.clusters.append(
+        ShapedCluster.new(
+            1, 1, 0.0, 0, 0, False, Whitespace.Newline, False, False, False, True
+        )
+    )
+    layout.shaped.runs.append(
+        ShapedRun(0, 2, 0, 2, 0, 0, 0, 0, 12.0, 3.0, 0.0, 0, 0, 0, level, False, 0)
+    )
+    layout.shaped.font_metrics.append(
+        FontMetrics(8.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, None, None)
+    )
+    layout.line_extras.append(
+        LineExtra(0, 2.0, 0.0, 0.0, 10.0, 20.0, 0.0, 12.0, 12.0, 0.0, 0, 0)
+    )
+    var record = LineRecord.new(0, 1, BreakReason.Explicit, 0.0, 8.0, 12.0, 3.0)
+    record.set_extra_index(0)
+    layout.lines.append(record.with_byte_range(0, 2))
+    layout.items.append(VisualItem.text_run(0.0, 3.0, 0, 0, level))
+    layout.glyph_slices.append(GlyphSliceRecord(0, 0, 2))
+    return layout^
+
+
+def test_range_boxes_uses_font_metrics_for_ltr_and_rtl_newlines() raises:
+    var rects = List[Tuple[BoundingBox, UInt]]()
+    var intervals = List[Tuple[Float64, Float64, Float64, Float64]]()
+    var ltr = sample_newline_layout(False)
+    shared.range_boxes_into(ltr, 1, 2, False, rects, intervals)
+    assert_equal(len(rects), 1)
+    assert_equal(rects[0][0].x0, 17.0)
+    assert_equal(rects[0][0].x1, 20.0)
+    var rtl = sample_newline_layout(True)
+    shared.range_boxes_into(rtl, 1, 2, False, rects, intervals)
+    assert_equal(len(rects), 1)
+    assert_equal(rects[0][0].x0, 9.0)
+    assert_equal(rects[0][0].x1, 12.0)
 
 
 def test_verified_edit_bounds_for_direct_chained_and_invalid_edits() raises:
