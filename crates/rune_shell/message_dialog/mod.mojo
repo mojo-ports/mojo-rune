@@ -126,6 +126,16 @@ def message_result_is_supported(r: MessageResult) -> Bool:
             return False
 
 
+def message_result_is_dismissed(r: MessageResult) -> Bool:
+    match r:
+        case MessageResult.Dismissed():
+            return True
+        case MessageResult.Clicked(_):
+            return False
+        case MessageResult.Unsupported():
+            return False
+
+
 struct MessageDialog(Copyable, Movable):
     """Builder for a blocking, platform-native modal message dialog."""
 
