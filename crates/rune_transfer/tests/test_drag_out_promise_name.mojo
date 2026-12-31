@@ -98,5 +98,18 @@ def test_unique_names_case_folds_unicode() raises:
     assert_equal(names[1], "ä (2).txt")
 
 
+def test_reserved_names_handle_unicode_spaces_superscripts_and_truncation() raises:
+    assert_equal(sanitize_promise_name("con\u00a0.txt"), "_con\u00a0.txt")
+    assert_equal(sanitize_promise_name("PRN\u3000.pdf"), "_PRN\u3000.pdf")
+    assert_equal(sanitize_promise_name("COM\u00b9"), "_COM\u00b9")
+    assert_equal(sanitize_promise_name("lpt\u00b3.log"), "_lpt\u00b3.log")
+
+    var long_reserved = String("CON")
+    for _ in range(252):
+        long_reserved += " "
+    long_reserved += "a"
+    assert_equal(sanitize_promise_name(long_reserved), "_CON")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

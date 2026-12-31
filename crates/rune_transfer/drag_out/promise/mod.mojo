@@ -17,7 +17,7 @@ Deviations from Rust:
 - `stage_for_uri_list` returns a shared `Arc[List[UInt8]]`, since Mojo has no slice-backed Arc type.
 """
 
-from std.ffi import external_call
+from std.ffi import external_call, get_errno
 from std.atomic import Atomic
 from std.memory.alloc import unsafe_alloc
 from std.sys import CompilationTarget
@@ -44,6 +44,7 @@ comptime _S_IFMT: UInt32 = 0o170000
 comptime _S_IFREG: UInt32 = 0o100000
 comptime _S_IFDIR: UInt32 = 0o040000
 comptime _S_IFLNK: UInt32 = 0o120000
+comptime _ENOENT: Int32 = 2
 comptime _D_NAME_OFFSET = 21 if _IS_MACOS else 19
 
 comptime _READY = 0
@@ -175,10 +176,37 @@ def _stat_mode(path: String) -> Optional[UInt32]:
 def _kind(path: String) -> Int:
     """lstat file type: 0 missing/error, 1 regular, 2 directory, 3 symlink, 4 other.
     """
-    var raw_mode = _stat_mode(path)
-    if not raw_mode:
-        return 0
-    var kind = raw_mode.value() & _S_IFMT
+    var kind = _kind_checked(path)
+    return 0 if kind < 0 else kind
+
+
+def _kind_checked(path: String) -> Int:
+    """Like `_kind`, but returns -1 for metadata errors other than a missing path."""
+    var p = _cstr(path)
+    var raw = unsafe_alloc[UInt8](512)
+    var rc = external_call["lstat", Int32, Int, Int](
+        Int(p.unsafe_ptr()), Int(raw)
+    )
+    var error = Int32(0)
+    if rc != 0:
+        error = Int32(get_errno().value)
+    _ = p^
+    if rc != 0:
+        raw.unsafe_free()
+        return 0 if error == _ENOENT else -1
+    var mode: UInt32
+    comptime if _IS_MACOS:
+        mode = UInt32(
+            Pointer[UInt16, MutUntrackedOrigin](
+                unsafe_from_address=Int(raw) + 4
+            )[unsafe_offset=0]
+        )
+    else:
+        mode = Pointer[UInt32, MutUntrackedOrigin](
+            unsafe_from_address=Int(raw) + 24
+        )[unsafe_offset=0]
+    raw.unsafe_free()
+    var kind = mode & _S_IFMT
     if kind == _S_IFREG:
         return 1
     if kind == _S_IFDIR:
@@ -684,8 +712,11 @@ struct PromisedFile(Copyable, Equatable, Movable):
         var clean_dest = _trim_trailing_slashes(dest)
         if _contains_nul(clean_dest):
             return IoResult.failure("InvalidInput", "path contains NUL")
-        if _is_symlink(clean_dest):
+        var destination_kind = _kind_checked(clean_dest)
+        if destination_kind == 3:
             return IoResult.failure("InvalidInput", "destination is a symlink")
+        if destination_kind == -1:
+            return IoResult.failure("Other", "cannot inspect destination metadata")
         self._inner[].lock.lock()
         while self._inner[].state == _RUNNING:
             self._inner[].ready.wait(self._inner[].lock)
@@ -849,8 +880,8 @@ def stage_promises_in(
     var written = List[String]()
     for i in range(len(promises)):
         var dest = dir + "/" + names[i]
-        var kind_before = _kind(dest)
-        if kind_before == 3:
+        var kind_before = _kind_checked(dest)
+        if kind_before == 3 or kind_before == -1:
             continue
         var result = promises[i].fulfill_to(dest)
         if result.ok:
