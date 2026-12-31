@@ -14,14 +14,19 @@ not ported. They are defined here as `ColorMatrixOp` and `CompositeOp` structs w
 `CO_*` kind ids, so the filter ops compile without the compile IR. `BlendMode` is the `BM_*` id
 from `blit_stub`. The compile module must reuse these types when it is ported.
 
-Not ported yet: `feMerge` and `filter_exec` (the `FilterPlan` graph and `FilterExecState`, see
-`filter/mod.mojo`). `feOffset` is in `rune_svg.filter_ops`.
+Also ported (step 69.4, third part): the Pixmap-level `source_alpha`, `fe_offset` (in place and
+allocating), `clear_transparent_rgb` and the sRGB/linear pixmap converters that the filter graph
+executor in `filter/mod.mojo` calls. The byte-buffer `feOffset` lives in `rune_svg.filter_ops`;
+`feMerge` is `FilterExecState.run_merge` in `filter/mod.mojo`, as in the Rust source.
 """
 
 from std.math import cos, isfinite, pow, sin
 
 from rune_svg.blit.pixmap import Pixmap, Rgba, blend_mode_pixel, premul_rgba, round_half_away, src_over_pixel
 from rune_svg.blit_stub import BM_NORMAL
+from rune_svg.filter_ops import fe_offset as filter_fe_offset
+from rune_svg.filter_ops import fe_offset_in_place as filter_fe_offset_in_place
+from rune_svg.filter_ops import source_alpha as filter_source_alpha
 
 comptime TRI_LUT_LEN: Int = 256 * 257 // 2
 
@@ -509,3 +514,50 @@ def fe_composite(in1: Pixmap, in2: Pixmap, op: CompositeOp) -> Pixmap:
         var px = _composite_fast(_px(in1.data, off), _px(in2.data, off), o, zero_arith)
         _put(data, off, px)
     return Pixmap(in1.width, in1.height, data^)
+
+
+# Pixmap-level helpers read by the filter graph executor (`filter/mod.mojo`, step 69.4).
+
+
+def clear_transparent_rgb(mut bytes: List[UInt8]):
+    """Zeroes RGB bytes on every transparent (`alpha == 0`) premultiplied RGBA8 pixel."""
+    var i = 0
+    while i + 3 < len(bytes):
+        if bytes[i + 3] == 0 and (bytes[i] | bytes[i + 1] | bytes[i + 2]) != 0:
+            bytes[i] = 0
+            bytes[i + 1] = 0
+            bytes[i + 2] = 0
+        i += 4
+
+
+def source_alpha_pixmap(src: Pixmap) raises -> Pixmap:
+    """`SourceAlpha` of a premultiplied pixmap (`[0, 0, 0, a]`)."""
+    var data = filter_source_alpha(src.width, src.height, Span(src.data))
+    return Pixmap(src.width, src.height, data^)
+
+
+def fe_offset_pixmap(src: Pixmap, dx: Float32, dy: Float32) raises -> Pixmap:
+    """`feOffset` into a new pixmap (rounded integer shift, transparent RGB cleared)."""
+    var data = filter_fe_offset(src.width, src.height, Span(src.data), dx, dy)
+    return Pixmap(src.width, src.height, data^)
+
+
+def fe_offset_pixmap_in_place(mut pm: Pixmap, dx: Float32, dy: Float32) raises:
+    """`feOffset` in place; same bytes as `fe_offset_pixmap`."""
+    filter_fe_offset_in_place(pm.width, pm.height, pm.data, dx, dy)
+
+
+def srgb_to_linear_pixmap(pm: Pixmap) -> Pixmap:
+    return map_pixmap(pm, True)
+
+
+def linear_to_srgb_pixmap(pm: Pixmap) -> Pixmap:
+    return map_pixmap(pm, False)
+
+
+def srgb_to_linear_in_place(mut pm: Pixmap):
+    map_pixmap_in_place(pm, True)
+
+
+def linear_to_srgb_in_place(mut pm: Pixmap):
+    map_pixmap_in_place(pm, False)

@@ -25,6 +25,24 @@ from rune_svg.filter.ops import (
     fe_composite_in_place,
 )
 from rune_svg.filter_ops import fe_flood, fe_offset, fe_offset_in_place, Rgba8, source_alpha
+from rune_svg.compile_defs import UNITS_USER_SPACE
+from rune_svg.filter.mod import FilterExecState
+from rune_svg.filter.ops import fe_offset_pixmap, source_alpha_pixmap
+from rune_svg.filter.plan import (
+    CI_LINEAR_RGB,
+    CI_SRGB,
+    ColorInterp,
+    FI_NAMED,
+    FI_PREVIOUS,
+    FI_SOURCE_ALPHA,
+    FI_SOURCE_GRAPHIC,
+    FilterInput,
+    FilterPlan,
+    FilterPrim,
+    FilterPrimKind,
+)
+from rune_svg.geom import Transform
+from rune_svg.limits import CompileBudget
 
 
 def assert_bytes(left: List[UInt8], right: List[UInt8]) raises:
@@ -518,6 +536,98 @@ def test_fe_composite_fast_paths_match_reference() raises:
         var want = _ref_composite_pixel(s1, s2, CompositeOp(CO_LIGHTER, 0.0, 0.0, 0.0, 0.0))
         for c in range(4):
             assert_equal(lout.data[p * 4 + c], want[c])
+
+
+def _make_plan(var prims: List[FilterPrim]) -> FilterPlan:
+    return FilterPlan(None, Transform.identity(), UNITS_USER_SPACE, None, prims^)
+
+
+def _run_plan(src: Pixmap, plan: FilterPlan, mut b: CompileBudget) raises -> Pixmap:
+    var st = FilterExecState(src.copy(), plan, Transform.identity(), SIMD[DType.float32, 2](3.0, 3.0))
+    var outcome = st.step(b)
+    assert_true(outcome.done)
+    return outcome.pixmap.take()
+
+
+def _assert_budget(b: CompileBudget, peak: UInt64, used: UInt64, live: UInt64) raises:
+    assert_equal(b.peak_alloc_bytes, peak)
+    assert_equal(b.alloc_bytes_used, used)
+    assert_equal(b.live_alloc_bytes, live)
+
+
+def test_filter_exec_offset_reuses_dead_plane_and_preserves_shared() raises:
+    var src = Pixmap(3, 3, _sample_pattern(3, 3))
+    var plane = UInt64(len(src.data))
+
+    # Dead `Previous` plane (cloned verbatim by identity blur, keeping malformed alpha=0 RGB) is
+    # shifted in place with zero extra allocation and cleared transparent RGB.
+    var reuse_prims = List[FilterPrim]()
+    reuse_prims.append(
+        FilterPrim(
+            FilterPrimKind.gaussian_blur(FilterInput(FI_SOURCE_GRAPHIC), 0.0, 0.0),
+            None,
+            ColorInterp(CI_SRGB),
+        )
+    )
+    reuse_prims.append(
+        FilterPrim(
+            FilterPrimKind.offset(FilterInput(FI_PREVIOUS), 1.0, -1.0),
+            None,
+            ColorInterp(CI_LINEAR_RGB),
+        )
+    )
+    var b = CompileBudget.root()
+    b.max_alloc_bytes = plane
+    var out = _run_plan(src, _make_plan(reuse_prims^), b)
+    var want = fe_offset_pixmap(src, 1.0, -1.0)
+    assert_equal(out.width, want.width)
+    assert_equal(out.height, want.height)
+    assert_bytes(out.data, want.data)
+    _assert_budget(b, plane, plane, 0)
+
+    # Single-use `SourceAlpha` is also reused in place by `Offset` (1 plane total).
+    var sa_prims = List[FilterPrim]()
+    sa_prims.append(
+        FilterPrim(
+            FilterPrimKind.offset(FilterInput(FI_SOURCE_ALPHA), -1.0, 1.0),
+            None,
+            ColorInterp(CI_SRGB),
+        )
+    )
+    var b_sa = CompileBudget.root()
+    b_sa.max_alloc_bytes = plane
+    var sa_out = _run_plan(src, _make_plan(sa_prims^), b_sa)
+    assert_bytes(sa_out.data, fe_offset_pixmap(source_alpha_pixmap(src), -1.0, 1.0).data)
+    _assert_budget(b_sa, plane, plane, 0)
+
+    # Shared `Named("s")` stays intact when shifted into a discarded branch, then is reused.
+    var sh_prims = List[FilterPrim]()
+    sh_prims.append(
+        FilterPrim(
+            FilterPrimKind.flood(Rgba(20, 40, 60, 255)), Optional[String]("s"), ColorInterp(CI_SRGB)
+        )
+    )
+    sh_prims.append(
+        FilterPrim(
+            FilterPrimKind.offset(FilterInput(FI_PREVIOUS), 2.0, 2.0), None, ColorInterp(CI_SRGB)
+        )
+    )
+    sh_prims.append(
+        FilterPrim(
+            FilterPrimKind.offset(FilterInput(FI_NAMED, "s"), 0.0, 0.0), None, ColorInterp(CI_SRGB)
+        )
+    )
+    var b_sh = CompileBudget.root()
+    b_sh.max_alloc_bytes = plane * 2
+    var sh_out = _run_plan(src, _make_plan(sh_prims^), b_sh)
+    var want_sh = List[UInt8]()
+    for _ in range(9):
+        want_sh.append(20)
+        want_sh.append(40)
+        want_sh.append(60)
+        want_sh.append(255)
+    assert_bytes(sh_out.data, want_sh)
+    _assert_budget(b_sh, plane * 2, plane * 2, 0)
 
 
 def main() raises:
