@@ -195,6 +195,36 @@ struct DynFn1Mut1[A: AnyType, B: AnyType, R: Movable](Movable):
         return self._call(self._env, a, b)
 
 
+def _call1_mut1r[
+    A: AnyType, B: AnyType, R: Movable, F: def(A, mut B) raises -> R
+](env: _Env, a: A, mut b: B) raises -> R:
+    return env.unsafe_bitcast[F]()[](a, b)
+
+
+struct DynFn1Mut1Raises[A: AnyType, B: AnyType, R: Movable](Movable):
+    """`Box<dyn Fn(&A, &mut B) -> R>` for closures that may raise (the upstream panic path)."""
+
+    var _env: _Env
+    var _call: def(_Env, Self.A, mut Self.B) thin raises -> Self.R
+    var _drop: def(_Env) thin -> None
+
+    def __init__[F: def(Self.A, mut Self.B) raises -> Self.R](out self, var f: F):
+        self._env = _box(f^)
+        self._call = _call1_mut1r[Self.A, Self.B, Self.R, F]
+        self._drop = _drop[F]
+
+    def __init__(out self, *, deinit move: Self):
+        self._env = move._env
+        self._call = move._call
+        self._drop = move._drop
+
+    def __deinit__(deinit self):
+        self._drop(self._env)
+
+    def __call__(self, a: Self.A, mut b: Self.B) raises -> Self.R:
+        return self._call(self._env, a, b)
+
+
 struct DynFn2Mut1[A: AnyType, B: AnyType, C: AnyType, R: Movable](Movable):
     """`Box<dyn Fn(&A, &B, &mut C) -> R>`: the upstream handler shape `Fn(States, Event, &mut Tx)`."""
 
