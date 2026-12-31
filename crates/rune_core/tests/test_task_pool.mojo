@@ -1,10 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/task/pool_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Ports the deterministic pool state-machine tests: timer action, two-tier worker action, delayed
-# job ordering, and the overflowing spawn_after deadline. The tidy state machine is covered in
-# test_task.mojo. Thread spawn races, linger timing, panic rollback and the real timer thread need
-# threads or unwinding and are deferred to step 158.
+# job ordering, the overflowing spawn_after deadline, and the pool's Tidy transition scenario.
+# The Tidy unit cases are in test_task.mojo. Thread spawn races, linger timing, panic rollback and
+# the real timer thread need threads or unwinding and are deferred to step 158.
 from std.testing import assert_equal, assert_true, TestSuite
+from rune_core.task.mod import Tidy
 from rune_core.task.pool import (
     KeepPolicy,
     LINGER_NS,
@@ -126,6 +127,39 @@ def test_spawn_after_overflowing_deadline_is_rejected() raises:
     var max_u64: UInt64 = 0xFFFFFFFFFFFFFFFF
     assert_true(not checked_add_ns(now, max_u64))
     assert_equal(checked_add_ns(now, 5).value(), now + 5)
+
+
+def test_tidy_state_machine_transitions() raises:
+    var t0: UInt64 = 1_000_000_000_000
+    var idle: UInt64 = 10_000_000_000
+    var min_gap: UInt64 = 180_000_000_000
+    var tidy = Tidy()
+
+    # Fresh worker: no timer, no exit tidy.
+    assert_true(not tidy.wait(t0, True))
+    assert_true(not tidy.take_due(t0, True))
+    assert_true(not tidy.take_on_exit(True))
+
+    # After work: without a hook no timer arms; with a hook the timer arms at idle.
+    tidy.on_work_with(t0, idle, min_gap)
+    assert_true(not tidy.wait(t0, False))
+    assert_true(not tidy.take_on_exit(False))
+    assert_equal(tidy.wait(t0, True).value(), idle)
+    assert_true(not tidy.take_due(t0 + 9_000_000_000, True))
+
+    # At due time the tidy fires once and returns to idle.
+    var t1 = t0 + idle
+    assert_true(tidy.take_due(t1, True))
+    assert_true(not tidy.wait(t1, True))
+    assert_true(not tidy.take_on_exit(True))
+
+    # Second work respects min_gap for the scheduled tidy, but take_on_exit still fires at once.
+    var t2 = t1 + 5_000_000_000
+    tidy.on_work_with(t2, idle, min_gap)
+    assert_equal(tidy.wait(t2, True).value(), min_gap - 5_000_000_000)
+    assert_true(not tidy.take_due(t2 + idle, True))
+    assert_true(tidy.take_on_exit(True))
+    assert_true(not tidy.take_on_exit(True))
 
 
 def main() raises:

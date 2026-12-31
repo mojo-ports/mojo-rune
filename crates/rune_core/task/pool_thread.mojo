@@ -1,105 +1,451 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/task/pool.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Thread shell for the task pool (57.17b): worker threads over the policy state in `pool.mojo`.
+"""Thread shell for the task pool (57.17b, extended for 57.18/57.19): worker threads, idle
+retirement and linger, hibernation, a tidy hook, spawn reservations, and one lazy timer thread.
 
-Workers are plain pthreads started by `rune_thread.spawn_raw`. Jobs are `Int32` payloads (see
-`pool.mojo`), run by one thin work function chosen at construction. Mojo 1.3 has no boxed
-closures on the queue, so the caller supplies `def(Int32) thin -> None` instead of `Box<dyn FnOnce>`.
+Workers are plain pthreads started by `rune_thread.spawn_raw`. Jobs are `Int32` payloads run by one
+thin work function chosen at construction, so Mojo 1.3 needs no boxed closures. The policy
+decisions come from `pool.mojo` and `pool_timer.mojo`; this file owns the locks, condvars and
+thread lifecycle.
 
-Limits relative to upstream: no idle-linger exit or tidy timer (those need the timer thread and
-`task::idle`), no replacement-worker spawn on panic, and a worker that panics in the work
-function aborts the process. Shutdown is explicit: call `close` on the owner's thread.
+Behaviour mirrors upstream `pool.rs`:
+- A submit reserves a spawn slot only when idle workers do not cover the queue depth. The thread is
+  started outside the state mutex through a `SpawnFn`; a failed spawn rolls back its reservation and
+  returns the job unless a live worker took it. A failed cold spawn waits while an in-flight sibling
+  spawn might still start a worker.
+- Overflow workers (`threads > keep`) retire `linger` after their last job. Under the Default policy,
+  kept workers hibernate `keep_idle_exit` after their last job. Under the Explicit policy they never
+  expire. A worker runs the tidy hook on exit when it ran work since its last tidy.
+- `run_after` queues a delayed job on the single timer thread, which starts lazily, dispatches due
+  jobs through the pool, and exits `LINGER` after its last dispatch.
+
+Limits relative to upstream: no catch_unwind (a panicking work function aborts the process), no
+replacement worker on startup panic, no thread names, and no process-global pool. Shutdown is
+explicit: `close` drops pending delayed jobs, drains the queue, and joins every thread.
 """
 
 from std.memory.alloc import unsafe_alloc
+from std.time import perf_counter_ns
 from rune_thread.sync import Condvar, Mutex
 from rune_thread.thread import ThreadFn, addr_of, spawn_raw, join_raw
-from rune_core.task.pool import State, KeepPolicy, remove_job
+from rune_core.task.mod import Tidy, IDLE_NS, IDLE_MIN_GAP_NS
+from rune_core.task.pool import (
+    KeepPolicy,
+    LINGER_NS,
+    QueuedJob,
+    WORKER_EXIT,
+    WORKER_TIDY,
+    checked_add_ns,
+    next_worker_action,
+    remove_job,
+    worker_exit_due,
+)
+from rune_core.task.pool_timer import (
+    TIMER_DISPATCH,
+    TIMER_RUNNING,
+    TIMER_STOP,
+    TIMER_STOPPED,
+    TimerState,
+    TimerThread,
+    alloc_gen,
+    next_timer_action,
+    pop_earliest,
+    push_delayed,
+)
 
 comptime WorkFn = def(Int32) thin -> None
+comptime TidyFn = def() thin -> None
+# Starts one worker for the pool whose `_Shared` record is at the given address. Returns False if the
+# thread could not be created. Tests pass their own version to gate or fail a spawn.
+comptime SpawnFn = def(Int) thin -> Bool
 comptime _WorkThunk = def(Int32) thin -> None
+comptime _TidyThunk = def() thin -> None
+
+
+def _noop_tidy():
+    pass
 
 
 struct _Shared(Movable):
-    """Heap record shared by the owner and every worker. Fields after `m` are guarded by `m`."""
+    """Heap record shared by the owner, every worker and the timer thread. Every field after the
+    locks is guarded by `m`, except `timer` and `timer_last`, which are guarded by `timer_m`, and
+    `tids`, which is guarded by `tids_m`."""
 
     var m: Mutex
-    var work_cv: Condvar  # workers wait here for jobs or shutdown
+    var work_cv: Condvar  # workers wait here for jobs, shutdown or retirement changes
     var done_cv: Condvar  # `wait_idle` waits here for completions
-    var state: State
-    var work: Int  # address of a `WorkFn`
+    var spawn_cv: Condvar  # failed cold spawns wait here for an in-flight sibling
+    var timer_cv: Condvar  # the timer thread waits here for new or earlier delayed jobs
+    var timer_m: Mutex
+    var tids_m: Mutex
+    var tids: List[Int]
+    var jobs: List[QueuedJob]
+    var next_job_id: UInt64
+    var idle: Int
+    var threads: Int
+    var spawning: Int
+    var spawn_waiters: Int
+    var keep_policy: KeepPolicy
     var submitted: Int
     var completed: Int
     var shutdown: Bool
+    var work: Int  # address of a `WorkFn`
+    var tidy_fn: Int  # address of a `TidyFn`
+    var has_tidy: Bool
+    var linger_ns: UInt64
+    var has_keep_idle: Bool
+    var keep_idle_ns: UInt64
+    var tidy_idle_ns: UInt64
+    var tidy_min_gap_ns: UInt64
+    var timer: TimerState
+    var timer_last: UInt64
+    var timer_shutdown: Bool
 
-    def __init__(out self, work: Int):
+    def __init__(
+        out self,
+        work: Int,
+        keep_policy: KeepPolicy,
+        linger_ns: UInt64,
+        has_keep_idle: Bool,
+        keep_idle_ns: UInt64,
+        tidy_fn: Int,
+        has_tidy: Bool,
+        tidy_idle_ns: UInt64,
+        tidy_min_gap_ns: UInt64,
+    ):
         self.m = Mutex()
         self.work_cv = Condvar()
         self.done_cv = Condvar()
-        self.state = State(KeepPolicy(True, 0))
-        self.work = work
+        self.spawn_cv = Condvar()
+        self.timer_cv = Condvar()
+        self.timer_m = Mutex()
+        self.tids_m = Mutex()
+        self.tids = List[Int]()
+        self.jobs = List[QueuedJob]()
+        self.next_job_id = 0
+        self.idle = 0
+        self.threads = 0
+        self.spawning = 0
+        self.spawn_waiters = 0
+        self.keep_policy = keep_policy
         self.submitted = 0
         self.completed = 0
         self.shutdown = False
+        self.work = work
+        self.tidy_fn = tidy_fn
+        self.has_tidy = has_tidy
+        self.linger_ns = linger_ns
+        self.has_keep_idle = has_keep_idle
+        self.keep_idle_ns = keep_idle_ns
+        self.tidy_idle_ns = tidy_idle_ns
+        self.tidy_min_gap_ns = tidy_min_gap_ns
+        self.timer = TimerState()
+        self.timer_last = 0
+        self.timer_shutdown = False
 
     def __init__(out self, *, deinit move: Self):
         self.m = move.m^
         self.work_cv = move.work_cv^
         self.done_cv = move.done_cv^
-        self.state = move.state^
-        self.work = move.work
+        self.spawn_cv = move.spawn_cv^
+        self.timer_cv = move.timer_cv^
+        self.timer_m = move.timer_m^
+        self.tids_m = move.tids_m^
+        self.tids = move.tids^
+        self.jobs = move.jobs^
+        self.next_job_id = move.next_job_id
+        self.idle = move.idle
+        self.threads = move.threads
+        self.spawning = move.spawning
+        self.spawn_waiters = move.spawn_waiters
+        self.keep_policy = move.keep_policy
         self.submitted = move.submitted
         self.completed = move.completed
         self.shutdown = move.shutdown
+        self.work = move.work
+        self.tidy_fn = move.tidy_fn
+        self.has_tidy = move.has_tidy
+        self.linger_ns = move.linger_ns
+        self.has_keep_idle = move.has_keep_idle
+        self.keep_idle_ns = move.keep_idle_ns
+        self.tidy_idle_ns = move.tidy_idle_ns
+        self.tidy_min_gap_ns = move.tidy_min_gap_ns
+        self.timer = move.timer^
+        self.timer_last = move.timer_last
+        self.timer_shutdown = move.timer_shutdown
+
+
+def _ptr(addr: Int) -> Pointer[_Shared, MutUntrackedOrigin]:
+    return Pointer[_Shared, MutUntrackedOrigin](unsafe_from_address=addr)
+
+
+def _now() -> UInt64:
+    return UInt64(perf_counter_ns())
+
+
+def _keep_idle(sh: Pointer[_Shared, MutUntrackedOrigin]) -> Optional[UInt64]:
+    if sh[].has_keep_idle:
+        return Optional[UInt64](sh[].keep_idle_ns)
+    return None
+
+
+def _record_tid(sh: Pointer[_Shared, MutUntrackedOrigin], tid: Int):
+    sh[].tids_m.lock()
+    sh[].tids.append(tid)
+    sh[].tids_m.unlock()
+
+
+def _release_spawning(sh: Pointer[_Shared, MutUntrackedOrigin]):
+    """Caller holds `m`. Releases one reserved spawn slot and wakes failed cold spawns if needed."""
+    if sh[].spawning > 0:
+        sh[].spawning -= 1
+    if sh[].threads == 0 and sh[].spawning == 0 and sh[].spawn_waiters > 0:
+        sh[].spawn_cv.notify_all()
 
 
 def _worker(arg: Int) abi("C") -> Int:
-    var sh = Pointer[_Shared, MutUntrackedOrigin](unsafe_from_address=arg)
-    var cell = sh[].work
-    var work = Pointer(to=cell).unsafe_bitcast[_WorkThunk]()[]
+    var sh = _ptr(arg)
+    var wcell = sh[].work
+    var work = Pointer(to=wcell).unsafe_bitcast[_WorkThunk]()[]
+    var tcell = sh[].tidy_fn
+    var tidy_hook = Pointer(to=tcell).unsafe_bitcast[_TidyThunk]()[]
     sh[].m.lock()
+    if sh[].spawning > 0:
+        sh[].spawning -= 1
+    sh[].threads += 1
+    if sh[].spawn_waiters > 0:
+        sh[].spawn_cv.notify_all()
+    var tidy = Tidy()
+    var last_active = _now()
     while True:
-        if len(sh[].state.jobs) > 0:
-            var id = sh[].state.jobs[0].id
-            var payload = remove_job(sh[].state.jobs, id).value()
+        if len(sh[].jobs) > 0:
+            var entry = sh[].jobs.pop(0)
             sh[].m.unlock()
-            work(payload)
+            work(entry.payload)
             sh[].m.lock()
             sh[].completed += 1
             sh[].done_cv.notify_all()
-        elif sh[].shutdown:
+            var done_at = _now()
+            last_active = done_at
+            tidy.on_work_with(done_at, sh[].tidy_idle_ns, sh[].tidy_min_gap_ns)
+            continue
+        var now = _now()
+        var has_tidy = sh[].has_tidy
+        var exit_due = worker_exit_due(
+            sh[].threads,
+            sh[].keep_policy,
+            last_active,
+            sh[].linger_ns,
+            _keep_idle(sh),
+        )
+        var tidy_due = tidy.due(has_tidy)
+        var action = next_worker_action(exit_due, tidy_due, now)
+        if sh[].shutdown or action.kind == WORKER_EXIT:
+            # The queue is empty here, so no accepted job can be stranded.
+            sh[].threads -= 1
+            var run_tidy = tidy.take_on_exit(has_tidy)
             sh[].m.unlock()
+            if run_tidy:
+                tidy_hook()
             return 0
+        if action.kind == WORKER_TIDY:
+            if tidy.take_due(now, has_tidy):
+                sh[].m.unlock()
+                tidy_hook()
+                sh[].m.lock()
+            continue
+        sh[].idle += 1
+        if action.has_wait:
+            _ = sh[].work_cv.wait_timeout(sh[].m, Int(action.wait_ns))
         else:
             sh[].work_cv.wait(sh[].m)
+        sh[].idle -= 1
+
+
+def spawn_worker_thread(addr: Int) -> Bool:
+    """The production `SpawnFn`: starts one `_worker` pthread for the pool at `addr`."""
+    var entry: ThreadFn = _worker
+    try:
+        var tid = spawn_raw(addr_of(entry), addr, 0)
+        _record_tid(_ptr(addr), tid)
+        return True
+    except:
+        return False
+
+
+def _try_submit(addr: Int, payload: Int32, spawn: SpawnFn) -> Optional[Int32]:
+    """Queues `payload`, reserving a spawn slot when idle workers do not cover the queue depth.
+    Returns None when the job is accepted, or Some(payload) when a failed cold spawn rejected it."""
+    var sh = _ptr(addr)
+    sh[].m.lock()
+    var job_id = sh[].next_job_id
+    sh[].next_job_id += 1
+    sh[].jobs.append(QueuedJob(job_id, payload))
+    sh[].submitted += 1
+    var notify = sh[].idle > 0
+    # Never count unconfirmed spawning slots as capacity: a dependent job must still get a spawn.
+    var need_spawn = sh[].idle < len(sh[].jobs)
+    if need_spawn:
+        sh[].spawning += 1
+    sh[].m.unlock()
+    if notify:
+        sh[].work_cv.notify_one()
+    if not need_spawn:
+        return None
+    if spawn(addr):
+        return None
+    sh[].m.lock()
+    _release_spawning(sh)
+    if sh[].threads == 0 and sh[].spawning > 0:
+        sh[].spawn_waiters += 1
+        while sh[].threads == 0 and sh[].spawning > 0:
+            sh[].spawn_cv.wait(sh[].m)
+        sh[].spawn_waiters -= 1
+    if sh[].threads > 0:
+        var notify_after = sh[].idle > 0 and len(sh[].jobs) > 0
+        sh[].m.unlock()
+        if notify_after:
+            sh[].work_cv.notify_one()
+        return None
+    var rejected = remove_job(sh[].jobs, job_id)
+    sh[].submitted -= 1
+    sh[].m.unlock()
+    return rejected
+
+
+def try_submit_at(addr: Int, payload: Int32, spawn: SpawnFn) -> Optional[Int32]:
+    """`ThreadPool.try_submit` for code that holds only the pool address, such as a running job."""
+    return _try_submit(addr, payload, spawn)
+
+
+def _min_due(t: TimerState) -> Optional[UInt64]:
+    if len(t.pending) == 0:
+        return None
+    var best = t.pending[0].due
+    for i in range(1, len(t.pending)):
+        if t.pending[i].due < best:
+            best = t.pending[i].due
+    return Optional[UInt64](best)
+
+
+def _timer_loop(arg: Int) abi("C") -> Int:
+    """The single lazy timer thread. Holds `timer_m` while dispatching, so `close` (which takes
+    `timer_m` before joining) cannot race a dispatch that starts a worker."""
+    var sh = _ptr(arg)
+    sh[].timer_m.lock()
+    while True:
+        if sh[].timer_shutdown:
+            break
+        var now = _now()
+        var next_due = _min_due(sh[].timer)
+        var linger: Optional[UInt64] = None
+        if len(sh[].timer.pending) == 0:
+            var lingered = checked_add_ns(sh[].timer_last, sh[].linger_ns)
+            # An overflowed linger deadline leaves `linger` None, so the timer waits LINGER_NS.
+            if lingered:
+                linger = lingered
+        var action = next_timer_action(next_due, now, linger)
+        if action.kind == TIMER_DISPATCH:
+            var job = pop_earliest(sh[].timer).value()
+            sh[].timer_last = now
+            _ = _try_submit(arg, job.payload, spawn_worker_thread)
+            continue
+        if action.kind == TIMER_STOP:
+            break
+        _ = sh[].timer_cv.wait_timeout(sh[].timer_m, Int(action.wait_ns))
+    sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+    sh[].timer_m.unlock()
+    return 0
 
 
 struct ThreadPool(Movable):
-    """Owner handle: `workers` threads running `work` over submitted `Int32` payloads."""
+    """Owner handle. Workers start lazily when a submit finds too few idle workers."""
 
     var _shared: Pointer[_Shared, MutUntrackedOrigin]
-    var _tids: List[Int]
 
     def __init__(out self, work: WorkFn, workers: Int) raises:
-        var fnaddr = addr_of(work)
+        """Explicit floor of `workers` (upstream `KeepPolicy::Explicit`), linger `LINGER_NS`, no tidy."""
+        var noop: TidyFn = _noop_tidy
         self._shared = unsafe_alloc[_Shared](1)
-        self._shared.unsafe_write(_Shared(fnaddr))
-        self._tids = List[Int]()
-        var entry: ThreadFn = _worker
-        var arg = Int(self._shared)
-        for _ in range(workers):
-            self._tids.append(spawn_raw(addr_of(entry), arg, 0))
+        self._shared.unsafe_write(
+            _Shared(
+                addr_of(work),
+                KeepPolicy(True, workers),
+                LINGER_NS,
+                False,
+                0,
+                addr_of(noop),
+                False,
+                IDLE_NS,
+                IDLE_MIN_GAP_NS,
+            )
+        )
+
+    def __init__(
+        out self,
+        work: WorkFn,
+        keep_policy: KeepPolicy,
+        linger_ns: UInt64,
+        has_keep_idle: Bool,
+        keep_idle_ns: UInt64,
+        tidy: TidyFn,
+        has_tidy: Bool,
+        tidy_idle_ns: UInt64,
+        tidy_min_gap_ns: UInt64,
+    ):
+        self._shared = unsafe_alloc[_Shared](1)
+        self._shared.unsafe_write(
+            _Shared(
+                addr_of(work),
+                keep_policy,
+                linger_ns,
+                has_keep_idle,
+                keep_idle_ns,
+                addr_of(tidy),
+                has_tidy,
+                tidy_idle_ns,
+                tidy_min_gap_ns,
+            )
+        )
 
     def __init__(out self, *, deinit move: Self):
         self._shared = move._shared
-        self._tids = move._tids^
 
     def submit(self, payload: Int32):
-        self._shared[].m.lock()
-        _ = self._shared[].state.enqueue(payload)
-        self._shared[].submitted += 1
-        self._shared[].m.unlock()
-        self._shared[].work_cv.notify_one()
+        _ = _try_submit(Int(self._shared), payload, spawn_worker_thread)
+
+    def try_submit(self, payload: Int32, spawn: SpawnFn) -> Optional[Int32]:
+        """Submits with a caller-supplied spawn step. Some(payload) means the job was rejected."""
+        return _try_submit(Int(self._shared), payload, spawn)
+
+    def run_after(self, delay_ns: UInt64, payload: Int32) -> Bool:
+        """Queues `payload` to run after `delay_ns`. False if the deadline overflows the clock."""
+        var sh = self._shared
+        if delay_ns == 0:
+            self.submit(payload)
+            return True
+        var now = _now()
+        var due = checked_add_ns(now, delay_ns)
+        if not due:
+            return False
+        sh[].timer_m.lock()
+        push_delayed(sh[].timer, due.value(), payload)
+        if sh[].timer.thread.kind == TIMER_STOPPED:
+            sh[].timer.thread = TimerThread(TIMER_RUNNING, alloc_gen(sh[].timer))
+            sh[].timer_last = now
+            var entry: ThreadFn = _timer_loop
+            try:
+                var tid = spawn_raw(addr_of(entry), Int(sh), 0)
+                _record_tid(sh, tid)
+            except:
+                sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+                _ = pop_earliest(sh[].timer)
+                sh[].timer_m.unlock()
+                return False
+        else:
+            sh[].timer_cv.notify_one()
+        sh[].timer_m.unlock()
+        return True
 
     def wait_idle(self):
         """Blocks until every job submitted so far has finished."""
@@ -114,13 +460,98 @@ struct ThreadPool(Movable):
         self._shared[].m.unlock()
         return n
 
-    def close(deinit self):
-        """Drains the queue, stops the workers and joins them, then frees the shared record."""
+    def threads(self) -> Int:
+        """Live workers plus reserved spawn slots (upstream `threads()`)."""
         self._shared[].m.lock()
-        self._shared[].shutdown = True
+        var n = self._shared[].threads + self._shared[].spawning
         self._shared[].m.unlock()
+        return n
+
+    def counts(self) -> Tuple[Int, Int, Int, Int]:
+        """(threads, spawning, queued jobs, spawn waiters), as upstream's test `counts()`."""
+        self._shared[].m.lock()
+        var out = (
+            self._shared[].threads,
+            self._shared[].spawning,
+            len(self._shared[].jobs),
+            self._shared[].spawn_waiters,
+        )
+        self._shared[].m.unlock()
+        return out
+
+    def address(self) -> Int:
+        """The shared record's address, for `try_submit_at` and the `SpawnFn` argument."""
+        return Int(self._shared)
+
+    def idle(self) -> Int:
+        self._shared[].m.lock()
+        var n = self._shared[].idle
+        self._shared[].m.unlock()
+        return n
+
+    def keep(self) -> Int:
+        self._shared[].m.lock()
+        var k = self._shared[].keep_policy.keep
+        self._shared[].m.unlock()
+        return k
+
+    def set_keep(self, keep: Int):
+        """Switches to the Explicit policy with floor `keep`. An unchanged policy is a no-op."""
+        self._shared[].m.lock()
+        var next = KeepPolicy(True, keep)
+        if self._shared[].keep_policy == next:
+            self._shared[].m.unlock()
+            return
+        self._shared[].keep_policy = next
+        var notify = self._shared[].idle > 0
+        self._shared[].m.unlock()
+        if notify:
+            self._shared[].work_cv.notify_all()
+
+    def wake_all(self):
+        """Wakes every waiting worker without changing any state (upstream test helper)."""
+        self._shared[].m.lock()
         self._shared[].work_cv.notify_all()
-        for tid in self._tids:
+        self._shared[].m.unlock()
+
+    def state_unlocked(self) -> Bool:
+        """True when the state mutex is free (upstream `pool.state.try_lock().is_ok()`)."""
+        if self._shared[].m.try_lock():
+            self._shared[].m.unlock()
+            return True
+        return False
+
+    def timer_running(self) -> Bool:
+        self._shared[].timer_m.lock()
+        var running = self._shared[].timer.thread.kind == TIMER_RUNNING
+        self._shared[].timer_m.unlock()
+        return running
+
+    def pending_timers(self) -> Int:
+        self._shared[].timer_m.lock()
+        var n = len(self._shared[].timer.pending)
+        self._shared[].timer_m.unlock()
+        return n
+
+    def close(deinit self):
+        """Drops pending delayed jobs, drains the queue, stops the workers and joins every thread,
+        then frees the shared record."""
+        var sh = self._shared
+        sh[].timer_m.lock()
+        sh[].timer_shutdown = True
+        sh[].timer_m.unlock()
+        sh[].timer_cv.notify_all()
+        sh[].m.lock()
+        sh[].shutdown = True
+        sh[].m.unlock()
+        sh[].work_cv.notify_all()
+        while True:
+            sh[].tids_m.lock()
+            if len(sh[].tids) == 0:
+                sh[].tids_m.unlock()
+                break
+            var tid = sh[].tids.pop()
+            sh[].tids_m.unlock()
             _ = join_raw(tid)
-        self._shared.unsafe_deinit_pointee()
-        self._shared.unsafe_free()
+        sh.unsafe_deinit_pointee()
+        sh.unsafe_free()

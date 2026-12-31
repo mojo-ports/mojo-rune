@@ -1261,10 +1261,14 @@ struct RichEdit(Movable):
             var start = word_start if word_found and word_with.byte_length() > 0 else insert_start
             if self._substitution_blocked(start, insert_end):
                 return False
+            if not self._fits_all(start, insert_end, replacement, 1):
+                return False
             self._replace_range_impl(start, insert_end, replacement, start + replacement.byte_length(), True)
             return True
         if word_found and word_with.byte_length() > 0:
             if self._substitution_blocked(word_start, insert_start):
+                return False
+            if not self._fits_all(word_start, insert_start, word_with, 1):
                 return False
             var boundary_len = insert_end - insert_start
             self._replace_range_impl(
@@ -1276,6 +1280,8 @@ struct RichEdit(Movable):
             var dash = smart_dash_match(before, insert_start)
             if dash[0]:
                 if self._substitution_blocked(dash[1], insert_end):
+                    return False
+                if not self._fits_all(dash[1], insert_end, dash[2], 1):
                     return False
                 self._replace_range_impl(dash[1], insert_end, dash[2], dash[1] + dash[2].byte_length(), True)
                 return True
@@ -1311,6 +1317,8 @@ struct RichEdit(Movable):
             or self.range_intersects_code(first_space, first_space)
             or self.range_intersects_code(first_space, insert_end)
         ):
+            return False
+        if not self._fits_all(first_space, insert_end, String(". "), 1):
             return False
         self._replace_range_impl(first_space, insert_end, String(". "), insert_end, True)
         return True

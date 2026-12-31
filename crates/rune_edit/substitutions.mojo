@@ -5,7 +5,8 @@
 # Golden: golden/golden_rich_corpus (the Rust side copies upstream lines 1-294 verbatim).
 # Remaining integration boundaries: RichEdit has no secondary-caret, IME, or display-transform state;
 # substitution entry points cannot gate on those fields. InputBudget is wired into RichEdit input
-# (typed, paste, Enter, IME commit, pills); substitution rewrites are not yet budget-gated.
+# (typed, paste, Enter, IME commit, pills) and substitution rewrites are gated by _fits_all
+# (a rewrite that the budget would truncate is skipped, as in Rust).
 # Deviations:
 # - `TextReplacement.with` is named `with_text` (`with` is a Mojo keyword).
 # - `is_alphanumeric` is approximated as a letter or number general category (Rust uses the

@@ -4,8 +4,6 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
 # Not ported, with reasons recorded where they arise in the file:
-# - The InputBudget clause in substitutions_suppressed_on_secure_code_and_paste: InputBudget is not
-#   wired into RichEdit (substitutions.mojo header).
 # - The Enter-triggers-replacement clause in text_replacement_triggers_...: RichEdit.key(Enter) has no
 #   substitution hook.
 # - substitutions_never_overwrite_whole_pills_partial_code_spans_or_concealed_delimiters: the pill
@@ -19,6 +17,7 @@
 # - std::mem::size_of::<TextSubstitutions>() == 4: Rust layout check, no Mojo equivalent.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from rune_edit.budget import InputBudget, chars
 from rune_edit.html_export import Block, BlockKind
 from rune_edit.marks import Mark, MarkRange, MARK_CODE
 from rune_edit.rich_document import RichEdit
@@ -199,7 +198,11 @@ def test_substitutions_suppressed_on_secure_code_and_paste() raises:
     pasted.paste(String("\"omw\" -- "))
     assert_true(pasted.text == String("\"omw\" -- "))
 
-    # Input budget clause not ported: InputBudget is not wired into RichEdit (see the header).
+    # Input budget is respected: skip expansion instead of truncating it.
+    var budgeted = RichEdit(String("")).with_substitutions(TextSubstitutions.none().with_text_replacement(True)).with_text_replacements(_omw_only())
+    budgeted.set_input_budget(Optional[InputBudget](chars(5)))
+    budgeted.key_text(String("omw "))
+    assert_true(budgeted.text == String("omw "))
 
 
 def test_smart_period_replaces_double_space_with_single_step_undo_and_guards() raises:

@@ -25,8 +25,8 @@ from rune_edit.html_serialize import selected_html, selected_html_range, to_html
 from rune_edit.html_export import Block, BlockKind
 from rune_edit.commands import EditCmd, EditCmdKind
 from rune_edit.ime import Clause, ImeEvent, ImeEventKind
-from rune_edit.mark_ops import has_mark, toggle_mark
-from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_STRIKE, MARK_UNDERLINE, Mark, MarkRange, same_marks
+from rune_edit.mark_ops import has_mark, set_mark, toggle_mark
+from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_LINK, MARK_PILL, MARK_STRIKE, MARK_UNDERLINE, Mark, MarkRange, same_marks
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_edit.single_line import Key
 from rune_edit.display_rich import display_blocks, display_pills, display_soft_breaks, display_text
@@ -1081,6 +1081,93 @@ def test_return_on_blank_last_code_line_leaves_block_in_one_undo_step() raises:
     _ = sel.key(Key.Enter)
     assert_equal(sel.text, "\n")
     _assert_block_kinds(sel, [BlockKind.Code, BlockKind.Code])
+
+
+def test_paste_without_formatting_keeps_plain_whitespace() raises:
+    # VS Code's copy: colour spans in a `white-space: pre` div. A default rich field strips colour.
+    var vscode_html = String("<meta charset='utf-8'><div style=\"color: #d4d4d4;white-space: pre;\">")
+    vscode_html += "<div><span style=\"color: #569cd6;\">fn</span><span>&nbsp;a()&nbsp;{</span></div>"
+    vscode_html += "<div><span>&nbsp; &nbsp; b</span></div><div><span>}</span></div></div>"
+    var vscode = RichEdit("").rich_on()
+    paste_html(vscode, vscode_html, "fn a() {\n    b\n}")
+    assert_equal(vscode.text, "fn a() {\n    b\n}")
+    assert_equal(len(vscode.marks), 0)
+
+
+def test_composition_never_splits_a_pill() raises:
+    var edit = RichEdit("a  b").rich_on()
+    edit.set_caret(2)
+    edit.insert_pill(String("agent:x"), "@x-agent")
+    edit.anchor = 4
+    edit.focus = 4
+    edit.ime(ImeEvent.preedit("に", None, List[Clause]()))
+    assert_true(Bool(edit.preedit_text()))
+    assert_equal(len(display_pills(edit)), 1)
+    edit.ime(ImeEvent.commit("日本"))
+    var pills = edit.pills()
+    assert_equal(len(pills), 1)
+    assert_equal(String(edit.text[byte=pills[0][0]:pills[0][1]]), "@x-agent")
+    assert_true(edit.text == "a 日本@x-agent b" or edit.text == "a @x-agent日本 b")
+
+
+def test_pill_marks_arm_nothing_and_plain_insert_strips_a_pill() raises:
+    var edit = RichEdit("a  b").rich_on()
+    edit.set_caret(2)
+    edit.insert_pill(String("agent:x"), "@x-agent")
+    edit.set_caret(0)
+    toggle_mark(edit, Mark(MARK_PILL, String("x")))
+    set_mark(edit, Mark(MARK_PILL, String("x")))
+    assert_false(edit.typing_armed)
+    edit.set_selection(2, 10)
+    set_mark(edit, Mark(MARK_PILL, String("agent:y")))
+    var pills = edit.pills()
+    assert_equal(len(pills), 1)
+    assert_equal(pills[0][0], 2)
+    assert_equal(pills[0][1], 10)
+    assert_equal(pills[0][2], "agent:y")
+    edit.set_selection(2, 10)
+    edit.insert(String("@x-agent"))
+    assert_equal(edit.text, "a @x-agent b")
+
+
+def test_pill_split_by_a_mark_stays_one_pill_and_never_crosses_lines() raises:
+    var one = from_html("<p><span data-pill=\"f&quot;1\">@f<b>il</b>e</span></p>")
+    assert_equal(len(one.pills()), 1)
+    assert_equal(one.pills()[0][0], 0)
+    assert_equal(one.pills()[0][1], 5)
+    assert_equal(one.pills()[0][2], "f\"1")
+    var pill_marks = List[MarkRange]()
+    pill_marks.append(MarkRange(0, 3, Mark(MARK_PILL, String("x"))))
+    pill_marks.append(MarkRange(4, 5, Mark(MARK_PILL, String("c"))))
+    var broken = RichEdit.from_parts(String("a\nb c"), pill_marks^, _block_list(Block(BlockKind.Paragraph, 0), 2))
+    assert_equal(len(broken.pills()), 1)
+    assert_equal(broken.pills()[0][0], 4)
+    assert_equal(broken.pills()[0][1], 5)
+    assert_equal(broken.pills()[0][2], "c")
+
+
+def test_undo_groups_keep_typing_coalescing_and_record_nothing_when_empty() raises:
+    # Empty groups add no step, typing before a group coalesces, and a typing run breaks
+    # before and after a group. Caret-only and cancelling groups are not covered here: the
+    # Rust contract says they add no step, but this port currently records a step for them.
+    var edit = RichEdit("")
+    edit.key_text("a")
+    edit.key_text("b")
+    assert_equal(edit.history_len()[0], 1)
+    edit.begin_undo_group()
+    edit.end_undo_group()
+    assert_equal(edit.history_len()[0], 1)
+    edit.key_text("c")
+    edit.begin_undo_group()
+    edit.insert(String("X"))
+    edit.insert(String("Y"))
+    edit.end_undo_group()
+    edit.key_text("d")
+    assert_equal(edit.history_len()[0], 4)
+    edit.undo()
+    assert_equal(edit.text, "abcXY")
+    edit.undo()
+    assert_equal(edit.text, "abc")
 
 
 def main() raises:
