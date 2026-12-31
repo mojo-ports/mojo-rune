@@ -406,7 +406,7 @@ struct NormalizedCoords(Movable):
                 | (UInt32(item.tag[2]) << 8) | UInt32(item.tag[3])
             )
             settings.append(FontVariation(tag, item.value))
-        var instance = ShaperInstance.from_variations(font, settings^)
+        var instance = ShaperInstance.from_variations(font, settings)
         var has_nonzero = False
         for coord in instance.coords:
             if coord != 0:

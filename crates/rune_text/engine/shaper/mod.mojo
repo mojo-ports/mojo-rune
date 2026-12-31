@@ -4,10 +4,25 @@
 
 from std.collections import List
 from rune_text.analyze_core import Analysis
+from rune_font.shape_buffer import ShaperData, ShaperInstance
+from rune_font.shaper import ShapePlan
+from rune_text.engine.shaper.cache import (
+    AsciiHotCache,
+    DATA_CACHE_CAP,
+    DataKey,
+    INSTANCE_CACHE_CAP,
+    InstanceKey,
+    METRICS_CACHE_CAP,
+    MetricsKey,
+    MetricsValue,
+    PLAN_CACHE_CAP,
+    PlanKey,
+    SmallLru,
+)
 from rune_text.engine.shaped.mod import ShapedParagraphBuilder
 from rune_text.engine.shaper.face_select.mod import FaceBucketCache
 from rune_text.engine.shaper.run import (
-    shape_paragraph_runs_cached as _shape_paragraph_runs_cached,
+    shape_paragraph_runs_with_caches as _shape_paragraph_runs_with_caches,
 )
 from rune_text.engine.spans import FlattenedSpans
 from rune_text_fonts.collection import FontCollection
@@ -31,12 +46,22 @@ struct Shaper(Movable):
     var ascii_fast_path: Bool
     var ascii_font_hint: Optional[AsciiFontHint]
     var ascii_hits: UInt64
+    var data_cache: SmallLru[DataKey, ShaperData]
+    var instance_cache: SmallLru[InstanceKey, ShaperInstance]
+    var plan_cache: SmallLru[PlanKey, ShapePlan]
+    var metrics_cache: SmallLru[MetricsKey, MetricsValue]
+    var ascii_hot: AsciiHotCache
     var face_buckets: FaceBucketCache
 
     def __init__(out self):
         self.ascii_fast_path = True
         self.ascii_font_hint = None
         self.ascii_hits = 0
+        self.data_cache = SmallLru[DataKey, ShaperData](DATA_CACHE_CAP)
+        self.instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
+        self.plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
+        self.metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+        self.ascii_hot = AsciiHotCache()
         self.face_buckets = FaceBucketCache()
 
     @staticmethod
@@ -45,6 +70,11 @@ struct Shaper(Movable):
 
     def clear_caches(mut self):
         self.ascii_font_hint = None
+        self.data_cache.clear()
+        self.instance_cache.clear()
+        self.plan_cache.clear()
+        self.metrics_cache.clear()
+        self.ascii_hot.clear()
         self.face_buckets.clear_and_shrink()
 
     def record_ascii_hit(mut self):
@@ -59,7 +89,7 @@ struct Shaper(Movable):
         text: String,
         mut char_byte_offsets: List[UInt32],
     ) raises -> Bool:
-        return _shape_paragraph_runs_cached(
+        return _shape_paragraph_runs_with_caches(
             builder,
             collection,
             analysis,
@@ -67,4 +97,9 @@ struct Shaper(Movable):
             text,
             char_byte_offsets,
             self.face_buckets,
+            self.data_cache,
+            self.instance_cache,
+            self.plan_cache,
+            self.metrics_cache,
+            self.ascii_hot,
         )

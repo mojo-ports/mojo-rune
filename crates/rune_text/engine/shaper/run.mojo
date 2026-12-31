@@ -30,8 +30,29 @@ from rune_font.shape_buffer import (
     UnicodeBuffer,
     Variation as FontVariation,
 )
+from rune_text.engine.shaper.cache import (
+    AsciiHotCache,
+    DATA_CACHE_CAP,
+    DataKey,
+    INSTANCE_CACHE_CAP,
+    InstanceKey,
+    InstanceKeyRef,
+    METRICS_CACHE_CAP,
+    MetricsKey,
+    MetricsValue,
+    NormalizedCoords,
+    PLAN_CACHE_CAP,
+    PlanKey,
+    PlanKeyRef,
+    SmallLru,
+    lookup_plan_slot,
+    get_instance,
+    get_shaper_data,
+    resolve_metrics_in,
+)
 from rune_font.gpos import Direction
 from rune_font.sfnt import FontRef
+from rune_font.shaper import ShapePlan
 from rune_unicode.utf8 import cp_at, utf8_len
 
 
@@ -99,6 +120,57 @@ def shape_selected_run(
     bidi_level: BidiLevel,
     mut char_byte_offsets: List[UInt32],
 ) raises -> Bool:
+    var data_cache = SmallLru[DataKey, ShaperData](DATA_CACHE_CAP)
+    var instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
+    var plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
+    var metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+    var ascii_hot = AsciiHotCache()
+    return shape_selected_run_cached(
+        builder,
+        collection,
+        selected,
+        text,
+        byte_start,
+        byte_end,
+        char_start,
+        char_end,
+        infos,
+        char_style_indices,
+        style,
+        run_style_idx,
+        script,
+        bidi_level,
+        char_byte_offsets,
+        data_cache,
+        instance_cache,
+        plan_cache,
+        metrics_cache,
+        ascii_hot,
+    )
+
+
+def shape_selected_run_cached(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    selected: SelectedFace,
+    text: String,
+    byte_start: Int,
+    byte_end: Int,
+    char_start: Int,
+    char_end: Int,
+    infos: List[CharInfo],
+    char_style_indices: List[UInt32],
+    style: SpanInput,
+    run_style_idx: UInt32,
+    script: Script,
+    bidi_level: BidiLevel,
+    mut char_byte_offsets: List[UInt32],
+    mut data_cache: SmallLru[DataKey, ShaperData],
+    mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
+    mut plan_cache: SmallLru[PlanKey, ShapePlan],
+    mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_hot: AsciiHotCache,
+) raises -> Bool:
     """Shapes one already itemized run and appends its face, metrics, glyphs and clusters.
 
     This direct path is the correctness fallback used before cache and ASCII fast-path probes.
@@ -108,19 +180,31 @@ def shape_selected_run(
     if not blob_slot:
         return False
     var font_bytes = collection.blob_data[blob_slot.value()].copy()
-    var font = FontRef(font_bytes^, selected.face.index)
-    var font_data = ShaperData(font.copy())
+    var font = FontRef(font_bytes.copy(), selected.face.index)
+    var data_slot = get_shaper_data(
+        data_cache, selected.face.blob_id, selected.face.index, font.copy()
+    )[0]
+    var font_data = data_cache.entries[data_slot].value.copy()
 
-    var variations = List[FontVariation]()
     var synthesized = selected.synthesis.variation_settings()
-    for i in range(len(synthesized)):
-        variations.append(
-            FontVariation(_tag(synthesized[i].tag), synthesized[i].value)
-        )
-    for i in range(len(style.variations)):
-        var v = style.variations[i]
-        variations.append(FontVariation(_tag(v.tag), v.value))
-    var instance = ShaperInstance.from_variations(font.copy(), variations)
+    var normalized = NormalizedCoords.resolve(
+        font, Span(synthesized), Span(style.variations)
+    )
+    var instance_slot = get_instance(
+        instance_cache, selected.face.blob_id, selected.face.index, normalized
+    )[0]
+    var instance = instance_cache.entries[instance_slot].value.copy()
+    var metric_values = resolve_metrics_in(
+        metrics_cache,
+        ascii_hot,
+        selected.face.blob_id,
+        selected.face.index,
+        style.font_size,
+        normalized,
+        font_bytes,
+    )
+    var metrics = metric_values[1]
+    var units_per_em = metric_values[2]
     var font_shaper = FontShaper(
         font.copy(), font_data^, Optional[ShaperInstance](instance.copy())
     )
@@ -150,14 +234,33 @@ def shape_selected_run(
         features.append(
             FontFeature(_tag(f.tag), UInt32(f.value), 0, 0x7FFFFFFFFFFFFFFF)
         )
-    var options = ShapeOptions(features^)
-    var shaped = font_shaper.shape(buffer^, options)
-
-    var metrics = font.scaled_metrics(
-        Optional[Float32](style.font_size), instance.coords.copy()
+    var plan_language = Optional[String]()
+    if style.locale:
+        plan_language = Optional[String](style.locale.value().as_str())
+    var plan_ref = PlanKeyRef(
+        InstanceKeyRef(
+            selected.face.blob_id,
+            selected.face.index,
+            normalized.as_span(),
+        ),
+        UInt8(1 if bidi_level.is_rtl() else 0),
+        script_to_opentype(script).to_u32(),
+        plan_language,
+        Span(features),
     )
+    var plan_slot = lookup_plan_slot(plan_cache, plan_ref)
+    if not plan_slot:
+        var plan = font_shaper.make_plan(buffer, features.copy())
+        var key = plan_ref.to_owned_key()
+        var inserted = plan_cache.insert_owned(key^, plan^)
+        plan_slot = Optional[Int](inserted[0])
+    var options = ShapeOptions(features.copy())
+    var shaped = font_shaper.shape_with_cached_plan(
+        buffer^, plan_cache.entries[plan_slot.value()].value, options
+    )
+
     var metrics_id = builder.intern_metrics(
-        _metrics_from_scaled(metrics, style.font_size)
+        metrics
     )
     var blob_ids = BlobIds()
     var retained_bytes = collection.blob_data[blob_slot.value()].copy()
@@ -172,7 +275,6 @@ def shape_selected_run(
             selected.family,
         )
     )
-    var units_per_em = Float32(metrics.units_per_em)
     var coords = instance.coords.copy()
     emit_shaped_run(
         builder,
@@ -214,8 +316,13 @@ def _flush_itemized_group(
     script: Script,
     bidi_level: BidiLevel,
     mut char_byte_offsets: List[UInt32],
+    mut data_cache: SmallLru[DataKey, ShaperData],
+    mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
+    mut plan_cache: SmallLru[PlanKey, ShapePlan],
+    mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_hot: AsciiHotCache,
 ) raises -> Bool:
-    return shape_selected_run(
+    return shape_selected_run_cached(
         builder,
         collection,
         selected.copy(),
@@ -231,6 +338,11 @@ def _flush_itemized_group(
         script,
         bidi_level,
         char_byte_offsets,
+        data_cache,
+        instance_cache,
+        plan_cache,
+        metrics_cache,
+        ascii_hot,
     )
 
 
@@ -262,6 +374,41 @@ def shape_paragraph_runs_cached(
     text: String,
     mut char_byte_offsets: List[UInt32],
     mut face_cache: FaceBucketCache,
+) raises -> Bool:
+    var data_cache = SmallLru[DataKey, ShaperData](DATA_CACHE_CAP)
+    var instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
+    var plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
+    var metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+    var ascii_hot = AsciiHotCache()
+    return shape_paragraph_runs_with_caches(
+        builder,
+        collection,
+        analysis,
+        flattened,
+        text,
+        char_byte_offsets,
+        face_cache,
+        data_cache,
+        instance_cache,
+        plan_cache,
+        metrics_cache,
+        ascii_hot,
+    )
+
+
+def shape_paragraph_runs_with_caches(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    analysis: Analysis,
+    flattened: FlattenedSpans,
+    text: String,
+    mut char_byte_offsets: List[UInt32],
+    mut face_cache: FaceBucketCache,
+    mut data_cache: SmallLru[DataKey, ShaperData],
+    mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
+    mut plan_cache: SmallLru[PlanKey, ShapePlan],
+    mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_hot: AsciiHotCache,
 ) raises -> Bool:
     """Shapes contiguous `(style, grapheme face, script, bidi level)` groups into the builder.
 
@@ -350,6 +497,11 @@ def shape_paragraph_runs_cached(
                         current_script,
                         current_level,
                         char_byte_offsets,
+                        data_cache,
+                        instance_cache,
+                        plan_cache,
+                        metrics_cache,
+                        ascii_hot,
                     ):
                         return False
                 current_face = Optional[SelectedFace](selected.copy())
@@ -378,6 +530,11 @@ def shape_paragraph_runs_cached(
                 current_script,
                 current_level,
                 char_byte_offsets,
+                data_cache,
+                instance_cache,
+                plan_cache,
+                metrics_cache,
+                ascii_hot,
             ):
                 return False
     return True

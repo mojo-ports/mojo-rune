@@ -489,6 +489,21 @@ struct Shaper:
             self._emit(buffer, owned, options)
         return GlyphBuffer(buffer^)
 
+    def shape_with_cached_plan(
+        self, var buffer: UnicodeBuffer, ref plan: ShapePlan, options: ShapeOptions
+    ) raises -> GlyphBuffer:
+        """Shapes with a borrowed cached plan, rebuilding it when its ranged features differ."""
+        buffer.infos.clear()
+        buffer.positions.clear()
+        if len(buffer.chars) == 0:
+            return GlyphBuffer(buffer^)
+        if plan.matches_features(options.features):
+            self._emit(buffer, plan, options)
+        else:
+            var owned = self.make_plan(buffer, options.features)
+            self._emit(buffer, owned, options)
+        return GlyphBuffer(buffer^)
+
     def _emit(self, mut buffer: UnicodeBuffer, plan: ShapePlan, options: ShapeOptions) raises:
         var shaped = plan.shape_chars(
             self.font, buffer.chars, buffer.clusters, buffer.cluster_level,
