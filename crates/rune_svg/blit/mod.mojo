@@ -7,13 +7,15 @@ Deviations from Rust:
   worklist of RenderSession values. The order of operations per draw command is the same.
 - The filter stage is not here: the compiler refuses filters (step 69 compile side), so no
   PushLayer carries a FilterPlan. filter/mod.mojo is ready for the stage when compile emits one.
-- The Rust thread-local scratch pool and its trim hooks are not ported; BlitPools is per render.
+- The per-thread scratch pool lives in blit/pool.mojo (ThreadKey slot, re-entry fallback, caps);
+  render_compiled checks a BlitPools out of it. Its rest and trim hooks are registered by the host.
 """
 
 from rune_svg.blit.layer import apply_rect_clip, compute_layer_rect, draw_image
 from rune_svg.blit.mask import apply_clip_plan, apply_rendered_mask
 from rune_svg.blit.paint import BlitPools, PatternSpawn, composite_pattern_mask, run_fill_or_spawn, run_stroke_or_spawn
 from rune_svg.blit.pattern import PatternSampler
+from rune_svg.blit.pool import BlitPoolsGuard
 from rune_svg.blit.pixmap import Pixmap
 from rune_svg.blit_stub import BM_NORMAL
 from rune_svg.compile_ir import CMD_DRAW_IMAGE, CMD_DRAW_PATH, CMD_POP_LAYER, CMD_PUSH_LAYER, NONE_IDX, Arena, CompiledSvg, DrawCmd
@@ -87,7 +89,7 @@ def render_compiled(
     if not root_opt:
         budget.release_bytes(root_charge)
         raise Error("empty SVG")
-    var pools = BlitPools()
+    var checkout = BlitPoolsGuard.acquire()
     return _run_session(
         compiled.cmds,
         root_tf,
@@ -95,7 +97,7 @@ def render_compiled(
         root_opt.value().copy(),
         root_charge,
         compiled.arena,
-        pools,
+        checkout.pools,
         current_color,
         stroke_scale,
         budget,
