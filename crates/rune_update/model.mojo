@@ -74,6 +74,11 @@ enum TargetOs(Copyable, ImplicitlyCopyable, Equatable):
     case Macos
     case Windows
 
+    @staticmethod
+    def current() -> Optional[TargetOs]:
+        """Compile-time desktop OS. This port targets macOS arm64, so it is Macos."""
+        return TargetOs.Macos
+
     def as_str(self) -> String:
         if self == TargetOs.Linux:
             return "linux"
@@ -87,6 +92,11 @@ enum TargetArch(Copyable, ImplicitlyCopyable, Equatable):
 
     case X86_64
     case Aarch64
+
+    @staticmethod
+    def current() -> Optional[TargetArch]:
+        """Compile-time architecture. This port targets macOS arm64, so it is Aarch64."""
+        return TargetArch.Aarch64
 
     def as_str(self) -> String:
         if self == TargetArch.X86_64:
