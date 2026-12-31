@@ -160,4 +160,4 @@ struct GlyphKey(Copyable, Equatable, Hashable, ImplicitlyCopyable):
         (UInt64(self.size) | (UInt64(self.dilation) << 32)).__hash__(hasher)
 
 
-comptime GlyphMap[V: Copyable & Movable] = Dict[GlyphKey, V]
+comptime GlyphMap[V: Copyable] = Dict[GlyphKey, V]
