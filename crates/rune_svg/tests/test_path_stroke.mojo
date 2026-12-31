@@ -13,7 +13,6 @@
 # Not ported yet, reason: they call PathStroker (stroke, stroke_into) or Stroke, or Segments
 # auto-close with the stroker, and path_stroke/stroker/ (stroker.rs, with its curves and reduce
 # child modules, steps 69.7 and 69.15) is still missing in Mojo:
-#   auto_close_triangle_stroke_matches_skia
 #   skia_stroke_edge_cases
 #   conic_pow2_zero_and_direct_conic_stroking
 #   sub_ulp_gap_does_not_truncate_dash_pattern
@@ -30,6 +29,8 @@ from rune_svg.path_data import (
     PathBuf,
     PathBuilder,
     Segment,
+    SegmentsIter,
+    SEG_CLOSE,
     SEG_LINE,
     SEG_MOVE,
     VERB_LINE,
@@ -51,6 +52,7 @@ from rune_svg.path_stroke.dash import (
     measure_contours,
 )
 from rune_svg.path_stroke.geom import NormalizedF32, compute_resolution_scale
+from rune_svg.path_stroke.stroker.mod import Stroke, stroke
 
 comptime F32_MAX_TEST: Float32 = 3.4028234663852886e38
 comptime USIZE_MAX_TEST: Int = 9223372036854775807
@@ -240,6 +242,53 @@ def test_push_path_builder_updates_contour_state_and_ignores_empty() raises:
     keep.push_path_builder(PathBuilder())
     assert_equal(keep.last_move_to_index, 2)
     assert_true(keep.move_to_required)
+
+
+def _expect_seg(mut it: SegmentsIter, kind: Int, x: Float32, y: Float32) raises:
+    var seg_opt = it.next()
+    assert_true(Bool(seg_opt))
+    var seg = seg_opt.value()
+    assert_equal(seg.kind, kind)
+    if kind != SEG_CLOSE:
+        assert_equal(seg.p0.x, x)
+        assert_equal(seg.p0.y, y)
+
+
+def test_auto_close_triangle_stroke_matches_skia() raises:
+    var pb = PathBuilder()
+    pb.move_to(10.0, 10.0)
+    pb.line_to(20.0, 50.0)
+    pb.line_to(30.0, 10.0)
+    pb.close()
+    var path_opt = pb^.finish()
+    assert_true(Bool(path_opt))
+    var path = path_opt.value().copy()
+
+    var style = Stroke(1.0)
+    var stroke_opt = stroke(path, style, 1.0)
+    assert_true(Bool(stroke_opt))
+    var stroke_path = stroke_opt.value().copy()
+
+    var it = stroke_path.segments()
+    it.set_auto_close(True)
+    _expect_seg(it, SEG_MOVE, 10.485071, 9.878732)
+    _expect_seg(it, SEG_LINE, 20.485071, 49.878731)
+    _expect_seg(it, SEG_LINE, 20.0, 50.0)
+    _expect_seg(it, SEG_LINE, 19.514929, 49.878731)
+    _expect_seg(it, SEG_LINE, 29.514929, 9.878732)
+    _expect_seg(it, SEG_LINE, 30.0, 10.0)
+    _expect_seg(it, SEG_LINE, 30.0, 10.5)
+    _expect_seg(it, SEG_LINE, 10.0, 10.5)
+    _expect_seg(it, SEG_LINE, 10.0, 10.0)
+    _expect_seg(it, SEG_LINE, 10.485071, 9.878732)
+    _expect_seg(it, SEG_CLOSE, 0.0, 0.0)
+    _expect_seg(it, SEG_MOVE, 9.3596115, 9.5)
+    _expect_seg(it, SEG_LINE, 30.640388, 9.5)
+    _expect_seg(it, SEG_LINE, 20.485071, 50.121269)
+    _expect_seg(it, SEG_LINE, 19.514929, 50.121269)
+    _expect_seg(it, SEG_LINE, 9.514929, 10.121268)
+    _expect_seg(it, SEG_LINE, 9.3596115, 9.5)
+    _expect_seg(it, SEG_CLOSE, 0.0, 0.0)
 
 
 def main() raises:

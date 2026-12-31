@@ -461,6 +461,33 @@ struct PathBuilder(Copyable, Movable):
         for w in other.weights:
             self.weights.append(w)
 
+    def reverse_path_to(mut self, other: PathBuilder):
+        """Appends, in reverse order, the first contour of other, ignoring other's last point."""
+        if other.is_empty():
+            return
+        var points_offset = len(other.points) - 1
+        var k = len(other.verbs) - 1
+        while k >= 0:
+            var verb = other.verbs[k]
+            if verb == VERB_MOVE:
+                break
+            elif verb == VERB_LINE:
+                var pt = other.points[points_offset - 1]
+                points_offset -= 1
+                self.line_to(pt.x, pt.y)
+            elif verb == VERB_QUAD or verb == VERB_CONIC:
+                var pt1 = other.points[points_offset - 1]
+                var pt2 = other.points[points_offset - 2]
+                points_offset -= 2
+                self.quad_to(pt1.x, pt1.y, pt2.x, pt2.y)
+            elif verb == VERB_CUBIC:
+                var pt1 = other.points[points_offset - 1]
+                var pt2 = other.points[points_offset - 2]
+                var pt3 = other.points[points_offset - 3]
+                points_offset -= 3
+                self.cubic_to(pt1.x, pt1.y, pt2.x, pt2.y, pt3.x, pt3.y)
+            k -= 1
+
     def checkpoint(self) -> PathBuilderCheckpoint:
         """Records lengths and contour state, and the trailing Move point if the last verb is a Move."""
         var n = len(self.verbs)
