@@ -21,6 +21,7 @@ Deviations (Mojo 1.3 has no tuple ordering or hashing used here, no closures, no
 from std.hash import Hashable, Hasher
 
 from rune_image.blocks import BlockFormat, BlockKind, block_dimensions, level_byte_len
+from rune_image.lib import ImageError
 
 
 comptime NO_HEAP: UInt32 = UInt32(4294967295)
@@ -198,6 +199,28 @@ def tail_page_logical_bytes(meta: TailPageMeta) -> Int:
     if n < 0:
         return 0
     return n
+
+
+@fieldwise_init
+struct DecodeFailure(Copyable, Movable):
+    """Rust `DecodeFailure { error, not_found }` (lib.rs, `runtime` feature).
+
+    `not_found` marks a missing source. Rust's constructor `not_found(msg)` is `missing` here,
+    because Mojo does not allow a static method with the same name as a field.
+    """
+
+    var error: ImageError
+    var not_found: Bool
+
+    @staticmethod
+    def missing(msg: String) -> DecodeFailure:
+        """Rust `DecodeFailure::not_found(msg)`: `not_found` is True."""
+        return DecodeFailure(ImageError(msg), True)
+
+    @staticmethod
+    def from_error(var error: ImageError) -> DecodeFailure:
+        """Rust `From<ImageError>`: `not_found` is False."""
+        return DecodeFailure(error^, False)
 
 
 # Markers: items of 72.1 still to port (each needs a closure, a trait object, Arc or a

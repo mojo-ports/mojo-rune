@@ -1,0 +1,12 @@
+[package]
+name = "mips_convert_golden"
+version = "0.0.0"
+edition = "2024"
+
+[features]
+default = []
+
+[dependencies]
+rune-core = { path = "rune_core_shim" }
+
+[workspace]

@@ -19,7 +19,9 @@ Upstream tests: none are listed for 72.1 in the plan, so no upstream test is por
 
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
 from rune_image.blocks import BlockFormat, astc_format, bc7_format
+from rune_image.lib import ImageError
 from rune_image.shared_types_72_1 import (
+    DecodeFailure,
     LruKey,
     NO_HEAP,
     SlotExposure,
@@ -182,6 +184,42 @@ def test_sweep_matches_rust_printer() raises:
             lines += 1
     assert_equal(lines, 772)
     assert_equal(String(fnv1a(text)), String(UInt64(0xEBB3C1D3C83ADFD4)))
+
+
+def decode_failure_text() -> String:
+    """Replays the scratch Rust printer of `DecodeFailure` (1000 lines): 500 messages, each through
+    `not_found` (`nf`) and `From<ImageError>` (`from`); fields are message, Display, byte length, flag."""
+    var pats = List[String]()
+    pats.append("")
+    pats.append("x")
+    pats.append("a b")
+    pats.append("\u00e9t\u00e9")
+    pats.append("KTX 20 \"quoted\"")
+    pats.append("end.")
+    var out = String()
+    for i in range(500):
+        var msg = "m" + String(i) + "_" + pats[i % 6]
+        var nf = DecodeFailure.missing(msg)
+        out += "nf|" + msg + "|" + nf.error.message + "|" + String(len(nf.error.message.as_bytes())) + "|" + b8(nf.not_found) + "\n"
+        var fr = DecodeFailure.from_error(ImageError(msg))
+        out += "from|" + msg + "|" + fr.error.message + "|" + String(len(fr.error.message.as_bytes())) + "|" + b8(fr.not_found) + "\n"
+    return out
+
+
+def test_decode_failure_matches_rust_printer() raises:
+    var text = decode_failure_text()
+    var lines = 0
+    for b in text.as_bytes():
+        if b == UInt8(10):
+            lines += 1
+    assert_equal(lines, 1000)
+    assert_equal(String(fnv1a(text)), String(UInt64(0x432BE0160B85DA9B)))
+
+
+def test_decode_failure_flags() raises:
+    assert_true(DecodeFailure.missing("gone").not_found)
+    assert_false(DecodeFailure.from_error(ImageError("bad")).not_found)
+    assert_equal(DecodeFailure.missing("gone").error.message, "gone")
 
 
 def test_no_heap_is_u32_max() raises:

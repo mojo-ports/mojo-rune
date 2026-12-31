@@ -2,14 +2,16 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Straight-alpha readback and wide-gamut to sRGB conversion helpers.
 
-Deviation (step 71 scope): only the straight readback and gamut-to-sRGB conversions are here.
-`downsample_premul_to_srgb` needs the area resampler (mips/area, step 72) and is not ported yet.
+Step 72.8 adds `downsample_premul_to_srgb` (Rust `downsample_premul_to_srgb`), which uses the
+area resampler's linear-premultiplied mode (`downsample_rgba_area[True]`, mips/area).
+Deviation: the Rust `alive` hook is absent (always alive), as in the rest of the port.
 """
 
 from std.math import floor
 from rune_core.color import linear_p3_to_srgb, linear_bt2020_to_srgb
-from rune_image.lib import ColorGamut
+from rune_image.lib import ColorGamut, MAX_SIDE
 from rune_image.mips.srgb import Srgb, srgb_table
+from rune_image.mips.area.mod import downsample_rgba_area
 
 
 def _to_srgb_lanes(gamut: ColorGamut, r: Float32, g: Float32, b: Float32) -> SIMD[DType.float32, 4]:
@@ -94,3 +96,20 @@ def convert_straight_p3_to_srgb(mut rgba: List[UInt8]):
 
 def convert_straight_bt2020_to_srgb(mut rgba: List[UInt8]):
     convert_straight_gamut_to_srgb(rgba, ColorGamut.Bt2020)
+
+
+def downsample_premul_to_srgb(
+    w: Int, h: Int, pixels: List[UInt8], nw: Int, nh: Int, gamut: ColorGamut
+) raises -> Tuple[Int, Int, List[UInt8]]:
+    """Rust `downsample_premul_to_srgb`: linear-premultiplied `(w x h)` Mip0 bytes to straight
+    sRGB RGBA8 at `(nw x nh)`. The identity size returns the straight conversion of `pixels`."""
+    if nw == w and nh == h:
+        return (w, h, straight_rgba_for_gamut(pixels, gamut))
+    if w == 0 or h == 0 or nw == 0 or nh == 0 or nw > w or nh > h or w > MAX_SIDE or h > MAX_SIDE or len(pixels) != w * h * 4:
+        raise Error("ImageError(\"RGBA image dimensions or byte length are invalid\")")
+    var out = downsample_rgba_area[True](w, h, pixels, nw, nh)
+    if gamut == ColorGamut.DisplayP3:
+        convert_straight_gamut_to_srgb(out, ColorGamut.DisplayP3)
+    elif gamut == ColorGamut.Bt2020:
+        convert_straight_gamut_to_srgb(out, ColorGamut.Bt2020)
+    return (nw, nh, out^)

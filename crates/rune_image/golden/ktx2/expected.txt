@@ -1,0 +1,52 @@
+case bc7_linear_1x_raw ok w=4 h=4 mips=1 srgb=1 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+case bc7_srgb_with_orientation_kvd ok w=4 h=4 mips=1 srgb=1 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+case astc4x4_linear_3_levels ok w=20 h=12 mips=3 srgb=1 premult=0
+  level 0 bytes=240 fnv=df4a34c51b1d9fc5
+  level 1 bytes=96 fnv=08975d6a49053c05
+  level 2 bytes=32 fnv=5961b5debf35abe5
+case astc4x4_srgb_pick_start_20 ok w=32 h=24 mips=6 srgb=1 premult=0
+  level 0 bytes=768 fnv=9b262742a0c5fd25
+  level 1 bytes=192 fnv=51b4fa64c9bf7425
+  level 2 bytes=64 fnv=1cc38660428cbba5
+  level 3 bytes=16 fnv=dca6f474bce402e5
+  level 4 bytes=16 fnv=75e4dd1741b5f915
+  level 5 bytes=16 fnv=e076123ca94579c5
+case astc4x4_srgb_pick_start_16 ok w=16 h=12 mips=5 srgb=1 premult=0
+  level 0 bytes=192 fnv=51b4fa64c9bf7425
+  level 1 bytes=64 fnv=1cc38660428cbba5
+  level 2 bytes=16 fnv=dca6f474bce402e5
+  level 3 bytes=16 fnv=75e4dd1741b5f915
+  level 4 bytes=16 fnv=e076123ca94579c5
+case astc4x4_srgb_all_levels ok w=64 h=48 mips=7 srgb=1 premult=0
+  level 0 bytes=3072 fnv=5e5674f769ca2325
+  level 1 bytes=768 fnv=9b262742a0c5fd25
+  level 2 bytes=192 fnv=51b4fa64c9bf7425
+  level 3 bytes=64 fnv=1cc38660428cbba5
+  level 4 bytes=16 fnv=dca6f474bce402e5
+  level 5 bytes=16 fnv=75e4dd1741b5f915
+  level 6 bytes=16 fnv=e076123ca94579c5
+case astc4x4_srgb_no_mips_pick_20 ok w=32 h=24 mips=1 srgb=1 premult=0
+  level 0 bytes=768 fnv=9b262742a0c5fd25
+case bc7_dfd_linear_displayp3_premult ok w=4 h=4 mips=1 srgb=0 premult=1
+  level 0 bytes=16 fnv=982c6e049cd87805
+case bc7_zstd_raw_block ok w=4 h=4 mips=1 srgb=1 premult=0
+  level 0 bytes=16 fnv=982c6e049cd87805
+case bc7_zstd_rle_block ok w=4 h=4 mips=1 srgb=1 premult=0
+  level 0 bytes=16 fnv=0455c4575113eb55
+case bc7_zstd_bad_frame err ImageError("KTX2 zstd: invalid zstd magic")
+case err_unsupported_vkformat err ImageError("unsupported KTX2 vkFormat 100 (expected ASTC LDR or BC7)")
+case err_type_size err ImageError("invalid KTX2 typeSize 2 for block format")
+case err_dfd_transfer err ImageError("unsupported KTX2 DFD transferFunction 5 (expected linear or sRGB)")
+case err_kvd_orientation err ImageError("unsupported KTX2 KTXorientation 'ld' (expected top-left 'rd')")
+case err_kvd_missing_nul err ImageError("incomplete KTX2 key/value entry (missing NUL)")
+case err_kvd_nonzero_padding err ImageError("non-zero KTX2 KVD alignment padding")
+case err_kvd_unaligned err ImageError("KTX2 KVD length is not 4-byte aligned")
+case err_uncompressed_length err ImageError("KTX2 level uncompressedByteLength 15 does not match expected 16 for 4x4")
+case err_truncated_level err ImageError("truncated KTX2 level 0 data")
+case err_truncated_header err ImageError("truncated KTX2 header")
+case err_zero_width err ImageError("KTX2 image has zero dimension")
+case err_pixel_budget err ImageError("image exceeds pixel budget")
+case err_missing_dfd err ImageError("missing or truncated KTX2 basic DFD")
+case err_truncated_level_index err ImageError("truncated KTX2 level index")

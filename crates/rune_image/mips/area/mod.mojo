@@ -143,8 +143,11 @@ def horiz_opaque_rgba_row(src: List[UInt8], row_off: Int, xw: AxisWeights, nw: I
     return out^
 
 
-def horiz_rgba_row(src: List[UInt8], row_off: Int, xw: AxisWeights, nw: Int, dec: List[UInt16]) -> List[SIMD[DType.uint64, 4]]:
-    """Straight-alpha horizontal pass; lanes are `(r, g, b, a)` as the Rust `[u32; 4]`."""
+def horiz_rgba_row[PREMUL: Bool](src: List[UInt8], row_off: Int, xw: AxisWeights, nw: Int, dec: List[UInt16]) -> List[SIMD[DType.uint64, 4]]:
+    """Rust `horiz_rgba_pixel::<PREMUL>`: lanes are `(r, g, b, a)` as the Rust `[u32; 4]`.
+
+    Straight input (PREMUL False) weights colour by alpha; premultiplied input (PREMUL True)
+    weights colour by 255, the alpha lane is the same in both modes."""
     var out = List[SIMD[DType.uint64, 4]]()
     for i in range(nw):
         var sp = xw.spans[i]
@@ -159,9 +162,10 @@ def horiz_rgba_row(src: List[UInt8], row_off: Int, xw: AxisWeights, nw: Int, dec
             if pa == 0:
                 continue
             var aw = pa * wx
-            r += UInt64(dec[Int(src[p])]) * aw
-            g += UInt64(dec[Int(src[p + 1])]) * aw
-            b += UInt64(dec[Int(src[p + 2])]) * aw
+            var rw = (UInt64(255) * wx) if PREMUL else aw
+            r += UInt64(dec[Int(src[p])]) * rw
+            g += UInt64(dec[Int(src[p + 1])]) * rw
+            b += UInt64(dec[Int(src[p + 2])]) * rw
             a += aw
         out.append(SIMD[DType.uint64, 4](
             (r + (UInt64(1) << UInt64(16))) >> UInt64(17),
@@ -302,10 +306,11 @@ def exceeds_fixed_point_ratio(w: Int, h: Int, nw: Int, nh: Int) -> Bool:
     return w > nw * MAX_FIXED_POINT_RATIO or h > nh * MAX_FIXED_POINT_RATIO
 
 
-def downsample_rgba_area(w: Int, h: Int, src: List[UInt8], nw: Int, nh: Int) raises -> List[UInt8]:
-    """Non-identity downscale of straight RGBA8 (the body of `downsample_rgba_alive`)."""
+def downsample_rgba_area[PREMUL: Bool](w: Int, h: Int, src: List[UInt8], nw: Int, nh: Int) raises -> List[UInt8]:
+    """Non-identity area downscale of RGBA8 (the body of `downsample_rgba_alive`, or of
+    `downsample_premul_rgba_alive` when PREMUL: `src` is linear-premultiplied Mip0 bytes)."""
     if exceeds_fixed_point_ratio(w, h, nw, nh):
-        return downsample_rgba_f64[False](w, h, src, nw, nh)
+        return downsample_rgba_f64[PREMUL](w, h, src, nw, nh)
     var srgb = srgb_table()
     var dec = srgb.decode_u16.copy()
     var opaque = True
@@ -386,7 +391,7 @@ def downsample_rgba_area(w: Int, h: Int, src: List[UInt8], nw: Int, nh: Int) rai
             var wy = yw.weights[ys.offset + yi]
             if wy == 0:
                 continue
-            var hr = horiz_rgba_row(src, (ys.start + yi) * w, xw, nw, dec)
+            var hr = horiz_rgba_row[PREMUL](src, (ys.start + yi) * w, xw, nw, dec)
             for k in range(nw):
                 acc[k][0] += hr[k][0] * UInt64(wy)
                 acc[k][1] += hr[k][1] * UInt64(wy)
@@ -422,7 +427,7 @@ def downsample_rgba(w: Int, h: Int, src: List[UInt8], dw: Int, dh: Int) raises -
     validate_downsample_rgba(w, h, len(src), dw, dh)
     if dw == w and dh == h:
         return src.copy()
-    return downsample_rgba_area(w, h, src, dw, dh)
+    return downsample_rgba_area[False](w, h, src, dw, dh)
 
 
 def downsample_rgba_to_with_max_source(w: Int, h: Int, var bytes: List[UInt8], nw: Int, nh: Int, max_source_side: Int) raises -> Tuple[Int, Int, List[UInt8]]:
@@ -431,4 +436,4 @@ def downsample_rgba_to_with_max_source(w: Int, h: Int, var bytes: List[UInt8], n
         raise Error("ImageError(\"RGBA image dimensions or byte length are invalid\")")
     if nw == w and nh == h:
         return (w, h, bytes^)
-    return (nw, nh, downsample_rgba_area(w, h, bytes, nw, nh))
+    return (nw, nh, downsample_rgba_area[False](w, h, bytes, nw, nh))
