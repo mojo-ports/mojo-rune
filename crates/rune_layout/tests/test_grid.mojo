@@ -5,11 +5,11 @@
 Tests whose upstream versions need available-space dependent measure closures or retained grid info
 use fixed measure sizes instead; the full behaviour is covered by the golden harness."""
 from std.testing import assert_equal, assert_true, TestSuite
-from rune_layout.geom import ASz, AvailableSpace, Line, Opt, asz_min_content
+from rune_layout.geom import ASz, AvailableSpace, Line, Opt, Sz, asz_min_content
 from rune_layout.length import Len, LenRect, GridTrack, GridPlacement
 from rune_layout.types import FlexDirection, GridAutoFlow, AlignItems, AlignItemsKeyword, Overflow, BoxSizing, Display
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId
+from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure
 from rune_layout.solver import compute_layout
 from rune_layout.grid import Occupancy
 from rune_layout.testkit import (
@@ -405,6 +405,107 @@ def test_grid_mixed_span_commits_non_flex_before_flex_tracks() raises:
         approx(st.box_layout(a).x, 0)
         approx(st.box_layout(b).x, 50)
         approx(st.box_layout(root).w, 160)
+
+
+def _fit_measure(a: MeasureArgs) -> Sz:
+    """Leaf (ctx 1) for grid_fit_content_track: min-content 80, otherwise 300 wide."""
+    if a.ctx != 1:
+        return Sz(0.0, 0.0)
+    if a.avail.width.is_min_content():
+        return Sz(80.0, 20.0)
+    return Sz(300.0, 20.0)
+
+
+def test_grid_fit_content_track() raises:
+    var st = LayoutStore()
+    st.set_leaf_measure(LeafMeasure(_fit_measure))
+    st.begin_commit()
+    var c = add_leaf(st, 2, _grid(), 1)
+    var gs = _grid()
+    gs.set_width(px(500))
+    var tr = List[GridTrack]()
+    tr.append(GridTrack.fit_content_px(150))
+    tr.append(GridTrack.fr(1))
+    gs.set_grid_column_tracks(tr)
+    var root = add_node(st, 1, gs^, kids(c))
+    layout_max(st, root)
+    approx(st.box_layout(c).w, 150)
+
+
+def _auto_leaf(case_i: Int, idx: Int) -> Tuple[Float32, Float32]:
+    """Upstream `leaves` table of grid_auto_width_fr_hugs_content: (min-content, max-content) width per leaf."""
+    if case_i == 1:
+        if idx == 0:
+            return (Float32(10.0), Float32(20.0))
+        return (Float32(15.0), Float32(80.0))
+    if case_i == 2:
+        return (Float32(10.0), Float32(50.0))
+    return (Float32(28.0), Float32(14.0))
+
+
+def _auto_grid_measure(a: MeasureArgs) -> Sz:
+    """Erased leaf measure; ctx = 100 * case + 10 + leaf index, so the case table is reachable without closures."""
+    if a.ctx == 0:
+        return Sz(0.0, 0.0)
+    var case_i = Int(a.ctx) // 100
+    var idx = Int(a.ctx) % 100 - 10
+    var mm = _auto_leaf(case_i, idx)
+    var w = mm[0] if a.avail.width.is_min_content() else mm[1]
+    return Sz(w, 14.0)
+
+
+def _auto_width_case(
+    case_i: Int, parent_w: Float32, align: AlignItems, max_w: Float32
+) raises -> Tuple[Float32, Float32, Float32, Float32]:
+    """Returns (grid.w, grid.h, item0.w, item1.w) for one equal_columns(2) grid case."""
+    var st = LayoutStore()
+    st.set_leaf_measure(LeafMeasure(_auto_grid_measure))
+    st.begin_commit()
+    var items = List[SlotId]()
+    for i in range(2):
+        var leaf = add_leaf(st, UInt64(10 + i), _grid(), UInt64(100 * case_i + 10 + i))
+        var is_ = _grid()
+        is_.set_min_width(px(_auto_leaf(case_i, i)[0]))
+        is_.set_height(px(28))
+        is_.set_flex_grow(1.0)
+        items.append(add_node(st, UInt64(4 + i), is_^, kids(leaf)))
+    var gs = _grid()
+    gs.set_height(px(28))
+    gs.set_equal_columns(2)
+    if max_w > 0.0:
+        gs.set_max_width(px(max_w))
+    var grid = add_node(st, 2, gs^, items)
+    var rs = LayoutStyle.rune_base(FlexDirection.Column)
+    rs.set_size(px(parent_w), px(320))
+    rs.set_align_items(align)
+    var root = add_node(st, 1, rs^, kids(grid))
+    layout_def(st, root, parent_w, 320)
+    var g = st.box_layout(grid)
+    return (g.w, g.h, st.box_layout(items[0]).w, st.box_layout(items[1]).w)
+
+
+def test_grid_auto_width_fr_hugs_content_and_respects_expansion_space() raises:
+    var fs = AlignItems.new(AlignItemsKeyword.FlexStart)
+    var r0 = _auto_width_case(0, 640.0, fs, 0.0)
+    approx(r0[0], 56)
+    approx(r0[1], 28)
+    approx(r0[2], 28)
+    approx(r0[3], 28)
+
+    var r1 = _auto_width_case(1, 640.0, fs, 0.0)
+    approx(r1[0], 160)
+    approx(r1[2], 80)
+    approx(r1[3], 80)
+
+    var r2 = _auto_width_case(2, 640.0, fs, 40.0)
+    approx(r2[0], 40)
+    approx(r2[2], 20)
+    approx(r2[3], 20)
+
+    var r3 = _auto_width_case(0, 640.0, AlignItems.new(AlignItemsKeyword.Stretch), 0.0)
+    approx(r3[0], 640)
+    approx(r3[2], 320)
+    approx(r3[3], 320)
 
 
 def _verify_occ(occ: Occupancy, marked: List[Tuple[Int, Int]], stride: Int, rows: Int) raises:
