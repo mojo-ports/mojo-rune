@@ -10,9 +10,15 @@ modular_cache=${MODULAR_CACHE_DIR:-${TMPDIR:-/tmp}/rune-text-engine-golden-modul
 
 CARGO_TARGET_DIR="$cargo_target" \
     cargo run --offline --quiet --manifest-path "$here/rust/Cargo.toml" > "$temp_root/rust.txt"
-MODULAR_TELEMETRY_ENABLED=0 MODULAR_CACHE_DIR="$modular_cache" \
-    pixi run mojo run --target-accelerator=none --Werror -I "$repo_root/crates" \
-    "$here/golden.mojo" > "$temp_root/mojo.txt"
+if [ -n "${MOJO_BIN:-}" ]; then
+    MODULAR_TELEMETRY_ENABLED=0 MODULAR_CACHE_DIR="$modular_cache" \
+        "$MOJO_BIN" run --target-accelerator=none --Werror -I "$repo_root/crates" \
+        "$here/golden.mojo" > "$temp_root/mojo.txt"
+else
+    MODULAR_TELEMETRY_ENABLED=0 MODULAR_CACHE_DIR="$modular_cache" \
+        pixi run mojo run --target-accelerator=none --Werror -I "$repo_root/crates" \
+        "$here/golden.mojo" > "$temp_root/mojo.txt"
+fi
 
 diff -u "$here/expected.txt" "$temp_root/rust.txt"
 diff -u "$here/expected.txt" "$temp_root/mojo.txt"

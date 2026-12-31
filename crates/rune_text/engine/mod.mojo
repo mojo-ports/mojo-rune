@@ -3,6 +3,7 @@
 """Engine-owned reusable analysis, shaping, and line-breaking state."""
 
 from std.collections import List
+from std.bit import pop_count
 from rune_text.analyze import analyze as _analyze
 from rune_text.analyze_core import (
     Analysis,
@@ -22,7 +23,38 @@ from rune_text.engine.spans import (
     flatten_spans,
 )
 from rune_text_fonts.collection import FontCollection
-from rune_text_types.engine_types import BaseDirection, InlineBox
+from rune_text_types.engine_types import BidiLevel, BaseDirection, InlineBox
+
+
+def count_level_transitions[origin: ImmOrigin](
+    levels: Span[BidiLevel, origin]
+) -> Int:
+    """Counts adjacent bidi-level changes using eight-byte SWAR blocks."""
+    if len(levels) <= 1:
+        return 0
+    comptime LO7F: UInt64 = 0x7F7F7F7F7F7F7F7F
+    comptime HI: UInt64 = 0x8080808080808080
+    var count = 0
+    var previous = levels[0].to_u8()
+    var i = 1
+    while i + 8 <= len(levels):
+        var current: UInt64 = 0
+        for lane in range(8):
+            current = current | (
+                UInt64(levels[i + lane].to_u8()) << UInt64(lane * 8)
+            )
+        var diff = current ^ ((current << 8) | UInt64(previous))
+        var nonzero = ((diff & LO7F) + LO7F) | diff
+        count += Int(pop_count(nonzero & HI))
+        previous = levels[i + 7].to_u8()
+        i += 8
+    while i < len(levels):
+        var level = levels[i].to_u8()
+        if level != previous:
+            count += 1
+        previous = level
+        i += 1
+    return count
 
 
 def _same_variations(left: SpanInput, right: SpanInput) -> Bool:
@@ -189,12 +221,11 @@ struct EngineScratch(Movable):
                 var last_level = self.analysis.paragraph_level
                 if len(self.analysis.levels) >= run.char_end:
                     first_level = self.analysis.levels[run.char_start]
-                    last_level = first_level
-                    for char_idx in range(run.char_start + 1, run.char_end):
-                        var level = self.analysis.levels[char_idx]
-                        if level != last_level:
-                            estimated_runs += 1
-                        last_level = level
+                    var run_levels = Span(self.analysis.levels)[
+                        run.char_start:run.char_end
+                    ]
+                    estimated_runs += count_level_transitions(run_levels)
+                    last_level = self.analysis.levels[run.char_end - 1]
                 if not has_previous:
                     estimated_runs += 1
                 elif previous_level != first_level:

@@ -1,15 +1,15 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-text/src/engine/tests.rs and shaped_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.collections import List
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_true, assert_false
 from rune_text.analyze_core import AnalysisMode, LineBreakConfig, NoWrapRange
 from rune_text.engine.breaker.mod import BreakParams
 from rune_text.engine.family_stack import FamilyStack
-from rune_text.engine.mod import EngineScratch
-from rune_text.engine.shaped.mod import ShapedParagraph
+from rune_text.engine.mod import EngineScratch, count_level_transitions
+from rune_text.engine.shaped.mod import RUN_FLAG_HAS_MULTI_SPAN, ShapedParagraph
 from rune_text.engine.spans import SpanInput
 from rune_text_fonts.collection import FontCollection
-from rune_text_types.engine_types import BaseDirection, InlineBox
+from rune_text_types.engine_types import BidiLevel, BaseDirection, InlineBox
 from rune_text_types.tt_locale import FontWeight
 
 comptime ASSET_DIR = "upstream/src/crates/rune-text-fonts/assets/"
@@ -39,6 +39,13 @@ def _set_span_range(mut span: SpanInput, start: Int, end: Int):
     range.start = start
     range.end = end
     span.range = range
+
+
+def _copy_spans(ref source: List[SpanInput]) -> List[SpanInput]:
+    var out = List[SpanInput]()
+    for i in range(len(source)):
+        out.append(source[i].copy())
+    return out^
 
 
 def _shape(
@@ -176,6 +183,166 @@ def test_engine_scratch_rebreak_into_matches_fresh_lines() raises:
             reused.glyph_slices[i].cluster_end,
             fresh.glyph_slices[i].cluster_end,
         )
+
+
+def test_fresh_multi_style_shape_presizes_runs_faces_and_metrics() raises:
+    var collection = FontCollection()
+    _register_test_fonts(collection)
+    var plain = SpanInput.plain(_family_stack(collection, "Inter"), 14.0)
+    var bold = plain.copy()
+    bold.weight = FontWeight.new(600.0)
+    _set_span_range(bold, 4, 8)
+    var code = SpanInput.plain(_family_stack(collection, "IBM Plex Mono"), 12.6)
+    _set_span_range(code, 8, 12)
+    var overrides = List[SpanInput]()
+    overrides.append(bold^)
+    overrides.append(code^)
+
+    var text = String("ReadBoldCodeNow")
+    var scratch = EngineScratch.new()
+    var shaped = _shape(scratch, text, plain.copy(), overrides, collection)
+    assert_true(len(shaped.runs) >= 3)
+    assert_equal(shaped.runs.capacity(), len(shaped.runs))
+    assert_equal(shaped.run_style_indices.capacity(), len(shaped.run_style_indices))
+    assert_equal(shaped.clusters.capacity(), len(shaped.clusters))
+    assert_equal(shaped.faces.capacity(), len(shaped.faces))
+    assert_equal(shaped.font_metrics.capacity(), len(shaped.font_metrics))
+
+def test_actual_harf_notdef_and_clear_state() raises:
+    var empty = ShapedParagraph.empty()
+    assert_false(empty.has_notdef)
+    var collection = FontCollection()
+    _register_test_fonts(collection)
+    var plain = SpanInput.plain(_family_stack(collection, "Inter"), 14.0)
+    var scratch = EngineScratch.new()
+    var mapped = _shape(scratch, "The quick brown fox.", plain.copy(), List[SpanInput](), collection)
+    assert_false(mapped.has_notdef)
+    var missing = _shape(scratch, "\u6f22\u5b57", plain.copy(), List[SpanInput](), collection)
+    assert_true(missing.has_notdef)
+    missing.clear()
+    assert_false(missing.has_notdef)
+
+
+def test_nnbsp_and_isolate_l1_events_match_reference_shape() raises:
+    var collection = FontCollection()
+    _register_test_fonts(collection)
+    var plain = SpanInput.plain(_family_stack(collection, "Inter"), 14.0)
+    var fast = EngineScratch.new()
+    var reference = EngineScratch.new()
+    reference.shaper.ascii_fast_path = False
+    var warm = _shape(fast, "Warm ASCII shaping table.", plain.copy(), List[SpanInput](), collection)
+    assert_true(len(warm.runs) > 0)
+    var nested = String(
+        "Paragraph \u20661.0\u2069 and \u200b\u202f\u2066outer \u2066inner\u2069 end\u2069\u202f\u200b."
+    )
+    for no_wrap in [False, True]:
+        var mode = AnalysisMode.default()
+        mode.no_wrap = no_wrap
+        var got = fast.shape_paragraph(
+            nested,
+            plain.copy(),
+            List[SpanInput](),
+            List[InlineBox](),
+            List[NoWrapRange](),
+            BaseDirection.Ltr,
+            mode,
+            LineBreakConfig.default(),
+            True,
+            collection,
+        )
+        var expected = reference.shape_paragraph(
+            nested,
+            plain.copy(),
+            List[SpanInput](),
+            List[InlineBox](),
+            List[NoWrapRange](),
+            BaseDirection.Ltr,
+            mode,
+            LineBreakConfig.default(),
+            True,
+            collection,
+        )
+        assert_equal(fast.analysis.l1_count, UInt32(8))
+        assert_equal(fast.analysis.isolate_count, UInt32(6))
+        assert_equal(got.l1_resettable_clusters, expected.l1_resettable_clusters)
+        assert_equal(got.isolate_events, expected.isolate_events)
+        assert_equal(got.has_notdef, expected.has_notdef)
+
+
+def test_multispan_shape_setup_breaks_like_single_span_reference() raises:
+    var collection = FontCollection()
+    _register_test_fonts(collection)
+    var inter = _family_stack(collection, "Inter")
+    var mono = _family_stack(collection, "IBM Plex Mono")
+    var plain = SpanInput.plain(inter.copy(), 14.0)
+    var link = plain.copy()
+    link.span_id = 7
+    _set_span_range(link, 9, 22)
+    var code = SpanInput.plain(mono.copy(), 12.6)
+    code.text_wrap = False
+    _set_span_range(code, 28, 40)
+    var bold = plain.copy()
+    bold.weight = FontWeight.new(600.0)
+    bold.overflow_wrap = True
+    var text = String(
+        "Read the linked phrase then nowrap_token and superlongoverflowword\nnext line"
+    )
+    _set_span_range(bold, 45, text.byte_length())
+    var overrides = List[SpanInput]()
+    overrides.append(link^)
+    overrides.append(code^)
+    overrides.append(bold^)
+    var scratch = EngineScratch.new()
+    var shaped = _shape(scratch, text, plain.copy(), _copy_spans(overrides), collection)
+    assert_true(len(shaped.runs) >= 3)
+    assert_true(len(shaped.style_span_ids) >= 3)
+
+    for max_width in [Float32(48), Float32(110), Float32(220)]:
+        var params = BreakParams.default()
+        params.max_width = Optional[Float32](max_width)
+        var got_shaped = _shape(scratch, text, plain.copy(), _copy_spans(overrides), collection)
+        var slow = _shape(scratch, text, plain.copy(), _copy_spans(overrides), collection)
+        for i in range(len(slow.runs)):
+            slow.runs[i].flags = slow.runs[i].flags | RUN_FLAG_HAS_MULTI_SPAN
+        var got = scratch.break_paragraph(got_shaped^, params)
+        var expected = scratch.break_paragraph(slow^, params)
+        assert_equal(len(got.lines), len(expected.lines))
+        assert_equal(len(got.items), len(expected.items))
+        assert_equal(len(got.glyph_slices), len(expected.glyph_slices))
+        for i in range(len(got.lines)):
+            assert_equal(got.lines[i].item_start, expected.lines[i].item_start)
+            assert_equal(got.lines[i].item_len, expected.lines[i].item_len)
+            assert_equal(got.lines[i].byte_start, expected.lines[i].byte_start)
+            assert_equal(got.lines[i].byte_end, expected.lines[i].byte_end)
+        for i in range(len(got.items)):
+            assert_equal(got.items[i].x.to_bits(), expected.items[i].x.to_bits())
+            assert_equal(got.items[i].advance.to_bits(), expected.items[i].advance.to_bits())
+            assert_equal(got.items[i].index, expected.items[i].index)
+            assert_equal(got.items[i].kind_and_meta, expected.items[i].kind_and_meta)
+        for i in range(len(got.glyph_slices)):
+            assert_equal(got.glyph_slices[i].run_index, expected.glyph_slices[i].run_index)
+            assert_equal(got.glyph_slices[i].cluster_start, expected.glyph_slices[i].cluster_start)
+            assert_equal(got.glyph_slices[i].cluster_end, expected.glyph_slices[i].cluster_end)
+
+
+def test_swar_level_transition_count_matches_scalar_windows() raises:
+    for length in range(27):
+        var levels = List[BidiLevel]()
+        for i in range(length):
+            var level = UInt8(0)
+            var slot = i % 7
+            if slot == 2:
+                level = UInt8(1)
+            elif slot == 3 or slot == 4:
+                level = UInt8(2)
+            elif slot == 6:
+                level = UInt8(125)
+            levels.append(BidiLevel.new(level))
+        var expected = 0
+        for i in range(1, len(levels)):
+            if levels[i] != levels[i - 1]:
+                expected += 1
+        assert_equal(count_level_transitions(Span(levels)), expected)
 
 
 def main() raises:
