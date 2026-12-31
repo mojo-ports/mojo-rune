@@ -1,0 +1,8 @@
+[package]
+name = "rune-text-engine-shaper-golden"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune-text = { path = "../../../../../upstream/src/crates/rune-text", default-features = false, features = ["text-full", "embedded-fonts"] }
