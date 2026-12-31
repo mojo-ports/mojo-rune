@@ -10,10 +10,10 @@ because Mojo has no split `impl` blocks.
 
 Deferred: the knob statics (`SLIDE_TIME`, `FOLD_TIME`, `LAYOUT`, `SLIDE_BOUNCE`), `Action`,
 `Note` lookup (`describe`, `title`), the `rune::Spring` and `rune::TextEdit` fields and
-`layer`, `inline`, `side`, `actions` (need rune::El, step 129.68). The `Knobs` filter field is
-a plain `String` until `rune::TextEdit` lands; the drag header state waits for `PanelDrag`.
-`group_edit` is the groups picker's text field, a `rune_edit` `TextEdit` so IME composition
-can own the keys (menu_key_guards test)."""
+`layer`, `inline`, `side`, `actions` (need rune::El, step 129.68). The drag header state waits
+for `PanelDrag`. `edit` is the filter field, a `rune_edit` `TextEdit` mirrored into `query`
+(`sync_edit` and `edited` in `state.mojo`). `group_edit` is the groups picker's text field,
+also a `TextEdit`, so IME composition can own the keys (menu_key_guards test)."""
 
 from rune_edit.single_line import TextEdit
 from rune_knobs.knob import Knob
@@ -113,6 +113,7 @@ struct Knobs(Movable):
     var redo: List[Dict[String, Float32]]
     var seed: UInt64
     var group_edit: TextEdit
+    var edit: TextEdit
 
     @staticmethod
     def default() -> Knobs:
@@ -122,7 +123,7 @@ struct Knobs(Movable):
             List[String](), List[String](), "", False, "", Node.of_page(""), False,
             Menu.closed(), "", "", "", -1, 0, False, Vec2(0.0, 0.0),
             Dict[String, String](), List[Dict[String, Float32]](),
-            List[Dict[String, Float32]](), UInt64(0), TextEdit(""),
+            List[Dict[String, Float32]](), UInt64(0), TextEdit(""), TextEdit(""),
         )
 
     def get(self, d: Knob) -> Float32:

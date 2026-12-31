@@ -6,9 +6,10 @@ Ported as free functions over `Knobs` (Mojo has no split `impl` blocks): the val
 writers, open/shut/toggle, group pick, folds, the hover and filter text, undo and redo, kept
 values and revert, random, and `reset_knob`. `Knobs::slide` and `fold_spring` need
 `rune::Spring` and `panel_offset` needs the drag header; both wait for step 129.68. `set_query`
-does not yet mirror the `rune::TextEdit` field (`sync_edit`, `edit_mut`, `edited`), which
-also waits for 129.68. The menu-opening calls (`open_groups`, `filter_groups`, `open_choice`)
-are in `menu_open.mojo`'s deferred list and not here."""
+mirrors the filter field (`Knobs.edit`, a `rune_edit` `TextEdit`) through `sync_edit` and
+`edited`. The field has no focus flag in the port: `filtering` carries focus. The menu-opening
+calls (`open_groups`, `filter_groups`, `open_choice`) are in `menu_open.mojo`'s deferred list
+and not here."""
 
 from std.time import perf_counter_ns
 
@@ -61,13 +62,28 @@ def hover(mut k: Knobs, name: String, option: Int):
 def set_query(mut k: Knobs, q: String):
     """Sets the filter's text, in the field and in `query`."""
     close_menu(k)
-    k.query = q
+    k.query = q.copy()
+    sync_edit(k)
+
+
+def sync_edit(mut k: Knobs):
+    """Brings the field's text to `query`, if the app changed `query` itself."""
+    if k.edit.text != k.query:
+        k.edit.replace_text(k.query.copy())
+
+
+def edited(mut k: Knobs):
+    """The field changed: `query` follows."""
+    k.query = k.edit.text.copy()
 
 
 def start_filter(mut k: Knobs):
-    """Starts filtering, as `/` does."""
+    """Starts filtering, as `/` does: the field takes the text with its text selected, so typing
+    replaces it."""
     close_menu(k)
+    sync_edit(k)
     k.filtering = True
+    k.edit.set_selection(0, k.edit.text.byte_length())
 
 
 def stop_filter(mut k: Knobs):
