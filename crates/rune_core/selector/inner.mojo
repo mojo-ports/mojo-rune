@@ -37,23 +37,26 @@ from rune_core.tracked.deps import (
     RecordedDep,
 )
 from rune_core.tracked.mod import TrackedState, Reads
+from rune_core.tracked.mod import MAX_POOLED_FRAME_CAP, CellKey
 from rune_port_rt.arc import Arc, Weak
 from rune_port_rt.dyn_fn import (
     DynFn1Mut1Raises,
     DynFn2Mut1Raises,
+    RcDynFn2Mut1Raises,
     RcDynFn2Raises,
 )
 
 
-struct PullDep(Movable):
+struct PullDep(Copyable):
     """A weak selector edge: the 57.21 id/revision record plus a caller-owned pull hook.
 
-    The hook is erased and captures a weak selector handle in 57.23. It can ask the live child
-    to validate its own tracked reads before returning its revision. A dead handle returns Empty.
+    The hook is erased and keeps an ArcPointer to the child's inner state, not its selector token.
+    Explicit `release(runtime)` marks the id dead before a retained inner state can be observed.
+    This preserves weak handle semantics while keeping the callback target stable through moves.
     """
 
     var snapshot: RecordedDep
-    var validate: DynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev]
+    var validate: RcDynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev]
 
     def __init__(
         out self,
@@ -61,7 +64,7 @@ struct PullDep(Movable):
         var validate: DynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev],
     ):
         self.snapshot = snapshot
-        self.validate = validate^
+        self.validate = RcDynFn2Mut1Raises[UInt64, UInt8, SelectorRuntime, InlineRev](validate^)
 
     def id(self) -> UInt64:
         return self.snapshot.id()
@@ -254,6 +257,23 @@ struct Entry[T: Copyable & Deinitable](Movable):
         self.reads = reads^
         self.dependencies = dependencies^
         self.value = value^
+
+
+def _reuse_entry_buffers[T: Copyable & Deinitable](
+    mut entry: Entry[T], reads: Reads, mut dependencies: List[PullDep]
+):
+    """Keeps the prior entry's read/dependency allocations across a successful recompute."""
+    entry.reads.keys.clear()
+    if entry.reads.keys.capacity() > MAX_POOLED_FRAME_CAP:
+        entry.reads.keys = List[Tuple[CellKey, UInt64]]()
+    for item in reads.keys:
+        entry.reads.keys.append(item)
+    entry.dependencies.clear()
+    if entry.dependencies.capacity() > MAX_POOLED_FRAME_CAP:
+        entry.dependencies = List[PullDep]()
+    while len(dependencies) > 0:
+        var dep = dependencies.pop()
+        entry.dependencies.insert(0, dep^)
 
 
 struct SelectorInner[T: Copyable & Deinitable](Movable):
@@ -481,8 +501,7 @@ struct SelectorInner[T: Copyable & Deinitable](Movable):
             var prev = self.entry.take()
             self._stamp(epoch_at_start, reads_ok, st)
             prev.key = key
-            prev.reads = reads^
-            prev.dependencies = dependencies^
+            _reuse_entry_buffers(prev, reads, dependencies)
             st.publish_dependencies(self.id, prev.dependencies)
             var kept = prev.value.copy()
             self.entry = Optional[Entry[Self.T]](prev^)
@@ -495,9 +514,16 @@ struct SelectorInner[T: Copyable & Deinitable](Movable):
         )
         self._advance_rev()
         self._stamp(epoch_at_start, reads_ok, st)
-        self.entry = Optional[Entry[Self.T]](
-            Entry[Self.T](key, reads^, dependencies^, out.copy())
-        )
+        if had_prev:
+            var prev = self.entry.take()
+            prev.key = key
+            prev.value = out.copy()
+            _reuse_entry_buffers(prev, reads, dependencies)
+            self.entry = Optional[Entry[Self.T]](prev^)
+        else:
+            self.entry = Optional[Entry[Self.T]](
+                Entry[Self.T](key, reads^, dependencies^, out.copy())
+            )
         st.publish_dependencies(self.id, self.entry.value().dependencies)
         self.active = False
         return (out^, True)
@@ -729,25 +755,22 @@ struct SelectorHandle[T: Copyable & Deinitable](Movable):
         )
 
     def _make_dependency(self, id: UInt64, revision: UInt64) -> PullDep:
-        var weak = self.weak.copy()
+        var token = self.strong.get()
+        var inner = token.inner.copy()
         def validate_dependency(
             selector_id: UInt64, depth: UInt8, mut runtime: SelectorRuntime
-        ) raises {var weak^} -> InlineRev:
-            var live = weak.upgrade()
-            if not live:
-                return InlineRev.Empty()
-            var token = live.value().get()
-            if token.id != selector_id or runtime.is_released(selector_id):
+        ) raises {var inner^} -> InlineRev:
+            if inner[].id != selector_id or runtime.is_released(selector_id):
                 return InlineRev.Empty()
             if runtime.is_selector_active(selector_id):
                 return InlineRev.NeedsPull()
             runtime.enter_selector(selector_id)
             try:
                 if depth == 255:
-                    var result = token.inner[].pull_validated_rev(runtime)
+                    var result = inner[].pull_validated_rev(runtime)
                     runtime.leave_selector()
                     return result^
-                var result = token.inner[].try_validated_rev_inline(
+                var result = inner[].try_validated_rev_inline(
                     runtime, runtime.current_epoch(), Int(depth)
                 )
                 runtime.leave_selector()

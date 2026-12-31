@@ -9,13 +9,15 @@ cannot take a context, so the port uses explicit methods:
 
 - read: `value.get(st)` (records the read), write: `value.get_mut(st)` or `set`/`touch` (bump);
 - drop: `value^.release(st)` (Mojo `__del__` takes no context, so the caller releases);
-- a scope: `st.begin()` ... `st.end_generational()` (or `end_frame_into`), instead of `ReadScope`.
+- a scope: `ReadScope(st)` owns one frame and closes it on finish or drop. The `TrackedState` must
+  outlive the scope because Mojo destructors cannot borrow an implicit thread-local owner.
 
 Not ported in this part (named in State): `tracked/deps.rs` (`RecordedDep`, `dedup_deps`,
 `all_deps_hold`, `check_deps_inline`, the pull-validated `Selector` edges) belongs to 57.21, so
 `Reads.deps`, `record_dep`, `record_deps` and the `deps` half of `Reads.changed` are left out;
-`tracked_reads` (closure) and the `Paused`/`ReadScope` guards are replaced by the calls above;
-the frame pool is not truncated and its capacities are not modelled (no observable effect).
+`tracked_reads` (closure) and `Paused` are replaced by explicit state calls. Idle frame pooling is
+kept with a 16-frame cap and a 64-key capacity cap; Mojo `List` allocation capacities can differ
+from Rust `Vec` capacities.
 """
 
 from rune_core.tracked.slab import (
@@ -25,8 +27,9 @@ from rune_core.tracked.slab import (
     maybe_shrink_free,
 )
 
-# Maximum number of idle `ReadFrame`s upstream keeps (pool size only; not truncated here).
+# Maximum number of idle `ReadFrame`s upstream keeps once the explicit read scope unwinds.
 comptime MAX_POOLED_FRAMES: Int = 16
+comptime MAX_POOLED_FRAME_CAP: Int = 64
 
 
 def _prepare_keys(mut keys: List[CellKey]):
@@ -54,6 +57,12 @@ struct ReadFrame(Movable):
 
     def __init__(out self):
         self.keys = List[CellKey]()
+
+
+def _clear_retained(mut frame: ReadFrame):
+    frame.keys.clear()
+    if frame.keys.capacity() > MAX_POOLED_FRAME_CAP:
+        frame.keys = List[CellKey]()
 
 
 struct Reads(Movable):
@@ -156,6 +165,25 @@ struct TrackedState(Movable):
         self.depth -= 1
         return self.depth
 
+    def _maybe_truncate_idle(mut self):
+        if self.depth == 0 and len(self.frames) > MAX_POOLED_FRAMES:
+            self.frames = List[ReadFrame]()
+            for _ in range(MAX_POOLED_FRAMES):
+                self.frames.append(ReadFrame())
+
+    def shrink_read_frames(mut self):
+        """Drops all idle frames, or keeps only active frames with tightly rebuilt buffers."""
+        if self.depth == 0:
+            self.frames = List[ReadFrame]()
+            return
+        var active = List[ReadFrame]()
+        for i in range(self.depth):
+            var frame = ReadFrame()
+            for key in self.frames[i].keys:
+                frame.keys.append(key)
+            active.append(frame^)
+        self.frames = active^
+
     def end_generational(mut self) -> List[Tuple[UInt64, UInt64]]:
         """The region that `begin` started finished: (packed key, snapshot version) per cell."""
         var out = List[Tuple[UInt64, UInt64]]()
@@ -166,12 +194,13 @@ struct TrackedState(Movable):
         _prepare_keys(keys)
         for k in keys:
             out.append((k.pack(), self.slab.snapshot_version(k)))
-        self.frames[idx].keys = List[CellKey]()
+        _clear_retained(self.frames[idx])
+        self._maybe_truncate_idle()
         return out^
 
     def end_frame_into(mut self, mut out: Reads):
         """Like `end_generational`, but into a `Reads` (keys with versions)."""
-        out.keys = List[Tuple[CellKey, UInt64]]()
+        out.keys.clear()
         var idx = self._pop()
         if idx < 0:
             return
@@ -179,7 +208,41 @@ struct TrackedState(Movable):
         _prepare_keys(keys)
         for k in keys:
             out.keys.append((k, self.slab.snapshot_version(k)))
-        self.frames[idx].keys = List[CellKey]()
+        _clear_retained(self.frames[idx])
+        self._maybe_truncate_idle()
+
+
+struct ReadScope(Movable):
+    """RAII read frame bound to one explicit `TrackedState` owner."""
+
+    var state: Pointer[TrackedState, MutUntrackedOrigin]
+    var active: Bool
+
+    def __init__(out self, mut state: TrackedState):
+        state.begin()
+        self.state = Pointer[TrackedState, MutUntrackedOrigin](
+            unsafe_from_address=Int(Pointer(to=state))
+        )
+        self.active = True
+
+    def finish_into(mut self, mut reads: Reads):
+        if self.active:
+            self.state[].end_frame_into(reads)
+            self.active = False
+
+    def finish(mut self) -> Reads:
+        var reads = Reads()
+        self.finish_into(reads)
+        return reads^
+
+    def discard(mut self):
+        var reads = Reads()
+        self.finish_into(reads)
+
+    def __deinit__(deinit self):
+        if self.active:
+            var discarded = Reads()
+            self.state[].end_frame_into(discarded)
 
 
 struct TrackedToken(Copyable, ImplicitlyCopyable):
@@ -273,8 +336,9 @@ struct Tracked[T: Movable & Deinitable](Movable):
 
 
 def shrink_tracked_slab(mut st: TrackedState):
-    """Shrinks the free-slot pool with hysteresis; trims nothing else (frame pool not modelled)."""
+    """Shrinks the free-slot pool and resets or compacts the explicit read-frame pool."""
     st.slab.shrink_tracked_slab()
+    st.shrink_read_frames()
 
 
 def tracked_slab_bytes(st: TrackedState) -> Int:
