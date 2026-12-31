@@ -321,6 +321,11 @@ def _push_xml_escaped(mut out: String, text: String, start: Int, end: Int):
     out += String(text[byte=seg:end])
 
 
+def parse_msg_id(s: String) -> Optional[UInt64]:
+    """A `225-<msg_id>` payload: trimmed decimal `u64` (Rust `trim().parse::<u64>()`)."""
+    return _parse_u64(_trim(s))
+
+
 def parse_word_mark(mark: String) -> Optional[Tuple[Int, Int]]:
     """Parses `w{start}_{end}` into a UTF-8 byte range (`start <= end`)."""
     var b = mark.as_bytes()

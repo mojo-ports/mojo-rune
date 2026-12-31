@@ -36,10 +36,10 @@ trait SpeechBackend(Deinitable, Movable):
     Every method that can produce platform events takes `outbox` and appends to it.
     """
 
-    def is_available(self) -> Bool:
+    def is_available(mut self) -> Bool:
         ...
 
-    def voices(self) -> List[SpeechVoice]:
+    def voices(mut self) -> List[SpeechVoice]:
         ...
 
     def refresh_voices(mut self, mut outbox: List[SpeechEvent]):
@@ -499,10 +499,10 @@ struct SpeechEngine[B: SpeechBackend](Movable):
             drain = self._enqueue_op(BackendOpKind.Speak, nxt.value())
         return (self.has_waker, drain)
 
-    def is_available(self) -> Bool:
+    def is_available(mut self) -> Bool:
         return self.backend.is_available()
 
-    def voices(self) -> List[SpeechVoice]:
+    def voices(mut self) -> List[SpeechVoice]:
         return self.backend.voices()
 
     def refresh_voices(mut self):

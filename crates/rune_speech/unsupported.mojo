@@ -15,10 +15,10 @@ struct UnsupportedBackend(SpeechBackend):
     def __init__(out self):
         pass
 
-    def is_available(self) -> Bool:
+    def is_available(mut self) -> Bool:
         return False
 
-    def voices(self) -> List[SpeechVoice]:
+    def voices(mut self) -> List[SpeechVoice]:
         return List[SpeechVoice]()
 
     def refresh_voices(mut self, mut outbox: List[SpeechEvent]):

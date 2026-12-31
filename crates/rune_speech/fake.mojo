@@ -69,10 +69,10 @@ struct FakeBackend(SpeechBackend):
         self.active = ActiveFake(UtteranceId(0), "")
         self.stop_count = 0
 
-    def is_available(self) -> Bool:
+    def is_available(mut self) -> Bool:
         return self.available
 
-    def voices(self) -> List[SpeechVoice]:
+    def voices(mut self) -> List[SpeechVoice]:
         return self.catalog.copy()
 
     def refresh_voices(mut self, mut outbox: List[SpeechEvent]):

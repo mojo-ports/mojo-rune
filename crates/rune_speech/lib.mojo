@@ -34,10 +34,10 @@ struct Speech[B: SpeechBackend](Movable):
     def wake_count(self) -> Int:
         return self.engine.wake_count
 
-    def is_available(self) -> Bool:
+    def is_available(mut self) -> Bool:
         return self.engine.is_available()
 
-    def voices(self) -> List[SpeechVoice]:
+    def voices(mut self) -> List[SpeechVoice]:
         return self.engine.voices()
 
     def refresh_voices(mut self):
