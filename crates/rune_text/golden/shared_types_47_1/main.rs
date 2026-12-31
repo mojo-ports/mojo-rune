@@ -614,6 +614,7 @@ fn main() {
     println!("pill-box|all|0,{},none|2,{},none|4,{},6",
         pill_box | 2, pill_box | 3, pill_box | 4);
     println!("pill-box|replaced|4,{},6", pill_box | 4);
+    println!("pill-box|bare-tag|7,{},none", pill_box | (1u64 << 59) | 8);
     println!("pill-lookup|1|5|6");
     println!("range-boxes|all|0,0,{},0,{}|1,0,{},{},{}",
         14.0f32.to_bits(), 8.0f32.to_bits(), 5.0f32.to_bits(),

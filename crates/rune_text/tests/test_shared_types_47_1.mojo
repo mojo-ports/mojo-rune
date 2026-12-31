@@ -11,7 +11,7 @@ from rune_text.engine.breaker.mod import BrokenParagraph, GlyphSliceRecord, Line
 from rune_text.engine.shaped.mod import ShapedCluster, ShapedInlineBox, ShapedParagraph, ShapedRun
 from rune_text.engine.unicode import Whitespace
 from rune_text_types.tt_boxes import INLINE_BOX, SpanBox, SpanBoxRun
-from rune_text_types.tt_span import PILL_BOX, Span
+from rune_text_types.tt_span import PILL_BARE, PILL_BOX, Span
 from rune_text_types.tt_pill import PillChip
 from rune_text_types.engine_types import Alignment, BidiLevel, BoundingBox, BreakReason, FontMetrics, InlineBox
 from rune_text_types.tt_block import CodeBlockLayout
@@ -110,6 +110,28 @@ def test_pill_box_iteration_and_cached_lookup() raises:
     assert_true(initialized)
     assert_equal(len(lookup), 5)
     assert_equal(lookup[PILL_BOX | UInt64(5)][0], UInt(6))
+
+
+def test_pill_box_iteration_uses_the_pill_box_id_bit() raises:
+    var layout = BrokenParagraph.empty()
+    var tagged_bare = InlineBox.new(PILL_BOX | PILL_BARE | UInt64(8), 7, 2.0, 4.0)
+    var bare_only = InlineBox.new(PILL_BARE | UInt64(9), 8, 2.0, 4.0)
+    layout.shaped.inline_boxes.append(
+        ShapedInlineBox(tagged_bare, BidiLevel(0), 0, 2.0, 2.0, 0.0)
+    )
+    layout.shaped.inline_boxes.append(
+        ShapedInlineBox(bare_only, BidiLevel(0), 0, 2.0, 2.0, 0.0)
+    )
+    layout.items.append(VisualItem.inline_box(0.0, 2.0, 0, 0, BidiLevel(0)))
+    layout.items.append(VisualItem.inline_box(2.0, 2.0, 1, 0, BidiLevel(0)))
+    layout.lines.append(
+        LineRecord.new(0, 2, BreakReason.Regular, 0.0, 4.0, 6.0, 4.0).with_byte_range(7, 9)
+    )
+    var out = List[Tuple[shared.InlineBoxView, Int, Optional[Int]]]()
+    shared.for_each_pill_box(layout, 0, False, out)
+    assert_equal(len(out), 1)
+    assert_equal(out[0][1], 7)
+    assert_equal(out[0][0].id, PILL_BOX | PILL_BARE | UInt64(8))
 
 
 def test_range_boxes_merges_intervals_filters_replaced_images_and_clamps_seam() raises:

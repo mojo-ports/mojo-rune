@@ -10,7 +10,7 @@ from rune_text.engine.shaped.mod import ShapedCluster, ShapedInlineBox, ShapedPa
 from rune_text.engine.unicode import Whitespace
 from rune_text.engine.views.mod import InlineBoxView
 from rune_text_types.tt_boxes import INLINE_BOX, SpanBox, SpanBoxRun
-from rune_text_types.tt_span import PILL_BOX, Span
+from rune_text_types.tt_span import PILL_BARE, PILL_BOX, Span
 from rune_text_types.tt_pill import PillChip
 from rune_text_types.tt_edit_hint_records import (
     DisplaySplice,
@@ -460,6 +460,22 @@ def main() raises:
     print("pill-box|all|" + fmt_pill_box_results(pill_items))
     shared.for_each_pill_box(range_layout, 0, True, pill_items)
     print("pill-box|replaced|" + fmt_pill_box_results(pill_items))
+    var bare_layout = BrokenParagraph.empty()
+    var tagged_bare = InlineBox.new(PILL_BOX | PILL_BARE | UInt64(8), 7, 2.0, 4.0)
+    var bare_only = InlineBox.new(PILL_BARE | UInt64(9), 8, 2.0, 4.0)
+    bare_layout.shaped.inline_boxes.append(
+        ShapedInlineBox(tagged_bare, BidiLevel(0), 0, 2.0, 2.0, 0.0)
+    )
+    bare_layout.shaped.inline_boxes.append(
+        ShapedInlineBox(bare_only, BidiLevel(0), 0, 2.0, 2.0, 0.0)
+    )
+    bare_layout.items.append(VisualItem.inline_box(0.0, 2.0, 0, 0, BidiLevel(0)))
+    bare_layout.items.append(VisualItem.inline_box(2.0, 2.0, 1, 0, BidiLevel(0)))
+    bare_layout.lines.append(
+        LineRecord.new(0, 2, BreakReason.Regular, 0.0, 4.0, 6.0, 4.0).with_byte_range(7, 9)
+    )
+    shared.for_each_pill_box(bare_layout, 0, False, pill_items)
+    print("pill-box|bare-tag|" + fmt_pill_box_results(pill_items))
     var pill_lookup = shared.PillBoxLookup()
     var pill_lookup_ready = False
     shared.for_each_pill_box_with_lookup(
