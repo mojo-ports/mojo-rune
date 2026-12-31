@@ -1,13 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/tracked_tests.rs (portable subset)
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Excluded upstream (thread rule, Selector, panic, Drop-order): tracked_drop_at_thread_exit...,
-# tracked_operations_during_tls_teardown..., tracked_create_drop_10k_cycles..., tracked_untouched_drop...,
-# tracked_slot_reuse_aba..., tracked_ids_are_unique... (Tracked::default/from/clone), tracked_cross_thread_drop...,
-# tracked_cross_thread_writes..., tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
-# (Selector and panic), tracked_partial_eq... (no `==` on Tracked), and the Drop-order and nested
-# parts of tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested).
+# Excluded upstream (thread rule): tracked_drop_at_thread_exit..., tracked_operations_during_tls_teardown...,
+# tracked_cross_thread_drop..., and tracked_cross_thread_writes...; SlabState has one explicit owner
+# and a fixed thread tag. The PartialEq operator test is adapted to explicit `get(st)` comparisons;
+# the port has no implicit `Tracked == Tracked` because equality needs an explicit owner. The
+# all-constructors test covers `Tracked(value, st)` and `clone(st)`; default/from constructors are
+# not defined for the explicit-state API. The Drop-order and nested parts of
+# tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested) remain
+# outside this port's Copyable-selector and explicit-state surface.
 from std.collections import List
 from std.testing import assert_true, assert_equal, TestSuite
+from rune_core.selector.inner import SelectorRuntime
+from rune_core.selector.mod import Selector
 from rune_core.tracked.mod import (
     TrackedState,
     Tracked,
@@ -15,6 +19,7 @@ from rune_core.tracked.mod import (
     all_hold_generational,
 )
 from rune_core.tracked.slab import bucket_of, next_dead_generation, RETIRED_GEN
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises
 
 
 def test_versions_and_reads_track_writes_and_drops() raises:
@@ -233,6 +238,111 @@ def test_id_is_u64_and_crosses_u32_max_without_panicking() raises:
     assert_equal(st.slab.alloc_id(), boundary + 1)
     assert_equal(st.slab.alloc_id(), boundary + 2)
     assert_equal(st.slab.next_id, boundary + 3)
+
+
+def test_tracked_token_invalidates_ad_hoc_selector_after_drop_and_reuse() raises:
+    var runtime = SelectorRuntime()
+    var source = Tracked[UInt32](10, runtime.tracked)
+    var source_ptr = Pointer(to=source)
+    var token = source.token()
+    var cache = Selector[UInt32].new(runtime)
+
+    def doubled(unit: NoneType, mut ctx: SelectorRuntime) raises {var token, var source_ptr} -> UInt32:
+        token.record(ctx.tracked)
+        return source_ptr[].untracked() * 2
+
+    var first = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, UInt32](doubled)
+    )
+    assert_equal(first.get(), 20)
+    var warm = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, UInt32](_must_not_run_uint32)
+    )
+    assert_true(first.ptr_eq(warm))
+    assert_true(source.set(15, runtime.tracked))
+    var updated = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, UInt32](doubled)
+    )
+    assert_equal(updated.get(), 30)
+    assert_true(not first.ptr_eq(updated))
+
+    var source_slot = source.key.slot
+    var source_id = source.get_id()
+    source^.release(runtime.tracked)
+    var replacement = Tracked[UInt32](20, runtime.tracked)
+    assert_true(replacement.key.slot == source_slot)
+    assert_true(replacement.get_id() != source_id)
+    var replacement_ptr = Pointer(to=replacement)
+
+    def read_replacement(
+        unit: NoneType, mut ctx: SelectorRuntime
+    ) raises {var token, var replacement_ptr} -> UInt32:
+        token.record(ctx.tracked)
+        return replacement_ptr[].untracked() * 2
+
+    var reused = cache.get(
+        runtime,
+        DynFn1Mut1Raises[NoneType, SelectorRuntime, UInt32](read_replacement),
+    )
+    assert_equal(reused.get(), 40)
+    assert_true(not updated.ptr_eq(reused))
+    var stale_token_again = cache.get(
+        runtime,
+        DynFn1Mut1Raises[NoneType, SelectorRuntime, UInt32](read_replacement),
+    )
+    assert_equal(stale_token_again.get(), 40)
+    assert_true(not reused.ptr_eq(stale_token_again))
+    assert_equal(cache.evaluations(), 4)
+    replacement^.release(runtime.tracked)
+
+
+def _must_not_run_uint32(unit: NoneType, mut ctx: SelectorRuntime) raises -> UInt32:
+    raise Error("warm tracked-token cache hit must not recompute")
+
+
+def test_get_eq_reuses_arc_after_equal_tracked_recompute() raises:
+    var runtime = SelectorRuntime()
+    var source = Tracked[UInt32](2, runtime.tracked)
+    var source_ptr = Pointer(to=source)
+    var cache = Selector[Bool].new(runtime)
+
+    def is_even(unit: NoneType, mut ctx: SelectorRuntime) raises {var source_ptr} -> Bool:
+        return source_ptr[].get(ctx.tracked) % 2 == 0
+
+    var first = cache.get_eq(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Bool](is_even)
+    )
+    assert_true(first.get())
+    var warm = cache.get_eq(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Bool](_must_not_run_bool)
+    )
+    assert_true(first.ptr_eq(warm))
+    assert_true(source.set(4, runtime.tracked))
+    var same = cache.get_eq(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Bool](is_even)
+    )
+    assert_true(same.get())
+    assert_true(first.ptr_eq(same))
+    assert_equal(cache.evaluations(), 2)
+    assert_equal(cache.cutoffs(), 1)
+    var warm_after_recompute = cache.get_eq(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Bool](_must_not_run_bool)
+    )
+    assert_true(first.ptr_eq(warm_after_recompute))
+    assert_equal(cache.evaluations(), 2)
+
+    assert_true(source.set(5, runtime.tracked))
+    var changed = cache.get_eq(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Bool](is_even)
+    )
+    assert_true(not changed.get())
+    assert_true(not first.ptr_eq(changed))
+    assert_equal(cache.evaluations(), 3)
+    source^.release(runtime.tracked)
+
+
+def _must_not_run_bool(unit: NoneType, mut ctx: SelectorRuntime) raises -> Bool:
+    raise Error("warm get_eq cache hit must not recompute")
 
 
 def test_tracked_read_comparison_records_both_operands_with_explicit_state() raises:
