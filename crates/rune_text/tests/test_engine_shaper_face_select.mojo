@@ -2,8 +2,11 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
 from rune_text.engine.shaper.face_select.mod import (
+    AsciiCoverageCache,
+    FaceBucketCache,
     FirstFaceCache,
     face_covers_ascii,
+    collection_identity,
 )
 from rune_text.engine.shaper.cluster_map import (
     Coverage,
@@ -19,7 +22,8 @@ from rune_text.engine.shaped.mod import ShapedParagraphBuilder
 from rune_text.engine.spans import SpanInput, SpanScratch, flatten_spans
 from rune_text.analyze_core import Analysis, CharInfo
 from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace
-from rune_text_fonts.collection import FamilyId, FontCollection
+from rune_text.bidi_ascii import punct_tok
+from rune_text_fonts.collection import FamilyId, FontCollection, GenericFamily
 from rune_text_types.engine_types import BidiLevel
 from rune_text_types.tt_locale import (
     Attributes,
@@ -196,6 +200,64 @@ def test_first_face_cache_separates_collections_with_equal_epochs() raises:
     assert_equal(cache.len(), 1)
 
 
+def test_ascii_coverage_cache_reuses_and_invalidates_collection_masks() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    var family = collection.family_id("Inter").value()
+    var face = collection.matching_faces(family, Attributes.default())[0].copy()
+    var cache = AsciiCoverageCache()
+    var used = (UInt128(1) << UInt128(65)) | (UInt128(1) << UInt128(122))
+    var identity = collection_identity(collection)
+    assert_true(cache.covers(collection, identity, face, used))
+    assert_equal(cache.misses(), UInt64(1))
+    assert_true(cache.covers(collection, identity, face, used))
+    assert_equal(cache.misses(), UInt64(1))
+
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-SemiBold.ttf"), None
+    )
+    assert_true(
+        cache.covers(collection, collection_identity(collection), face, used)
+    )
+    assert_equal(cache.misses(), UInt64(2))
+
+
+def test_face_bucket_ascii_selection_uses_hint_and_cache() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    var family = collection.family_id("Inter").value()
+    var families = _one(family)
+    var face = collection.matching_faces(family, Attributes.default())[0].copy()
+    var cache = FaceBucketCache()
+    var used = (UInt128(1) << UInt128(65)) | (UInt128(1) << UInt128(122))
+    var selected = cache.select_ascii_face_cached(
+        collection, families, Attributes.default(), used
+    )
+    assert_true(selected)
+    assert_true(selected.value().family.value() == family)
+    assert_equal(cache.ascii_cov.misses(), UInt64(1))
+    var hint = Optional[Tuple[UInt64, UInt32]]((face.blob_id, face.index))
+    var hinted = cache.select_ascii_face_cached(
+        collection, families, Attributes.default(), used, hint
+    )
+    assert_true(hinted)
+    assert_equal(cache.ascii_cov.misses(), UInt64(1))
+    var dash = UInt128(1) << UInt128(punct_tok(4))
+    var ascii_and_dash = used | dash
+    var punct = cache.select_ascii_face_cached(
+        collection, families, Attributes.default(), ascii_and_dash, hint
+    )
+    assert_true(punct)
+    assert_equal(cache.ascii_cov.misses(), UInt64(1))
+    assert_true(cache.retained_bytes() > 0)
+    cache.clear_and_shrink()
+    assert_equal(cache.retained_bytes(), 0)
+
+
 def test_coverage_prefers_direct_and_complete_glyphs() raises:
     var partial = Coverage(1, 2, True)
     var decomposed = Coverage(2, 2, False)
@@ -232,6 +294,77 @@ def test_cluster_face_selection_uses_family_and_cmap_coverage() raises:
     assert_true(selected.value().face.blob_id != 0)
     assert_true(selected.value().is_emoji == False)
     assert_equal(len(family_buf), 1)
+
+
+def test_face_bucket_cluster_selection_reuses_ascii_coverage() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    var family = collection.family_id("Inter").value()
+    var families = FamilyStack()
+    families.push(family)
+    var cluster = GraphemeCluster()
+    cluster.chars.append((UInt32(65), False, True))
+    var family_buf = List[FamilyId]()
+    var cache = FaceBucketCache()
+    var first = cache.select_face_for_cluster_cached(
+        collection,
+        UInt32(0),
+        families,
+        Attributes.default(),
+        FontScript.from_str("Latn"),
+        None,
+        cluster,
+        family_buf,
+    )
+    assert_true(first)
+    assert_true(first.value().family.value() == family)
+    assert_equal(cache.ascii_cov.misses(), UInt64(1))
+    var second = cache.select_face_for_cluster_cached(
+        collection,
+        UInt32(1),
+        families,
+        Attributes.default(),
+        FontScript.from_str("Latn"),
+        None,
+        cluster,
+        family_buf,
+    )
+    assert_true(second)
+    assert_equal(cache.ascii_cov.misses(), UInt64(1))
+
+
+def test_cluster_face_selection_reaches_generic_fallback_after_empty_primary() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "Inter-Regular.ttf"), None
+    )
+    _ = collection.register_fonts(
+        _read_file(ASSETS + "IBMPlexMono-Regular.ttf"), None
+    )
+    var inter = collection.family_id("Inter").value()
+    var mono = collection.family_id("IBM Plex Mono").value()
+    var generic = List[FamilyId]()
+    generic.append(mono)
+    collection.set_generic_families(GenericFamily.SansSerif, generic)
+    var families = FamilyStack()
+    families.push(inter)
+    var cluster = GraphemeCluster()
+    # U+0149 is absent in Inter and present in IBM Plex Mono.
+    cluster.chars.append((UInt32(0x0149), False, True))
+    var family_buf = List[FamilyId]()
+    var selected = select_face_for_cluster(
+        collection,
+        families,
+        Attributes.default(),
+        FontScript.from_str("Latn"),
+        None,
+        cluster,
+        family_buf,
+    )
+    assert_true(selected)
+    assert_true(selected.value().family.value() == mono)
 
 
 def test_cluster_population_detects_emoji_presentation() raises:
@@ -361,6 +494,62 @@ def test_shaped_run_splits_ligature_advance_over_graphemes() raises:
     assert_equal(builder.runs[0].advance, Float32(9.0))
     assert_equal(len(builder.ligature_advances), 1)
 
+    var trailing_infos = List[CharInfo]()
+    trailing_infos.append(
+        CharInfo(
+            UnicodeScript.Latin,
+            Whitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1 | (1 << 4)),
+        )
+    )
+    trailing_infos.append(
+        CharInfo(
+            UnicodeScript.Latin,
+            Whitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1 | (1 << 4)),
+        )
+    )
+    trailing_infos.append(
+        CharInfo(
+            UnicodeScript.Common,
+            Whitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1 | (1 << 4)),
+        )
+    )
+    var trailing_builder = ShapedParagraphBuilder(
+        UInt32(5), BidiLevel.default(), True
+    )
+    var trailing_bytes = List[UInt32]()
+    emit_shaped_run(
+        trailing_builder,
+        "ab\u200B",
+        0,
+        5,
+        0,
+        3,
+        trailing_infos,
+        List[UInt32](),
+        style,
+        0,
+        0,
+        0,
+        1000.0,
+        BidiLevel.default(),
+        False,
+        glyphs,
+        positions,
+        coords,
+        trailing_bytes,
+    )
+    assert_equal(len(trailing_builder.clusters), 3)
+    assert_equal(trailing_builder.clusters[0].advance, Float32(4.5))
+    assert_equal(trailing_builder.clusters[1].advance, Float32(4.5))
+    assert_equal(trailing_builder.clusters[2].advance, Float32(0.0))
+    assert_equal(trailing_builder.runs[0].advance, Float32(9.0))
+
 
 def test_shape_selected_run_uses_rune_font_and_appends_builder_records() raises:
     var collection = FontCollection()
@@ -428,11 +617,21 @@ def test_shape_selected_run_uses_rune_font_and_appends_builder_records() raises:
         text, style.copy(), no_overrides, span_scratch
     )
     var metrics_cache = FirstFaceCache()
+    metrics_cache.style_metrics.prepare(1)
+    metrics_cache.style_metrics.record(0, builder.runs[0].metrics_index)
+    metrics_cache.style_metrics.commit(
+        collection_identity(collection), 1, builder
+    )
     finalize_span_metrics_cached(
         flattened, collection, builder, True, metrics_cache
     )
     assert_equal(len(builder.span_metrics), 1)
     assert_true(builder.span_metrics[0].ascent > 0.0)
+    assert_equal(metrics_cache.misses(), UInt64(0))
+    assert_equal(len(metrics_cache.style_metrics.entries), 0)
+    finalize_span_metrics_cached(
+        flattened, collection, builder, True, metrics_cache
+    )
     var misses = metrics_cache.misses()
     assert_equal(misses, UInt64(1))
     finalize_span_metrics_cached(

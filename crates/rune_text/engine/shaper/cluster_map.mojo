@@ -200,10 +200,15 @@ def _emit_cluster_group(
         scan = next
     var split_advance = atom_advance
     if grapheme_count > 1:
-        if visible_count > 0:
-            split_advance = atom_advance / Float32(visible_count)
-        else:
-            split_advance = 0.0
+        var has_interior_ignorable = (
+            visible_count > 0 and visible_count < grapheme_count
+        )
+        var denominator = (
+            visible_count if has_interior_ignorable else grapheme_count
+        )
+        split_advance = atom_advance / Float32(
+            denominator
+        ) if denominator > 0 else Float32(0.0)
         builder.ligature_advances.append(
             (UInt32(len(builder.clusters)), atom_advance)
         )
@@ -678,39 +683,70 @@ def select_face_for_cluster(
     var requested = List[FamilyId]()
     for family in families.as_slice():
         requested.append(family)
-    var candidates = collection.fill_cluster_families(
+    var candidates = collection.cluster_candidates(
+        requested,
+        families.explicit_len(),
+        attrs,
+        cluster.is_emoji(),
+        script,
+        language,
+    )
+    var primary_candidates = collection.fill_cluster_families(
         requested, families.explicit_len(), cluster.is_emoji(), script, language
     )
     family_buf.clear()
-    for i in range(len(candidates)):
-        family_buf.append(candidates[i])
+    for i in range(len(primary_candidates)):
+        family_buf.append(primary_candidates[i])
 
     var found = False
     var best_face = Optional[FaceInfo]()
     var best_family = FamilyId(0)
     var best_synthesis = Synthesis()
     var best_coverage = Coverage.none()
+    var current_group = -1
     for family_idx in range(len(candidates)):
-        var family = candidates[family_idx]
-        var faces = collection.matching_faces(family, attrs)
-        for face_idx in range(len(faces)):
-            var face = faces[face_idx].copy()
-            var cov = cluster.coverage(collection, face)
-            if not found or cov.better_than(best_coverage):
-                found = True
-                best_face = Optional[FaceInfo](face.copy())
-                best_family = family
-                best_synthesis = compute_synthesis(face, attrs)
-                best_coverage = cov
-                if cov.is_complete():
-                    return Optional[SelectedFace](
-                        SelectedFace(
-                            Optional[FamilyId](best_family),
-                            best_face.value().copy(),
-                            best_synthesis,
-                            cluster.is_emoji(),
-                        )
+        var candidate = candidates[family_idx]
+        if current_group >= 0 and candidate.group != current_group:
+            if found and (
+                best_coverage.covered > 0 or best_coverage.total == 0
+            ):
+                return Optional[SelectedFace](
+                    SelectedFace(
+                        Optional[FamilyId](best_family),
+                        best_face.value().copy(),
+                        best_synthesis,
+                        cluster.is_emoji(),
                     )
+                )
+        current_group = candidate.group
+        if (
+            Int(candidate.family.raw) >= len(collection.families)
+            or candidate.face_index < 0
+            or candidate.face_index
+            >= len(collection.families[Int(candidate.family.raw)].faces)
+        ):
+            continue
+        var face = (
+            collection.families[Int(candidate.family.raw)]
+            .faces[candidate.face_index]
+            .copy()
+        )
+        var cov = cluster.coverage(collection, face)
+        if not found or cov.better_than(best_coverage):
+            found = True
+            best_face = Optional[FaceInfo](face.copy())
+            best_family = candidate.family
+            best_synthesis = compute_synthesis(face, attrs)
+            best_coverage = cov
+            if cov.is_complete():
+                return Optional[SelectedFace](
+                    SelectedFace(
+                        Optional[FamilyId](best_family),
+                        best_face.value().copy(),
+                        best_synthesis,
+                        cluster.is_emoji(),
+                    )
+                )
     if found:
         return Optional[SelectedFace](
             SelectedFace(

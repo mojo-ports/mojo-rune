@@ -104,13 +104,13 @@ def _metrics_for_style(
     builder: ShapedParagraphBuilder,
     style_idx: Int,
     mut first_face: FirstFaceCache,
-) raises -> Tuple[FontMetrics, UInt32]:
+) raises -> FontMetrics:
     var families = _family_list(style)
     var matched = first_face.get_or_insert(
         collection, families, style.attributes()
     )
     if not matched:
-        return (FontMetrics.fallback(style.font_size), UInt32(0xFFFFFFFF))
+        return FontMetrics.fallback(style.font_size)
     var selected = matched.take()
     for i in range(len(builder.runs)):
         var run = builder.runs[i]
@@ -129,14 +129,11 @@ def _metrics_for_style(
             if i < len(builder.run_style_indices):
                 run_style = builder.run_style_indices[i]
             if run_style == UInt32(style_idx):
-                return (
-                    builder.font_metrics[Int(run.metrics_index)],
-                    run.metrics_index,
-                )
+                return builder.font_metrics[Int(run.metrics_index)]
 
     var blob_slot = collection.blob_by_id(selected.face.blob_id)
     if not blob_slot:
-        return (FontMetrics.fallback(style.font_size), UInt32(0xFFFFFFFF))
+        return FontMetrics.fallback(style.font_size)
     var font_bytes = collection.blob_data[blob_slot.value()].copy()
     var font = FontRef(font_bytes^, selected.face.index)
     var variations = List[FontVariation]()
@@ -150,7 +147,7 @@ def _metrics_for_style(
     var metrics = font.scaled_metrics(
         Optional[Float32](style.font_size), instance.coords.copy()
     )
-    return (_scaled_metrics(metrics, style.font_size), UInt32(0xFFFFFFFF))
+    return _scaled_metrics(metrics, style.font_size)
 
 
 def _span_flags(style: SpanInput) -> UInt8:
@@ -250,20 +247,8 @@ def finalize_span_metrics_cached(
     if style_count == 0:
         return
     var identity = collection_identity(collection)
-    var first_blob_id = UInt64(0)
-    if len(builder.faces) > 0:
-        first_blob_id = builder.faces[0].blob.id()
     var cached_metrics = first_face.style_metrics.take(
-        identity,
-        style_count,
-        len(builder.font_metrics),
-        len(builder.runs),
-        len(builder.faces),
-        builder.text_len,
-        first_blob_id,
-    )
-    var next_metrics_hint = List[UInt32](
-        length=style_count, fill=UInt32(0xFFFFFFFF)
+        identity, style_count, builder
     )
     var elide_ids = True
     for i in range(style_count):
@@ -276,18 +261,19 @@ def finalize_span_metrics_cached(
     var root_font_size = Float32(0.0)
     for i in range(style_count):
         ref style = flattened.styles[i]
-        var font_metrics = FontMetrics.fallback(style.font_size)
+        var font_metrics: FontMetrics
         if cached_metrics and cached_metrics.value()[i] != UInt32(0xFFFFFFFF):
             var cached_index = cached_metrics.value()[i]
             if Int(cached_index) < len(builder.font_metrics):
                 font_metrics = builder.font_metrics[Int(cached_index)]
-                next_metrics_hint[i] = cached_index
-        if next_metrics_hint[i] == UInt32(0xFFFFFFFF):
-            var resolved = _metrics_for_style(
+            else:
+                font_metrics = _metrics_for_style(
+                    style, collection, builder, i, first_face
+                )
+        else:
+            font_metrics = _metrics_for_style(
                 style, collection, builder, i, first_face
             )
-            font_metrics = resolved[0]
-            next_metrics_hint[i] = resolved[1]
         var values = _vertical_values(
             style,
             font_metrics,
@@ -318,12 +304,5 @@ def finalize_span_metrics_cached(
         builder.span_flags.append(_span_flags(style))
         if not elide_ids:
             builder.style_span_ids.append(style.span_id)
-    first_face.style_metrics.commit(
-        identity,
-        next_metrics_hint^,
-        len(builder.font_metrics),
-        len(builder.runs),
-        len(builder.faces),
-        builder.text_len,
-        first_blob_id,
-    )
+    if cached_metrics:
+        first_face.style_metrics.restore(cached_metrics.take())
