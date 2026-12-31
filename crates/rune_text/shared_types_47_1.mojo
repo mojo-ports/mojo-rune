@@ -1072,7 +1072,7 @@ struct ParagraphRetireQueue(Movable):
 
 
 @fieldwise_init
-struct CachedBoxLine(Movable):
+struct CachedBoxLine(Copyable):
     var clusters: List[Tuple[UInt, Float64, Float64]]
     var replaced_images: List[
         Tuple[UInt, UInt, UInt, Float64, Float64, Float64, Float64]
@@ -1082,6 +1082,15 @@ struct CachedBoxLine(Movable):
     var end: Float64
     var line_min: Float64
     var line_max: Float64
+
+    def __copyinit__(out self, other: Self):
+        self.clusters = other.clusters.copy()
+        self.replaced_images = other.replaced_images.copy()
+        self.newline = other.newline
+        self.start = other.start
+        self.end = other.end
+        self.line_min = other.line_min
+        self.line_max = other.line_max
 
 
 # `FxHashMap` / `SmallVec` are represented by `Dict` / `List`; the nested optional
