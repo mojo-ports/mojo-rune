@@ -304,6 +304,21 @@ struct RcDynFnMut1[A: AnyType, R: Movable](Copyable):
         return Int(self._rc.count())
 
 
+struct RcDynFn1Mut1Raises[A: AnyType, B: AnyType, R: Movable](Copyable):
+    """Shared `DynFn1Mut1Raises` (Rc-style): clones share one erased closure."""
+
+    var _rc: ArcPointer[DynFn1Mut1Raises[Self.A, Self.B, Self.R]]
+
+    def __init__(out self, var f: DynFn1Mut1Raises[Self.A, Self.B, Self.R]):
+        self._rc = ArcPointer(f^)
+
+    def __call__(self, a: Self.A, mut b: Self.B) raises -> Self.R:
+        return self._rc[](a, b)
+
+    def strong_count(self) -> Int:
+        return Int(self._rc.count())
+
+
 struct RcDynFn1Mut1[A: AnyType, B: AnyType, R: Movable](Copyable):
     var _rc: ArcPointer[DynFn1Mut1[Self.A, Self.B, Self.R]]
 
