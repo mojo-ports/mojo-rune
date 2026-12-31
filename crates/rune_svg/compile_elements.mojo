@@ -1,8 +1,8 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/compile/elements.rs.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Element dispatch, shape and marker enqueueing, pattern entry, and sub-SVG scheduling for the
-compile engine. Filter and feImage paths are refused (step 69); text emission is skipped because
-the `text` feature is not ported (the text subtree budgets are still charged as in Rust).
+compile engine. feImage sub-scenes are entered here (`start_fe_image`, step 68.7); text emission is
+skipped because the `text` feature is not ported (the text subtree budgets are still charged as in Rust).
 """
 
 from rune_svg.blit.pixmap import Pixmap
@@ -14,6 +14,7 @@ from rune_svg.compile_engine import (
     MaskTarget,
     WT_ENTER,
     WT_EXIT_ELEMENT,
+    WT_FINISH_FE_IMAGE,
     WT_FINISH_PATTERN,
     WT_PUSH_CMD,
     WT_RESTORE_CONTEXT,
@@ -74,6 +75,7 @@ from rune_svg.compile_style import (
 )
 from rune_svg.css_color import PAINT_NONE, PaintValue
 from rune_svg.css_props import PROP_OVERFLOW
+from rune_svg.filter.parse import PFI_ELEMENT_REF
 from rune_svg.geom import Transform
 from rune_svg.limits import CompileBudget, MAX_SUB_SVG_XML_DEPTH, SvgOptions
 from rune_svg.path_data import PathBuf
@@ -626,3 +628,65 @@ def start_pattern(
     if last != NO_NODE:
         var ctx = ChildCtx(t.doc_idx, t.content_tf, t.tile_vp, 1, t.sub_depth)
         push_children(eng, last, ctx, InheritedStyle.root(t.color), False, LocalProps())
+
+
+def _finish_fe_task(target: MaskTarget, prim_idx: Int, pop_guard: Bool) -> WalkTask:
+    var ff = WalkTask(WT_FINISH_FE_IMAGE)
+    ff.target = target.copy()
+    ff.prim_idx = prim_idx
+    ff.pop_guard = pop_guard
+    return ff^
+
+
+def start_fe_image(mut eng: CompileEngine, t: WalkTask, options: SvgOptions, mut budget: CompileBudget) raises:
+    """Enters one deferred feImage sub-scene (Rust elements.rs start_fe_image). An element reference is
+    entered like `use` with an identity CTM and a root style, guarded by its node; an embedded SVG
+    document is parsed and its root children are scheduled. Either way a WT_FINISH_FE_IMAGE task
+    stores the sub-sink commands in the primitive."""
+    var doc_idx = t.target.doc_idx
+    var pf = t.pending_fe.copy()
+    if pf.kind == PFI_ELEMENT_REF:
+        if not eng.res_guard.enter(doc_idx, pf.target, budget):
+            return
+        push_sink(eng)
+        var saved_anc = eng.ancestors.copy()
+        eng.ancestors = ancestor_chain(eng.docs[doc_idx].doc, pf.target)
+        _ = eng.ancestors.pop()
+        var saved_use = eng.use_cycle.copy()
+        eng.use_cycle = List[NodeId]()
+        var rc = WalkTask(WT_RESTORE_CONTEXT)
+        rc.ancestors = saved_anc^
+        rc.use_cycle = saved_use^
+        eng.tasks.append(rc^)
+        eng.tasks.append(_finish_fe_task(t.target, pf.prim_idx, True))
+        var en = WalkTask(WT_ENTER)
+        en.doc_idx = doc_idx
+        en.node = pf.target
+        en.ctm = Transform.identity()
+        en.vp = t.target.vp
+        en.style = InheritedStyle.root(t.target.current_color)
+        en.has_parent_local = False
+        en.parent_local = LocalProps()
+        en.xml_depth = 1
+        en.sub_depth = t.target.sub_depth
+        en.is_use_root = True
+        eng.tasks.append(en^)
+    else:
+        var parsed = parse_sub_svg(eng, pf.bytes.copy(), budget)
+        var new_doc_idx = len(eng.docs)
+        var sub_root = parsed[0].doc.root
+        var sub_vb_tf = parsed[2]
+        var sub_vp = parsed[3]
+        eng.docs.append(parsed[0].copy())
+        push_sink(eng)
+        var saved_anc = eng.ancestors.copy()
+        eng.ancestors = List[NodeId]()
+        eng.ancestors.append(sub_root)
+        var saved_use = eng.use_cycle.copy()
+        eng.use_cycle = List[NodeId]()
+        var rc = WalkTask(WT_RESTORE_CONTEXT)
+        rc.ancestors = saved_anc^
+        rc.use_cycle = saved_use^
+        eng.tasks.append(rc^)
+        eng.tasks.append(_finish_fe_task(t.target, pf.prim_idx, False))
+        enqueue_doc_root_children(eng, new_doc_idx, sub_vb_tf, sub_vp, t.target.sub_depth + 1, options, budget)

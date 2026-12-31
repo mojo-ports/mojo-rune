@@ -16,18 +16,21 @@ from rune_svg.compile_engine import (
     WT_START_MARKER,
     WT_START_MASK,
     WT_START_PATTERN,
+    WT_START_FILTER_IMAGES,
+    WT_START_FE_IMAGE,
+    WT_FINISH_FE_IMAGE,
     WalkTask,
     exit_guards,
     push_isolated_children,
     push_sink,
     switch_context,
 )
-from rune_svg.compile_elements import start_pattern
+from rune_svg.compile_elements import start_fe_image, start_pattern
 from rune_svg.compile_ir import CMD_POP_LAYER, CMD_PUSH_LAYER, DrawCmd, MaskPlan, NONE_IDX, empty_cmd
 from rune_svg.compile_resources import prepare_mask_level, record_bbox
 from rune_svg.compile_shapes import transform_rect_aabb
 from rune_svg.limits import CompileBudget, SvgOptions
-from rune_svg.xml_types import NodeId
+from rune_svg.xml_types import NO_NODE, NodeId
 
 
 def run_cold_task(mut eng: CompileEngine, t: WalkTask, options: SvgOptions, mut budget: CompileBudget) raises:
@@ -70,6 +73,26 @@ def run_cold_task(mut eng: CompileEngine, t: WalkTask, options: SvgOptions, mut 
         eng.arena.patterns[t.pattern_idx].cmds = sub_cmds^
     elif t.kind == WT_START_MASK:
         _ = enqueue_mask(eng, t.target, t.mask_id, 1, budget)
+    elif t.kind == WT_START_FILTER_IMAGES:
+        if t.filter_node != NO_NODE:
+            if not eng.res_guard.enter(t.target.doc_idx, t.filter_node, budget):
+                return
+            eng.tasks.append(WalkTask(WT_POP_RESOURCE_GUARD))
+        var i = len(t.pending_images) - 1
+        while i >= 0:
+            var st = WalkTask(WT_START_FE_IMAGE)
+            st.target = t.target.copy()
+            st.pending_fe = t.pending_images[i].copy()
+            eng.tasks.append(st^)
+            i -= 1
+    elif t.kind == WT_START_FE_IMAGE:
+        start_fe_image(eng, t, options, budget)
+    elif t.kind == WT_FINISH_FE_IMAGE:
+        var sub_cmds = eng.sinks.pop().cmds.copy()
+        var fi = eng.sinks[t.target.target_sink_idx].cmds[t.target.push_cmd_idx].filter
+        eng.arena.filters[fi].prims[t.prim_idx].kind.cmds = sub_cmds^
+        if t.pop_guard:
+            eng.res_guard.exit()
     elif t.kind == WT_FINISH_MASK:
         var sub_cmds = eng.sinks.pop().cmds.copy()
         var plan = MaskPlan(

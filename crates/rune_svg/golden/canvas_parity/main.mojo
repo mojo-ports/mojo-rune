@@ -4,8 +4,8 @@
 src/main.rs (the Rust reference). Floats are printed as IEEE bit patterns in hex.
 Corpus: cases.tsv (made by make_cases.py): 623 bundled opencode and rune-knobs icons at two settings,
 plus 30 hand-written resvg-style feature cases. Deviation: the resvg test suite is not in the tree, so
-it is not covered. Rows with <filter> (step 69; Mojo raises, Rust returns None), <image> and <text>
-(later steps) are left out of the corpus.
+it is not covered. Rows with <filter> are in the corpus: Mojo compiles them (68.6) and the canvas
+exporter returns None for them, as Rust does. Rows with <image> and <text> (later steps) are left out.
 
 Run from the repository root:
     pixi run mojo run --target-accelerator=none --Werror --fp-mode contract=off -I crates \

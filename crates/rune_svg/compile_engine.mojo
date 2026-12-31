@@ -2,7 +2,8 @@
 # and crates/rune-svg/src/compile/walk/cold.rs and the walk helpers of compile/mod.rs.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Compile engine state: the explicit worklist (WalkTask), command sinks, child scheduling, the
-root and sub-document style resolution, and the layer finishing step.
+root and sub-document style resolution, and the layer finishing step (clip, filter plan, and the
+deferred filter feImage and mask tasks).
 
 The Rust enum WalkTask is one struct with a kind tag; each kind reads only its own fields.
 Rust Rc<InheritedStyle> and Rc<LocalProps> sharing is plain value copies here.
@@ -18,6 +19,7 @@ from rune_svg.compile_ir import (
     DrawCmd,
     MaskPlan,
     NONE_IDX,
+    Rect4,
     empty_cmd,
 )
 from rune_svg.compile_resources import (
@@ -30,6 +32,7 @@ from rune_svg.compile_resources import (
 from rune_svg.compile_shapes import concat_tf, parse_transform, transform_rect_aabb
 from rune_svg.compile_style import InheritedStyle, LocalProps
 from rune_svg.css_props import PROP_FILTER
+from rune_svg.filter.parse import PendingFeImage, parse_filter_attr
 from rune_svg.geom import Transform
 from rune_svg.limits import CompileBudget, SvgError, SvgOptions
 from rune_svg.svg_bytes import eq_ignore_ascii_case, trim
@@ -46,6 +49,9 @@ comptime WT_START_PATTERN: Int = 6
 comptime WT_FINISH_PATTERN: Int = 7
 comptime WT_START_MASK: Int = 8
 comptime WT_FINISH_MASK: Int = 9
+comptime WT_START_FILTER_IMAGES: Int = 10
+comptime WT_START_FE_IMAGE: Int = 11
+comptime WT_FINISH_FE_IMAGE: Int = 12
 
 
 @fieldwise_init
@@ -119,6 +125,11 @@ struct WalkTask(Copyable, Movable):
     var content_tf: Transform
     var tile_vp: SIMD[DType.float32, 2]
     var is_stroke: Bool
+    var filter_node: NodeId
+    var pending_images: List[PendingFeImage]
+    var pending_fe: PendingFeImage
+    var prim_idx: Int
+    var pop_guard: Bool
 
     def __init__(out self, kind: Int):
         self.kind = kind
@@ -160,6 +171,11 @@ struct WalkTask(Copyable, Movable):
         self.content_tf = Transform.identity()
         self.tile_vp = SIMD[DType.float32, 2](0.0)
         self.is_stroke = False
+        self.filter_node = NO_NODE
+        self.pending_images = List[PendingFeImage]()
+        self.pending_fe = PendingFeImage(0, 0, NO_NODE, List[UInt8]())
+        self.prim_idx = 0
+        self.pop_guard = False
 
 
 struct CompileEngine(Movable):
@@ -343,7 +359,8 @@ def _union_into(mut has: Bool, mut dst: SIMD[DType.float32, 4], add: SIMD[DType.
 
 
 def finish_layer(mut eng: CompileEngine, options: SvgOptions, mut budget: CompileBudget) raises:
-    """Closes the innermost layer: builds its clip, rejects filters, and queues its mask."""
+    """Closes the innermost layer: builds its clip and filter plan, then queues its filter feImage
+    and mask tasks (upstream order: filter images first, so the mask is popped first)."""
     var sink_idx = len(eng.sinks) - 1
     if len(eng.sinks[sink_idx].layer_stack) == 0:
         return
@@ -364,11 +381,41 @@ def finish_layer(mut eng: CompileEngine, options: SvgOptions, mut budget: Compil
             eng.res_guard,
             eng.arena,
         )
+    var filter_idx = NONE_IDX
+    var guarded_filter = NO_NODE
+    var pending_fe = List[PendingFeImage]()
     if layer.has_filter_raw:
-        # Filters are step 69 (not ported). Refuse rather than drop the filter silently.
-        raise Error("SVG filter is not supported by this port yet (step 69)")
+        var owner_bbox = Optional[Rect4]()
+        if layer.has_bbox_local:
+            owner_bbox = Optional(layer.bbox_local)
+        var parsed = parse_filter_attr(
+            layer.filter_raw,
+            layer.doc_idx,
+            eng.docs[layer.doc_idx].doc,
+            eng.docs[layer.doc_idx].sheet,
+            eng.docs[layer.doc_idx].defs,
+            layer.owner_ctm,
+            owner_bbox,
+            layer.vp,
+            layer.font_size,
+            layer.current_color,
+            layer.sub_depth,
+            options,
+            budget,
+            eng.res_guard,
+        )
+        if parsed:
+            var pf = parsed.take()
+            guarded_filter = pf.guarded_filter_node
+            pending_fe = pf.pending_images.copy()
+            filter_idx = len(eng.arena.filters)
+            eng.arena.filters.append(pf.plan.copy())
+        # Release parse_filter_attr's temporary guard hold; the filter feImage task re-enters it on pop.
+        if guarded_filter != NO_NODE:
+            eng.res_guard.exit()
 
     eng.sinks[sink_idx].cmds[layer.push_cmd_idx].clip = clip_idx
+    eng.sinks[sink_idx].cmds[layer.push_cmd_idx].filter = filter_idx
     eng.sinks[sink_idx].cmds[layer.push_cmd_idx].has_layer_bbox_root = layer.has_bbox_root
     eng.sinks[sink_idx].cmds[layer.push_cmd_idx].layer_bbox_root = layer.bbox_root
     eng.sinks[sink_idx].cmds.append(empty_cmd(CMD_POP_LAYER))
@@ -380,6 +427,24 @@ def finish_layer(mut eng: CompileEngine, options: SvgOptions, mut budget: Compil
         _union_into(has_p, pb, layer.bbox_root)
         eng.sinks[sink_idx].layer_stack[nl - 1].has_bbox_root = has_p
         eng.sinks[sink_idx].layer_stack[nl - 1].bbox_root = pb
+
+    if len(pending_fe) > 0:
+        var tf = WalkTask(WT_START_FILTER_IMAGES)
+        tf.target = MaskTarget(
+            sink_idx,
+            layer.push_cmd_idx,
+            layer.doc_idx,
+            layer.owner_ctm,
+            layer.has_bbox_local,
+            layer.bbox_local,
+            layer.vp,
+            layer.font_size,
+            layer.current_color,
+            layer.sub_depth,
+        )
+        tf.filter_node = guarded_filter
+        tf.pending_images = pending_fe^
+        eng.tasks.append(tf^)
 
     if layer.has_mask_id:
         var t = WalkTask(WT_START_MASK)

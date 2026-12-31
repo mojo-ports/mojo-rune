@@ -1,7 +1,7 @@
 # Generates cases.tsv, the shared input of the canvas parity golden (Rust printer and Mojo driver).
 # Usage: python3 -I make_cases.py
 # 32 SVG bodies x 6 settings = 192 rows. Row format (TAB separated): name, view, px, color RGBA as
-# 8 hex digits, stroke scale in thousandths, body. The filter body is step 68.4 work (Mojo refuses it).
+# 8 hex digits, stroke scale in thousandths, body. Filter bodies compile in Mojo (68.6) and export no canvas plan, as in Rust.
 import os
 
 bodies = [

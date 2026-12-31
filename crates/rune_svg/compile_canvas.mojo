@@ -840,7 +840,8 @@ def _build_inner(plan: IconPlan, root_tf: Transform) raises -> Optional[CanvasIc
 
     for cmd in plan.compiled.cmds:
         if cmd.kind == CMD_PUSH_LAYER:
-            if cmd.blend_mode != BM_NORMAL:
+            # Rust compile/canvas.rs: non-normal blend modes and filters are not exported.
+            if cmd.blend_mode != BM_NORMAL or cmd.filter != NONE_IDX:
                 return None
             layers.append(LayerState(cur_opacity, len(clips), suppressed))
             var op = Float64(min(max(cmd.opacity, Float32(0.0)), Float32(1.0)))
