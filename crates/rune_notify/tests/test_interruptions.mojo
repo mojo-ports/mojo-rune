@@ -1,15 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/interruptions_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 4 of 5 upstream tests ported.
+# Port status: 5 of 5 upstream tests ported.
 # - windows_quns_classification: ported.
 # - android_interruption_filter_classification_and_api_gate: ported.
 # - linux_inhibited_mapping_cache_and_properties_changed: ported.
 # - apple_focus_status_classification: ported.
-# - interruptions_allowed_returns_none_in_headless_tests: not ported. It calls
-#   `interruptions_allowed`, whose non-headless path reads the OS (platform FFI).
+# - interruptions_allowed_returns_none_in_headless_tests: ported as the headless gate only;
+#   the platform reader is passed in as `system`.
 from std.testing import assert_true, assert_equal, TestSuite
+from rune_core.headless import HeadlessState
 from rune_notify.interruptions import *
+from rune_notify.settings import NotifySettingsState
 
 
 def opt_is(o: Optional[Bool], expected: Int) -> Bool:
@@ -160,6 +162,16 @@ def test_apple_focus_status_classification() raises:
         assert_true(opt_is(from_apple_focus_status(s, Optional[Bool](False)), -1))
         assert_true(opt_is(from_apple_focus_status(s, Optional[Bool](True)), -1))
         assert_true(opt_is(from_apple_focus_status(s, None), -1))
+
+
+def test_interruptions_allowed_returns_none_in_headless_tests() raises:
+    var settings = NotifySettingsState()
+    settings.set_headless(True)
+    var core = HeadlessState()
+    # Headless: None even when the platform reader would report a value.
+    assert_true(opt_is(interruptions_allowed(settings, core, Optional[Bool](True)), -1))
+    assert_true(opt_is(interruptions_allowed(settings, core, Optional[Bool](False)), -1))
+    assert_true(opt_is(interruptions_allowed(settings, core, None), -1))
 
 
 def main() raises:

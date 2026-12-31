@@ -10,12 +10,19 @@ Differences from the Rust source (forced by Mojo 1.3 or the thread rule):
 - `&[u8]` is `List[UInt8]`. For `build_subscription`, an empty list stands for `None`, which the
   Rust code treats the same as `Some(&[])`. `keys_match` takes an explicit `has_existing` flag.
 - `[u64; 4]` field elements are `SIMD[DType.uint64, 4]` (little-endian limbs, limb 0 lowest).
-- `Permission` lives in permission.rs, which belongs to step 124.5 and is not ported yet, so
-  `classify_permission_for_push` is not here.
+- `Permission` is an `Int` code (permission.mojo's PERMISSION_*), so `classify_permission_for_push`
+  takes that code.
 - `web_format::is_available` is inlined into `is_push_supported` (it is a one-line predicate).
 - `validate_endpoint` works on bytes. Control and whitespace checks cover ASCII only; the Rust
   check also rejects Unicode whitespace and C1 controls.
 """
+
+from rune_notify.permission import (
+    PERMISSION_ALLOWED,
+    PERMISSION_DENIED,
+    PERMISSION_NOT_DETERMINED,
+    PERMISSION_PROVISIONAL,
+)
 
 # ---- Constants and error type -----------------------------------------------------------------
 
@@ -637,6 +644,18 @@ def classify_js_subscribe_error(name: Optional[String], message: Optional[String
     if _opt_eq(name, "NotSupportedError"):
         return PushError(PUSH_UNSUPPORTED, format_js_error(name, message))
     return PushError(PUSH_FAILED, format_js_error(name, message))
+
+
+def classify_permission_for_push(permission: Int) raises PushError:
+    """Rust `classify_permission_for_push`: Ok for Allowed and Provisional, Denied for Denied,
+    Dismissed for NotDetermined, Unsupported otherwise (Unavailable)."""
+    if permission == PERMISSION_ALLOWED or permission == PERMISSION_PROVISIONAL:
+        return
+    if permission == PERMISSION_DENIED:
+        raise PushError(PUSH_DENIED, "")
+    if permission == PERMISSION_NOT_DETERMINED:
+        raise PushError(PUSH_DISMISSED, "")
+    raise PushError(PUSH_UNSUPPORTED, "notifications are unavailable in this context")
 
 
 def keys_match(

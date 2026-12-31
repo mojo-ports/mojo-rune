@@ -6,13 +6,16 @@ Ported: the Windows `QUERY_USER_NOTIFICATION_STATE` mapping, the Linux `Inhibite
 cache encoding and `PropertiesChanged` classification, the Apple Focus status mapping, and the
 Android interruption-filter mapping and API gate.
 
-Not ported: `interruptions_allowed` and its per-platform `*_system` readers. They call Win32,
-D-Bus, Intents.framework and JNI, so they are platform FFI. The headless gate is also left out
-because it calls the live reader on the non-headless path.
+Ported: the headless gate of `interruptions_allowed`. The per-platform `*_system` readers are not
+ported: they call Win32, D-Bus, Intents.framework and JNI, so they are platform FFI. The caller
+passes the reader's result in as `system`, so the gate can be tested without the OS.
 
 Differences from the Rust source: `Option<bool>` is `Optional[Bool]`; the Linux cache slot is
 `UInt8`; `LinuxPropertyUpdate` is a struct with a kind tag and a `value` field.
 """
+
+from rune_core.headless import HeadlessState
+from rune_notify.settings import NotifySettingsState
 
 comptime QUNS_NOT_PRESENT: Int = 1
 comptime QUNS_BUSY: Int = 2
@@ -144,3 +147,14 @@ def from_android_interruption_filter(filter: Int) -> Optional[Bool]:
     ):
         return Optional[Bool](False)
     return None
+
+
+def interruptions_allowed(
+    settings: NotifySettingsState, core: HeadlessState, system: Optional[Bool]
+) -> Optional[Bool]:
+    """Headless gate of upstream `interruptions_allowed`: in headless recording mode the answer
+    is `None` and the OS is not consulted. Otherwise `system` (the platform reader's result,
+    passed in by the caller) is returned."""
+    if settings.is_headless(core):
+        return None
+    return system

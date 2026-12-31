@@ -9,17 +9,22 @@
 #   check is included).
 # - pending_generations_*: covered by test_dispatch.mojo.
 # - permission_* and un_authorization_status_*: covered by test_permission.mojo.
+# - non_windows_set_click_retention_is_noop: ported.
 # - a_bare_test_binary_cannot_post, unavailable_*, delivered/remove_group on unavailable process,
 #   and the windows/macos tests: not ported. They call the platform APIs.
 # - a_panicking_handler_*, a_handler_that_installs_*, and the permission/callback tests: not
 #   ported. They need threads or callbacks across threads.
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_notify.model import *
-from rune_notify.lib import click_from_url, click_from_url_with_scheme
+from rune_notify.lib import click_from_url, click_from_url_with_scheme, set_click_retention
 
 
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
+
+
+def test_non_windows_set_click_retention_is_noop() raises:
+    assert_equal(set_click_retention(128), 0)
 
 
 def test_click_reads_user_info() raises:

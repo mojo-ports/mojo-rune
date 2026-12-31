@@ -1,18 +1,24 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/push_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 3 of 5 upstream tests ported in full, 1 partly ported, 1 not ported.
+# Port status: 4 of 5 upstream tests ported in full, 1 not ported.
 # - base64url_round_trips_and_rejects_malformed_inputs: ported.
 # - vapid_public_key_decoding_enforces_uncompressed_p256: ported.
 # - support_endpoint_subscription_and_json_escaping: ported.
-# - permission_js_error_classification_and_key_matching: partly ported. The JS error and
-#   key-matching checks are ported. The `classify_permission_for_push` checks are not: Permission
-#   lives in permission.rs, which step 124.5 owns and has not ported yet.
+# - permission_js_error_classification_and_key_matching: ported (Permission codes come from
+#   permission.mojo).
 # - non_web_targets_report_unsupported_and_catch_callback_panics: not ported. It needs the
 #   callback API (closures, Arc/Mutex, Send), and it checks that a panicking callback is caught,
 #   which needs unwinding. The browser entry points are wasm32-only in Rust anyway.
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_notify.push import *
+from rune_notify.permission import (
+    PERMISSION_ALLOWED,
+    PERMISSION_DENIED,
+    PERMISSION_NOT_DETERMINED,
+    PERMISSION_PROVISIONAL,
+    PERMISSION_UNAVAILABLE,
+)
 
 
 def ab(s: String) -> List[UInt8]:
@@ -280,7 +286,27 @@ def decode_fails_build(
 
 
 def test_js_error_classification_and_key_matching() raises:
-    # Permission checks (classify_permission_for_push) are not ported; see the header.
+    classify_permission_for_push(PERMISSION_ALLOWED)
+    classify_permission_for_push(PERMISSION_PROVISIONAL)
+    var denied_ok = False
+    try:
+        classify_permission_for_push(PERMISSION_DENIED)
+    except e:
+        denied_ok = e == PushError(PUSH_DENIED, "")
+    assert_true(denied_ok)
+    var dismissed_ok = False
+    try:
+        classify_permission_for_push(PERMISSION_NOT_DETERMINED)
+    except e:
+        dismissed_ok = e == PushError(PUSH_DISMISSED, "")
+    assert_true(dismissed_ok)
+    var unavailable_unsupported = False
+    try:
+        classify_permission_for_push(PERMISSION_UNAVAILABLE)
+    except e:
+        unavailable_unsupported = e.is_unsupported()
+    assert_true(unavailable_unsupported)
+
     var denied = classify_js_subscribe_error(
         Optional[String]("NotAllowedError"), Optional[String]("blocked")
     )
