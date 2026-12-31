@@ -1,14 +1,14 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/image_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 12 of 13 upstream tests ported (no threads, no GPU, no notification service).
-# Not ported:
-# - notification_builder_sets_avatar_image_and_expiry_backwards_compatibly: uses the
-#   `Notification` builder (Rust lib.rs). lib.mojo is owned by step 124.5 and is not ported yet.
+# Port status: 13 of 13 upstream tests ported (no threads, no GPU, no notification service).
+# The `Notification` builder test uses the builders in model.mojo (step 124.3) and reads the
+# private `_avatar`, `_image` and `_expires_after` fields directly.
 # The file-fixture test writes raw bytes with `open(path, "w").write_bytes(Span(...))`.
 from std.os import getenv, remove
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_notify.image import *
+from rune_notify.model import Notification
 
 
 def ab(s: String) -> List[UInt8]:
@@ -516,6 +516,24 @@ def test_file_image_helpers_reject_oversized_and_truncated_headers() raises:
     remove(valid_png_path)
     remove(oversized_jpg_path)
     remove(valid_jpg_path)
+
+
+def test_notification_builder_sets_avatar_image_and_expiry_backwards_compatibly() raises:
+    var plain = Notification("n-plain", "Title")
+    if plain._avatar.__bool__() or plain._image.__bool__() or plain._expires_after.__bool__():
+        raise Error("plain notification must have no avatar, image or expiry")
+
+    var rich = (
+        Notification("n-rich", "Alice")
+        .body("Sent a photo")
+        .avatar(image_png(ints([0x89, 80, 78, 71])))
+        .image(image_jpeg(ints([0xFF, 0xD8, 0xFF])))
+        .expires_after(Dur(30, 0))
+    )
+    if not rich._avatar.__bool__() or not rich._image.__bool__() or not rich._expires_after.__bool__():
+        raise Error("rich notification must have avatar, image and expiry set")
+    assert_equal(rich._expires_after.value().secs, UInt64(30))
+    assert_equal(rich._expires_after.value().nanos, UInt32(0))
 
 
 def main() raises:

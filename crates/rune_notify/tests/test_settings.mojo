@@ -11,9 +11,8 @@
 # - ios_settings_url_selection_prefers_notification_settings_then_app_settings: ported.
 # - open_settings_error_display_and_unsupported_helper: partly ported. The message text and
 #   the unsupported flag are checked. unsupported_for_platform is not ported.
-# - headless_open_settings_records_and_drains_requests: not ported. open_settings is not in the
-#   Mojo module; only the request counter on NotifySettingsState is checked, in the
-#   headless_state test below.
+# - headless_open_settings_records_and_drains_requests: ported for the headless branch
+#   (open_settings_headless). The live open_settings_system path is platform FFI, not ported.
 # - android_settings_intents_flags_and_fallback_dispatch: partly ported. Intents, actions and
 #   flags are checked. dispatch_android_open_settings needs a closure, so it is left out.
 # - open_settings_supported_matches_target_platform: ported (macOS target only).
@@ -164,6 +163,19 @@ def test_headless_state_records_and_drains_requests() raises:
     st.record_open_settings_request()
     st.record_open_settings_request()
     assert_equal(st.take_open_settings_requests(), 2)
+    assert_equal(st.take_open_settings_requests(), 0)
+
+
+def test_headless_open_settings_records_and_drains_requests() raises:
+    var core = HeadlessState()
+    var st = NotifySettingsState()
+    st.set_headless(True)
+    assert_true(st.open_settings_headless(core))
+    assert_true(st.open_settings_headless(core))
+    assert_equal(st.take_open_settings_requests(), 2)
+    assert_equal(st.take_open_settings_requests(), 0)
+    st.set_headless(False)
+    assert_true(not st.open_settings_headless(core))
     assert_equal(st.take_open_settings_requests(), 0)
 
 

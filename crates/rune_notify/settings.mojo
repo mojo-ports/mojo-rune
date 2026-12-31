@@ -141,6 +141,15 @@ struct NotifySettingsState(Movable):
     def record_open_settings_request(mut self):
         self.open_settings_requests += 1
 
+    def open_settings_headless(mut self, core: HeadlessState) -> Bool:
+        """Headless branch of upstream `open_settings`: records the request and returns True.
+        Returns False when not headless; the live `open_settings_system` path is platform FFI
+        and is not ported."""
+        if not self.is_headless(core):
+            return False
+        self.record_open_settings_request()
+        return True
+
     def swap_headless_for_thread(mut self, headless: Optional[Bool]) -> Optional[Bool]:
         """Replaces the thread override and returns the previous one."""
         var prev = self.thread_override
