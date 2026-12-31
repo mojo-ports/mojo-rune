@@ -8,8 +8,8 @@ from rune_text.engine.shaper.cluster_map import (
     GraphemeCluster,
     SelectedFace,
     emit_shaped_run,
-    select_face_for_cluster,
 )
+from rune_text.engine.shaper.face_select.mod import FaceBucketCache
 from rune_text.engine.spans import FlattenedSpans, SpanInput
 from rune_text.engine.unicode import script_to_iso15924, script_to_opentype
 from rune_text_fonts.collection import FamilyId, FontCollection
@@ -242,11 +242,33 @@ def shape_paragraph_runs(
     text: String,
     mut char_byte_offsets: List[UInt32],
 ) raises -> Bool:
+    var face_cache = FaceBucketCache()
+    return shape_paragraph_runs_cached(
+        builder,
+        collection,
+        analysis,
+        flattened,
+        text,
+        char_byte_offsets,
+        face_cache,
+    )
+
+
+def shape_paragraph_runs_cached(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    analysis: Analysis,
+    flattened: FlattenedSpans,
+    text: String,
+    mut char_byte_offsets: List[UInt32],
+    mut face_cache: FaceBucketCache,
+) raises -> Bool:
     """Shapes contiguous `(style, grapheme face, script, bidi level)` groups into the builder.
 
-    This direct itemizer is the uncached correctness path. It performs grapheme-level fallback
-    selection, then merges adjacent clusters that resolve to the same shaping instance.
+    The fallback run-shaper is uncached; the supplied face cache persists coverage queries across
+    paragraphs. Adjacent graphemes that resolve to the same shaping instance are merged.
     """
+    face_cache.begin_shape()
     var offsets = _char_offsets(text)
     if len(offsets) != analysis.char_len() + 1:
         return False
@@ -286,8 +308,9 @@ def shape_paragraph_runs(
             )
             var script = script_to_iso15924(analysis.info[char_at].script)
             var level = analysis.level_at(char_at)
-            var selected_opt = select_face_for_cluster(
+            var selected_opt = face_cache.select_face_for_cluster_cached(
                 collection,
+                style_run.style_index,
                 style.families.copy(),
                 style.attributes(),
                 script,

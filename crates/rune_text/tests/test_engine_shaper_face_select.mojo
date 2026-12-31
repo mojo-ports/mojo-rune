@@ -14,7 +14,10 @@ from rune_text.engine.shaper.cluster_map import (
     emit_shaped_run,
     select_face_for_cluster,
 )
-from rune_text.engine.shaper.run import shape_selected_run
+from rune_text.engine.shaper.run import (
+    shape_paragraph_runs_cached,
+    shape_selected_run,
+)
 from rune_text.engine.shaper.mod import AsciiFontHint, Shaper
 from rune_text.engine.shaper.span_metrics import finalize_span_metrics_cached
 from rune_text.engine.family_stack import FamilyStack
@@ -693,6 +696,40 @@ def test_paragraph_itemizer_merges_matching_grapheme_faces() raises:
     assert_equal(len(builder.faces), 1)
     assert_equal(len(builder.clusters), text.byte_length())
     assert_true(builder.runs[0].advance > 0.0)
+
+    var face_cache = FaceBucketCache()
+    var cached_builder = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel.default(), True
+    )
+    var cached_offsets = List[UInt32]()
+    assert_true(
+        shape_paragraph_runs_cached(
+            cached_builder,
+            collection,
+            analysis,
+            flattened,
+            text,
+            cached_offsets,
+            face_cache,
+        )
+    )
+    assert_equal(face_cache.ascii_cov.misses(), UInt64(1))
+    var cached_builder_again = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel.default(), True
+    )
+    var cached_offsets_again = List[UInt32]()
+    assert_true(
+        shape_paragraph_runs_cached(
+            cached_builder_again,
+            collection,
+            analysis,
+            flattened,
+            text,
+            cached_offsets_again,
+            face_cache,
+        )
+    )
+    assert_equal(face_cache.ascii_cov.misses(), UInt64(1))
 
 
 def main() raises:
