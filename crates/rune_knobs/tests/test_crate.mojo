@@ -3,8 +3,9 @@
 # constant checks from icons.rs, lib.rs and drag.rs.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Upstream tests.rs, 12 tests. 9 ported and passing below (group_step_keybinds, label
-# assertions left out):
+# Upstream tests.rs, 12 tests. 10 ported and passing below (group_step_keybinds and
+# keybind_uses_ctrl_alt_cmd_k have their label assertions left out, since Keybind::label_on is
+# not ported yet):
 #   random_stays_in_range_and_on_steps, presets_reset_and_undo,
 #   change_undoes_and_redoes_and_a_new_change_drops_redo,
 #   keep_marks_what_differs_and_revert_goes_back_undoably,
@@ -12,10 +13,11 @@
 #   light_and_dark_styles_keep_hover_distinct_from_wells_and_cards,
 #   choice_index_and_value_respect_nonzero_min_and_edge_inputs,
 #   clamp_and_random_stay_finite_for_infinite_and_full_f32_bounds,
-#   group_step_keybinds_use_ctrl_alt_on_mac_and_ctrl_alt_shift_elsewhere (match checks only).
-# 3 marked, not ported (keybind needs the panel key handler and Knobs; menu and shifted choice
-# need the menu and tree keys, step 150.2 and the rune facade, step 129.68):
-#   keybind_uses_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhere (Knobs key handler)
+#   group_step_keybinds_use_ctrl_alt_on_mac_and_ctrl_alt_shift_elsewhere (match checks only),
+#   keybind_uses_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhere (match checks only).
+# 2 marked, not ported (the key toggle and Esc steps need Knobs menu state, step 150.2; the
+# menu and shifted choice tests need the menu and tree keys, step 150.2, and the rune facade,
+# step 129.68):
 #   menu_key_guards_ime_composition_and_prunes_unmounted_menus (rune::Ime, rune::KeyEvent)
 #   shifted_choice_presets_keys_menu_and_tree_use_min_offset (menu and tree keys)
 # Upstream icons.rs, lib.rs and drag.rs have no tests of their own; the checks below for them
@@ -44,7 +46,7 @@ from rune_knobs.presets import apply, reset, active, drifted, save, code
 from rune_knobs.state import random, change, undo, redo, keep, keep_some, revert, step
 from rune_knobs.style import Style
 from rune_core.keys import Key, KeyEvent, KeyPlatform, Mods
-from rune_knobs.keys import prev_group_keybind, next_group_keybind
+from rune_knobs.keys import keybind, prev_group_keybind, next_group_keybind
 
 
 def _no_bounds() -> Bounds:
@@ -507,6 +509,24 @@ def test_group_step_keybinds_match_ctrl_alt_on_mac_and_ctrl_alt_shift_elsewhere(
     assert_true(not prev.matches_on(win_prev, KeyPlatform.Mac))
     _non_mac_group_step(KeyPlatform.Windows)
     _non_mac_group_step(KeyPlatform.Linux)
+
+
+def test_keybind_chords_match_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhere() raises:
+    # Ported from tests.rs keybind_uses_ctrl_alt_cmd_k_on_mac_and_ctrl_alt_shift_k_elsewhere
+    # (the label assertions need Keybind::label_on, and the toggle and Esc steps need the
+    # Knobs menu state, step 150.2; those are left out).
+    var kb = keybind()
+    var mac_chord = KeyEvent(Key.Text("k"), _mods(False, True, True, True))
+    var old_cmd_shift_k = KeyEvent(Key.Text("k"), _mods(True, True, False, False))
+    var win_chord = KeyEvent(Key.Text("k"), _mods(True, False, True, True))
+    var altgr_k = KeyEvent(Key.Text("k"), _mods(False, False, True, True))
+    assert_true(kb.matches_on(mac_chord, KeyPlatform.Mac))
+    assert_true(not kb.matches_on(old_cmd_shift_k, KeyPlatform.Mac))
+    assert_true(not kb.matches_on(altgr_k, KeyPlatform.Mac))
+    assert_true(kb.matches_on(win_chord, KeyPlatform.Windows))
+    assert_true(kb.matches_on(win_chord, KeyPlatform.Linux))
+    assert_true(not kb.matches_on(altgr_k, KeyPlatform.Windows))
+    assert_true(not kb.matches_on(altgr_k, KeyPlatform.Linux))
 
 
 def main() raises:
