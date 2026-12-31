@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Fast col/row parity: auto-height definite-width `fast_col`, definite-main `.grow` in `fast_col`/`fast_row`.
 
-Step 60.3 (upstream fast_col_parity.rs, 13 tests). Ported here: 11 of 13.
+Step 60.3 (upstream fast_col_parity.rs, 13 tests). Ported here: 13 of 13.
 Width-dependent measures are `LeafMeasure` closures (top-level functions keyed by the leaf's measure
 value, which is the upstream `ctx` node index); the upstream `wrap_text_measure` counter is a
 `LeafObserver` that counts leaf closure calls per node index; `ComputeSize` probes are counted the same way.
@@ -10,9 +10,8 @@ The upstream `maybe_fallback` (order(1) forces the generic path) becomes a `fall
 Deviations: upstream `wrap_text_measure` also returns a first baseline per leaf (wrapped and nested
 tests); `LeafMeasure` returns only a size, so those two tests run without baselines and still check
 parity of boxes, content size and call counts.
-Not ported: grow_contextless_leaf_with_nonzero_measure_parity and
-grow_auto_cross_contextless_sibling_and_fractional_rounding_parity. They need non-zero measures on
-leaves without a measure context, and `LeafMeasure` only applies to leaves that have one.
+Contextless leaves (no measure context) are measured by the installed `LeafMeasure` with
+`ctx == NO_CTX_MEASURE`, which stands for upstream's `ctx == None`.
 """
 from std.memory import ArcPointer, bitcast
 from std.math import ceil, floor
@@ -21,7 +20,7 @@ from rune_layout.geom import asz_max_content, ASz, AvailableSpace, Sz, Opt
 from rune_layout.length import Len
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, MeasureArgs, LeafMeasure, LeafCall, LeafObserver
-from rune_layout.solver import compute_layout
+from rune_layout.solver import compute_layout, NO_CTX_MEASURE
 from rune_layout.testkit import px, pct, add_leaf, add_node, kids
 from rune_layout.types import (
     FlexDirection,
@@ -1008,6 +1007,155 @@ def test_auto_height_row_height_sensitive_leaf_parity() raises:
     compute_layout(slow, ss[0], asz_max_content())
     assert_equal(fast.box_layout(fs[3]).h, 80.0, msg="row_height_sens_leaf height")
     _assert_tree_parity(fast, slow, fs, ss, "row_height_sens_leaf")
+
+
+# ---------------------------------------------------------------- contextless leaves (grow / cross)
+
+
+def _m_contextless_60(a: MeasureArgs) -> Sz:
+    """Non-zero measure for leaves without a measure context (upstream `Size::new(60, 60)` closure)."""
+    if a.ctx == NO_CTX_MEASURE:
+        return Sz(60.0, 60.0)
+    return Sz(0.0, 0.0)
+
+
+def _ctxless_grow_build(
+    mut st: LayoutStore, is_row: Bool, dir: FlexDirection, kind: Int, fb: Bool
+) -> List[SlotId]:
+    st.begin_commit()
+    var rs: LayoutStyle
+    var kidlist = List[SlotId]()
+    if kind == 0:
+        # auto_basis: flex_grow(1) with auto basis next to grow(1) with min_main(0).
+        var a = LayoutStyle.rune_base(FlexDirection.Row)
+        a.set_flex_grow(1.0)
+        var b = LayoutStyle.rune_base(FlexDirection.Row)
+        b.set_grow(1.0)
+        _set_min_main(b, is_row, px(0.0))
+        rs = _fixed(dir, 300.0, 120.0) if is_row else _fixed(dir, 120.0, 300.0)
+        kidlist.append(_n(st, 2, 1, _maybe_fallback(a^, fb), False, List[SlotId]()))
+        kidlist.append(_n(st, 3, 2, _maybe_fallback(b^, fb), False, List[SlotId]()))
+    elif kind == 1:
+        # auto_min_overflow: fixed main 260 overflowing next to grow(1).
+        var a = LayoutStyle.rune_base(FlexDirection.Row)
+        _set_main(a, is_row, px(260.0))
+        var b = LayoutStyle.rune_base(FlexDirection.Row)
+        b.set_grow(1.0)
+        rs = _fixed(dir, 300.0, 120.0) if is_row else _fixed(dir, 120.0, 300.0)
+        kidlist.append(_n(st, 2, 1, _maybe_fallback(a^, fb), False, List[SlotId]()))
+        kidlist.append(_n(st, 3, 2, _maybe_fallback(b^, fb), False, List[SlotId]()))
+    else:
+        # auto_cross: single grow(1) child with min_main(0) in a 100px definite-main container.
+        var a = LayoutStyle.rune_base(FlexDirection.Row)
+        a.set_grow(1.0)
+        _set_min_main(a, is_row, px(0.0))
+        rs = LayoutStyle.rune_base(dir)
+        _set_main(rs, is_row, px(100.0))
+        kidlist.append(_n(st, 2, 1, _maybe_fallback(a^, fb), False, List[SlotId]()))
+    var root = _n(st, 1, 0, rs^, False, kidlist.copy())
+    st.finish_flatten()
+    var all = List[SlotId]()
+    all.append(root)
+    for k in kidlist:
+        all.append(k)
+    return all^
+
+
+def test_grow_contextless_leaf_with_nonzero_measure_parity() raises:
+    for dir in [FlexDirection.Row, FlexDirection.Column]:
+        var is_row = dir == FlexDirection.Row
+        for kind in range(3):
+            var fast = LayoutStore()
+            var fs = _ctxless_grow_build(fast, is_row, dir, kind, False)
+            fast.set_leaf_measure(LeafMeasure(_m_contextless_60))
+            var slow = LayoutStore()
+            var ss = _ctxless_grow_build(slow, is_row, dir, kind, True)
+            slow.set_leaf_measure(LeafMeasure(_m_contextless_60))
+            compute_layout(fast, fs[0], asz_max_content())
+            compute_layout(slow, ss[0], asz_max_content())
+            _assert_tree_parity(fast, slow, fs, ss, String("ctxless dir_row=", is_row, " kind#", kind))
+
+
+def test_grow_auto_cross_contextless_sibling_and_fractional_rounding_parity() raises:
+    for dir in [FlexDirection.Row, FlexDirection.Column]:
+        var is_row = dir == FlexDirection.Row
+        # 100px auto-cross container with a 10px-cross grow child and a fixed-main contextless sibling (60px).
+        var fast = LayoutStore()
+        fast.begin_commit()
+        var g = LayoutStyle.rune_base(FlexDirection.Row)
+        g.set_grow(1.0)
+        _set_min_main(g, is_row, px(0.0))
+        if is_row:
+            g.set_height(px(10.0))
+        else:
+            g.set_width(px(10.0))
+        var sib = LayoutStyle.rune_base(FlexDirection.Row)
+        _set_main(sib, is_row, px(20.0))
+        var cg = _n(fast, 2, 1, _maybe_fallback(g^, False), False, List[SlotId]())
+        var cs = _n(fast, 3, 2, _maybe_fallback(sib^, False), False, List[SlotId]())
+        var rs = LayoutStyle.rune_base(dir)
+        _set_main(rs, is_row, px(100.0))
+        var fr = _n(fast, 1, 0, rs^, False, kids(cg, cs))
+        fast.finish_flatten()
+        fast.set_leaf_measure(LeafMeasure(_m_contextless_60))
+        var slow = LayoutStore()
+        slow.begin_commit()
+        var g2 = LayoutStyle.rune_base(FlexDirection.Row)
+        g2.set_grow(1.0)
+        _set_min_main(g2, is_row, px(0.0))
+        if is_row:
+            g2.set_height(px(10.0))
+        else:
+            g2.set_width(px(10.0))
+        var sib2 = LayoutStyle.rune_base(FlexDirection.Row)
+        _set_main(sib2, is_row, px(20.0))
+        var cg2 = _n(slow, 2, 1, _maybe_fallback(g2^, True), False, List[SlotId]())
+        var cs2 = _n(slow, 3, 2, _maybe_fallback(sib2^, True), False, List[SlotId]())
+        var rs2 = LayoutStyle.rune_base(dir)
+        _set_main(rs2, is_row, px(100.0))
+        var sr = _n(slow, 1, 0, rs2^, False, kids(cg2, cs2))
+        slow.finish_flatten()
+        slow.set_leaf_measure(LeafMeasure(_m_contextless_60))
+        var fs: List[SlotId] = [fr, cg, cs]
+        var ss: List[SlotId] = [sr, cg2, cs2]
+        compute_layout(fast, fr, asz_max_content())
+        compute_layout(slow, sr, asz_max_content())
+        var rc = fast.box_layout(fr).h if is_row else fast.box_layout(fr).w
+        assert_equal(rc, Float32(60.0), msg=String("contextless sibling cross size dir_row=", is_row))
+        _assert_tree_parity(fast, slow, fs, ss, String("ctxless_sib dir_row=", is_row))
+
+        # Fractional main size (100.1) + start padding (30.2) matches `(w - inset) + inset` bit-for-bit.
+        var ff = LayoutStore()
+        ff.begin_commit()
+        var fg = LayoutStyle.rune_base(FlexDirection.Row)
+        fg.set_grow(1.0)
+        _set_min_main(fg, is_row, px(0.0))
+        var fcg = _n(ff, 2, 1, _maybe_fallback(fg^, False), False, List[SlotId]())
+        var frs = _fixed(dir, 100.1, 40.0) if is_row else _fixed(dir, 40.0, 100.1)
+        if is_row:
+            frs.set_pad_left(30.2)
+        else:
+            frs.set_pad_top(30.2)
+        var ffr = _n(ff, 1, 0, frs^, False, kids(fcg))
+        ff.finish_flatten()
+        var fl = LayoutStore()
+        fl.begin_commit()
+        var lg = LayoutStyle.rune_base(FlexDirection.Row)
+        lg.set_grow(1.0)
+        _set_min_main(lg, is_row, px(0.0))
+        var lcg = _n(fl, 2, 1, _maybe_fallback(lg^, True), False, List[SlotId]())
+        var lrs = _fixed(dir, 100.1, 40.0) if is_row else _fixed(dir, 40.0, 100.1)
+        if is_row:
+            lrs.set_pad_left(30.2)
+        else:
+            lrs.set_pad_top(30.2)
+        var lfr = _n(fl, 1, 0, lrs^, False, kids(lcg))
+        fl.finish_flatten()
+        compute_layout(ff, ffr, asz_max_content())
+        compute_layout(fl, lfr, asz_max_content())
+        var rm = ff.box_layout(ffr).w if is_row else ff.box_layout(ffr).h
+        assert_equal(rm, bitcast[DType.float32](UInt32(0x42C8_3332)), msg=String("fractional main dir_row=", is_row))
+        _assert_tree_parity(ff, fl, [ffr, fcg], [lfr, lcg], String("frac_main dir_row=", is_row))
 
 
 def main() raises:

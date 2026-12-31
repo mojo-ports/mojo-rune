@@ -265,11 +265,19 @@ def _inset_side(padding: Float32, border: Float32) -> Float32:
 
 
 # ---------------------------------------------------------------- entry points
+comptime NO_CTX_MEASURE: UInt64 = UInt64.max
+"""`MeasureArgs.ctx` passed to the installed leaf measure for a leaf without a measure context (upstream
+`ctx == None`). Node indices are `UInt32`, so no real context can equal it."""
+
+
 def measure_leaf_size(store: LayoutStore, slot: SlotId, known: OSz, avail: ASz) -> Sz:
-    """Default leaf measure: a fixed content size registered with `set_measure_size` (zero otherwise)."""
+    """Leaf measure. With an installed `leaf_measure`, every leaf is measured by it: leaves with a context
+    get that context, contextless leaves get `NO_CTX_MEASURE` (upstream's `compute_leaf_layout` closure runs
+    for both). Otherwise a context leaf uses its fixed size from `set_measure_size` (zero for contextless)."""
     var i = slot.idx()
-    if store.has_ctx[i] and store.leaf_measure:
-        return store.leaf_measure.value()(MeasureArgs(store.ctx[i], known, avail))
+    if store.leaf_measure:
+        var c = store.ctx[i] if store.has_ctx[i] else NO_CTX_MEASURE
+        return store.leaf_measure.value()(MeasureArgs(c, known, avail))
     if store.has_ctx[i]:
         var c = Int(store.ctx[i])
         if c < len(store.measure_tab):
