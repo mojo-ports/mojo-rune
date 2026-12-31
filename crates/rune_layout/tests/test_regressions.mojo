@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Regression tests for the P1 and P2 fixes (upstream regressions.rs, 16 tests; step 60.6).
 
-Ported: 14 of 16: p2_04 (detailed grid info item lines are one-based), p1_01 (hide and unhide clears descendant caches and restores grandchildren), p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
+Ported: 15 of 16: p2_01 (fast row and col SelfEnd and baseline participant, per-context baseline leaf), p2_04 (detailed grid info item lines are one-based), p1_01 (hide and unhide clears descendant caches and restores grandchildren), p2_03 (uniform-grid shrink recomputes overflow bounds, two builds on one store), p1_02 (flex OOF collection, order and 2000 children), p1_03 (minmax(0, 1fr) grid under max-content,
 fixed leaf size), p1_04 (uniform grid bails out on non-uniform explicit tracks), p1_05 (uniform grid propagates
 nested OOF candidates), p1_06 (fixed inside absolute reaches the root containing block), p1_07 (OOF grid-area span),
 p1_08 (scroll cull bails out on conflicting flex-basis and relative inset; nested list_top), p1_09 (block content-box
@@ -12,16 +12,15 @@ with empty implicit tracks), p2_06 (empty flow-root leaf does not collapse throu
 Deviation: p1_08 leaves use the testkit `add_node` convention (sync index = key).
 
 Not ported (reason):
-  - p2_01_fast_row_col_self_end_and_baseline_participant: per-context baseline measure (closure), not expressible.
   - p2_07_caught_measure_panic_recovers_cleanly: uses catch_unwind and a panicking measure closure; Mojo 1.3 has
     no unwinding.
 """
 from std.testing import assert_equal, assert_false, assert_true, TestSuite
-from rune_layout.geom import Line, asz_max_content
+from rune_layout.geom import Line, Opt, Rc, Sz, asz_max_content
 from rune_layout.length import GridTrack, GridPlacement
-from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow, AlignItems, AlignItemsKeyword
+from rune_layout.types import FlexDirection, Display, BoxSizing, Position, Overflow, AlignItems, AlignItemsKeyword, LayoutOutput
 from rune_layout.style import LayoutStyle
-from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget
+from rune_layout.store import LayoutStore, SlotId, ScrollCullTarget, LeafCall, LeafLayout
 from rune_layout.solver import compute_layout
 from rune_layout.testkit import approx, px, auto_, inset_rect, fixed_style, add_node, add_leaf, kids, layout_max
 
@@ -433,6 +432,57 @@ def test_p2_04_detailed_grid_info_item_lines_are_one_based() raises:
     assert_equal(Int(item.row_end), 3)
     assert_equal(Int(item.column_start), 1)
     assert_equal(Int(item.column_end), 2)
+
+
+def p2_01_leaf(c: LeafCall) -> Optional[LayoutOutput]:
+    """Upstream outer closure: ctx 1 is 30x20 with first baseline 18, ctx 2 is 30x20 with baseline 11."""
+    if c.has_ctx and c.ctx == 1:
+        return LayoutOutput.from_sizes_and_baselines(Sz(30.0, 20.0), Rc(0.0, 0.0, 0.0, 0.0), Opt.of(18.0))
+    if c.has_ctx and c.ctx == 2:
+        return LayoutOutput.from_sizes_and_baselines(Sz(30.0, 20.0), Rc(0.0, 0.0, 0.0, 0.0), Opt.of(11.0))
+    return None
+
+
+def test_p2_01_fast_row_col_self_end_and_baseline_participant() raises:
+    var st = LayoutStore()
+    st.begin_commit()
+    var m = st.begin_children()
+    var s0 = fixed_style(30, 20)
+    s0.set_align_self(AlignItems.new(AlignItemsKeyword.SelfEnd))
+    var r0 = st.sync_node(2, 1, s0^, True, 1, False, m, False)
+    var m2 = st.begin_children()
+    var s1 = fixed_style(30, 20)
+    s1.set_align_self(AlignItems.new(AlignItemsKeyword.Baseline))
+    var r1 = st.sync_node(3, 2, s1^, True, 2, False, m2, False)
+    var rm = st.begin_children()
+    st.push_child(r0.slot)
+    st.push_child(r1.slot)
+    var root = st.sync_node(1, 0, fixed_style(100, 60), False, 0, False, rm, False).slot
+    st.finish_flatten()
+    st.set_leaf_layout(LeafLayout(p2_01_leaf))
+    compute_layout(st, root, asz_max_content())
+    approx(st.box_layout(r0.slot).y, 40)  # SelfEnd in 60px -> 40
+    approx(st.box_layout(r1.slot).y, 0)
+    # Single baseline participant r1 (baseline 11) must be exported instead of r0 (40 + 18 = 58).
+    assert_true(st.first_baseline(root).s)
+    approx(st.first_baseline(root).v, 11)
+    st.clear_leaf_layout()
+
+    # fast_col with SelfEnd aligns the child to the right edge.
+    var st2 = LayoutStore()
+    st2.begin_commit()
+    var m3 = st2.begin_children()
+    var sc = fixed_style(25, 15)
+    sc.set_align_self(AlignItems.new(AlignItemsKeyword.SelfEnd))
+    var rc = st2.sync_node(2, 1, sc^, False, 0, False, m3, False).slot
+    var rm2 = st2.begin_children()
+    st2.push_child(rc)
+    var cs = fixed_style(100, 50)
+    cs.set_flex_direction(FlexDirection.Column)
+    var col = st2.sync_node(1, 0, cs^, False, 0, False, rm2, False).slot
+    st2.finish_flatten()
+    compute_layout(st2, col, asz_max_content())
+    approx(st2.box_layout(rc).x, 75)
 
 
 def main() raises:
