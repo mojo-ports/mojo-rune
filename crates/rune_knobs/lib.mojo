@@ -8,9 +8,9 @@ Ported here: the default group label, the side panel's width range, the note rec
 `state.mojo` and the preset functions in `presets.mojo`: both are free functions over `Knobs`,
 because Mojo has no split `impl` blocks.
 
-Deferred: the knob statics (`SLIDE_TIME`, `FOLD_TIME`, `LAYOUT`, `SLIDE_BOUNCE`), `Action`,
-`Note` lookup (`describe`, `title`), the `rune::Spring` and `rune::TextEdit` fields and
-`layer`, `inline`, `side`, `actions` (need rune::El, step 129.68). The drag header state waits
+Deferred: the knob statics (`SLIDE_TIME`, `FOLD_TIME`, `LAYOUT`, `SLIDE_BOUNCE`), the
+`Note` lookup (`describe`, `title`), the `rune::Spring` field, and the panel-on bodies of
+`layer`, `inline`, `side`, `actions` (the panel-off bodies are at the end of this file). The drag header state waits
 for `PanelDrag`. `edit` is the filter field, a `rune_edit` `TextEdit` mirrored into `query`
 (`sync_edit` and `edited` in `state.mojo`). `group_edit` is the groups picker's text field,
 also a `TextEdit`, so IME composition can own the keys (menu_key_guards test)."""
@@ -20,6 +20,8 @@ from rune_knobs.knob import Knob
 from rune_knobs.tree import Node
 from rune_knobs.menu.mod import Menu, MENU_CLOSED
 from rune_knobs.drag import Vec2
+from rune_knobs.style import Style
+from rune_el.el_el import El, el
 
 comptime DEFAULT_LABEL: StaticString = "Default"
 comptime DEFAULT: StaticString = "Default"
@@ -203,6 +205,39 @@ def _remove(mut xs: List[String], s: String):
     xs = kept^
 
 
-# Deferred (step 129.68 and the knob statics): `Action`, the knob statics `SLIDE_TIME`,
-# `SLIDE_BOUNCE`, `LAYOUT`, `FOLD_TIME`, `SLIDE` (rune::Spring), `layer`, `inline`, `side`,
-# `actions`, and the `Note` table (`describe`, `title`, `hint` lookups).
+@fieldwise_init
+struct Action[S: AnyType](Copyable):
+    """A button that does one thing (lib.rs `Action<S>`). The `run` field waits for `Tx` (rune_el el/tx.mojo, not on main)."""
+    var cap: StaticString
+    var label: StaticString
+
+
+# Panel-off builders (lib.rs l.405-425, `cfg(not(feature = "panel"))`): the shipped build shows the page alone and
+# these empty elements. The panel-on bodies (view.rs, side.rs) wait for step 150.3 and 150.6. The Rust accessor
+# argument `fn(&mut S) -> &mut Knobs` is left out: Mojo 1.3 has no function type that returns a mutable reference,
+# and the panel-off bodies never call it.
+
+
+def layer[S: AnyType](knobs: Knobs, groups: List[Group], style: Style) -> El[S]:
+    """`layer` without the panel: an element with the key `knobs-layer`. The left-to-right direction wrapper waits for rune_el `dir` and `unmirrored` (not on main)."""
+    return el[S]().key("knobs-layer")
+
+
+def inline[S: AnyType](knobs: Knobs, groups: List[Group], style: Style, active: Bool) -> El[S]:
+    """`inline` without the panel: an element with the key `knobs-panel`."""
+    return el[S]().key("knobs-panel")
+
+
+def side[S: AnyType](var page: El[S], knobs: Knobs, groups: List[Group], style: Style) -> El[S]:
+    """`side` without the panel: the page, unchanged."""
+    return page^
+
+
+def actions[S: AnyType](style: Style, acts: List[Action[S]]) -> El[S]:
+    """`actions` without the panel: an element with the key `knobs-actions`."""
+    return el[S]().key("knobs-actions")
+
+
+# Deferred (step 150.3 and 150.6, the knob statics): the knob statics `SLIDE_TIME`, `SLIDE_BOUNCE`, `LAYOUT`,
+# `FOLD_TIME`, `SLIDE` (rune::Spring), the panel-on `layer`, `inline`, `side`, `actions` bodies, and the `Note`
+# table (`describe`, `title`, `hint` lookups).
