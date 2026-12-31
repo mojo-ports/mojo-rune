@@ -1,29 +1,309 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-layout/tests/cache_invalidation.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Cache invalidation tests (upstream cache_invalidation.rs, 5 tests; step 60.2). Ported: 1 of 5.
+"""Cache invalidation tests (upstream cache_invalidation.rs, 5 tests; step 60.2). Ported: 2 of 5.
 
-Ported: `negative_parent_size_recomputes_child_boxes_and_nan_baseline_keeps_content_size`. The
+Ported: `compact_cache_disambiguates_known_vs_negative_avail_non_finite_and_signed_parent_sizes`
+(on the standalone `rune_layout.compact_cache` port; its last-baseline output does not exist in
+the port, so the `Baselines::from_first` inputs carry only the first baseline) and
+`negative_parent_size_recomputes_child_boxes_and_nan_baseline_keeps_content_size`. The
 upstream leaf closure that returns its own `LayoutOutput` (overflow rect and a NaN first baseline)
 is an erased `LeafLayout` passed down to the store; it counts its calls through an `ArcPointer`
 cell. `def_leaf`'s 10x10 measure is not needed: every leaf it would size has a definite size.
 Not ported, with reasons:
-- `compact_cache_disambiguates_known_vs_negative_avail_non_finite_and_signed_parent_sizes`: needs the
-  standalone `CompactCache` / `CacheOverflowPool` / `NO_OVERFLOW` API with `pool.live_count()`
-  (upstream cache/pool.rs); the port's `LayoutCache` keeps finals per slot and has no cold-final pool.
 - `pre_mutated_slot_without_ancestors_propagates_dirty_on_next_commit_in_flex_and_uniform_grid`,
   `unrelated_hidden_subtree_and_subtree_layout_preserve_sibling_uniform_grid_incremental_fast_path`,
   `subtree_layout_partial_flatten_avoids_sibling_grid_and_invalidates_ancestor_and_nested`: need
-  `last_computed_nodes`, `compute_subtree_layout`, partial commits and the uniform-grid incremental
-  fast path driven by the store (steps 60.11, 60.12, 60.16).
+  the store-cached uniform-grid incremental fast path in the solver (upstream grid/uniform.rs,
+  step 60.11 S8c), the `ANCESTORS_STALE_BIT` dirty propagation of `set_style_and_mark_ancestors`
+  with no ancestors, partial flattening and slot compaction with remap (60.12 to 60.16).
+  `last_computed_nodes` and `compute_subtree_layout` are ported (store/mod.mojo, subtree.mojo).
 """
 from std.memory import ArcPointer, bitcast
+from std.sys import size_of
 from std.testing import assert_equal, assert_true, assert_false, TestSuite
-from rune_layout.geom import Opt, Sz, Rc, ASz, AvailableSpace, asz_max_content
+from rune_layout.geom import Opt, Sz, Rc, OSz, BSz, Line, ASz, AvailableSpace, asz_max_content
 from rune_layout.length import Len
-from rune_layout.types import FlexDirection, LayoutOutput
+from rune_layout.types import FlexDirection, LayoutOutput, LayoutInput, RunMode, SizingMode, RequestedAxis
+from rune_layout.compact_cache import CompactCache, CacheOverflowPool, NO_OVERFLOW
 from rune_layout.style import LayoutStyle
 from rune_layout.store import LayoutStore, SlotId, LeafCall, LeafLayout
 from rune_layout.solver import compute_layout
+
+
+def _nan_bits(bits: UInt32) -> Float32:
+    return bitcast[DType.float32](bits)
+
+
+def base_input(run_mode: RunMode) -> LayoutInput:
+    return LayoutInput(
+        OSz(Opt.none(), Opt.none()),
+        BSz(True, True),
+        OSz(Opt.none(), Opt.none()),
+        asz_max_content(),
+        SizingMode.ContentSize,
+        RequestedAxis.Both,
+        run_mode,
+        Line[Bool](False, False),
+    )
+
+
+def _kd(w: Opt, h: Opt) -> OSz:
+    return OSz(w, h)
+
+
+def _hit_size(mut cache: CompactCache, ov: UInt32, pool: CacheOverflowPool, inp: LayoutInput, msg: String) raises -> Sz:
+    var r = cache.get(ov, pool, inp)
+    assert_true(Bool(r), msg)
+    return r.value().size
+
+
+def _assert_sz(a: Sz, w: Float32, h: Float32, msg: String = "") raises:
+    assert_equal(a.width, w, msg)
+    assert_equal(a.height, h, msg)
+
+
+def _miss(mut cache: CompactCache, ov: UInt32, pool: CacheOverflowPool, inp: LayoutInput, msg: String = "") raises:
+    assert_false(Bool(cache.get(ov, pool, inp)), msg)
+
+
+def _out(w: Float32, h: Float32) -> LayoutOutput:
+    return LayoutOutput.from_outer_size(Sz(w, h))
+
+
+def test_compact_cache_disambiguates_known_vs_negative_avail_non_finite_and_signed_parent_sizes() raises:
+    var D = AvailableSpace.definite
+    var MAX = AvailableSpace.max_content()
+    var MIN = AvailableSpace.min_content()
+    assert_true(size_of[CompactCache]() <= 56)
+    assert_equal(size_of[CompactCache](), 56)
+
+    var pool = CacheOverflowPool()
+    var cache = CompactCache()
+    var ov = NO_OVERFLOW
+
+    # 1. PerformLayout keeps `Some(v)` distinct from `None + Definite(+-v)` and `Some(-v)`.
+    var kd_pos = base_input(RunMode.PerformLayout)
+    kd_pos.known_dimensions = _kd(Opt.of(40.0), Opt.of(20.0))
+    cache.store(ov, pool, kd_pos, _out(1.0, 1.0))
+    _assert_sz(_hit_size(cache, ov, pool, kd_pos, "exact known hit"), 1.0, 1.0)
+
+    var kds = List[OSz]()
+    var avss = List[ASz]()
+    kds.append(_kd(Opt.none(), Opt.of(20.0)))
+    avss.append(ASz(D(-40.0), MAX))
+    kds.append(_kd(Opt.none(), Opt.of(20.0)))
+    avss.append(ASz(D(40.0), MAX))
+    kds.append(_kd(Opt.of(-40.0), Opt.of(20.0)))
+    avss.append(ASz(MAX, MAX))
+    kds.append(_kd(Opt.of(40.0), Opt.none()))
+    avss.append(ASz(MAX, D(-20.0)))
+    kds.append(_kd(Opt.of(40.0), Opt.none()))
+    avss.append(ASz(MAX, D(20.0)))
+    kds.append(_kd(Opt.of(40.0), Opt.of(-20.0)))
+    avss.append(ASz(MAX, MAX))
+    kds.append(_kd(Opt.none(), Opt.none()))
+    avss.append(ASz(D(-40.0), D(-20.0)))
+    for i in range(len(kds)):
+        var probe = kd_pos
+        probe.known_dimensions = kds[i]
+        probe.available_space = avss[i]
+        _miss(cache, ov, pool, probe, String("unexpected collision #", i))
+
+    var neg_avail = kd_pos
+    neg_avail.known_dimensions = _kd(Opt.none(), Opt.of(20.0))
+    neg_avail.available_space = ASz(D(-40.0), MAX)
+    cache.store(ov, pool, neg_avail, _out(2.0, 2.0))
+    _assert_sz(_hit_size(cache, ov, pool, neg_avail, "neg avail hit"), 2.0, 2.0)
+    _miss(cache, ov, pool, kd_pos)
+    var pos_avail = neg_avail
+    pos_avail.available_space = ASz(D(40.0), MAX)
+    _miss(cache, ov, pool, pos_avail)
+
+    # 2. Non-finite `known_dimensions` / `available_space` states never alias canonical tags.
+    var inf = _nan_bits(0x7F800000)
+    var nan = _nan_bits(0x7FC00000)
+    var ax_kw = List[Opt]()
+    var ax_aw = List[AvailableSpace]()
+    ax_kw.append(Opt.none())
+    ax_aw.append(MAX)
+    ax_kw.append(Opt.none())
+    ax_aw.append(MIN)
+    ax_kw.append(Opt.none())
+    ax_aw.append(D(inf))
+    ax_kw.append(Opt.none())
+    ax_aw.append(D(-inf))
+    ax_kw.append(Opt.none())
+    ax_aw.append(D(nan))
+    ax_kw.append(Opt.of(inf))
+    ax_aw.append(MAX)
+    ax_kw.append(Opt.of(-inf))
+    ax_aw.append(MAX)
+    ax_kw.append(Opt.of(nan))
+    ax_aw.append(MAX)
+    var modes = List[RunMode]()
+    modes.append(RunMode.PerformLayout)
+    modes.append(RunMode.ComputeSize)
+    for run_mode in modes:
+        for i in range(len(ax_kw)):
+            _ = cache.clear(ov, pool)
+            var stored = base_input(run_mode)
+            stored.known_dimensions = _kd(ax_kw[i], Opt.none())
+            stored.available_space = ASz(ax_aw[i], MAX)
+            var w = Float32(i + 10)
+            cache.store(ov, pool, stored, _out(w, 3.0))
+            _assert_sz(_hit_size(cache, ov, pool, stored, "self hit"), w, 3.0)
+            for j in range(len(ax_kw)):
+                if i == j:
+                    continue
+                var other = stored
+                other.known_dimensions = _kd(ax_kw[j], Opt.none())
+                other.available_space = ASz(ax_aw[j], MAX)
+                _miss(cache, ov, pool, other, String("axis state ", i, " collided with ", j))
+
+    # Distinct NaN payloads (including payloads matching internal sentinel bits) stay canonical.
+    var nan_payloads = List[Float32]()
+    nan_payloads.append(_nan_bits(0x7FC00001))
+    nan_payloads.append(_nan_bits(0x7FC00002))
+    nan_payloads.append(_nan_bits(0x7FC00003))
+    nan_payloads.append(_nan_bits(0x7FC00004))
+    nan_payloads.append(_nan_bits(0xFFC01234))
+    _ = cache.clear(ov, pool)
+    var av_nan = base_input(RunMode.PerformLayout)
+    av_nan.available_space = ASz(D(nan), MAX)
+    cache.store(ov, pool, av_nan, _out(7.0, 7.0))
+    for payload in nan_payloads:
+        var same_nan = av_nan
+        same_nan.available_space = ASz(D(payload), MAX)
+        _assert_sz(_hit_size(cache, ov, pool, same_nan, "canonical NaN hit"), 7.0, 7.0)
+        var kd_nan = av_nan
+        kd_nan.known_dimensions = _kd(Opt.of(payload), Opt.none())
+        _miss(cache, ov, pool, kd_nan)
+    _miss(cache, ov, pool, base_input(RunMode.PerformLayout))
+    var av_min = av_nan
+    av_min.available_space = ASz(MIN, MAX)
+    _miss(cache, ov, pool, av_min)
+
+    # 3. `parent_size` disambiguates `None`, `+-Inf`, `NaN`, `+-0.0`, positive finite, and bypasses
+    #    negative finite values without colliding; `PerformLayout` bypass drops stale final
+    #    entries (including across modes) while preserving `ComputeSize` entries.
+    var parent_states = List[Opt]()
+    parent_states.append(Opt.none())
+    parent_states.append(Opt.of(inf))
+    parent_states.append(Opt.of(-inf))
+    parent_states.append(Opt.of(nan))
+    parent_states.append(Opt.of(0.0))
+    parent_states.append(Opt.of(10.0))
+    for run_mode in modes:
+        for i in range(len(parent_states)):
+            _ = cache.clear(ov, pool)
+            var stored = base_input(run_mode)
+            stored.parent_size = _kd(parent_states[i], Opt.of(10.0))
+            var w = Float32(i + 20)
+            cache.store(ov, pool, stored, _out(w, 4.0))
+            _assert_sz(_hit_size(cache, ov, pool, stored, "parent self hit"), w, 4.0)
+            for j in range(len(parent_states)):
+                if i == j:
+                    continue
+                var other = stored
+                other.parent_size = _kd(parent_states[j], Opt.of(10.0))
+                _miss(cache, ov, pool, other, String("parent ", i, " collided with ", j))
+
+        _ = cache.clear(ov, pool)
+        var p_zero_pos = base_input(run_mode)
+        p_zero_pos.parent_size = _kd(Opt.of(0.0), Opt.of(0.0))
+        var p_zero_neg = p_zero_pos
+        p_zero_neg.parent_size = _kd(Opt.of(-0.0), Opt.of(-0.0))
+        cache.store(ov, pool, p_zero_pos, _out(9.0, 9.0))
+        _assert_sz(_hit_size(cache, ov, pool, p_zero_neg, "+-0.0 parent hit"), 9.0, 9.0)
+
+        _ = cache.clear(ov, pool)
+        var p_nan = base_input(run_mode)
+        p_nan.parent_size = _kd(Opt.of(nan), Opt.none())
+        cache.store(ov, pool, p_nan, _out(11.0, 11.0))
+        for payload in nan_payloads:
+            var probe = p_nan
+            probe.parent_size = _kd(Opt.of(payload), Opt.none())
+            _assert_sz(_hit_size(cache, ov, pool, probe, "parent NaN hit"), 11.0, 11.0)
+
+        _ = cache.clear(ov, pool)
+        var p_pos = base_input(run_mode)
+        p_pos.parent_size = _kd(Opt.of(10.0), Opt.of(10.0))
+        var p_pos_out: LayoutOutput
+        if run_mode == RunMode.PerformLayout:
+            p_pos_out = LayoutOutput.from_sizes_and_baselines(Sz(10.0, 5.0), Rc(-2.0, 10.0, 0.0, 5.0), Opt.of(4.0))
+        else:
+            p_pos_out = _out(10.0, 5.0)
+        cache.store(ov, pool, p_pos, p_pos_out)
+
+        var p_neg_10 = p_pos
+        p_neg_10.parent_size = _kd(Opt.of(-10.0), Opt.of(10.0))
+        var p_neg_20 = p_pos
+        p_neg_20.parent_size = _kd(Opt.of(-20.0), Opt.of(10.0))
+        var p_neg_h = p_pos
+        p_neg_h.parent_size = _kd(Opt.of(10.0), Opt.of(-10.0))
+        _miss(cache, ov, pool, p_neg_10)
+        _miss(cache, ov, pool, p_neg_h)
+
+        cache.store(ov, pool, p_neg_10, _out(99.0, 1.0))
+        cache.store(ov, pool, p_neg_20, _out(88.0, 1.0))
+        _miss(cache, ov, pool, p_neg_10)
+        _miss(cache, ov, pool, p_neg_20)
+        if run_mode == RunMode.PerformLayout:
+            _miss(cache, ov, pool, p_pos, "negative PerformLayout must drop stale final entry")
+            assert_true(cache.is_empty())
+            assert_equal(pool.live_count(), 0)
+        else:
+            _assert_sz(_hit_size(cache, ov, pool, p_pos, "positive ComputeSize preserved"), 10.0, 5.0)
+
+    # Negative `ComputeSize` preserves a cached `PerformLayout` entry; cross-mode negative
+    # `PerformLayout` still drops it while preserving the cached `ComputeSize` entry in `m0`.
+    _ = cache.clear(ov, pool)
+    var p_pos_fin = base_input(RunMode.PerformLayout)
+    p_pos_fin.parent_size = _kd(Opt.of(10.0), Opt.of(10.0))
+    var p_pos_meas = base_input(RunMode.ComputeSize)
+    p_pos_meas.parent_size = _kd(Opt.of(10.0), Opt.of(10.0))
+    cache.store(ov, pool, p_pos_fin, _out(10.0, 5.0))
+    cache.store(ov, pool, p_pos_meas, _out(10.0, 5.0))
+    var p_neg_meas = p_pos_meas
+    p_neg_meas.parent_size = _kd(Opt.of(-10.0), Opt.of(10.0))
+    cache.store(ov, pool, p_neg_meas, _out(77.0, 1.0))
+    _assert_sz(_hit_size(cache, ov, pool, p_pos_fin, "final kept after negative measure"), 10.0, 5.0)
+    var p_neg_other_mode = p_pos_fin
+    p_neg_other_mode.sizing_mode = SizingMode.InherentSize
+    p_neg_other_mode.parent_size = _kd(Opt.of(-10.0), Opt.of(10.0))
+    cache.store(ov, pool, p_neg_other_mode, _out(66.0, 1.0))
+    _miss(cache, ov, pool, p_pos_fin, "cross-mode negative PerformLayout must drop final")
+    _assert_sz(_hit_size(cache, ov, pool, p_pos_meas, "measure kept after negative PerformLayout"), 10.0, 5.0)
+
+    # 4. `Some(NaN)` first baseline stores normally with canonical `None` sentinel so overflow
+    #    metadata is preserved while `get` / `final_first_baseline` return `None`.
+    _ = cache.clear(ov, pool)
+    var fin = base_input(RunMode.PerformLayout)
+    var nan_cold_out = LayoutOutput.from_sizes_and_baselines(
+        Sz(30.0, 15.0), Rc(-2.0, 80.0, 0.0, 40.0), Opt.of(_nan_bits(0xFFC00007))
+    )
+    cache.store(ov, pool, fin, nan_cold_out)
+    assert_false(cache.is_empty())
+    assert_equal(pool.live_count(), 1)
+    assert_false(cache.final_first_baseline().s)
+    var hit_r = cache.get(ov, pool, fin)
+    assert_true(Bool(hit_r), "Some(NaN) baseline entry must remain cached")
+    var hit = hit_r.value().copy()
+    _assert_sz(hit.size, 30.0, 15.0)
+    var hr = hit.scrollable_overflow_rect
+    assert_true(hr.left == -2.0 and hr.top == 0.0 and hr.right == 80.0 and hr.bottom == 40.0)
+    assert_false(hit.first_baseline.s)
+
+    var nan_inline_out = LayoutOutput.from_sizes_and_baselines(Sz(30.0, 15.0), Rc(0.0, 0.0, 0.0, 0.0), Opt.of(nan))
+    cache.store(ov, pool, fin, nan_inline_out)
+    assert_false(cache.is_empty())
+    assert_equal(pool.live_count(), 0)
+    var hi_r = cache.get(ov, pool, fin)
+    assert_true(Bool(hi_r), "inline Some(NaN) hit")
+    var hit_inline = hi_r.value().copy()
+    assert_false(hit_inline.first_baseline.s)
+    var hir = hit_inline.scrollable_overflow_rect
+    assert_true(hir.left == 0.0 and hir.top == 0.0 and hir.right == 0.0 and hir.bottom == 0.0)
 
 
 struct Calls(Movable):
