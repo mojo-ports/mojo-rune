@@ -10,24 +10,46 @@ action and id wire encodings (not the atomic anonymous-id allocator, which is a 
 counter), `PortalButton`, `PortalPayload` with `portal_payload`, the freedesktop icon-name
 validation and `resolve_fdo_app_icon`, and the constants these use.
 
-Not ported: `delivered_on` and `remove_group_on` (mac/delivered.rs). They take Objective-C
-objects through rune_objc (platform FFI), so they stay with the mac part. `PORTAL_ANON_SEQ` and
-`portal_alloc_wire_id` (process-wide atomic counter) are left for the thread rule.
+Also ported: `portal_alloc_wire_id` (anonymous ids from a `std.atomic` counter) and
+`delivered_on` / `remove_group_on` (mac/delivered.rs), which call Objective-C through rune_objc
+(`send`, `RcBlock` completion handlers, `responds_to_selector`).
 
 Differences from the Rust source: `Option<bool>`/`Option<T>` are `Optional[...]`; enums are `Int`
 codes (`BACKEND_*`, `DBUS_*`, `PORTAL_FALLBACK_*`); `Cow<str>` and `&str` are `String`; the
 `path_exists` callback is a non-capturing `def` argument; `Permission` values come from
-permission.mojo.
+permission.mojo. Mojo 1.3 has no mutable globals, so the process-wide anonymous-id counter is
+owned by the caller: `portal_alloc_wire_id` takes it as `mut seq: Atomic[Int]`, starting at 1.
+Completion callbacks are thin `def`s (no captures); Rust closures are replaced by a function
+pointer, and the group string is a `malloc` copy freed by the block's dispose helper.
 """
+
+from std.atomic import Atomic
 
 from rune_notify.model import (
     Action,
+    DeliveredNotification,
     Notification,
     URGENCY_LOW,
     URGENCY_TIME_SENSITIVE,
     URGENCY_CRITICAL,
 )
 from rune_notify.permission import PERMISSION_ALLOWED, PERMISSION_DENIED, PERMISSION_UNAVAILABLE
+from rune_objc.block import RcBlock, block_capture
+from rune_objc.runtime.dispatch import send, send_v
+from rune_objc.runtime.mod import (
+    NIL,
+    as_fn,
+    cstr,
+    fn_addr,
+    free,
+    malloc,
+    ns_string_value,
+    poke,
+    pool_pop,
+    pool_push,
+    read_cstr,
+    responds_to_selector,
+)
 
 
 # ---- Constants ----------------------------------------------------------------------------------
@@ -290,6 +312,14 @@ def portal_id_unwire(wire: String) -> String:
     return wire
 
 
+def portal_alloc_wire_id(id: String, mut seq: Atomic[Int]) -> String:
+    """Upstream `portal_alloc_wire_id`: an empty `id` gets the next anonymous `rune-anon:<n>`
+    (`seq` starts at 1 and `fetch_add` returns the previous value); otherwise `portal_id_wire`."""
+    if id.byte_length() == 0:
+        return PORTAL_ANON_ID_PREFIX + String(seq.fetch_add(1))
+    return portal_id_wire(id)
+
+
 # ---- linux_format.rs: AddNotification payload ---------------------------------------------------
 
 struct PortalButton(Copyable, Movable):
@@ -499,3 +529,139 @@ def resolve_fdo_app_icon(
     if _has_safe_posix_abs_path(raw) and path_exists(raw):
         return raw
     return String()
+
+
+# ---- mac/delivered.rs: UNUserNotificationCenter queries (Objective-C through rune_objc) ---------
+
+
+def _ns_text(obj: Int) -> String:
+    var v = ns_string_value(obj)
+    if v:
+        return v.value()
+    return String()
+
+
+def _extract_delivered(notifications: Int) -> List[DeliveredNotification]:
+    """`NSArray<UNNotification *>` to `DeliveredNotification`s (`[]` for nil)."""
+    var out = List[DeliveredNotification]()
+    if notifications == NIL:
+        return out^
+    var pool = pool_push()
+    var count = send[Int](notifications, "count")
+    for i in range(count):
+        var notif = send[Int, Int](notifications, "objectAtIndex:", i)
+        if notif == NIL:
+            continue
+        var request = send[Int](notif, "request")
+        if request == NIL:
+            continue
+        var id = _ns_text(send[Int](request, "identifier"))
+        var content = send[Int](request, "content")
+        if content == NIL:
+            out.append(DeliveredNotification(id^, None, String()))
+            continue
+        var title = _ns_text(send[Int](content, "title"))
+        var thread = _ns_text(send[Int](content, "threadIdentifier"))
+        var group: Optional[String] = None
+        if thread != "":
+            group = Optional[String](thread^)
+        out.append(DeliveredNotification(id^, group^, title^))
+    pool_pop(pool)
+    return out^
+
+
+def _extract_pending_group_ids(requests: Int, group: String) -> List[String]:
+    """Identifiers of `NSArray<UNNotificationRequest *>` entries whose thread id is `group`."""
+    var ids = List[String]()
+    if requests == NIL:
+        return ids^
+    var pool = pool_push()
+    var count = send[Int](requests, "count")
+    for i in range(count):
+        var request = send[Int, Int](requests, "objectAtIndex:", i)
+        if request == NIL:
+            continue
+        var content = send[Int](request, "content")
+        if content == NIL:
+            continue
+        if _ns_text(send[Int](content, "threadIdentifier")) == group:
+            var id = _ns_text(send[Int](request, "identifier"))
+            if id != "":
+                ids.append(id^)
+    pool_pop(pool)
+    return ids^
+
+
+def _delivered_invoke(block: Int, notifications: Int) abi("C"):
+    """Completion handler for `getDeliveredNotificationsWithCompletionHandler:`; capture 0 is the
+    Mojo callback."""
+    var cb = as_fn[def(List[DeliveredNotification]) thin -> None](block_capture(block, 0))
+    cb(_extract_delivered(notifications))
+
+
+def delivered_on(center: Int, cb: def(List[DeliveredNotification]) thin -> None):
+    """Upstream `delivered_on`: the delivered notifications of `center` go to `cb`. A nil center
+    calls `cb` with `[]` at once. The center calls the completion block (possibly later, on its
+    own queue) with the `NSArray`."""
+    if center == NIL:
+        cb(List[DeliveredNotification]())
+        return
+    var invoke: def(Int, Int) thin abi("C") -> None = _delivered_invoke
+    var block = RcBlock.new(fn_addr(invoke), [fn_addr(cb)])
+    send_v[Int](center, "getDeliveredNotificationsWithCompletionHandler:", block.as_ptr())
+
+
+def _free_group(block: Int) abi("C"):
+    """Block dispose helper: frees the malloc'd group string (capture 0)."""
+    free(block_capture(block, 0))
+
+
+def _remove_block(
+    invoke: def(Int, Int) thin abi("C") -> None,
+    group: String,
+    remove_ids: def(List[String]) thin -> None,
+) -> RcBlock:
+    """Completion block over `[group copy, remove_ids]`. The group copy is freed on dispose."""
+    var c = cstr(group)
+    var gp = malloc(len(c))
+    for i in range(len(c)):
+        poke[UInt8](gp + i, c[i])
+    var dispose: def(Int) thin abi("C") -> None = _free_group
+    return RcBlock.new(fn_addr(invoke), [gp, fn_addr(remove_ids)], fn_addr(dispose))
+
+
+def _remove_delivered_invoke(block: Int, notifications: Int) abi("C"):
+    var group = read_cstr(block_capture(block, 0))
+    var remove_ids = as_fn[def(List[String]) thin -> None](block_capture(block, 1))
+    var ids = List[String]()
+    for n in _extract_delivered(notifications):
+        if n.group and n.group.value() == group and n.id != "":
+            ids.append(n.id)
+    if len(ids) > 0:
+        remove_ids(ids)
+
+
+def _remove_pending_invoke(block: Int, requests: Int) abi("C"):
+    var group = read_cstr(block_capture(block, 0))
+    var remove_ids = as_fn[def(List[String]) thin -> None](block_capture(block, 1))
+    var ids = _extract_pending_group_ids(requests, group)
+    if len(ids) > 0:
+        remove_ids(ids)
+
+
+def remove_group_on(center: Int, group: String, remove_ids: def(List[String]) thin -> None):
+    """Upstream `remove_group_on`: removes the delivered and pending requests whose group is
+    `group`, through `remove_ids`. Each query runs only if the center answers its selector (test
+    stand-ins may not). A nil center or empty group does nothing."""
+    if center == NIL or group == "":
+        return
+    var has_delivered = responds_to_selector(center, "getDeliveredNotificationsWithCompletionHandler:")
+    var has_pending = responds_to_selector(center, "getPendingNotificationRequestsWithCompletionHandler:")
+    if has_delivered:
+        var delivered_invoke: def(Int, Int) thin abi("C") -> None = _remove_delivered_invoke
+        var block = _remove_block(delivered_invoke, group, remove_ids)
+        send_v[Int](center, "getDeliveredNotificationsWithCompletionHandler:", block.as_ptr())
+    if has_pending:
+        var pending_invoke: def(Int, Int) thin abi("C") -> None = _remove_pending_invoke
+        var block = _remove_block(pending_invoke, group, remove_ids)
+        send_v[Int](center, "getPendingNotificationRequestsWithCompletionHandler:", block.as_ptr())

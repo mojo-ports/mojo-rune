@@ -2,11 +2,17 @@
 # linux_format.rs (shared items). Copyright (c) 2026 Anomaly, MIT License.
 #
 # Step 124.4 tests. Expected values are the Rust results for the same inputs, read from the
-# upstream source; no Rust printer diff was run for this part.
+# upstream source. The golden diff is in golden/shared_types_124_4/.
+from std.atomic import Atomic
+from std.os import abort
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_notify.shared_types_124_4 import *
-from rune_notify.model import Notification, URGENCY_LOW, URGENCY_NORMAL, URGENCY_TIME_SENSITIVE, URGENCY_CRITICAL
+from rune_notify.model import Notification, DeliveredNotification, URGENCY_LOW, URGENCY_NORMAL, URGENCY_TIME_SENSITIVE, URGENCY_CRITICAL
 from rune_notify.permission import PERMISSION_ALLOWED, PERMISSION_DENIED, PERMISSION_UNAVAILABLE
+from rune_objc.block import block_invoke
+from rune_objc.class_builder import ClassBuilder, register_once
+from rune_objc.runtime.dispatch import send
+from rune_objc.runtime.mod import NIL, as_fn, fn_addr, get_class
 
 
 def main() raises:
@@ -190,3 +196,54 @@ def test_portal_payload_fields() raises:
     assert_false(v1.sound)
     assert_false(v1.category)
     assert_true(v1.priority == "normal")
+
+
+def test_portal_alloc_wire_id() raises:
+    var seq = Atomic[Int](1)
+    assert_true(portal_alloc_wire_id("", seq) == "rune-anon:1")
+    assert_true(portal_alloc_wire_id("", seq) == "rune-anon:2")
+    assert_true(portal_alloc_wire_id("x", seq) == "x")
+    assert_true(portal_alloc_wire_id("rune-id:y", seq) == "rune-id:rune-id:y")
+    assert_true(portal_alloc_wire_id("", seq) == "rune-anon:3")
+
+
+def _expect_empty(list: List[DeliveredNotification]):
+    if len(list) != 0:
+        abort("delivered_on: expected an empty list")
+
+
+def _no_remove(ids: List[String]):
+    abort("remove_group_on: nothing should be removed")
+
+
+def test_delivered_on_nil_center_calls_back_empty() raises:
+    delivered_on(NIL, _expect_empty)
+
+
+def test_remove_group_on_nil_or_empty_group_is_noop() raises:
+    remove_group_on(NIL, "grp", _no_remove)
+    var cls = get_class("NSObject")
+    var obj = send[Int](send[Int](cls, "alloc"), "init")
+    # An NSObject answers neither query selector, so nothing is sent or removed.
+    remove_group_on(obj, "grp", _no_remove)
+    remove_group_on(obj, "", _no_remove)
+
+
+def _fake_center_imp(self_: Int, cmd: Int, block: Int) abi("C"):
+    # Completion handler with an empty NSArray, as a real center would call it.
+    var arr = send[Int](get_class("NSArray"), "array")
+    var invoke = as_fn[def(Int, Int) thin abi("C") -> None](block_invoke(block))
+    invoke(block, arr)
+
+
+def _configure_fake_center(mut cb: ClassBuilder):
+    var imp: def(Int, Int, Int) thin abi("C") -> None = _fake_center_imp
+    _ = cb.add_method("getDeliveredNotificationsWithCompletionHandler:", fn_addr(imp), "v@:@")
+    _ = cb.add_method("getPendingNotificationRequestsWithCompletionHandler:", fn_addr(imp), "v@:@")
+
+
+def test_delivered_and_remove_through_fake_center() raises:
+    var cls = register_once(get_class("NSObject"), "RuneNotify124FakeCenter", _configure_fake_center)
+    var center = send[Int](send[Int](cls, "alloc"), "init")
+    delivered_on(center, _expect_empty)
+    remove_group_on(center, "grp", _no_remove)
