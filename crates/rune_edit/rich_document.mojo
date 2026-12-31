@@ -622,6 +622,7 @@ struct RichEdit(Movable):
         self.anchor = next_anchor
         self.focus = next_focus
         self.extra_carets = List[Tuple[Int, Int]]()
+        self.disarm_typing_style()
         self.sync_invariants()
         self.snap_to_pills()
 
@@ -629,7 +630,7 @@ struct RichEdit(Movable):
         var i = _floor_char(self.text, at)
         if i != self.anchor or i != self.focus:
             self.break_history_group()
-            self.disarm_typing_style()
+        self.disarm_typing_style()
         self.anchor = i
         self.focus = i
         self.extra_carets = List[Tuple[Int, Int]]()
