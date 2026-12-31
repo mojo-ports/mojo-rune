@@ -2,9 +2,10 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Shared types of the rune-cpu-boot import cycle (bin, bin/cutout, cache, pool).
 
-Part 75.1. Items here need nothing from later parts. Fields whose types belong to later parts
-(Bins.blurs, Bins.barriers, Bins.effect_members, Bins.scope; CacheEntry.flags) are not ported
-yet and are named in the part's State.
+Part 75.1. Items here need nothing from later parts. The backdrop record (upstream `Record`, which
+is `rune_paint::Plan`) is imported from the already-ported rune_paint.backdrop_math. Barrier,
+EffectMember and ScopeMarks are ported here as the minimum Bins fields need (upstream bins/bounds.rs
+and effect.rs). Their behaviour beyond these fields belongs to later parts.
 
 Pool: upstream runs jobs on threads; Mojo 1.3 has no threads, so Pool keeps only the thread count.
 """
@@ -12,7 +13,9 @@ from std.collections import Dict
 from std.hash import Hasher
 from rune_paint.types import V4, U4
 from rune_paint.instance import Instance, Kind, NO_CLIP
+from rune_paint.backdrop_math import Plan
 from rune_core.blend_mode import BlendMode
+from rune_text_types.tt_raster import FontSmoothing
 
 comptime I4 = SIMD[DType.int32, 4]
 comptime TILE_W: Int = 64
@@ -105,6 +108,71 @@ struct InlineCutoutSpec(Copyable, ImplicitlyCopyable):
 
 
 @fieldwise_init
+struct BlurEntry(Copyable, ImplicitlyCopyable):
+    """One backdrop blur: `at` is its painter-order instance index, `plan` its pyramid geometry."""
+    var at: UInt32
+    var plan: Plan
+
+
+enum BarrierKind(Copyable, ImplicitlyCopyable, Equatable):
+    """Which upstream `Barrier` variant: Blur, Effect (flat members range) or EffectLayer."""
+    case Blur
+    case Effect
+    case EffectLayer
+
+
+@fieldwise_init
+struct Barrier(Copyable, ImplicitlyCopyable):
+    """Port of upstream `Barrier` (bin/bounds.rs). Field use by `kind`:
+    Blur: `index` is the blur's position in `Bins.blurs`; `end` unused.
+    Effect: `index..end` is the member range in `Bins.effect_members`.
+    EffectLayer: `index` is the plan index; `end` unused."""
+    var kind: BarrierKind
+    var at: UInt32
+    var index: Int
+    var end: Int
+
+
+@fieldwise_init
+struct EffectMember(Copyable, ImplicitlyCopyable):
+    """One top-level `Kind::Effect` slot (upstream effect.rs `EffectMember`)."""
+    var local_idx: UInt32
+    var scissor: SIMD[DType.uint32, 4]
+    var needs_backdrop: Bool
+    var snapshot_rect: SIMD[DType.uint32, 4]
+
+
+@fieldwise_init
+struct ScopeMark(Copyable, ImplicitlyCopyable):
+    var instance: UInt32
+    var plan: UInt32
+
+
+@fieldwise_init
+struct ScopeMarks(Copyable, Movable):
+    """Strictly ascending `(instance, plan)` table (upstream bin/bounds.rs `ScopeMarks`)."""
+    var marks: List[ScopeMark]
+
+    @staticmethod
+    def default() -> ScopeMarks:
+        return ScopeMarks(List[ScopeMark]())
+
+    def get(self, idx: UInt32) -> Optional[UInt32]:
+        var lo = 0
+        var hi = len(self.marks)
+        while lo < hi:
+            var mid = (lo + hi) // 2
+            var key = self.marks[mid].instance
+            if key == idx:
+                return self.marks[mid].plan
+            if key < idx:
+                lo = mid + 1
+            else:
+                hi = mid
+        return None
+
+
+@fieldwise_init
 struct Bins(Copyable, Movable):
     """Instances by tile: tile t's are `index[start[t]..start[t + 1]]`."""
     var cols: UInt32
@@ -114,23 +182,56 @@ struct Bins(Copyable, Movable):
     var bounds: List[I4]
     var covered: List[Bool]
     var within: List[UInt32]
+    var blurs: List[BlurEntry]
+    var barriers: List[Barrier]
+    var effect_members: List[EffectMember]
     var has_effects: Bool
     var quiet: List[Bool]
     var culled: Int
     var layers: List[Layer]
+    var scope: ScopeMarks
     var inline_cutouts: List[InlineCutoutSpec]
 
     @staticmethod
     def default() -> Bins:
         return Bins(
             0, 0, List[UInt32](), List[UInt32](), List[I4](), List[Bool](),
-            List[UInt32](), False, List[Bool](), 0, List[Layer](), List[InlineCutoutSpec](),
+            List[UInt32](), List[BlurEntry](), List[Barrier](), List[EffectMember](),
+            False, List[Bool](), 0, List[Layer](), ScopeMarks.default(),
+            List[InlineCutoutSpec](),
         )
 
 
 @fieldwise_init
+struct CacheFlags(Copyable, ImplicitlyCopyable, Equatable):
+    """Scene switches that alter the pixels rasterized in a cached layer (`CacheFlags::of`).
+    `smoothing` is `Option<FontSmoothing>`: it is set only when `has_smoothing` is True."""
+    var srgb_blend: Bool
+    var has_smoothing: Bool
+    var smoothing: FontSmoothing
+    var fade_stops: SIMD[DType.uint32, 2]
+    var dither: Bool
+    var spatial_hash: UInt64
+
+    def __eq__(self, other: CacheFlags) -> Bool:
+        return (
+            self.srgb_blend == other.srgb_blend
+            and self.has_smoothing == other.has_smoothing
+            and self.smoothing == other.smoothing
+            and self.fade_stops[0] == other.fade_stops[0]
+            and self.fade_stops[1] == other.fade_stops[1]
+            and self.dither == other.dither
+            and self.spatial_hash == other.spatial_hash
+        )
+
+    def __ne__(self, other: CacheFlags) -> Bool:
+        return not (self == other)
+
+
+@fieldwise_init
 struct CacheEntry(Copyable, Movable):
-    """One retained premultiplied sRGB Bgra8 bitmap for an `El::cache()` subtree (flags not ported yet)."""
+    """One retained premultiplied sRGB Bgra8 bitmap for an `El::cache()` subtree.
+    `image_hash` is `Option<u64>`: it is set only when `has_image_hash` is True."""
     var key: CacheKey
     var generation: UInt64
     var width: UInt32
@@ -139,6 +240,9 @@ struct CacheEntry(Copyable, Movable):
     var opaque: Bool
     var has_glyphs: Bool
     var atlas_resets: UInt64
+    var has_image_hash: Bool
+    var image_hash: UInt64
+    var flags: CacheFlags
     var last_used: UInt64
 
     def bytes(self) -> UInt64:

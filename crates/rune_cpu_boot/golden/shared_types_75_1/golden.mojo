@@ -5,8 +5,9 @@ identical. Run by run.sh in this directory."""
 
 from rune_cpu_boot.shared_types_75_1 import (
     TILE_W, TILE_H, TOP, DEFAULT_CACHE_BUDGET, MAX_INLINE_CUTOUT_HOLES, I4, Show, Layer, CacheKey, CacheRef,
-    LayerCache, Bins, Pool, InlineCutoutSpec, CacheEntry, detect_inline_cutouts, layer_counts,
+    LayerCache, Bins, Pool, InlineCutoutSpec, CacheEntry, CacheFlags, detect_inline_cutouts, layer_counts,
 )
+from rune_text_types.tt_raster import FontSmoothing
 from rune_paint.types import V4
 from rune_paint.instance import Instance
 from rune_core.blend_mode import BlendMode
@@ -118,7 +119,10 @@ def main() raises:
     print("turn_offset", Int(t.offset[0]), Int(t.offset[1]))
     print("turn_unrotated", Int(t.unrotated))
 
-    var e = CacheEntry(CacheKey(7, 9), 3, 16, 8, List[UInt8](), True, False, 0, 5)
+    var e = CacheEntry(
+        CacheKey(7, 9), 3, 16, 8, List[UInt8](), True, False, 0, False, 0,
+        CacheFlags(False, False, FontSmoothing.Off, SIMD[DType.uint32, 2](0, 0), False, 0), 5,
+    )
     print("entry_key", e.key.node_id, e.key.signature)
     print("entry_generation", e.generation)
     print("entry_size", e.width, e.height)
