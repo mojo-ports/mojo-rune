@@ -1,35 +1,39 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-image/src/persistent/mod.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Persistent, bounded, self-verifying blob cache for remote image and media URLs (part 72.8).
+"""Persistent, bounded, self-verifying blob cache for remote image and media URLs (parts 72.8, 72.9).
 
 Ported here: the config, `Cache-Control` parsing, metadata freshness and revalidation, the cache
-keys, the error type, the identifier check and the size check. Deviations:
+keys, the error type, the identifier check, the size check, and the native disk store (72.9).
+Deviations:
 - Durations are whole seconds (`UInt64`); only `as_secs()` is observable in Rust.
-- `CacheKey`, `CachedMeta`, `CachedEntry`, `now_unix_secs` are defined in persistent/codec.mojo
-  (Mojo has no cyclic module imports) and re-exported here.
+- `CacheKey`, `CachedMeta`, `CachedEntry`, `now_unix_secs` and the config, stats and error types are
+  defined in persistent/codec.mojo (Mojo has no cyclic module imports) and re-exported here.
 - Rust `CachedMeta` methods are free functions (Mojo has no methods outside the struct's module).
-- The native disk store (`disk::DiskStore`, part 72.9) and the wasm stores are not ported:
-  `PersistentCache.open` and `open_dir` raise `NotPorted` after validation; the store operations
-  (`get`, `put`, `touch_meta`, `remove`, `clear`, `stats`) raise `NotPorted`.
-- The `Mutex` in the wasm in-memory store is not needed natively and is not ported.
+- The methods that touch the store take `mut self`: Rust's `&self` hides a `Mutex` that Mojo does
+  not need here (single-threaded, see persistent/disk.mojo).
+- `PersistentCache.open` resolves `AppDirs.cache()/rune-image/<namespace>` (native). The wasm stores
+  are not ported. `open_dir` opens the native disk store.
 """
 
 from rune_core.blake3.mod import hash as blake3_hash
-from rune_image.lib import not_ported
+from rune_core.dirs import AppDirs
 from rune_image.persistent.codec import (
     CacheKey,
     CachedMeta,
     CachedEntry,
+    PersistentCacheConfig,
+    PersistentCacheError,
+    PersistentCacheStats,
     now_unix_secs,
     is_valid_ident,
     MAX_ETAG_BYTES,
     MAX_LAST_MOD_BYTES,
     MAX_CONTENT_TYPE_BYTES,
 )
+from rune_image.persistent.disk import DiskStore
 
 
 comptime U64_MAX: UInt64 = UInt64(0xFFFF_FFFF_FFFF_FFFF)
-comptime DEFAULT_STALE_TMP_AGE_SECS: UInt64 = UInt64(60)
 
 
 def _sat_add(a: UInt64, b: UInt64) -> UInt64:
@@ -289,87 +293,6 @@ def cache_key_scoped(scope: String, url: String) -> CacheKey:
 
 
 @fieldwise_init
-struct PersistentCacheConfig(Copyable, Movable):
-    """Rust `PersistentCacheConfig`: size, entry-count, TTL and durability limits."""
-
-    var max_bytes: UInt64
-    var max_entries: Int
-    var max_entry_bytes: UInt64
-    var default_ttl_secs: Optional[UInt64]
-    var sync_writes: Bool
-    var stale_tmp_age_secs: UInt64
-
-    @staticmethod
-    def new() -> PersistentCacheConfig:
-        """Rust `PersistentCacheConfig::new`: 64 MiB, 4096 entries, 16 MiB per entry."""
-        return PersistentCacheConfig(
-            UInt64(64 * 1024 * 1024), 4096, UInt64(16 * 1024 * 1024), None, False, DEFAULT_STALE_TMP_AGE_SECS
-        )
-
-    def with_max_bytes(self, max_bytes: UInt64) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.max_bytes = max_bytes
-        return c^
-
-    def with_max_entries(self, max_entries: Int) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.max_entries = max_entries
-        return c^
-
-    def with_max_entry_bytes(self, max_entry_bytes: UInt64) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.max_entry_bytes = max_entry_bytes
-        return c^
-
-    def with_default_ttl_secs(self, ttl_secs: Optional[UInt64]) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.default_ttl_secs = ttl_secs
-        return c^
-
-    def with_sync_writes(self, sync_writes: Bool) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.sync_writes = sync_writes
-        return c^
-
-    def with_stale_tmp_age_secs(self, secs: UInt64) -> PersistentCacheConfig:
-        var c = self.copy()
-        c.stale_tmp_age_secs = secs
-        return c^
-
-
-@fieldwise_init
-struct PersistentCacheStats(Copyable, Movable):
-    """Rust `PersistentCacheStats`."""
-
-    var entries: Int
-    var bytes: UInt64
-    var hits: UInt64
-    var misses: UInt64
-    var evictions: UInt64
-    var corruptions: UInt64
-
-
-@fieldwise_init
-struct PersistentCacheError(Copyable, Movable):
-    """Rust `PersistentCacheError`. `kind`: 0 InvalidNamespace, 1 Unavailable, 2 EntryTooLarge, 3 Io."""
-
-    var kind: Int
-    var message: String
-    var bytes: UInt64
-    var limit: UInt64
-
-    def to_string(self) -> String:
-        """Rust `Display` for `PersistentCacheError`."""
-        if self.kind == 0:
-            return "cache app_id and namespace must be 1..=64 ASCII [A-Za-z0-9._-] bytes"
-        if self.kind == 1:
-            return "persistent cache unavailable: " + self.message
-        if self.kind == 2:
-            return "cache entry (" + String(self.bytes) + " bytes) exceeds limit (" + String(self.limit) + " bytes)"
-        return "persistent cache I/O error: " + self.message
-
-
-@fieldwise_init
 struct ConditionalRequest(Copyable, Movable):
     """Rust `ConditionalRequest`: the metadata a conditional fetcher receives. Validators are None when absent."""
 
@@ -391,21 +314,29 @@ struct FetchResponse(Copyable, Movable):
 
 
 @fieldwise_init
-struct PersistentCache(Copyable, Movable):
-    """Rust `PersistentCache` without its store (see the module docstring)."""
+struct PersistentCache(Movable):
+    """Rust `PersistentCache`: the config and the native disk store (persistent/disk.mojo)."""
 
     var config: PersistentCacheConfig
+    var store: DiskStore
 
     @staticmethod
     def open(app_id: String, namespace: String, config: PersistentCacheConfig) raises -> PersistentCache:
-        """Rust `open`: validates the identifiers, then needs the disk store (part 72.9)."""
+        """Rust `open`: validates the identifiers, then opens the disk store under
+        `AppDirs::cache()/rune-image/<namespace>`."""
         if not is_valid_ident(app_id) or not is_valid_ident(namespace):
             raise Error(PersistentCacheError(0, "", UInt64(0), UInt64(0)).to_string())
-        raise not_ported("PersistentCache::open (native disk store, step 72.9)")
+        var dirs = AppDirs.new(app_id)
+        if not dirs:
+            raise Error(PersistentCacheError(1, "could not resolve system cache directory", UInt64(0), UInt64(0)).to_string())
+        var root = dirs.value().cache() + "/rune-image/" + namespace
+        return PersistentCache.open_dir(root, config)
 
     @staticmethod
     def open_dir(dir: String, config: PersistentCacheConfig) raises -> PersistentCache:
-        raise not_ported("PersistentCache::open_dir (disk store, step 72.9)")
+        """Rust `open_dir`: opens the disk store rooted at `dir` (rejecting symlink roots)."""
+        var store = DiskStore.open(dir, config.copy())
+        return PersistentCache(config.copy(), store^)
 
     def check_put_len(self, length: UInt64) raises -> Bool:
         """Rust `check_put_len`: `Ok(false)` when capacity is 0, an error when the entry is too large."""
@@ -417,19 +348,50 @@ struct PersistentCache(Copyable, Movable):
             raise Error(PersistentCacheError(2, "", length, self.config.max_bytes).to_string())
         return True
 
-    def stats(self) raises -> PersistentCacheStats:
-        raise not_ported("PersistentCache::stats (disk store, step 72.9)")
+    def stats(mut self) raises -> PersistentCacheStats:
+        return self.store.stats_snapshot()
 
-    def get(self, key: CacheKey) raises -> Optional[CachedEntry]:
-        raise not_ported("PersistentCache::get (disk store, step 72.9)")
+    def get(mut self, key: CacheKey) raises -> Optional[CachedEntry]:
+        return self.store.get(key)
 
-    def put(self, key: CacheKey, bytes: List[UInt8], meta: CachedMeta) raises -> Bool:
+    def put(mut self, key: CacheKey, bytes: List[UInt8], meta: CachedMeta) raises -> Bool:
+        """Rust `put`: `Ok(false)` when capacity is 0, otherwise stores the entry."""
         if not self.check_put_len(UInt64(len(bytes))):
             return False
-        raise not_ported("PersistentCache::put (disk store, step 72.9)")
+        return self.store.put(key, bytes, meta)
 
-    def remove(self, key: CacheKey) raises -> Bool:
-        raise not_ported("PersistentCache::remove (disk store, step 72.9)")
+    def touch_meta(
+        mut self,
+        key: CacheKey,
+        etag: Optional[String],
+        last_modified: Optional[String],
+        cache_control: Optional[String],
+    ) raises -> Bool:
+        """Rust `touch_meta` after a 304: refreshes the stored validators and freshness.
 
-    def clear(self) raises:
-        raise not_ported("PersistentCache::clear (disk store, step 72.9)")
+        False when the entry is missing or corrupt, or when `Cache-Control` says `no-store` (the
+        entry is then removed)."""
+        if self.config.max_bytes == UInt64(0) or self.config.max_entries == 0:
+            return False
+        var got = self.store.begin_revalidate(key)
+        if not got:
+            return False
+        var entry = got.value().copy()
+        if not cached_meta_apply_revalidation(
+            entry.meta,
+            etag,
+            last_modified,
+            cache_control,
+            self.config.default_ttl_secs,
+            now_unix_secs(),
+        ):
+            self.store.drop_entry(key)
+            return False
+        self.store.store_revalidated(key, entry)
+        return True
+
+    def remove(mut self, key: CacheKey) raises -> Bool:
+        return self.store.remove(key)
+
+    def clear(mut self) raises:
+        self.store.clear()

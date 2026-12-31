@@ -8,8 +8,11 @@ Native branch only. Deviations:
   cyclic module imports, so they live here and persistent/mod.mojo re-exports them. `now_unix_secs`
   moves here for the same reason (Rust `pub(crate) fn now_unix_secs` in mod.rs).
 - `CacheKey` is a 32-byte `List[UInt8]` (Rust `[u8; 32]`); callers pass exactly 32 bytes.
-- `read_entry_from_file` (a streaming `&mut dyn Read` reader) belongs to the disk store, part 72.9.
-  `decode_entry` is the whole-buffer form the disk reader is checked against.
+- `read_entry_from_file` (a streaming `&mut dyn Read` reader) is ported in persistent/disk.mojo
+  (part 72.9) as a whole-buffer check on top of `decode_entry`.
+- `PersistentCacheConfig`, `PersistentCacheStats` and `PersistentCacheError` live here too (part
+  72.9), so the disk store (persistent/disk.mojo) can use them without a cyclic import. mod.mojo
+  re-exports them.
 - Rust `Arc<str>` metadata strings are Mojo `String` in `Optional`.
 """
 
@@ -372,3 +375,87 @@ def decode_entry(raw: List[UInt8], expected_key: CacheKey, max_entry_bytes: UInt
     if not _bytes_eq(_blake3_bytes(payload), parsed.hash):
         return None
     return CachedEntry(bytes=payload^, meta=meta_opt.value().copy())
+
+
+comptime DEFAULT_STALE_TMP_AGE_SECS: UInt64 = UInt64(60)
+
+
+@fieldwise_init
+struct PersistentCacheConfig(Copyable, Movable):
+    """Rust `PersistentCacheConfig`: size, entry-count, TTL and durability limits."""
+
+    var max_bytes: UInt64
+    var max_entries: Int
+    var max_entry_bytes: UInt64
+    var default_ttl_secs: Optional[UInt64]
+    var sync_writes: Bool
+    var stale_tmp_age_secs: UInt64
+
+    @staticmethod
+    def new() -> PersistentCacheConfig:
+        """Rust `PersistentCacheConfig::new`: 64 MiB, 4096 entries, 16 MiB per entry."""
+        return PersistentCacheConfig(
+            UInt64(64 * 1024 * 1024), 4096, UInt64(16 * 1024 * 1024), None, False, DEFAULT_STALE_TMP_AGE_SECS
+        )
+
+    def with_max_bytes(self, max_bytes: UInt64) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.max_bytes = max_bytes
+        return c^
+
+    def with_max_entries(self, max_entries: Int) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.max_entries = max_entries
+        return c^
+
+    def with_max_entry_bytes(self, max_entry_bytes: UInt64) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.max_entry_bytes = max_entry_bytes
+        return c^
+
+    def with_default_ttl_secs(self, ttl_secs: Optional[UInt64]) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.default_ttl_secs = ttl_secs
+        return c^
+
+    def with_sync_writes(self, sync_writes: Bool) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.sync_writes = sync_writes
+        return c^
+
+    def with_stale_tmp_age_secs(self, secs: UInt64) -> PersistentCacheConfig:
+        var c = self.copy()
+        c.stale_tmp_age_secs = secs
+        return c^
+
+
+@fieldwise_init
+struct PersistentCacheStats(Copyable, Movable):
+    """Rust `PersistentCacheStats`."""
+
+    var entries: Int
+    var bytes: UInt64
+    var hits: UInt64
+    var misses: UInt64
+    var evictions: UInt64
+    var corruptions: UInt64
+
+
+@fieldwise_init
+struct PersistentCacheError(Copyable, Movable):
+    """Rust `PersistentCacheError`. `kind`: 0 InvalidNamespace, 1 Unavailable, 2 EntryTooLarge, 3 Io."""
+
+    var kind: Int
+    var message: String
+    var bytes: UInt64
+    var limit: UInt64
+
+    def to_string(self) -> String:
+        """Rust `Display` for `PersistentCacheError`."""
+        if self.kind == 0:
+            return "cache app_id and namespace must be 1..=64 ASCII [A-Za-z0-9._-] bytes"
+        if self.kind == 1:
+            return "persistent cache unavailable: " + self.message
+        if self.kind == 2:
+            return "cache entry (" + String(self.bytes) + " bytes) exceeds limit (" + String(self.limit) + " bytes)"
+        return "persistent cache I/O error: " + self.message

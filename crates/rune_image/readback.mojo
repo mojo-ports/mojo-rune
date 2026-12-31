@@ -2,16 +2,16 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """A decoded image's pixels read back as straight RGBA (clipboard, save, mip readback).
 
-Deviation (step 71 scope): Rust `CopyPixels` borrows or owns bytes (`Cow`); here it always owns a copy.
-The intrinsic-size downsample (SVG documents, step 79) needs `downsample_premul_to_srgb`, which needs
-the premultiplied area resampler (step 72), so it raises NotPorted. Animation frames (`motion`) are
+Deviation: Rust `CopyPixels` borrows or owns bytes (`Cow`); here it always owns a copy.
+The intrinsic-size downsample uses `downsample_premul_to_srgb` (part 72.4 area resampler). Rust's
+`.ok()?` maps an error to None, so the Mojo side does the same. Animation frames (`motion`) are
 step 79; a still `Decoded` has none, so `frame_rgba(index > 0)` returns None as Rust does.
 """
 
 from std.math import isfinite
-from rune_image.lib import ColorGamut, not_ported
+from rune_image.lib import ColorGamut
 from rune_image.decoded import Decoded, Mip
-from rune_image.mips.convert import straight_rgba_for_gamut
+from rune_image.mips.convert import straight_rgba_for_gamut, downsample_premul_to_srgb
 
 
 @fieldwise_init
@@ -87,7 +87,12 @@ def with_decoded_copy_pixels(d: Decoded) raises -> Optional[CopyPixels]:
     var full_h = mip.height
     var target = intrinsic_downsample_target(decoded_intrinsic(d), full_w, full_h)
     if target:
-        raise not_ported("intrinsic downsample (premultiplied area resampler is step 72; SVG is step 79)")
+        var nt = target.value()
+        try:
+            var r = downsample_premul_to_srgb(full_w, full_h, mip.pixels, nt[0], nt[1], d.gamut)
+            return Optional[CopyPixels](CopyPixels(True, r[0], r[1], r[2].copy()))
+        except:
+            return None
     if d.gamut != ColorGamut.Srgb:
         var rgba = straight_rgba_for_gamut(mip.pixels, d.gamut)
         return Optional[CopyPixels](CopyPixels(True, full_w, full_h, rgba^))
@@ -104,7 +109,13 @@ def decoded_to_rgba(d: Decoded) raises -> Optional[Tuple[Int, Int, List[UInt8]]]
     var mip = first.value().copy()
     var target = intrinsic_downsample_target(decoded_intrinsic(d), mip.width, mip.height)
     if target:
-        raise not_ported("intrinsic downsample (premultiplied area resampler is step 72; SVG is step 79)")
+        var nt = target.value()
+        try:
+            return Optional[Tuple[Int, Int, List[UInt8]]](
+                downsample_premul_to_srgb(mip.width, mip.height, mip.pixels, nt[0], nt[1], d.gamut)
+            )
+        except:
+            return None
     return Optional[Tuple[Int, Int, List[UInt8]]]((mip.width, mip.height, straight_rgba_for_gamut(mip.pixels, d.gamut)))
 
 
@@ -137,10 +148,7 @@ def decoded_frame_rgba(d: Decoded, index: Int) raises -> Optional[FrameRgba]:
     if index != 0:
         return None
     if d.has_blocks:
-        var r = d.blocks.decode_level_straight_rgba(0, d.gamut, False)
-        if not r:
-            return None
-        var v = r.value().copy()
+        var v = d.blocks.decode_level_straight_rgba(0, d.gamut, False)
         return Optional[FrameRgba](FrameRgba(v[0], v[1], v[2].copy(), d.gamut))
     var first = d.mips.first()
     if not first:
