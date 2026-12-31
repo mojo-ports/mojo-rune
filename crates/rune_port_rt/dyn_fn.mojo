@@ -336,3 +336,170 @@ def erase[
         return f(a)
 
     return DynFnMut1[A, R](g^)
+
+
+# --- raising variants: `Box<dyn Fn(..) -> R>` whose closure may panic (a Mojo `raise`) ---------
+# Same box/call/drop thunk pattern; the stored call pointer is `thin raises`.
+
+
+def _call0r[R: Movable, F: def() raises -> R](env: _Env) raises -> R:
+    return env.unsafe_bitcast[F]()[]()
+
+
+def _call1r[A: AnyType, R: Movable, F: def(A) raises -> R](env: _Env, a: A) raises -> R:
+    return env.unsafe_bitcast[F]()[](a)
+
+
+def _call2r[
+    A: AnyType, B: AnyType, R: Movable, F: def(A, B) raises -> R
+](env: _Env, a: A, b: B) raises -> R:
+    return env.unsafe_bitcast[F]()[](a, b)
+
+
+def _call2_mut1r[
+    A: AnyType, B: AnyType, C: AnyType, R: Movable, F: def(A, B, mut C) raises -> R
+](env: _Env, a: A, b: B, mut c: C) raises -> R:
+    return env.unsafe_bitcast[F]()[](a, b, c)
+
+
+struct DynFn0Raises[R: Movable](Movable):
+    var _env: _Env
+    var _call: def(_Env) thin raises -> Self.R
+    var _drop: def(_Env) thin -> None
+
+    def __init__[F: def() raises -> Self.R](out self, var f: F):
+        self._env = _box(f^)
+        self._call = _call0r[Self.R, F]
+        self._drop = _drop[F]
+
+    def __init__(out self, *, deinit move: Self):
+        self._env = move._env
+        self._call = move._call
+        self._drop = move._drop
+
+    def __deinit__(deinit self):
+        self._drop(self._env)
+
+    def __call__(self) raises -> Self.R:
+        return self._call(self._env)
+
+
+struct DynFn1Raises[A: AnyType, R: Movable](Movable):
+    var _env: _Env
+    var _call: def(_Env, Self.A) thin raises -> Self.R
+    var _drop: def(_Env) thin -> None
+
+    def __init__[F: def(Self.A) raises -> Self.R](out self, var f: F):
+        self._env = _box(f^)
+        self._call = _call1r[Self.A, Self.R, F]
+        self._drop = _drop[F]
+
+    def __init__(out self, *, deinit move: Self):
+        self._env = move._env
+        self._call = move._call
+        self._drop = move._drop
+
+    def __deinit__(deinit self):
+        self._drop(self._env)
+
+    def __call__(self, a: Self.A) raises -> Self.R:
+        return self._call(self._env, a)
+
+
+struct DynFn2Raises[A: AnyType, B: AnyType, R: Movable](Movable):
+    var _env: _Env
+    var _call: def(_Env, Self.A, Self.B) thin raises -> Self.R
+    var _drop: def(_Env) thin -> None
+
+    def __init__[F: def(Self.A, Self.B) raises -> Self.R](out self, var f: F):
+        self._env = _box(f^)
+        self._call = _call2r[Self.A, Self.B, Self.R, F]
+        self._drop = _drop[F]
+
+    def __init__(out self, *, deinit move: Self):
+        self._env = move._env
+        self._call = move._call
+        self._drop = move._drop
+
+    def __deinit__(deinit self):
+        self._drop(self._env)
+
+    def __call__(self, a: Self.A, b: Self.B) raises -> Self.R:
+        return self._call(self._env, a, b)
+
+
+struct DynFn2Mut1Raises[A: AnyType, B: AnyType, C: AnyType, R: Movable](Movable):
+    var _env: _Env
+    var _call: def(_Env, Self.A, Self.B, mut Self.C) thin raises -> Self.R
+    var _drop: def(_Env) thin -> None
+
+    def __init__[F: def(Self.A, Self.B, mut Self.C) raises -> Self.R](out self, var f: F):
+        self._env = _box(f^)
+        self._call = _call2_mut1r[Self.A, Self.B, Self.C, Self.R, F]
+        self._drop = _drop[F]
+
+    def __init__(out self, *, deinit move: Self):
+        self._env = move._env
+        self._call = move._call
+        self._drop = move._drop
+
+    def __deinit__(deinit self):
+        self._drop(self._env)
+
+    def __call__(self, a: Self.A, b: Self.B, mut c: Self.C) raises -> Self.R:
+        return self._call(self._env, a, b, c)
+
+
+# --- Rc forms of the raising variants ---------------------------------------------------------
+
+
+struct RcDynFn0Raises[R: Movable](Copyable):
+    var _rc: ArcPointer[DynFn0Raises[Self.R]]
+
+    def __init__(out self, var f: DynFn0Raises[Self.R]):
+        self._rc = ArcPointer(f^)
+
+    def __call__(self) raises -> Self.R:
+        return self._rc[]()
+
+    def strong_count(self) -> Int:
+        return Int(self._rc.count())
+
+
+struct RcDynFn1Raises[A: AnyType, R: Movable](Copyable):
+    var _rc: ArcPointer[DynFn1Raises[Self.A, Self.R]]
+
+    def __init__(out self, var f: DynFn1Raises[Self.A, Self.R]):
+        self._rc = ArcPointer(f^)
+
+    def __call__(self, a: Self.A) raises -> Self.R:
+        return self._rc[](a)
+
+    def strong_count(self) -> Int:
+        return Int(self._rc.count())
+
+
+struct RcDynFn2Raises[A: AnyType, B: AnyType, R: Movable](Copyable):
+    var _rc: ArcPointer[DynFn2Raises[Self.A, Self.B, Self.R]]
+
+    def __init__(out self, var f: DynFn2Raises[Self.A, Self.B, Self.R]):
+        self._rc = ArcPointer(f^)
+
+    def __call__(self, a: Self.A, b: Self.B) raises -> Self.R:
+        return self._rc[](a, b)
+
+    def strong_count(self) -> Int:
+        return Int(self._rc.count())
+
+
+struct RcDynFn2Mut1Raises[A: AnyType, B: AnyType, C: AnyType, R: Movable](Copyable):
+    var _rc: ArcPointer[DynFn2Mut1Raises[Self.A, Self.B, Self.C, Self.R]]
+
+    def __init__(out self, var f: DynFn2Mut1Raises[Self.A, Self.B, Self.C, Self.R]):
+        self._rc = ArcPointer(f^)
+
+    def __call__(self, a: Self.A, b: Self.B, mut c: Self.C) raises -> Self.R:
+        return self._rc[](a, b, c)
+
+    def strong_count(self) -> Int:
+        return Int(self._rc.count())
