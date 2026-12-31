@@ -301,6 +301,15 @@ struct SmallLru[K: Equatable & Movable & Deinitable, V: Movable & Deinitable](Mo
         self.entries.append(LruEntry[Self.K, Self.V](key^, value^, stamp))
         return (slot, False)
 
+    def insert_or_replace(mut self, var key: Self.K, var value: Self.V) -> Tuple[Int, Bool]:
+        """Inserts a key or replaces its existing value, returning slot and replacement/eviction."""
+        var existing = self.find_slot(key)
+        if existing:
+            var slot = existing.value()
+            self.replace_slot(slot, value^)
+            return (slot, True)
+        return self.insert_owned(key^, value^)
+
     def clear(mut self):
         if len(self.entries) > 0:
             self.dirty = True

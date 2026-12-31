@@ -65,8 +65,10 @@ def test_small_lru_touch_eviction_replacement_and_clear() raises:
     assert_true(third_insert[1])
     assert_false(cache.find_slot(second))
     assert_true(cache.find_slot(first))
-    var replace = cache.find_slot(first).value()
-    cache.replace_slot(replace, 111)
+    var replace_result = cache.insert_or_replace(first, 111)
+    assert_equal(replace_result[0], 0)
+    assert_true(replace_result[1])
+    var replace = replace_result[0]
     assert_equal(cache.entries[replace].value, 111)
     assert_true(cache.take_dirty())
     cache.clear()
