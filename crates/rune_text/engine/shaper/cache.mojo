@@ -22,6 +22,7 @@ from rune_font.shape_buffer import (
 from rune_font.metrics import ScaledMetrics
 from rune_font.sfnt import FontRef
 from rune_font.shaper import ShapePlan
+from rune_text.engine.ascii_table.mod import AsciiShapeTable
 from rune_text_types.engine_types import ByteTag, Feature as SpanFeature, FontMetrics, Variation
 
 
@@ -30,9 +31,11 @@ comptime INSTANCE_CACHE_CAP: Int = 64
 comptime PLAN_CACHE_CAP: Int = 64
 comptime METRICS_CACHE_CAP: Int = 128
 comptime ASCII_CACHE_CAP: Int = 64
+comptime ASCII_WARMUP_RUNS: UInt8 = 4
+comptime ASCII_WARMUP_BYTES: Int = 64
 comptime ASCII_HOT_SLOTS: Int = 16
 comptime ASCII_HOT_MAX_VARS: Int = 4
-comptime ASCII_HOT_MAX_FEATURES: Int = 6
+comptime ASCII_HOT_MAX_FEATURES: Int = 8
 
 # Match the upstream shaper's retained-memory estimate for cached values. Key-owned variable
 # storage is counted separately using each key's capacity.
@@ -393,6 +396,50 @@ def lookup_plan_slot[coord_origin: ImmOrigin, feature_origin: ImmOrigin, V: Mova
     if slot:
         cache.touch(slot.value())
     return slot^
+
+
+struct AsciiTableState(Movable):
+    """Cold-run warmup, a ready safe table, or a cached ineligible plan."""
+
+    var state: UInt8
+    var cold_runs: UInt8
+    var table: Optional[AsciiShapeTable]
+
+    def __init__(out self, cold_runs: UInt8):
+        self.state = 0
+        self.cold_runs = cold_runs
+        self.table = None
+
+    @staticmethod
+    def cold(cold_runs: UInt8) -> AsciiTableState:
+        return AsciiTableState(cold_runs)
+
+    @staticmethod
+    def ready(var table: AsciiShapeTable) -> AsciiTableState:
+        var out = AsciiTableState(0)
+        out.state = 1
+        out.table = Optional[AsciiShapeTable](table^)
+        return out^
+
+    @staticmethod
+    def ineligible() -> AsciiTableState:
+        var out = AsciiTableState(0)
+        out.state = 2
+        return out^
+
+    def is_cold(self) -> Bool:
+        return self.state == 0
+
+    def is_ready(self) -> Bool:
+        return self.state == 1 and self.table
+
+    def is_ineligible(self) -> Bool:
+        return self.state == 2
+
+    def heap_bytes(self) -> Int:
+        if self.table:
+            return self.table.value().heap_bytes()
+        return 0
 
 
 struct NormalizedCoords(Movable):
@@ -794,4 +841,14 @@ def metrics_cache_retained_bytes(
     var total = len(cache.entries) * EST_METRICS_BYTES
     for i in range(len(cache.entries)):
         total += cache.entries[i].key.heap_bytes()
+    return total
+
+
+def ascii_cache_retained_bytes(
+    cache: SmallLru[PlanKey, AsciiTableState]
+) -> Int:
+    var total = len(cache.entries) * size_of[AsciiTableState]()
+    for i in range(len(cache.entries)):
+        total += cache.entries[i].key.heap_bytes()
+        total += cache.entries[i].value.heap_bytes()
     return total

@@ -45,6 +45,7 @@ from rune_unicode.normalize import (
 from rune_unicode.utf8 import cp_at, utf8_len
 from rune_font.ot_normalize import is_default_ignorable
 from rune_font.shape_buffer import GlyphInfo, GlyphPosition
+from rune_text.engine.ascii_table.mod import AsciiShapeTable, ASCII_START, ASCII_COUNT
 
 
 def _cluster_codepoint(bytes: Span[UInt8, _], start: Int) -> UInt32:
@@ -471,6 +472,84 @@ def emit_shaped_run(
             flags,
         )
     )
+
+
+def emit_ascii_run_with_hint(
+    mut builder: ShapedParagraphBuilder,
+    text: String,
+    byte_start: Int,
+    byte_end: Int,
+    char_start: Int,
+    char_end: Int,
+    infos: List[CharInfo],
+    char_style_indices: List[UInt32],
+    style: SpanInput,
+    run_style_idx: UInt32,
+    face_id: UInt32,
+    metrics_index: UInt32,
+    units_per_em: Float32,
+    bidi_level: BidiLevel,
+    ref table: AsciiShapeTable,
+    normalized_coords: List[Int16],
+    mut char_byte_offsets: List[UInt32],
+) -> Bool:
+    """Emits a plain printable-ASCII run from pre-shaped per-byte hints.
+
+    This minimal table stores only cmap glyph IDs and base advances. The caller must first prove
+    that this run has no contextual substitution, pair kerning, or virtual punctuation to apply.
+    Runs containing anything outside printable ASCII are ignored without changing the builder.
+    """
+    var char_len = char_end - char_start
+    var byte_len = byte_end - byte_start
+    if (
+        byte_start < 0
+        or byte_end > text.byte_length()
+        or char_start < 0
+        or char_end > len(infos)
+        or char_len <= 0
+        or byte_len != char_len
+    ):
+        return False
+
+    var bytes = text.as_bytes()
+    for i in range(byte_start, byte_end):
+        var b = bytes[i]
+        if b < ASCII_START or b >= ASCII_START + UInt8(ASCII_COUNT):
+            return False
+
+    var glyph_infos = List[GlyphInfo]()
+    var glyph_positions = List[GlyphPosition]()
+    for i in range(byte_len):
+        var b = bytes[byte_start + i]
+        glyph_infos.append(
+            GlyphInfo(UInt32(table.glyph_id(b)), UInt32(i))
+        )
+        glyph_positions.append(
+            GlyphPosition(table.base_x_advance(b), 0, 0, 0)
+        )
+
+    emit_shaped_run(
+        builder,
+        text,
+        byte_start,
+        byte_end,
+        char_start,
+        char_end,
+        infos,
+        char_style_indices,
+        style,
+        run_style_idx,
+        face_id,
+        metrics_index,
+        units_per_em,
+        bidi_level,
+        False,
+        glyph_infos,
+        glyph_positions,
+        normalized_coords,
+        char_byte_offsets,
+    )
+    return True
 
 
 def _dfa_category(cat: AnalyzerEmojiCategory) -> DfaEmojiCategory:

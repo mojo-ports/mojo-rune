@@ -8,6 +8,8 @@ from rune_font.shape_buffer import ShaperData, ShaperInstance
 from rune_font.shaper import ShapePlan
 from rune_text.engine.shaper.cache import (
     AsciiHotCache,
+    AsciiTableState,
+    ASCII_CACHE_CAP,
     DATA_CACHE_CAP,
     DataKey,
     INSTANCE_CACHE_CAP,
@@ -18,6 +20,7 @@ from rune_text.engine.shaper.cache import (
     PLAN_CACHE_CAP,
     PlanKey,
     SmallLru,
+    ascii_cache_retained_bytes,
     instance_cache_retained_bytes,
     metrics_cache_retained_bytes,
     plan_cache_retained_bytes,
@@ -54,6 +57,7 @@ struct Shaper(Movable):
     var instance_cache: SmallLru[InstanceKey, ShaperInstance]
     var plan_cache: SmallLru[PlanKey, ShapePlan]
     var metrics_cache: SmallLru[MetricsKey, MetricsValue]
+    var ascii_cache: SmallLru[PlanKey, AsciiTableState]
     var ascii_hot: AsciiHotCache
     var face_buckets: FaceBucketCache
 
@@ -65,6 +69,7 @@ struct Shaper(Movable):
         self.instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
         self.plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
         self.metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+        self.ascii_cache = SmallLru[PlanKey, AsciiTableState](ASCII_CACHE_CAP)
         self.ascii_hot = AsciiHotCache()
         self.face_buckets = FaceBucketCache()
 
@@ -78,6 +83,7 @@ struct Shaper(Movable):
         self.instance_cache.clear()
         self.plan_cache.clear()
         self.metrics_cache.clear()
+        self.ascii_cache.clear()
         self.ascii_hot.clear()
         self.face_buckets.clear_and_shrink()
 
@@ -91,6 +97,7 @@ struct Shaper(Movable):
             + instance_cache_retained_bytes(self.instance_cache)
             + plan_cache_retained_bytes(self.plan_cache)
             + metrics_cache_retained_bytes(self.metrics_cache)
+            + ascii_cache_retained_bytes(self.ascii_cache)
             + self.ascii_hot.retained_bytes()
             + self.face_buckets.retained_bytes()
         )
@@ -116,5 +123,8 @@ struct Shaper(Movable):
             self.instance_cache,
             self.plan_cache,
             self.metrics_cache,
+            self.ascii_cache,
             self.ascii_hot,
+            self.ascii_hits,
+            self.ascii_fast_path,
         )

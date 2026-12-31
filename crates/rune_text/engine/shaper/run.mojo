@@ -3,10 +3,13 @@
 """Cold single-font run shaping through rune-font and shaped paragraph emission."""
 
 from rune_text.analyze_core import Analysis, CharInfo
+from std.memory import bitcast
+from rune_text.engine.ascii_table.mod import AsciiShapeTable
 from rune_text.engine.shaped.mod import ShapedFace, ShapedParagraphBuilder
 from rune_text.engine.shaper.cluster_map import (
     GraphemeCluster,
     SelectedFace,
+    emit_ascii_run_with_hint,
     emit_shaped_run,
 )
 from rune_text.engine.shaper.face_select.mod import FaceBucketCache
@@ -36,6 +39,11 @@ from rune_font.shape_buffer import (
 )
 from rune_text.engine.shaper.cache import (
     AsciiHotCache,
+    AsciiHotKeyRef,
+    AsciiTableState,
+    ASCII_CACHE_CAP,
+    ASCII_WARMUP_BYTES,
+    ASCII_WARMUP_RUNS,
     DATA_CACHE_CAP,
     DataKey,
     INSTANCE_CACHE_CAP,
@@ -135,6 +143,146 @@ def _metrics_from_scaled(
     )
 
 
+def _plain_ascii_range(text: String, byte_start: Int, byte_end: Int) -> Bool:
+    if byte_start < 0 or byte_end > text.byte_length() or byte_start > byte_end:
+        return False
+    var bytes = text.as_bytes()
+    for i in range(byte_start, byte_end):
+        if bytes[i] < 0x20 or bytes[i] > 0x7E:
+            return False
+    return True
+
+
+def _emit_ascii_table_run(
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    selected: SelectedFace,
+    text: String,
+    byte_start: Int,
+    byte_end: Int,
+    char_start: Int,
+    char_end: Int,
+    infos: List[CharInfo],
+    char_style_indices: List[UInt32],
+    style: SpanInput,
+    run_style_idx: UInt32,
+    bidi_level: BidiLevel,
+    ref table: AsciiShapeTable,
+    var normalized_coords: List[Int16],
+    metrics: FontMetrics,
+    units_per_em: Float32,
+    mut char_byte_offsets: List[UInt32],
+) -> Bool:
+    if (
+        not table.can_shape_plain_ascii(text.as_bytes(), byte_start, byte_end)
+        or byte_end - byte_start != char_end - char_start
+    ):
+        return False
+    var blob_slot = collection.blob_by_id(selected.face.blob_id)
+    if not blob_slot:
+        return False
+    var blob_ids = BlobIds()
+    var retained_bytes = collection.blob_data[blob_slot.value()].copy()
+    var font_blob = FontBlob.from_raw_parts(
+        retained_bytes^, selected.face.blob_id, blob_ids
+    )
+    var face_id = builder.intern_face(
+        ShapedFace(
+            font_blob^,
+            selected.face.index,
+            selected.synthesis,
+            selected.family,
+        )
+    )
+    var metrics_id = builder.intern_metrics(metrics)
+    return emit_ascii_run_with_hint(
+        builder,
+        text,
+        byte_start,
+        byte_end,
+        char_start,
+        char_end,
+        infos,
+        char_style_indices,
+        style,
+        run_style_idx,
+        face_id,
+        metrics_id,
+        units_per_em,
+        bidi_level,
+        table,
+        normalized_coords,
+        char_byte_offsets,
+    )
+
+
+def _try_emit_hot_ascii_run[
+    synth_origin: ImmOrigin,
+    variation_origin: ImmOrigin,
+    feature_origin: ImmOrigin,
+](
+    mut builder: ShapedParagraphBuilder,
+    collection: FontCollection,
+    selected: SelectedFace,
+    text: String,
+    byte_start: Int,
+    byte_end: Int,
+    char_start: Int,
+    char_end: Int,
+    infos: List[CharInfo],
+    char_style_indices: List[UInt32],
+    style: SpanInput,
+    run_style_idx: UInt32,
+    bidi_level: BidiLevel,
+    hot_key: AsciiHotKeyRef[synth_origin, variation_origin, feature_origin],
+    ref normalized_coords: List[Int16],
+    mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_cache: SmallLru[PlanKey, AsciiTableState],
+    mut ascii_hot: AsciiHotCache,
+    mut ascii_hits: UInt64,
+    mut char_byte_offsets: List[UInt32],
+) -> Bool:
+    var cached_slots = ascii_hot.get(hot_key)
+    if not cached_slots:
+        return False
+    var ascii_slot = cached_slots.value()[0]
+    var metrics_slot = cached_slots.value()[1]
+    if (
+        ascii_slot < 0
+        or ascii_slot >= len(ascii_cache.entries)
+        or metrics_slot < 0
+        or metrics_slot >= len(metrics_cache.entries)
+    ):
+        return False
+    ref state = ascii_cache.entries[ascii_slot].value
+    if not state.is_ready() or not state.table:
+        return False
+    var metrics_value = metrics_cache.entries[metrics_slot].value
+    if _emit_ascii_table_run(
+        builder,
+        collection,
+        selected,
+        text,
+        byte_start,
+        byte_end,
+        char_start,
+        char_end,
+        infos,
+        char_style_indices,
+        style,
+        run_style_idx,
+        bidi_level,
+        state.table.value(),
+        normalized_coords.copy(),
+        metrics_value.metrics,
+        metrics_value.units_per_em,
+        char_byte_offsets,
+    ):
+        ascii_hits += 1
+        return True
+    return False
+
+
 def shape_selected_run(
     mut builder: ShapedParagraphBuilder,
     collection: FontCollection,
@@ -156,7 +304,9 @@ def shape_selected_run(
     var instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
     var plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
     var metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+    var ascii_cache = SmallLru[PlanKey, AsciiTableState](ASCII_CACHE_CAP)
     var ascii_hot = AsciiHotCache()
+    var ascii_hits = UInt64(0)
     return shape_selected_run_cached(
         builder,
         collection,
@@ -177,7 +327,10 @@ def shape_selected_run(
         instance_cache,
         plan_cache,
         metrics_cache,
+        ascii_cache,
         ascii_hot,
+        ascii_hits,
+        True,
     )
 
 
@@ -201,7 +354,10 @@ def shape_selected_run_cached(
     mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
     mut plan_cache: SmallLru[PlanKey, ShapePlan],
     mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_cache: SmallLru[PlanKey, AsciiTableState],
     mut ascii_hot: AsciiHotCache,
+    mut ascii_hits: UInt64,
+    ascii_fast_path: Bool,
 ) raises -> Bool:
     """Shapes one already itemized run and appends its face, metrics, glyphs and clusters.
 
@@ -280,12 +436,132 @@ def shape_selected_run_cached(
         plan_language,
         Span(features),
     )
+    var is_plain_latin_ltr = (
+        script_to_opentype(script) == Tag.new("latn") and not bidi_level.is_rtl()
+    )
+    var plain_ascii = ascii_fast_path and is_plain_latin_ltr and _plain_ascii_range(
+        text, byte_start, byte_end
+    )
+    var disable_liga = (
+        style.letter_spacing > 0.000001 or style.letter_spacing < -0.000001
+    )
+    var synthesized_span = Span(synthesized)
+    var style_variations_span = Span(style.variations)
+    var style_features_span = Span(style.features)
+    var hot_key = AsciiHotKeyRef[
+        origin_of(synthesized_span),
+        origin_of(style_variations_span),
+        origin_of(style_features_span),
+    ].try_new(
+        selected.face.blob_id,
+        selected.face.index,
+        bitcast[DType.uint32](style.font_size),
+        disable_liga,
+        synthesized_span,
+        style_variations_span,
+        style_features_span,
+    )
+    if hot_key and plain_ascii and not style.locale:
+        var hot_coords = instance.coords.copy()
+        if _try_emit_hot_ascii_run(
+            builder,
+            collection,
+            selected,
+            text,
+            byte_start,
+            byte_end,
+            char_start,
+            char_end,
+            infos,
+            char_style_indices,
+            style,
+            run_style_idx,
+            bidi_level,
+            hot_key.value(),
+            hot_coords,
+            metrics_cache,
+            ascii_cache,
+            ascii_hot,
+            ascii_hits,
+            char_byte_offsets,
+        ):
+            return True
     var plan_slot = lookup_plan_slot(plan_cache, plan_ref)
     if not plan_slot:
         var plan = font_shaper.make_plan(buffer, features.copy())
         var key = plan_ref.to_owned_key()
         var inserted = plan_cache.insert_owned(key^, plan^)
         plan_slot = Optional[Int](inserted[0])
+    if plain_ascii:
+        var ascii_slot = lookup_plan_slot(ascii_cache, plan_ref)
+        var build_ascii = False
+        if not ascii_slot:
+            var initial_state = AsciiTableState.cold(1)
+            if not AsciiShapeTable.plan_is_context_free_latin(
+                plan_cache.entries[plan_slot.value()].value
+            ):
+                initial_state = AsciiTableState.ineligible()
+            var ascii_key = plan_ref.to_owned_key()
+            var ascii_inserted = ascii_cache.insert_owned(
+                ascii_key^, initial_state^
+            )
+            ascii_slot = Optional[Int](ascii_inserted[0])
+            if ascii_inserted[1]:
+                ascii_hot.clear()
+            build_ascii = (
+                not ascii_cache.entries[ascii_slot.value()].value.is_ineligible()
+                and byte_end - byte_start >= ASCII_WARMUP_BYTES
+            )
+        else:
+            if ascii_cache.entries[ascii_slot.value()].value.is_cold():
+                var runs = ascii_cache.entries[ascii_slot.value()].value.cold_runs
+                if runs < 255:
+                    runs += 1
+                ascii_cache.entries[ascii_slot.value()].value.cold_runs = runs
+                build_ascii = (
+                    runs >= ASCII_WARMUP_RUNS
+                    or byte_end - byte_start >= ASCII_WARMUP_BYTES
+                )
+        if build_ascii and ascii_slot:
+            var built_table = AsciiShapeTable.try_build(
+                font.copy(),
+                plan_cache.entries[plan_slot.value()].value,
+                UInt64(ascii_slot.value() + 1),
+            )
+            if built_table:
+                ascii_cache.entries[ascii_slot.value()].value = AsciiTableState.ready(
+                    built_table.take()
+                )
+            else:
+                ascii_cache.entries[ascii_slot.value()].value = AsciiTableState.ineligible()
+        if ascii_slot and ascii_cache.entries[ascii_slot.value()].value.is_ready():
+            ref ready_state = ascii_cache.entries[ascii_slot.value()].value
+            if ready_state.table and _emit_ascii_table_run(
+                builder,
+                collection,
+                selected,
+                text,
+                byte_start,
+                byte_end,
+                char_start,
+                char_end,
+                infos,
+                char_style_indices,
+                style,
+                run_style_idx,
+                bidi_level,
+                ready_state.table.value(),
+                instance.coords.copy(),
+                metrics,
+                units_per_em,
+                char_byte_offsets,
+            ):
+                if hot_key:
+                    ascii_hot.insert(
+                        hot_key.value(), ascii_slot.value(), metric_values[0]
+                    )
+                ascii_hits += 1
+                return True
     var options = ShapeOptions(features.copy())
     var shaped = font_shaper.shape_with_cached_plan(
         buffer^, plan_cache.entries[plan_slot.value()].value, options
@@ -352,7 +628,10 @@ def _flush_itemized_group(
     mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
     mut plan_cache: SmallLru[PlanKey, ShapePlan],
     mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_cache: SmallLru[PlanKey, AsciiTableState],
     mut ascii_hot: AsciiHotCache,
+    mut ascii_hits: UInt64,
+    ascii_fast_path: Bool,
 ) raises -> Bool:
     return shape_selected_run_cached(
         builder,
@@ -374,7 +653,10 @@ def _flush_itemized_group(
         instance_cache,
         plan_cache,
         metrics_cache,
+        ascii_cache,
         ascii_hot,
+        ascii_hits,
+        ascii_fast_path,
     )
 
 
@@ -411,7 +693,9 @@ def shape_paragraph_runs_cached(
     var instance_cache = SmallLru[InstanceKey, ShaperInstance](INSTANCE_CACHE_CAP)
     var plan_cache = SmallLru[PlanKey, ShapePlan](PLAN_CACHE_CAP)
     var metrics_cache = SmallLru[MetricsKey, MetricsValue](METRICS_CACHE_CAP)
+    var ascii_cache = SmallLru[PlanKey, AsciiTableState](ASCII_CACHE_CAP)
     var ascii_hot = AsciiHotCache()
+    var ascii_hits = UInt64(0)
     return shape_paragraph_runs_with_caches(
         builder,
         collection,
@@ -424,7 +708,10 @@ def shape_paragraph_runs_cached(
         instance_cache,
         plan_cache,
         metrics_cache,
+        ascii_cache,
         ascii_hot,
+        ascii_hits,
+        True,
     )
 
 
@@ -440,7 +727,10 @@ def shape_paragraph_runs_with_caches(
     mut instance_cache: SmallLru[InstanceKey, ShaperInstance],
     mut plan_cache: SmallLru[PlanKey, ShapePlan],
     mut metrics_cache: SmallLru[MetricsKey, MetricsValue],
+    mut ascii_cache: SmallLru[PlanKey, AsciiTableState],
     mut ascii_hot: AsciiHotCache,
+    mut ascii_hits: UInt64,
+    ascii_fast_path: Bool,
 ) raises -> Bool:
     """Shapes contiguous `(style, grapheme face, script, bidi level)` groups into the builder.
 
@@ -569,7 +859,10 @@ def shape_paragraph_runs_with_caches(
                         instance_cache,
                         plan_cache,
                         metrics_cache,
+                        ascii_cache,
                         ascii_hot,
+                        ascii_hits,
+                        ascii_fast_path,
                     ):
                         return False
                 current_face = Optional[SelectedFace](selected.copy())
@@ -602,7 +895,10 @@ def shape_paragraph_runs_with_caches(
                 instance_cache,
                 plan_cache,
                 metrics_cache,
+                ascii_cache,
                 ascii_hot,
+                ascii_hits,
+                ascii_fast_path,
             ):
                 return False
         run_idx = next_run_idx

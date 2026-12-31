@@ -7,6 +7,7 @@ from rune_font.shape_buffer import Feature as FontFeature, ShaperInstance
 from rune_text.engine.shaper.cache import (
     AsciiHotCache,
     AsciiHotKeyRef,
+    ASCII_HOT_MAX_FEATURES,
     DataKey,
     InstanceKey,
     InstanceKeyRef,
@@ -174,7 +175,7 @@ def test_ascii_hot_cache_reuses_split_synthesis_and_variation_keys() raises:
 def test_ascii_hot_cache_bounds_and_lru_wrap() raises:
     var vars = List[Variation]()
     var features = List[Feature]()
-    for _ in range(7):
+    for _ in range(ASCII_HOT_MAX_FEATURES + 1):
         features.append(Feature(ByteTag(116, 110, 117, 109), 1))
     var too_many_features = AsciiHotKeyRef[origin_of(vars), origin_of(vars), origin_of(features)].try_new(
         1, 0, 0, False, Span(vars), Span(vars), Span(features)
