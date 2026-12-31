@@ -6,6 +6,7 @@
 # tracked_cross_thread_writes..., tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
 # (Selector and panic), tracked_partial_eq... (no `==` on Tracked), and the Drop-order and nested
 # parts of tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested).
+from std.collections import List
 from std.testing import assert_true, assert_equal, TestSuite
 from rune_core.tracked.mod import (
     TrackedState,
@@ -232,6 +233,187 @@ def test_id_is_u64_and_crosses_u32_max_without_panicking() raises:
     assert_equal(st.slab.alloc_id(), boundary + 1)
     assert_equal(st.slab.alloc_id(), boundary + 2)
     assert_equal(st.slab.next_id, boundary + 3)
+
+
+def test_tracked_read_comparison_records_both_operands_with_explicit_state() raises:
+    var st = TrackedState()
+    var left = Tracked[UInt32](1, st)
+    var right = Tracked[UInt32](1, st)
+    var unrelated = Tracked[UInt32](99, st)
+
+    var equal_reads = Reads()
+    st.begin()
+    var same = left.get(st) == right.get(st)
+    st.end_frame_into(equal_reads)
+    assert_true(same)
+    assert_true(not equal_reads.changed(st))
+    assert_true(unrelated.set(100, st))
+    assert_true(not equal_reads.changed(st))
+    assert_true(left.set(2, st))
+    assert_true(equal_reads.changed(st))
+
+    var unequal_reads = Reads()
+    st.begin()
+    var unequal = left.get(st) != right.get(st)
+    st.end_frame_into(unequal_reads)
+    assert_true(unequal)
+    assert_true(not unequal_reads.changed(st))
+    assert_true(right.set(2, st))
+    assert_true(unequal_reads.changed(st))
+
+
+def test_tracked_clone_is_independent_and_ids_remain_unique_on_recycled_slots() raises:
+    var st = TrackedState()
+    var source = Tracked[UInt32](7, st)
+    var source_id = source.get_id()
+    var source_slot = source.key.slot
+    var clone_reads = Reads()
+    st.begin()
+    var cloned = source.clone(st)
+    st.end_frame_into(clone_reads)
+    assert_equal(cloned.untracked(), 7)
+    assert_true(cloned.get_id() != source_id)
+    assert_equal(cloned.version(st), 0)
+    assert_true(not clone_reads.changed(st))
+
+    assert_true(source.set(8, st))
+    assert_true(clone_reads.changed(st))
+    assert_equal(cloned.untracked(), 7)
+    var clone_id = cloned.get_id()
+    source^.release(st)
+    var replacement = Tracked[UInt32](9, st)
+    assert_true(replacement.get_id() != source_id)
+    assert_true(replacement.get_id() != clone_id)
+    assert_true(replacement.key.slot == source_slot)
+    cloned^.release(st)
+    replacement^.release(st)
+
+
+def test_create_drop_churn_reuses_slots_and_keeps_ids_monotonic() raises:
+    var st = TrackedState()
+    var seed = Tracked[UInt32](0, st)
+    var first_slot = seed.key.slot
+    var previous_id = seed.get_id()
+    var previous_token = seed.token()
+    seed^.release(st)
+
+    for i in range(10_000):
+        var cell = Tracked[UInt32](UInt32(i), st)
+        assert_true(cell.key.slot == first_slot)
+        assert_equal(cell.version(st), 0)
+        var token = cell.token()
+        assert_true(cell.get_id() > previous_id)
+        assert_true(token.get_id() != previous_token.get_id())
+        assert_true(cell.set(UInt32(i) + 1, st))
+        assert_equal(cell.version(st), 1)
+        previous_id = cell.get_id()
+        previous_token = token
+        cell^.release(st)
+
+    var seen_slots = List[UInt32]()
+    for round in range(1_000):
+        var batch = List[Tracked[UInt32]]()
+        for j in range(16):
+            var cell = Tracked[UInt32](UInt32(round * 16 + j), st)
+            batch.append(cell^)
+        for i in range(len(batch)):
+            var slot = batch[i].key.slot
+            var found = False
+            for seen in seen_slots:
+                if seen == slot:
+                    found = True
+            if not found:
+                seen_slots.append(slot)
+        while len(batch) > 0:
+            var cell = batch.pop()
+            cell^.release(st)
+    assert_equal(len(seen_slots), 16)
+    assert_true(st.slab.allocated_slot_buckets() <= 8)
+
+
+def test_untouched_drop_and_high_slot_reuse_stay_bounded() raises:
+    var st = TrackedState()
+    var seed = Tracked[UInt32](0, st)
+    var first_slot = seed.key.slot
+    seed^.release(st)
+    for i in range(10_000):
+        var cell = Tracked[UInt32](UInt32(i), st)
+        assert_true(cell.key.slot == first_slot)
+        assert_equal(cell.version(st), 0)
+        cell^.release(st)
+
+    var held = List[Tracked[UInt32]]()
+    for i in range(2048):
+        var cell = Tracked[UInt32](UInt32(i), st)
+        held.append(cell^)
+    var high = Tracked[UInt32](0, st)
+    var high_slot = high.key.slot
+    assert_true(high_slot >= 2048)
+    assert_true(high.set(42, st))
+    assert_equal(high.version(st), 1)
+    high^.release(st)
+    var reused = Tracked[UInt32](7, st)
+    assert_true(reused.key.slot == high_slot)
+    assert_equal(reused.version(st), 0)
+    reused^.release(st)
+    while len(held) > 0:
+        var cell = held.pop()
+        cell^.release(st)
+
+
+def test_recycled_slot_aba_invalidates_snapshots_and_tokens() raises:
+    var st = TrackedState()
+    var first = Tracked[UInt32](10, st)
+    var slot = first.key.slot
+    var first_id = first.get_id()
+    var stale_token = first.token()
+    var reads_zero = Reads()
+    st.begin()
+    var _ = first.get(st)
+    st.end_frame_into(reads_zero)
+
+    assert_true(first.set(20, st))
+    assert_true(first.set(30, st))
+    assert_equal(first.version(st), 2)
+    var reads_two = Reads()
+    st.begin()
+    var _ = first.get(st)
+    st.end_frame_into(reads_two)
+    first^.release(st)
+    assert_equal(stale_token.version(st), 3)
+    assert_true(reads_zero.changed(st))
+    assert_true(reads_two.changed(st))
+
+    var second = Tracked[UInt32](100, st)
+    assert_true(second.key.slot == slot)
+    assert_true(second.get_id() != first_id)
+    assert_equal(stale_token.version(st), 0xFFFFFFFFFFFFFFFF)
+    assert_equal(second.version(st), 0)
+    var reads_second = Reads()
+    st.begin()
+    var _ = second.get(st)
+    st.end_frame_into(reads_second)
+    assert_true(not reads_second.changed(st))
+    assert_true(second.set(200, st))
+    assert_true(second.set(300, st))
+    assert_true(reads_two.changed(st))
+    assert_true(reads_second.changed(st))
+
+    st.begin()
+    var first_scope = Tracked[UInt32](1, st)
+    var scope_slot = first_scope.key.slot
+    var scope_id = first_scope.get_id()
+    var _ = first_scope.get(st)
+    first_scope^.release(st)
+    var second_scope = Tracked[UInt32](2, st)
+    assert_true(second_scope.key.slot == scope_slot)
+    assert_true(second_scope.get_id() != scope_id)
+    var _ = second_scope.get(st)
+    var generations = st.end_generational()
+    assert_equal(len(generations), 2)
+    assert_true(not all_hold_generational(st, generations))
+    second_scope^.release(st)
+    second^.release(st)
 
 
 def main() raises:
