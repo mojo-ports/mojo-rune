@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from rune_font.be import Tag
-from rune_font.shape_buffer import Feature as FontFeature
+from rune_font.shape_buffer import Feature as FontFeature, ShaperInstance
 from rune_text.engine.shaper.cache import (
     AsciiHotCache,
     AsciiHotKeyRef,
@@ -11,6 +11,8 @@ from rune_text.engine.shaper.cache import (
     InstanceKeyRef,
     MetricsKey,
     MetricsKeyRef,
+    MetricsValue,
+    NormalizedCoords,
     PlanFeature,
     PlanKey,
     PlanKeyRef,
@@ -18,7 +20,9 @@ from rune_text.engine.shaper.cache import (
     find_instance_slot,
     find_metrics_slot,
     find_plan_slot,
+    get_instance,
     lookup_instance_slot,
+    resolve_metrics_in,
 )
 from rune_text_types.engine_types import ByteTag, Feature, Variation
 
@@ -181,6 +185,41 @@ def test_ascii_hot_cache_bounds_and_lru_wrap() raises:
     assert_false(hot.get(second.value()))
     assert_true(hot.get(first.value()))
     assert_true(hot.get(newest.value()))
+
+
+def test_instance_and_metrics_cache_creation_and_eviction() raises:
+    var coords = NormalizedCoords()
+    var instances = SmallLru[InstanceKey, ShaperInstance](2)
+    var first_instance = get_instance(instances, 10, 2, coords)
+    assert_equal(first_instance[0], 0)
+    assert_false(first_instance[1])
+    var second_instance = get_instance(instances, 10, 2, coords)
+    assert_equal(second_instance[0], 0)
+    assert_false(second_instance[1])
+
+    var metrics = SmallLru[MetricsKey, MetricsValue](1)
+    var hot = AsciiHotCache()
+    var vars = List[Variation]()
+    var features = List[Feature]()
+    var key = AsciiHotKeyRef[origin_of(vars), origin_of(vars), origin_of(features)].try_new(
+        1, 0, 0x41800000, False, Span(vars), Span(vars), Span(features)
+    )
+    hot.insert(key.value(), 0, 0)
+    var no_font = List[UInt8]()
+    var first = resolve_metrics_in(metrics, hot, 1, 0, 16.0, coords, no_font)
+    assert_equal(first[0], 0)
+    assert_true(first[3])
+    assert_equal(first[2], 1000.0)
+    assert_equal(hot.len(), 1)
+    var repeated = resolve_metrics_in(metrics, hot, 1, 0, 16.0, coords, no_font)
+    assert_false(repeated[3])
+    assert_equal(repeated[0], 0)
+    var next_font = List[UInt8]()
+    var evicted = resolve_metrics_in(metrics, hot, 2, 0, 16.0, coords, next_font)
+    assert_true(evicted[3])
+    assert_equal(evicted[0], 0)
+    assert_equal(len(metrics.entries), 1)
+    assert_equal(hot.len(), 0)
 
 
 def main() raises:

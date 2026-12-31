@@ -476,7 +476,8 @@ def get_instance(
     if existing:
         return (existing.value(), False)
     var key = key_ref.to_owned_key()
-    var value = ShaperInstance.from_coords(coords.values.copy())
+    var value = ShaperInstance()
+    value.coords = coords.values.copy()
     return cache.insert_owned(key^, value^)
 
 
