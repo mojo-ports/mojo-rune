@@ -21,6 +21,7 @@ from rune_font.shape_buffer import (
 )
 from rune_font.metrics import ScaledMetrics
 from rune_font.sfnt import FontRef
+from rune_font.shaper import ShapePlan
 from rune_text_types.engine_types import ByteTag, Feature as SpanFeature, FontMetrics, Variation
 
 
@@ -32,6 +33,13 @@ comptime ASCII_CACHE_CAP: Int = 64
 comptime ASCII_HOT_SLOTS: Int = 16
 comptime ASCII_HOT_MAX_VARS: Int = 4
 comptime ASCII_HOT_MAX_FEATURES: Int = 6
+
+# Match the upstream shaper's retained-memory estimate for cached values. Key-owned variable
+# storage is counted separately using each key's capacity.
+comptime EST_SHAPER_DATA_BYTES: Int = 8192
+comptime EST_SHAPE_PLAN_BYTES: Int = 1024
+comptime EST_SHAPER_INSTANCE_BYTES: Int = 128
+comptime EST_METRICS_BYTES: Int = 96
 
 
 @fieldwise_init
@@ -689,6 +697,12 @@ struct AsciiHotCache(Movable):
     def len(self) -> Int:
         return len(self.entries)
 
+    def retained_bytes(self) -> Int:
+        var total = 0
+        for i in range(len(self.entries)):
+            total += self.entries[i].key.heap_bytes()
+        return total
+
     def clear(mut self):
         self.entries.clear()
         self.last = 0
@@ -750,3 +764,34 @@ struct AsciiHotCache(Movable):
             key.hash, stamp, key.to_owned_key(), UInt8(ascii_slot), UInt8(metrics_slot)
         )
         self.last = oldest
+
+
+def shaper_data_cache_retained_bytes(
+    cache: SmallLru[DataKey, ShaperData]
+) -> Int:
+    return len(cache.entries) * EST_SHAPER_DATA_BYTES
+
+
+def instance_cache_retained_bytes(
+    cache: SmallLru[InstanceKey, ShaperInstance]
+) -> Int:
+    var total = len(cache.entries) * EST_SHAPER_INSTANCE_BYTES
+    for i in range(len(cache.entries)):
+        total += cache.entries[i].key.heap_bytes()
+    return total
+
+
+def plan_cache_retained_bytes(cache: SmallLru[PlanKey, ShapePlan]) -> Int:
+    var total = len(cache.entries) * EST_SHAPE_PLAN_BYTES
+    for i in range(len(cache.entries)):
+        total += cache.entries[i].key.heap_bytes()
+    return total
+
+
+def metrics_cache_retained_bytes(
+    cache: SmallLru[MetricsKey, MetricsValue]
+) -> Int:
+    var total = len(cache.entries) * EST_METRICS_BYTES
+    for i in range(len(cache.entries)):
+        total += cache.entries[i].key.heap_bytes()
+    return total

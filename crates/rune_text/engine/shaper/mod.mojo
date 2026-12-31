@@ -18,6 +18,10 @@ from rune_text.engine.shaper.cache import (
     PLAN_CACHE_CAP,
     PlanKey,
     SmallLru,
+    instance_cache_retained_bytes,
+    metrics_cache_retained_bytes,
+    plan_cache_retained_bytes,
+    shaper_data_cache_retained_bytes,
 )
 from rune_text.engine.shaped.mod import ShapedParagraphBuilder
 from rune_text.engine.shaper.face_select.mod import FaceBucketCache
@@ -79,6 +83,17 @@ struct Shaper(Movable):
 
     def record_ascii_hit(mut self):
         self.ascii_hits += 1
+
+    def retained_cache_bytes(self) -> Int:
+        """Estimated bytes held by this shaper's bounded cache entries."""
+        return (
+            shaper_data_cache_retained_bytes(self.data_cache)
+            + instance_cache_retained_bytes(self.instance_cache)
+            + plan_cache_retained_bytes(self.plan_cache)
+            + metrics_cache_retained_bytes(self.metrics_cache)
+            + self.ascii_hot.retained_bytes()
+            + self.face_buckets.retained_bytes()
+        )
 
     def shape_paragraph_runs(
         mut self,
