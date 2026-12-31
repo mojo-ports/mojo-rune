@@ -2,6 +2,8 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.collections import List
 from std.testing import TestSuite, assert_equal, assert_true
+from rune_text.analyze_core import CharInfo
+from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace as CharWhitespace
 from rune_text.engine.shaped.mod import (
     L1Class,
     L1_ENTRY_X9_BIT,
@@ -22,6 +24,7 @@ from rune_text.engine.spans import SPAN_FLAG_OVERFLOW_WRAP
 from rune_text.engine.spans import (
     SpanInput,
     SpanRange,
+    SpanStyleMetrics,
     SpanScratch,
     flatten_spans,
 )
@@ -31,12 +34,15 @@ from rune_text.engine.shaper.span_metrics import finalize_span_metrics
 from rune_text_fonts.collection import FontCollection
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import (
+    AlignmentBaseline,
+    BaselineShift,
     BidiLevel,
     FontMetrics,
     InlineBox,
     VerticalAlign,
 )
 from rune_text_types.tt_locale import Synthesis
+from rune_unicode.script import Script as UnicodeScript
 
 
 def _cluster(
@@ -202,6 +208,109 @@ def test_builder_snaps_and_interleaves_inline_boxes_in_stable_byte_order() raise
             assert_equal(idx, 2)
         case _:
             assert_true(False, "expected trailing inline box")
+
+
+def test_finish_with_graphemes_snaps_boxes_and_preserves_equal_offset_order() raises:
+    var text = "A\u0301B"
+    var infos: List[CharInfo] = [
+        CharInfo(
+            UnicodeScript.Latin,
+            CharWhitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1),
+        ),
+        CharInfo(
+            UnicodeScript.Inherited,
+            CharWhitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(0),
+        ),
+        CharInfo(
+            UnicodeScript.Latin,
+            CharWhitespace.None_,
+            EmojiSegmentationCategory.Other,
+            UInt16(1),
+        ),
+    ]
+    var builder = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel(0), False
+    )
+    builder.runs.append(
+        ShapedRun(
+            0, 3, 0, 1, 0, 0, 0, 0, 12.0, 3.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0
+        )
+    )
+    builder.runs.append(
+        ShapedRun(
+            3, 4, 1, 2, 0, 0, 0, 0, 12.0, 1.0, 0.0, 0, 0, 0, BidiLevel(0), False, 0
+        )
+    )
+    var boxes: List[InlineBox] = [
+        InlineBox.new(11, 2, 4.0, 5.0),
+        InlineBox.new(12, 1, 6.0, 7.0),
+        InlineBox.new(13, 3, 8.0, 9.0),
+        InlineBox.new(14, -2, 2.0, 3.0),
+        InlineBox.new(15, 99, 3.0, 4.0),
+    ]
+    var para = builder.finish_with_graphemes(text, infos, boxes)
+    assert_equal(len(para.inline_boxes), 5)
+    assert_equal(para.inline_boxes[0].inline_box.id, 11)
+    assert_equal(para.inline_boxes[0].inline_box.index, 0)
+    assert_equal(para.inline_boxes[1].inline_box.id, 12)
+    assert_equal(para.inline_boxes[1].inline_box.index, 0)
+    assert_equal(para.inline_boxes[2].inline_box.id, 14)
+    assert_equal(para.inline_boxes[2].inline_box.index, 0)
+    assert_equal(para.inline_boxes[3].inline_box.id, 13)
+    assert_equal(para.inline_boxes[3].inline_box.index, 3)
+    assert_equal(para.inline_boxes[4].inline_box.id, 15)
+    assert_equal(para.inline_boxes[4].inline_box.index, 4)
+    assert_equal(para.logical_item_count(), 7)
+    match para.logical_item(0):
+        case LogicalItem.InlineBox(idx):
+            assert_equal(idx, 0)
+        case _:
+            assert_true(False, "expected first grapheme box")
+    match para.logical_item(1):
+        case LogicalItem.InlineBox(idx):
+            assert_equal(idx, 1)
+        case _:
+            assert_true(False, "expected second grapheme box")
+    match para.logical_item(2):
+        case LogicalItem.InlineBox(idx):
+            assert_equal(idx, 2)
+        case _:
+            assert_true(False, "expected clamped grapheme box")
+    match para.logical_item(3):
+        case LogicalItem.TextRun(idx):
+            assert_equal(idx, 0)
+        case _:
+            assert_true(False, "expected first run")
+    match para.logical_item(4):
+        case LogicalItem.InlineBox(idx):
+            assert_equal(idx, 3)
+        case _:
+            assert_true(False, "expected second run's leading box")
+
+
+def test_inline_box_baseline_alignment_quantizes_only_when_requested() raises:
+    var box = InlineBox.new(21, 0, 3.0, 8.0)
+    box.vertical_align = VerticalAlign(
+        AlignmentBaseline.TextTop, BaselineShift.Length(1.5)
+    )
+    var boxes: List[InlineBox] = [box]
+    var quantized = ShapedParagraphBuilder(0, BidiLevel(0), True)
+    quantized.span_metrics.append(SpanStyleMetrics(10.0, 2.0, 0.0, 0.0, 0.25, 0.0, 0.0))
+    var quantized_para = quantized.finish(boxes)
+    assert_equal(quantized_para.inline_boxes[0].ascent, Float32(8.0))
+    assert_equal(quantized_para.inline_boxes[0].descent, Float32(0.0))
+    assert_equal(quantized_para.inline_boxes[0].baseline_offset, Float32(4.0))
+
+    var unquantized = ShapedParagraphBuilder(0, BidiLevel(0), False)
+    unquantized.span_metrics.append(
+        SpanStyleMetrics(10.0, 2.0, 0.0, 0.0, 0.25, 0.0, 0.0)
+    )
+    var unquantized_para = unquantized.finish(boxes)
+    assert_equal(unquantized_para.inline_boxes[0].baseline_offset, Float32(3.75))
 
 
 def test_run_flags_and_direction_accessors() raises:

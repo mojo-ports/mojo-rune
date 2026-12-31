@@ -9,6 +9,7 @@ fields, overflow tables, logical-item ordering, and paragraph queries retain the
 from std.collections import List
 from std.math import abs
 from std.sys import size_of
+from rune_text.analyze_core import CharInfo
 from rune_text.engine.spans import (
     SPAN_FLAG_OVERFLOW_WRAP,
     SPAN_FLAG_PRESERVE_WS,
@@ -26,6 +27,7 @@ from rune_text_types.engine_types import (
     InlineBox,
 )
 from rune_text_types.tt_locale import Synthesis
+from rune_unicode.utf8 import utf8_len
 
 
 comptime L1_ENTRY_X9_BIT: UInt32 = 0x8000_0000
@@ -626,6 +628,11 @@ struct ShapedParagraphBuilder(Movable):
                 ordered_boxes[i] = ordered_boxes[i - 1]
             ordered_boxes[insert_at] = snapped
 
+        return self._finish_ordered(ordered_boxes)
+
+    def _finish_ordered(
+        mut self, ordered_boxes: List[InlineBox]
+    ) -> ShapedParagraph:
         var out = ShapedParagraph(self.text_len, self.base_level, self.quantize)
         out.has_notdef = self.has_notdef
         out.runs = self.runs^
@@ -696,6 +703,70 @@ struct ShapedParagraphBuilder(Movable):
                 bi += 1
             out.rare = Optional[ShapedRare](rare^)
         return out^
+
+    def finish_with_graphemes(
+        mut self,
+        text: String,
+        infos: Span[CharInfo, _],
+        boxes: Span[InlineBox, _],
+    ) -> ShapedParagraph:
+        """Snap box offsets to UAX #29 grapheme starts before stable byte-order interleave."""
+        assert self.text_len == UInt32(text.byte_length())
+        var text_bytes = text.as_bytes()
+        var scalar_count = 0
+        var scan_byte = 0
+        while scan_byte < len(text_bytes):
+            scan_byte += utf8_len(text_bytes[scan_byte])
+            scalar_count += 1
+        assert scalar_count == len(infos)
+        var order = List[Tuple[Int, Int]]()
+        var snapped_offsets = List[Int]()
+        for box_idx in range(len(boxes)):
+            snapped_offsets.append(0)
+            var offset = max(0, min(boxes[box_idx].index, len(text_bytes)))
+            var insert_at = len(order)
+            while insert_at > 0 and order[insert_at - 1][0] > offset:
+                insert_at -= 1
+            order.append((offset, box_idx))
+            for i in range(len(order) - 1, insert_at, -1):
+                order[i] = order[i - 1]
+            order[insert_at] = (offset, box_idx)
+
+        var order_idx = 0
+        var byte_at = 0
+        var info_idx = 0
+        var grapheme_start = 0
+        while byte_at < len(text_bytes):
+            while order_idx < len(order) and order[order_idx][0] < byte_at:
+                snapped_offsets[order[order_idx][1]] = grapheme_start
+                order_idx += 1
+            if info_idx == 0 or infos[info_idx].is_grapheme_start():
+                grapheme_start = byte_at
+            while order_idx < len(order) and order[order_idx][0] == byte_at:
+                snapped_offsets[order[order_idx][1]] = grapheme_start
+                order_idx += 1
+            byte_at += utf8_len(text_bytes[byte_at])
+            info_idx += 1
+        while order_idx < len(order):
+            var raw = order[order_idx][0]
+            if raw >= len(text_bytes):
+                snapped_offsets[order[order_idx][1]] = len(text_bytes)
+            else:
+                snapped_offsets[order[order_idx][1]] = grapheme_start
+            order_idx += 1
+
+        var ordered_boxes = List[InlineBox]()
+        for box_idx in range(len(boxes)):
+            var copy = boxes[box_idx]
+            copy.index = snapped_offsets[box_idx]
+            var insert_at = len(ordered_boxes)
+            while insert_at > 0 and ordered_boxes[insert_at - 1].index > copy.index:
+                insert_at -= 1
+            ordered_boxes.append(copy)
+            for i in range(len(ordered_boxes) - 1, insert_at, -1):
+                ordered_boxes[i] = ordered_boxes[i - 1]
+            ordered_boxes[insert_at] = copy
+        return self._finish_ordered(ordered_boxes)
 
 
 def _round_away(x: Float32) -> Float32:
