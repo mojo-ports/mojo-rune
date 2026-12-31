@@ -32,6 +32,9 @@ from rune_edit.marks import (
 from rune_edit.blocks import BlockStore
 from rune_edit.marks import MARK_PILL, normalize_hex, normalize_marks, same_marks
 from rune_edit.rich_document import DEFAULT_ALLOWED_MARKS, RichEdit
+from rune_edit.history import HistMeta
+from rune_edit.history_rich import history_json, restore_history_json_str
+from rune_json.writer import to_string
 
 
 def test_set_color_on_selection_then_clear() raises:
@@ -1002,6 +1005,50 @@ def test_collapsed_caret_heading_and_code_behavior() raises:
     assert_equal(len(active_marks(edit)), 0)
     set_mark(edit, Mark(MARK_ITALIC))
     assert_false(has_mark(edit, Mark(MARK_ITALIC)))
+
+
+def _copy_mark_ranges(src: List[MarkRange]) -> List[MarkRange]:
+    var out = List[MarkRange]()
+    for i in range(len(src)):
+        out.append(MarkRange(src[i].start, src[i].end, Mark(src[i].mark.kind, String(src[i].mark.value))))
+    return out^
+
+
+def test_undo_redo_and_history_json_preserve_color() raises:
+    # Port of color_tests.rs undo_redo_and_history_json_preserve_color. The invalid-hex
+    # mutation check on the saved JSON is not ported (it edits the JSON value tree).
+    var e = RichEdit(String("hello")).rich_on()
+    e.allow_color(True)
+    e.set_selection(0, 5)
+    set_color(e, Optional[String](String("#d93025")))
+    set_color(e, Optional[String](String("#1a73e8")))
+    assert_true(active_color(e).value() == String("#1a73e8"))
+
+    e.undo()
+    assert_true(active_color(e).value() == String("#d93025"))
+    e.undo()
+    assert_false(Bool(active_color(e)))
+    e.redo()
+    assert_true(active_color(e).value() == String("#d93025"))
+    e.redo()
+    assert_true(active_color(e).value() == String("#1a73e8"))
+
+    # Persisted JSON undo/redo history round-trips Mark::Color.
+    var saved = to_string(history_json(e.text, e.history, 32, 64 * 1024).value())
+    var restored = RichEdit(String("hello")).rich_on()
+    restored.allow_color(True)
+    restored.marks = _copy_mark_ranges(e.marks)
+    restored.set_selection(0, 5)
+    var now = HistMeta()
+    now.anchor = 0
+    now.focus = 5
+    now.marks = _copy_mark_ranges(e.marks)
+    var now_text = restored.text.copy()
+    assert_true(restore_history_json_str(saved, now_text, now, restored.history))
+    restored.undo()
+    assert_true(active_color(restored).value() == String("#d93025"))
+    restored.redo()
+    assert_true(active_color(restored).value() == String("#1a73e8"))
 
 
 def main() raises:
