@@ -5,6 +5,7 @@
 from std.collections import List
 from rune_text_fonts.collection import FamilyId, FontCollection, MatchedFace, sanitize_attributes
 from rune_text_types.tt_locale import Attributes
+from rune_text.engine.shaper.face_select.cold import face_covers_ascii
 
 comptime FIRST_FACE_CACHE_SLOTS: Int = 16
 comptime FIRST_FACE_MAX_PREFIX: Int = 4

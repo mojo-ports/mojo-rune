@@ -21,6 +21,7 @@ from rune_text.engine.unicode import Whitespace
 from rune_text.engine.spans import SPAN_FLAG_OVERFLOW_WRAP
 from rune_text.engine.spans import SpanInput, SpanRange, SpanScratch, flatten_spans
 from rune_text.engine.family_stack import FamilyStack
+from rune_text.engine.shaper.mod import AsciiFontHint
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import BidiLevel, FontMetrics, InlineBox
 from rune_text_types.tt_locale import Synthesis
@@ -292,6 +293,16 @@ def test_flatten_spans_snaps_utf8_ranges_and_reports_character_offsets() raises:
     assert_equal(flattened.runs[2].byte_end, 9)
     assert_equal(flattened.runs[2].char_start, 3)
     assert_equal(flattened.runs[2].char_end, 4)
+
+
+def test_ascii_font_hint_compares_face_identity() raises:
+    var first = AsciiFontHint(71, 2)
+    var same = AsciiFontHint(71, 2)
+    var other_blob = AsciiFontHint(72, 2)
+    var other_index = AsciiFontHint(71, 3)
+    assert_true(first == same)
+    assert_true(first != other_blob)
+    assert_true(first != other_index)
 
 
 def main() raises:

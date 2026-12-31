@@ -1,9 +1,14 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-text/src/engine/shaper/face_select_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_true, assert_false
-from rune_text.engine.shaper.face_select.mod import FirstFaceCache
+from rune_text.engine.shaper.face_select.mod import FirstFaceCache, face_covers_ascii
+from rune_text.engine.shaper.cluster_map import Coverage, GraphemeCluster, select_face_for_cluster
+from rune_text.engine.family_stack import FamilyStack
+from rune_text.analyze_core import CharInfo
+from rune_text.bidi_unicode import EmojiSegmentationCategory, Whitespace
 from rune_text_fonts.collection import FamilyId, FontCollection
-from rune_text_types.tt_locale import Attributes, FontStyle, FontWeight, FontWidth
+from rune_text_types.tt_locale import Attributes, FontStyle, FontWeight, FontWidth, Script as FontScript
+from rune_unicode.script import Script as UnicodeScript
 
 comptime ASSETS = "upstream/src/crates/rune-text-fonts/assets/"
 
@@ -134,6 +139,64 @@ def test_first_face_cache_separates_collections_with_equal_epochs() raises:
     assert_true(first.face.weight != second.face.weight)
     assert_equal(cache.misses(), 2)
     assert_equal(cache.len(), 1)
+
+
+def test_coverage_prefers_direct_and_complete_glyphs() raises:
+    var partial = Coverage(1, 2, True)
+    var decomposed = Coverage(2, 2, False)
+    var direct = Coverage(2, 2, True)
+    assert_true(decomposed.better_than(partial))
+    assert_true(direct.better_than(decomposed))
+    assert_true(direct.is_complete())
+    assert_true(decomposed.covers_all())
+    assert_false(decomposed.is_complete())
+
+
+def test_cluster_face_selection_uses_family_and_cmap_coverage() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    var family = collection.family_id("Inter").value()
+    var families = FamilyStack()
+    families.push(family)
+    var cluster = GraphemeCluster()
+    cluster.chars.append((UInt32(65), False, True))
+    var family_buf = List[FamilyId]()
+    var selected = select_face_for_cluster(
+        collection, families, Attributes.default(), FontScript.from_str("Latn"), None, cluster, family_buf
+    )
+    assert_true(selected)
+    assert_true(selected.value().family.value() == family)
+    assert_true(selected.value().face.blob_id != 0)
+    assert_true(selected.value().is_emoji == False)
+    assert_equal(len(family_buf), 1)
+
+
+def test_cluster_population_detects_emoji_presentation() raises:
+    var infos = List[CharInfo]()
+    infos.append(
+        CharInfo(
+            UnicodeScript.Common,
+            Whitespace.None_,
+            EmojiSegmentationCategory.EmojiPresentation,
+            UInt16(1 << 0 | 1 << 4 | 1 << 6),
+        )
+    )
+    var cluster = GraphemeCluster()
+    cluster.populate("😀", infos, 0, 1, 0, 4)
+    assert_true(cluster.is_emoji())
+    assert_equal(len(cluster.chars), 1)
+    assert_equal(cluster.chars[0][0], UInt32(0x1F600))
+
+
+def test_face_ascii_coverage_checks_only_used_printable_bytes() raises:
+    var collection = FontCollection()
+    _ = collection.register_fonts(_read_file(ASSETS + "Inter-Regular.ttf"), None)
+    var family = collection.family_id("Inter").value()
+    var faces = collection.matching_faces(family, Attributes.default())
+    var face = faces[0].copy()
+    var used = (UInt128(1) << UInt128(32)) | (UInt128(1) << UInt128(65))
+    assert_true(face_covers_ascii(collection, face, used))
+    assert_true(face_covers_ascii(collection, face, UInt128(0)))
 
 
 def main() raises:
