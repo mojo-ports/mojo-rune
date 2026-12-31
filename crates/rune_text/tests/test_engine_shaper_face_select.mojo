@@ -696,6 +696,22 @@ def test_paragraph_itemizer_merges_matching_grapheme_faces() raises:
     assert_equal(len(builder.faces), 1)
     assert_equal(len(builder.clusters), text.byte_length())
     assert_true(builder.runs[0].advance > 0.0)
+    assert_equal(shaper.face_buckets.ascii_cov.misses(), UInt64(1))
+    var shaper_builder_again = ShapedParagraphBuilder(
+        UInt32(text.byte_length()), BidiLevel.default(), True
+    )
+    var shaper_offsets_again = List[UInt32]()
+    assert_true(
+        shaper.shape_paragraph_runs(
+            shaper_builder_again,
+            collection,
+            analysis,
+            flattened,
+            text,
+            shaper_offsets_again,
+        )
+    )
+    assert_equal(shaper.face_buckets.ascii_cov.misses(), UInt64(1))
 
     var face_cache = FaceBucketCache()
     var cached_builder = ShapedParagraphBuilder(
