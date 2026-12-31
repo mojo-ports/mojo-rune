@@ -8,7 +8,7 @@ blocks, delegate classes) and runs callbacks on other threads.
 
 from rune_notify.model import Notification, un_interruption_level
 from rune_objc.runtime.dispatch import send, send_v
-from rune_objc.runtime.mod import NIL, Id, get_class, load_framework, ns_string, responds_to_selector
+from rune_objc.runtime.mod import NIL, Id, get_class, load_framework, ns_string, ns_string_value, responds_to_selector
 
 # UNAuthorizationOptionBadge | UNAuthorizationOptionAlert: banners and Dock icon badges.
 comptime AUTH_OPTIONS: Int = (1 << 0) | (1 << 2)
@@ -21,6 +21,16 @@ def auth_options(sound: Bool) -> Int:
     if sound:
         return AUTH_OPTIONS | AUTH_SOUND
     return AUTH_OPTIONS
+
+
+def bundled() -> Bool:
+    """Rust `mac::bundled`: the main bundle has an identifier and a `.app` path, so
+    UNUserNotificationCenter can be used without throwing. A bare test binary is not bundled."""
+    var bundle = send[Id](get_class("NSBundle"), "mainBundle")
+    if bundle == NIL or send[Id](bundle, "bundleIdentifier") == NIL:
+        return False
+    var path = ns_string_value(send[Id](bundle, "bundlePath"))
+    return path.__bool__() and path.value().endswith(".app")
 
 
 def load_user_notifications():

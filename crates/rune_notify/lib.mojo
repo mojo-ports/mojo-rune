@@ -10,7 +10,11 @@ Ported: `click_from_url_with_scheme` (a thin wrapper over `protocol.parse_protoc
 returning Ok), `set_badge` and `clear_badge` (false, not iOS), `serve_activations` (Ok, not
 Windows) and `wait_activation` (None, not Windows).
 
-Not ported yet: `available`, `post`, `remove`, `delivered`, `remove_group`, `prepare`, `on_click`,
+Ported with the macOS bundle check: `available` (`mac.bundled`), and `post` and `remove`, which
+return false and do nothing while the process is not bundled. A bundled `post` or `remove` raises,
+since the UNUserNotificationCenter path is not ported yet.
+
+Not ported yet: `delivered`, `remove_group`, `prepare`, `on_click`,
 `app_focused`, `open_settings`, `bring_to_front`, and the permission handler
 (`on_permission_change`, `deliver_permission`). They dispatch to the platform modules (`mac`,
 `linux`, `windows`, `android`, `ios`, `web`) and to callbacks that run on other threads, so they
@@ -18,8 +22,28 @@ wait for 124.6 to 124.12 and for rune_thread.
 """
 
 from rune_notify.image import Dur
-from rune_notify.model import Click, Identity
+from rune_notify.mac import bundled
+from rune_notify.model import Click, Identity, Notification
 from rune_notify.protocol import parse_protocol_click
+
+
+def available() -> Bool:
+    """Rust `available`: on this macOS port, the process runs from a `.app` bundle."""
+    return bundled()
+
+
+def post(n: Notification) raises -> Bool:
+    """Rust `post`: false, without posting, when the process is not bundled."""
+    if not available():
+        return False
+    raise Error("post: the bundled UNUserNotificationCenter path is not ported yet")
+
+
+def remove(ids: List[String]) raises:
+    """Rust `remove`: a no-op when `ids` is empty or the process is not bundled."""
+    if len(ids) == 0 or not available():
+        return
+    raise Error("remove: the bundled UNUserNotificationCenter path is not ported yet")
 
 
 def click_from_url_with_scheme(url: String, scheme: String) -> Optional[Click]:

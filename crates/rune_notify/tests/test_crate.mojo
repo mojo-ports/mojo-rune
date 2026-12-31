@@ -13,7 +13,8 @@
 # - non_windows_set_click_retention_is_noop: ported.
 # - register, adopt, set_badge, clear_badge, serve_activations, wait_activation: no-op paths
 #   (see test_non_platform_identity_badge_and_activation_are_noops).
-# - a_bare_test_binary_cannot_post, unavailable_*, delivered/remove_group on unavailable process,
+# - a_bare_test_binary_cannot_post: ported (available, post and remove on an unbundled process).
+# - unavailable_*, delivered/remove_group on unavailable process,
 #   and the windows/macos tests: not ported. They call the platform APIs.
 # - a_panicking_handler_*, a_handler_that_installs_*, and the permission/callback tests: not
 #   ported. They need threads or callbacks across threads.
@@ -22,10 +23,13 @@ from rune_notify.model import *
 from rune_notify.image import Dur
 from rune_notify.lib import (
     adopt,
+    available,
     clear_badge,
     click_from_url,
     click_from_url_with_scheme,
+    post,
     register,
+    remove,
     serve_activations,
     set_badge,
     set_click_retention,
@@ -50,6 +54,13 @@ def test_non_platform_identity_badge_and_activation_are_noops() raises:
     assert_false(clear_badge())
     serve_activations("{00000000-0000-0000-0000-000000000000}")
     assert_false(wait_activation("{00000000-0000-0000-0000-000000000000}", Dur(1, 0)).__bool__())
+
+
+def test_a_bare_test_binary_cannot_post() raises:
+    # A test binary is not a .app bundle, so it never reaches UNUserNotificationCenter.
+    assert_false(available())
+    assert_false(post(Notification("n-1", "Response ready").body("Fix the build")))
+    remove(["n-1"])
 
 
 def test_click_reads_user_info() raises:
