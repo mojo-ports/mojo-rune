@@ -33,6 +33,8 @@
 from rune_edit.blocks import BlockStore, count_lines, kind_bit
 from rune_edit.budget import EditOrigin, InputBudget, fit_prefix
 from rune_edit.history import (
+    KIND_DELETE,
+    KIND_DELETE_RUN,
     KIND_OTHER,
     KIND_TEXT,
     RUN_CLOSED,
@@ -42,12 +44,14 @@ from rune_edit.history import (
     Prior,
     change_between,
 )
+from rune_edit.history_rich import history_json as history_json_value, restore_history
+from rune_json.value import Value
 from rune_edit.html_export import Block, BlockKind
 from rune_edit.caret_motion import line_edge, next_word_in, paragraph_edge, prev_word_in
 from rune_edit.commands import EditCmd, EditCmdKind
 from rune_edit.ime import Clause, ImeEffectKind, ImeEvent, ImeEventKind, ImeSession
 from rune_edit.marks import MARK_BOLD, MARK_CODE, MARK_COLOR, MARK_ITALIC, MARK_PILL, MARK_UNDERLINE, Mark, MarkRange, normalize_marks, same_marks
-from rune_edit.single_line import EditOutcome, Key, prev_backspace
+from rune_edit.single_line import EditOutcome, Key, LastEdit, prev_backspace, text_fingerprint_splice_pair
 from rune_edit.substitutions import (
     QuoteStyle,
     TextReplacement,
@@ -156,6 +160,144 @@ def _canonical_replacements(
     return out^
 
 
+def _caret_overlap(a: Tuple[Int, Int], b: Tuple[Int, Int]) -> Bool:
+    """Rust multi_caret `_overlap`: two collapsed carets meet only at one offset, a collapsed
+    caret touches a selection at its edges, and two selections must share a byte (abutting
+    selections stay distinct)."""
+    var al = min(a[0], a[1])
+    var ah = max(a[0], a[1])
+    var bl = min(b[0], b[1])
+    var bh = max(b[0], b[1])
+    if al == ah and bl == bh:
+        return al == bl
+    if al < ah and bl < bh:
+        return max(al, bl) < min(ah, bh)
+    return max(al, bl) <= min(ah, bh)
+
+
+def _caret_union(primary: Tuple[Int, Int], other: Tuple[Int, Int]) -> Tuple[Int, Int]:
+    """Union of two carets that keeps the primary's direction."""
+    var lo = min(min(primary[0], primary[1]), min(other[0], other[1]))
+    var hi = max(max(primary[0], primary[1]), max(other[0], other[1]))
+    if primary[0] <= primary[1]:
+        return (lo, hi)
+    return (hi, lo)
+
+
+def _same_carets(a: List[Tuple[Int, Int]], b: List[Tuple[Int, Int]]) -> Bool:
+    if len(a) != len(b):
+        return False
+    for i in range(len(a)):
+        if a[i][0] != b[i][0] or a[i][1] != b[i][1]:
+            return False
+    return True
+
+
+def _is_word_byte(b: UInt8) -> Bool:
+    """ASCII alphanumerics, underscore, and every non-ASCII byte count as word characters."""
+    return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95 or b >= 128
+
+
+def _repeated(text: String, n: Int) -> List[String]:
+    var out = List[String]()
+    for _ in range(n):
+        out.append(text.copy())
+    return out^
+
+
+def _order_by_start(spans: List[Tuple[Int, Int]]) -> List[Int]:
+    """Indices of `spans` sorted by ascending low offset (stable)."""
+    var order = List[Int]()
+    for i in range(len(spans)):
+        var pos = len(order)
+        while pos > 0 and spans[order[pos - 1]][0] > spans[i][0]:
+            pos -= 1
+        order.insert(pos, i)
+    return order^
+
+
+def _split_lf(text: String) -> List[String]:
+    var out = List[String]()
+    var bytes = text.as_bytes()
+    var start = 0
+    for i in range(len(bytes)):
+        if bytes[i] == 10:
+            out.append(String(text[byte=start:i]))
+            start = i + 1
+    out.append(String(text[byte=start:]))
+    return out^
+
+
+def _line_starts(text: String) -> List[Int]:
+    var starts = List[Int]()
+    starts.append(0)
+    var bytes = text.as_bytes()
+    for i in range(len(bytes)):
+        if bytes[i] == 10:
+            starts.append(i + 1)
+    return starts^
+
+
+def _mid_crlf(text: String, at: Int) -> Bool:
+    """True when `at` sits between the CR and LF of a CRLF pair (Rust snap_mid_crlf)."""
+    var bytes = text.as_bytes()
+    return at > 0 and at < len(bytes) and bytes[at - 1] == 13 and bytes[at] == 10
+
+
+def _snap_span(text: String, lo: Int, hi: Int) -> Tuple[Int, Int]:
+    """Keep carets out of CRLF pairs. A collapsed caret snaps back before its CR. A selection
+    edge that falls mid-CRLF widens over the pair: the low edge moves back, the high forward."""
+    if lo == hi:
+        var at = lo - 1 if _mid_crlf(text, lo) else lo
+        return (at, at)
+    var a = lo - 1 if _mid_crlf(text, lo) else lo
+    var b = hi + 1 if _mid_crlf(text, hi) else hi
+    return (a, b)
+
+
+def _line_text_end(text: String, start: Int) -> Int:
+    """End of the hard line beginning at `start`, excluding its line break (a CR directly before
+    the LF is part of the break, as in Rust logical_vertical_step's strip_cr)."""
+    var bytes = text.as_bytes()
+    var n = len(bytes)
+    var e = start
+    while e < n and bytes[e] != 10:
+        e += 1
+    if e < n and e > start and bytes[e - 1] == 13:
+        e -= 1
+    return e
+
+
+def _covered_overlap(covered: List[Tuple[Int, Int]], s: Int, e: Int) -> Bool:
+    """Rust add_next_occurrence overlap test: a collapsed caret blocks any match that touches
+    it, a selection blocks only a match that shares a byte with it."""
+    for c in covered:
+        if c[0] == c[1]:
+            if s <= c[0] and c[0] <= e:
+                return True
+        elif c[1] > s and c[0] < e:
+            return True
+    return False
+
+
+def _first_free_match(
+    text: String, needle: String, lo: Int, hi: Int, covered: List[Tuple[Int, Int]]
+) -> Int:
+    """Start of the first non-overlapping match of `needle` lying wholly in [lo, hi) that
+    touches no covered caret, or -1."""
+    var m = needle.byte_length()
+    var at = lo
+    while at + m <= hi:
+        var found = String(text[byte=at:hi]).find(needle)
+        if not found:
+            return -1
+        var s = at + found.value()
+        if not _covered_overlap(covered, s, s + m):
+            return s
+        at = s + m
+    return -1
+
+
 struct RichEdit(Movable):
     var text: String
     var anchor: Int
@@ -187,6 +329,11 @@ struct RichEdit(Movable):
     var concealed: List[Tuple[Int, Int]]
     var replacements: List[Tuple[Int, Int, String]]
     var input_budget: Optional[InputBudget]
+    var extra_carets: List[Tuple[Int, Int]]
+    """Secondary carets as (anchor, focus); the primary caret is `anchor`/`focus`."""
+    var content_rev: Int
+    var _last_edit: Optional[LastEdit]
+    var _prev_edit: Optional[LastEdit]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -219,6 +366,23 @@ struct RichEdit(Movable):
         self.concealed = List[Tuple[Int, Int]]()
         self.replacements = List[Tuple[Int, Int, String]]()
         self.input_budget = None
+        self.extra_carets = List[Tuple[Int, Int]]()
+        self.content_rev = 0
+        self._last_edit = None
+        self._prev_edit = None
+
+    def content_revision(self) -> Int:
+        """Monotonic counter bumped each time the text bytes change (edit, undo, redo, replace)."""
+        return self.content_rev
+
+    def last_edit(self) -> Optional[LastEdit]:
+        """Splice coordinates of the latest single-range text edit, else None. Secure fields
+        never publish one."""
+        return self._last_edit.copy()
+
+    def prev_edit(self) -> Optional[LastEdit]:
+        """Splice coordinates of the edit before `last_edit` when it directly preceded it."""
+        return self._prev_edit.copy()
 
     @staticmethod
     def from_parts(var text: String, var marks: List[MarkRange], blocks: List[Block]) -> RichEdit:
@@ -319,6 +483,7 @@ struct RichEdit(Movable):
         self.secure_mode = on
         if on:
             self.disarm_typing_style()
+            self.extra_carets = List[Tuple[Int, Int]]()
             self.concealed = List[Tuple[Int, Int]]()
             self.replacements = List[Tuple[Int, Int, String]]()
 
@@ -456,6 +621,7 @@ struct RichEdit(Movable):
             self.break_history_group()
         self.anchor = next_anchor
         self.focus = next_focus
+        self.extra_carets = List[Tuple[Int, Int]]()
         self.sync_invariants()
         self.snap_to_pills()
 
@@ -466,6 +632,7 @@ struct RichEdit(Movable):
             self.disarm_typing_style()
         self.anchor = i
         self.focus = i
+        self.extra_carets = List[Tuple[Int, Int]]()
         self.snap_to_pills()
 
     def pills(self) -> List[Tuple[Int, Int, String]]:
@@ -585,9 +752,14 @@ struct RichEdit(Movable):
                 if mark.end > b:
                     next_marks.append(MarkRange(a + ins_len, mark.end + delta, mark.mark.copy()))
         var replaced = String(self.text[byte=:a]) + clean + self.text[byte=b:]
+        var pill_hashes = (UInt64(0), UInt64(0))
+        if not self.secure_mode:
+            pill_hashes = text_fingerprint_splice_pair(self.text, a, b, clean)
         self.text = replaced^
+        self._bump_rev_splice(pill_hashes[0], pill_hashes[1], a, b - a, ins_len)
         self.marks = next_marks^
         self.marks.append(MarkRange(a, a + ins_len, Mark(MARK_PILL, id^)))
+        self.extra_carets = List[Tuple[Int, Int]]()
         self.anchor = a + ins_len
         self.focus = self.anchor
         self.edited = True
@@ -600,15 +772,436 @@ struct RichEdit(Movable):
         self._replace_range_impl(start, end, replacement, -1, True)
 
     def insert(mut self, var text: String):
-        """Programmatic insert (Rust TextEdit::insert): capped only by AllEdits budgets."""
+        """Programmatic insert (Rust TextEdit::insert): capped only by AllEdits budgets. With
+        secondary carets the text goes in at every caret (budget not applied to that path)."""
+        if self.has_extra_carets():
+            var spans = self._caret_spans()
+            var reps = _repeated(text, len(spans))
+            self._multi_replace(spans^, reps^)
+            return
         var bounds = self.range()
         self._replace_range_impl(bounds[0], bounds[1], text, -1, True, True, True, 2)
 
     def paste(mut self, text: String):
-        """User paste: sanitized, then capped by the active input budget."""
+        """User paste: sanitized, then capped by the active input budget. With secondary carets
+        a line-per-caret paste (one line for each caret, in document order) is distributed, and
+        any other paste goes in full at every caret."""
         var clean = self.sanitize(text)
+        if self.has_extra_carets():
+            var spans = self._caret_spans()
+            var n = len(spans)
+            var lines = _split_lf(clean)
+            var reps = _repeated(clean, n)
+            if len(lines) == n:
+                var order = _order_by_start(spans)
+                for k in range(n):
+                    reps[order[k]] = lines[k].copy()
+            self._multi_replace(spans^, reps^)
+            return
         var bounds = self.range()
         self._replace_range_impl(bounds[0], bounds[1], clean^, -1, True, True, True, 1)
+
+    def carets(self) -> List[Tuple[Int, Int]]:
+        """Every caret as (anchor, focus): the primary first, then the secondary carets."""
+        var out = List[Tuple[Int, Int]]()
+        out.append((self.anchor, self.focus))
+        for i in range(len(self.extra_carets)):
+            out.append(self.extra_carets[i])
+        return out^
+
+    def has_extra_carets(self) -> Bool:
+        return len(self.extra_carets) > 0
+
+    def clear_secondary_carets(mut self):
+        self.extra_carets = List[Tuple[Int, Int]]()
+
+    def set_carets(mut self, carets: List[Tuple[Int, Int]]):
+        """Rust set_carets: the first entry is the primary caret, the rest are secondary. Offsets
+        are floored to char boundaries and exact duplicates dropped. Secure fields keep only the
+        primary caret. An empty list is a no-op."""
+        if len(carets) == 0:
+            return
+        var a = _floor_char(self.text, carets[0][0])
+        var f = _floor_char(self.text, carets[0][1])
+        self.anchor = a
+        self.focus = f
+        var next = List[Tuple[Int, Int]]()
+        if not self.secure_mode:
+            for i in range(1, len(carets)):
+                var c = (_floor_char(self.text, carets[i][0]), _floor_char(self.text, carets[i][1]))
+                var dup = c[0] == a and c[1] == f
+                for j in range(len(next)):
+                    if next[j][0] == c[0] and next[j][1] == c[1]:
+                        dup = True
+                if not dup:
+                    next.append(c)
+        self.extra_carets = next^
+        self._normalize_carets()
+        self.sync_invariants()
+
+    def _normalize_carets(mut self):
+        """Rust normalize_carets: secondary carets sorted by low offset, overlapping carets merged
+        (a secondary that overlaps the primary grows it, keeping the primary's direction)."""
+        if self.secure_mode:
+            self.extra_carets = List[Tuple[Int, Int]]()
+            return
+        var prim = (self.anchor, self.focus)
+        var sorted_extra = List[Tuple[Int, Int]]()
+        for c in self.extra_carets:
+            var pos = len(sorted_extra)
+            while pos > 0 and min(sorted_extra[pos - 1][0], sorted_extra[pos - 1][1]) > min(c[0], c[1]):
+                pos -= 1
+            sorted_extra.insert(pos, c)
+        var out = List[Tuple[Int, Int]]()
+        for c in sorted_extra:
+            if len(out) > 0 and _caret_overlap(out[len(out) - 1], c):
+                var last = out.pop()
+                out.append((
+                    min(min(last[0], last[1]), min(c[0], c[1])),
+                    max(max(last[0], last[1]), max(c[0], c[1])),
+                ))
+            else:
+                out.append(c)
+        var merged = True
+        while merged:
+            merged = False
+            var j = 0
+            while j < len(out):
+                if _caret_overlap(prim, out[j]):
+                    prim = _caret_union(prim, out[j])
+                    _ = out.pop(j)
+                    merged = True
+                else:
+                    j += 1
+        self.anchor = prim[0]
+        self.focus = prim[1]
+        self.extra_carets = out^
+
+    def add_selection(mut self, anchor: Int, focus: Int) -> Bool:
+        """Rust add_selection: add a caret (collapsed when anchor == focus). Returns True when the
+        caret set changed, including when the new caret merges into an existing one. Ignored in
+        secure fields."""
+        if self.secure_mode:
+            return False
+        var before = self.carets()
+        var next = (_floor_char(self.text, anchor), _floor_char(self.text, focus))
+        self.extra_carets.append(next)
+        self._normalize_carets()
+        return not _same_carets(before, self.carets())
+
+    def add_caret(mut self, at: Int):
+        """Add a collapsed caret at `at`. Ignored in secure fields, at an existing caret, or inside
+        an existing selection (use add_selection for the Bool result)."""
+        _ = self.add_selection(at, at)
+
+    def _move_all(mut self, kind: Int, extend: Bool):
+        """Move every caret: kind 0 left, 1 right, 2 line start, 3 line end. Without extend a
+        selection collapses to its near edge (left/right only). Carets that meet merge."""
+        var n = self.text.byte_length()
+        var out = List[Tuple[Int, Int]]()
+        for c in self.carets():
+            var lo = min(c[0], c[1])
+            var hi = max(c[0], c[1])
+            if kind <= 1 and not extend and lo != hi:
+                var edge = hi if kind == 1 else lo
+                out.append((edge, edge))
+                continue
+            var target: Int
+            if kind == 0:
+                target = prev_grapheme_boundary(self.text, c[1]) if c[1] > 0 else 0
+            elif kind == 1:
+                target = next_grapheme_boundary(self.text, c[1]) if c[1] < n else n
+            elif kind == 2:
+                target = line_edge(self.text, c[1], False)
+            else:
+                target = line_edge(self.text, c[1], True)
+            out.append((c[0] if extend else target, target))
+        self.anchor = out[0][0]
+        self.focus = out[0][1]
+        var rest = List[Tuple[Int, Int]]()
+        for i in range(1, len(out)):
+            rest.append(out[i])
+        self.extra_carets = rest^
+        self._normalize_carets()
+
+    def add_caret_above(mut self) -> Bool:
+        """Rust add_caret_above (LF lines): a caret on the line above the topmost caret, at the
+        same scalar column and clamped to that line's end. Returns False on the first line."""
+        return self._add_caret_vertical(False)
+
+    def add_caret_below(mut self) -> Bool:
+        """Rust add_caret_below (LF lines): a caret on the line below the bottommost caret."""
+        return self._add_caret_vertical(True)
+
+    def _add_caret_vertical(mut self, down: Bool) -> Bool:
+        if self.secure_mode:
+            return False
+        self.sync_invariants()
+        var pivot = self.focus
+        for c in self.carets():
+            if (down and c[1] > pivot) or (not down and c[1] < pivot):
+                pivot = c[1]
+        if _mid_crlf(self.text, pivot):
+            pivot -= 1
+        var bytes = self.text.as_bytes()
+        var starts = _line_starts(self.text)
+        var line = 0
+        for i in range(pivot):
+            if bytes[i] == 10:
+                line += 1
+        var target_line = line + 1 if down else line - 1
+        if target_line < 0 or target_line >= len(starts):
+            return False
+        var ls = starts[line]
+        var column = 0
+        for i in range(ls, min(pivot, _line_text_end(self.text, ls))):
+            if (bytes[i] & 0xC0) != 0x80:
+                column += 1
+        var ts = starts[target_line]
+        var te = _line_text_end(self.text, ts)
+        var pos = ts
+        var seen = 0
+        while pos < te and seen < column:
+            pos += 1
+            while pos < te and (bytes[pos] & 0xC0) == 0x80:
+                pos += 1
+            seen += 1
+        return self.add_selection(pos, pos)
+
+    def add_next_occurrence(mut self) -> Bool:
+        """Rust add_next_occurrence: a collapsed primary selects the word under it. Otherwise
+        the next match of the primary selection (searching after the last caret, then wrapping)
+        that touches no caret is added. Returns False in secure fields or when nothing fits."""
+        if self.secure_mode:
+            return False
+        self.sync_invariants()
+        var bounds = self.range()
+        var pa = bounds[0]
+        var pb = bounds[1]
+        if pa == pb:
+            var bytes = self.text.as_bytes()
+            var ws = pa
+            while ws > 0 and _is_word_byte(bytes[ws - 1]):
+                ws -= 1
+            var we = pa
+            while we < len(bytes) and _is_word_byte(bytes[we]):
+                we += 1
+            if ws == we:
+                return False
+            self.anchor = ws
+            self.focus = we
+            self._normalize_carets()
+            return True
+        var needle = String(self.text[byte=pa:pb])
+        var forward = self.focus >= self.anchor
+        var covered = List[Tuple[Int, Int]]()
+        for c in self.carets():
+            var lo = min(c[0], c[1])
+            var hi = max(c[0], c[1])
+            var pos = len(covered)
+            while pos > 0 and covered[pos - 1][0] > lo:
+                pos -= 1
+            covered.insert(pos, (lo, hi))
+        var start_from = covered[len(covered) - 1][1]
+        var found = _first_free_match(self.text, needle, start_from, self.text.byte_length(), covered)
+        if found < 0:
+            found = _first_free_match(self.text, needle, 0, start_from, covered)
+        if found < 0:
+            return False
+        var m = needle.byte_length()
+        if forward:
+            return self.add_selection(found, found + m)
+        return self.add_selection(found + m, found)
+
+    def _caret_spans(self) -> List[Tuple[Int, Int]]:
+        """Each caret's selected span as (low, high), widened over pills, primary first."""
+        var out = List[Tuple[Int, Int]]()
+        for c in self.carets():
+            var lo = _floor_char(self.text, min(c[0], c[1]))
+            var hi = _floor_char(self.text, max(c[0], c[1]))
+            var snapped = _snap_span(self.text, lo, hi)
+            var covered = self.cover_pills(snapped[0], snapped[1])
+            out.append((covered[0], covered[1]))
+        return out^
+
+    def _delete_spans(self, forward: Bool) -> List[Tuple[Int, Int]]:
+        """Each caret's delete span: its selection, or the grapheme before (or after) a collapsed
+        caret, widened over pills."""
+        var out = List[Tuple[Int, Int]]()
+        var n = self.text.byte_length()
+        for c in self.carets():
+            var lo = _floor_char(self.text, min(c[0], c[1]))
+            var hi = _floor_char(self.text, max(c[0], c[1]))
+            if lo != hi:
+                var widened = _snap_span(self.text, lo, hi)
+                lo = widened[0]
+                hi = widened[1]
+            if lo == hi:
+                if forward and hi < n:
+                    hi = next_grapheme_boundary(self.text, hi)
+                elif not forward and lo > 0:
+                    lo = prev_grapheme_boundary(self.text, lo)
+            var covered = self.cover_pills(lo, hi)
+            out.append((covered[0], covered[1]))
+        return out^
+
+    def _multi_replace(
+        mut self, var spans: List[Tuple[Int, Int]], var replacements: List[String], kind: Int = KIND_OTHER
+    ):
+        """Replace every caret span with its replacement (`replacements[i]` belongs to `spans[i]`)
+        as one undo step. Overlapping spans and spans sharing a start merge into one edit, which
+        takes the replacement of its lowest span. Edits run low to high, each shifted by the
+        length change of the edits before it, so every caret lands after its own edit."""
+        self.sync_invariants()
+        var n = len(spans)
+        if n == 0:
+            return
+        var order = _order_by_start(spans)
+        var g_lo = List[Int]()
+        var g_hi = List[Int]()
+        var g_rep = List[String]()
+        var group_of = List[Int]()
+        for _ in range(n):
+            group_of.append(0)
+        for k in range(n):
+            var i = order[k]
+            var lo = spans[i][0]
+            var hi = spans[i][1]
+            var last = len(g_lo) - 1
+            if last >= 0 and (lo < g_hi[last] or lo == g_lo[last]):
+                if hi > g_hi[last]:
+                    g_hi[last] = hi
+            else:
+                g_lo.append(lo)
+                g_hi.append(hi)
+                g_rep.append(replacements[i].copy())
+                last = len(g_lo) - 1
+            group_of[i] = last
+        var orig_len = self.text.byte_length()
+        var landing = List[Int]()
+        # One change for every caret edit: typing (KIND_TEXT) joins the open undo run, as Rust does.
+        var before_text = self.text.copy()
+        var before = self._history_meta()
+        var rev_before = self.content_rev
+        self.undo_group_depth += 1
+        for g in range(len(g_lo)):
+            var shift = self.text.byte_length() - orig_len
+            self._replace_range_impl(
+                g_lo[g] + shift, g_hi[g] + shift, g_rep[g].copy(), -1, False
+            )
+            landing.append(self.focus)
+        self.anchor = landing[group_of[0]]
+        self.focus = self.anchor
+        var extras = List[Tuple[Int, Int]]()
+        if not self.secure_mode:
+            for g in range(len(g_lo)):
+                if g != group_of[0]:
+                    extras.append((landing[g], landing[g]))
+        self.extra_carets = extras^
+        # Several changed spans are several hunks: no single splice describes the edit.
+        if self.content_rev - rev_before > 1:
+            self._last_edit = None
+            self._prev_edit = None
+        self.sync_invariants()
+        self.undo_group_depth -= 1
+        self.record_change(before_text, before, kind)
+
+    def insert_all(mut self, text: String):
+        """Rust insert across all carets: sanitized text replaces every selection in one undo
+        step. Does not apply the input budget or inherited typing marks yet."""
+        var clean = self.sanitize(text)
+        if clean.byte_length() == 0:
+            return
+        var spans = self._caret_spans()
+        var reps = _repeated(clean, len(spans))
+        self._multi_replace(spans^, reps^, KIND_TEXT)
+
+    def backspace_all(mut self):
+        """Delete the selection, or the grapheme before each collapsed caret, in one undo step."""
+        var spans = self._delete_spans(False)
+        var reps = _repeated(String(""), len(spans))
+        self._multi_replace(spans^, reps^, KIND_DELETE)
+
+    def delete_all(mut self):
+        """Delete the selection, or the grapheme after each collapsed caret, in one undo step."""
+        var spans = self._delete_spans(True)
+        var reps = _repeated(String(""), len(spans))
+        self._multi_replace(spans^, reps^, KIND_DELETE)
+
+    def _kill_span_to_end(self, at: Int, paragraph: Bool) -> Tuple[Int, Int]:
+        """The span a collapsed caret at `at` kills for Ctrl+K: to the end of its line (or
+        paragraph), or the line break there when already at the end. Matches commands.rs
+        kill_to_end_range: a line kill at the end removes only a newline (CRLF as one unit)."""
+        var n = self.text.byte_length()
+        var from_ = _floor_char(self.text, at)
+        if _mid_crlf(self.text, from_):
+            from_ -= 1
+        if from_ >= n:
+            return (from_, from_)
+        var to = paragraph_edge(self.text, from_, True) if paragraph else line_edge(self.text, from_, True)
+        if to > from_:
+            return (from_, to)
+        var bytes = self.text.as_bytes()
+        if bytes[from_] == 13 and from_ + 1 < n and bytes[from_ + 1] == 10:
+            return (from_, from_ + 2)
+        if paragraph or bytes[from_] == 10:
+            var i = from_ + 1
+            while i < n and (bytes[i] & 0xC0) == 0x80:
+                i += 1
+            return (from_, i)
+        return (from_, from_)
+
+    def kill_to_end_all(mut self, paragraph: Bool = False):
+        """Ctrl+K at every caret as one undo step: each selection is deleted, and each collapsed
+        caret kills to the end of its line (or the line break there). Matches multi_caret
+        multi_delete_to_end and the single-caret Ctrl+K branch of input.rs."""
+        self.sync_invariants()
+        self.break_history_group()
+        var spans = List[Tuple[Int, Int]]()
+        var reps = List[String]()
+        var any_delete = False
+        for c in self.carets():
+            var lo = _floor_char(self.text, min(c[0], c[1]))
+            var hi = _floor_char(self.text, max(c[0], c[1]))
+            var span = _snap_span(self.text, lo, hi) if lo != hi else self._kill_span_to_end(lo, paragraph)
+            if span[0] < span[1]:
+                any_delete = True
+            var covered = self.cover_pills(span[0], span[1])
+            spans.append((covered[0], covered[1]))
+            reps.append(String(""))
+        if not any_delete:
+            return
+        self._multi_replace(spans^, reps^, KIND_DELETE_RUN)
+
+    def selected_text(self) -> String:
+        """Copy: the text of every non-empty selection in document order, joined by newlines.
+        Secure fields copy nothing. Matches multi_caret copy."""
+        if self.secure_mode:
+            return String("")
+        var spans = self._caret_spans()
+        var order = _order_by_start(spans)
+        var out = String("")
+        var first = True
+        for k in range(len(order)):
+            var s = spans[order[k]]
+            if s[0] < s[1]:
+                if not first:
+                    out += String("\n")
+                out += String(self.text[byte=s[0]:s[1]])
+                first = False
+        return out^
+
+    def cut_selections(mut self) -> String:
+        """Cut: copy every non-empty selection, then delete them all as one undo step. Collapsed
+        carets stay where they are. Secure fields cut nothing."""
+        var copied = self.selected_text()
+        if copied.byte_length() == 0:
+            return copied^
+        self.sync_invariants()
+        var spans = self._caret_spans()
+        var reps = _repeated(String(""), len(spans))
+        self._multi_replace(spans^, reps^, KIND_DELETE_RUN)
+        return copied^
 
     def _delete_range(mut self, start: Int, end: Int):
         var a = min(start, end)
@@ -742,6 +1335,30 @@ struct RichEdit(Movable):
         self.sync_invariants()
         if (key == Key.Enter or key == Key.Escape) and self.composition.is_composing():
             return EditOutcome(False, False)
+        if self.has_extra_carets():
+            # Secondary carets: Escape collapses them without blurring; navigation and
+            # deletion apply to every caret.
+            if key == Key.Escape:
+                self.clear_secondary_carets()
+                return EditOutcome(False, False)
+            if key == Key.Left:
+                self._move_all(0, shift)
+                return EditOutcome(False, False)
+            if key == Key.Right:
+                self._move_all(1, shift)
+                return EditOutcome(False, False)
+            if key == Key.Home:
+                self._move_all(2, shift)
+                return EditOutcome(False, False)
+            if key == Key.End:
+                self._move_all(3, shift)
+                return EditOutcome(False, False)
+            if key == Key.Backspace:
+                self.backspace_all()
+                return EditOutcome(False, False)
+            if key == Key.Delete:
+                self.delete_all()
+                return EditOutcome(False, False)
         if (
             not shift
             and (key == Key.Right or key == Key.Down)
@@ -860,8 +1477,15 @@ struct RichEdit(Movable):
         return EditOutcome(False, False)
 
     def key_text(mut self, text: String):
-        """Insert sanitized typed scalars, then run the configured text substitutions."""
+        """Insert sanitized typed scalars, then run the configured text substitutions. With
+        secondary carets each scalar goes in at every caret and substitutions do not run."""
         self.sync_invariants()
+        if self.has_extra_carets():
+            for scalar in text.codepoints():
+                var typed_clean = self.sanitize(String(scalar))
+                if typed_clean.byte_length() > 0:
+                    self.insert_all(typed_clean)
+            return
         for scalar in text.codepoints():
             var typed = scalar.to_u32()
             var clean = self.sanitize(String(scalar))
@@ -953,6 +1577,8 @@ struct RichEdit(Movable):
             var bounds = self.range()
             var end = bounds[1] if bounds[0] != bounds[1] else next_word_in(self.text, bounds[1], macos)
             self._delete_range(bounds[0], end)
+        elif (kind == EditCmdKind.DeleteToEndOfLine or kind == EditCmdKind.DeleteToEndOfParagraph) and self.has_extra_carets():
+            self.kill_to_end_all(kind == EditCmdKind.DeleteToEndOfParagraph)
         elif kind == EditCmdKind.DeleteToBeginningOfLine or kind == EditCmdKind.DeleteToBeginningOfParagraph:
             var bounds = self.range()
             var start = line_edge(self.text, bounds[0], False) if kind == EditCmdKind.DeleteToBeginningOfLine else paragraph_edge(self.text, bounds[0], False)
@@ -1013,9 +1639,13 @@ struct RichEdit(Movable):
         var effect = self.composition.step(event)
         if effect.kind == ImeEffectKind.Commit:
             var clean = self.sanitize(effect.text)
-            self._replace_range_impl(
-                self.composition_start, self.composition_end, clean^, -1, False
-            )
+            if self.has_extra_carets():
+                # Commit replaces the text at every caret, as one undo step.
+                self.insert_all(clean.copy())
+            else:
+                self._replace_range_impl(
+                    self.composition_start, self.composition_end, clean^, -1, False
+                )
             self.composition_start = self.focus
             self.composition_end = self.focus
         elif effect.kind == ImeEffectKind.Select:
@@ -1040,7 +1670,9 @@ struct RichEdit(Movable):
         fragment_blocks: List[Block],
         fragment_soft_breaks: List[Int],
     ):
-        """Splice parsed rich parts as one undoable edit, shifting existing metadata."""
+        """Splice parsed rich parts as one undoable edit, shifting existing metadata. A rich paste
+        edits one range, so secondary carets are dropped."""
+        self.clear_secondary_carets()
         if self.single_line:
             self.paste(fragment_text)
             return
@@ -1105,6 +1737,59 @@ struct RichEdit(Movable):
         self.break_history_group()
         self.record_change(before_text, before, KIND_OTHER)
 
+    def _bump_rev_splice(mut self, prev_hash: UInt64, new_hash: UInt64, at: Int, removed: Int, inserted: Int):
+        """Rust bump_splice: one range changed. The revision moves, `last_edit` names the splice,
+        and `prev_edit` keeps the previous edit only when it ended at this edit's `prev_hash`.
+        `prev_hash` and `new_hash` are the fingerprints before and after the splice, computed by
+        the caller (see text_fingerprint_splice_pair). Secure fields move the revision but never
+        hash or publish coordinates."""
+        var prev_rev = self.content_rev
+        self.content_rev = prev_rev + 1
+        if self.secure_mode:
+            self._last_edit = None
+            self._prev_edit = None
+            return
+        self._prev_edit = None
+        if self._last_edit:
+            var last = self._last_edit.value()
+            if last.new_rev == prev_rev and last.new_hash == prev_hash:
+                self._prev_edit = Optional[LastEdit](last)
+        self._last_edit = Optional[LastEdit](
+            LastEdit(prev_rev, prev_rev + 1, prev_hash, new_hash, at, removed, inserted)
+        )
+
+    def _bump_rev_full(mut self):
+        """Rust bump: the text changed with no splice coordinates."""
+        self.content_rev += 1
+        self._last_edit = None
+        self._prev_edit = None
+
+    def _apply_change_text(mut self, change: Change, reverse: Bool):
+        """Apply a history change to the text and move the revision like Rust `restore`. One hunk
+        is a splice at its offset (the revision moves only when its bytes change). Several hunks
+        bump with no coordinates."""
+        if len(change.extra) > 0:
+            self.text = change.apply(self.text, reverse)
+            self._bump_rev_full()
+            return
+        var from_text = change.inserted.copy() if reverse else change.removed.copy()
+        var to_text = change.removed.copy() if reverse else change.inserted.copy()
+        if from_text == to_text:
+            self.text = change.apply(self.text, reverse)
+            return
+        var prev_hash = UInt64(0)
+        var new_hash = UInt64(0)
+        if not self.secure_mode:
+            # One hunk is text[:at] + to_text + text[at + from_len:] (leads_to checked from_text),
+            # so both fingerprints come from a single shared-prefix pass.
+            var pair = text_fingerprint_splice_pair(
+                self.text, change.at, change.at + from_text.byte_length(), to_text
+            )
+            prev_hash = pair[0]
+            new_hash = pair[1]
+        self.text = change.apply(self.text, reverse)
+        self._bump_rev_splice(prev_hash, new_hash, change.at, from_text.byte_length(), to_text.byte_length())
+
     def _replace_range_impl(
         mut self,
         start: Int,
@@ -1135,6 +1820,9 @@ struct RichEdit(Movable):
             self.anchor = a + replacement.byte_length()
             self.focus = self.anchor
             return
+        # A text change is one caret's edit: secondary carets are dropped unless a multi-caret
+        # path (`_multi_replace`) records new ones after its own edits.
+        self.extra_carets = List[Tuple[Int, Int]]()
         var before_text = self.text.copy()
         var before = self._history_meta()
         var ins_len = replacement.byte_length()
@@ -1163,10 +1851,26 @@ struct RichEdit(Movable):
                 ref mark = inserted_marks[i]
                 if mark.kind != MARK_PILL:
                     next_marks.append(MarkRange(a, a + ins_len, mark.copy()))
+        # Rust splice_blocks: lines a..b merge into the line that starts at `a` and keep its block,
+        # and each added newline opens a line that is Code after Code and Paragraph otherwise.
+        var removed_nl = count_lines(String(self.text[byte=a:b])) - 1
+        var added_nl = count_lines(replacement) - 1
+        if removed_nl > 0 or added_nl > 0:
+            var line_a = 0
+            for i in range(a):
+                if self.text.as_bytes()[i] == 10:
+                    line_a += 1
+            var merged = self.blocks.get(line_a)
+            var next_block = Block(BlockKind.Code) if merged.kind == BlockKind.Code else Block()
+            _ = self.blocks.splice_lines(line_a, line_a + removed_nl, merged, added_nl, next_block)
         var next_text = String(self.text[byte=:a])
         next_text += replacement
         next_text += self.text[byte=b:]
+        var splice_hashes = (UInt64(0), UInt64(0))
+        if not self.secure_mode:
+            splice_hashes = text_fingerprint_splice_pair(self.text, a, b, replacement)
         self.text = next_text^
+        self._bump_rev_splice(splice_hashes[0], splice_hashes[1], a, b - a, ins_len)
         self.marks = next_marks^
         var caret = a + ins_len if caret_after < 0 else min(max(caret_after, 0), self.text.byte_length())
         self.anchor = _floor_char(self.text, caret)
@@ -1380,6 +2084,24 @@ struct RichEdit(Movable):
         """Rust `TextEdit::history_len`: (undo steps, redo steps)."""
         return (len(self.history.undo), len(self.history.redo))
 
+    def history_json(self, max_steps: Int, max_bytes: Int) -> Optional[Value]:
+        """Rust `history_json`: the stored undo and redo steps as a JSON value. None for a secure
+        field or an empty history."""
+        if self.secure_mode:
+            return None
+        return history_json_value(self.text, self.history, max_steps, max_bytes)
+
+    def restore_history_json(mut self, v: Value) -> Bool:
+        """Rust `restore_history_json`: installs the stored steps when they fit the document as it
+        is now. Secure fields and open undo groups refuse. False leaves the history alone."""
+        if self.secure_mode or self.undo_group_depth > 0:
+            return False
+        var restored = History()
+        if not restore_history(v, self.text, self._history_meta(), restored):
+            return False
+        self.history = restored^
+        return True
+
     def clear_history(mut self):
         self.history = History()
         if self.undo_group_depth > 0:
@@ -1412,6 +2134,7 @@ struct RichEdit(Movable):
         meta.focus = self.focus
         for i in range(len(self.marks)):
             meta.marks.append(self.marks[i].copy())
+        meta.secondary = self.extra_carets.copy()
         meta.blocks = self.blocks_dense()
         meta.soft_breaks = self.soft_breaks.copy()
         return meta^
@@ -1442,6 +2165,7 @@ struct RichEdit(Movable):
             self.marks.append(meta.marks[i].copy())
         self.blocks.set_dense(meta.blocks.copy())
         self.soft_breaks = meta.soft_breaks.copy()
+        self.extra_carets = meta.secondary.copy()
         self.sync_invariants()
 
     def break_history_group(mut self):
@@ -1454,7 +2178,7 @@ struct RichEdit(Movable):
         if not change.leads_to(self.text, True):
             self.clear_history()
             return
-        self.text = change.apply(self.text, True)
+        self._apply_change_text(change, True)
         self._restore_history_meta(change.before)
         self.history.run = RUN_CLOSED
         self.history.redo.append(change^)
@@ -1466,7 +2190,7 @@ struct RichEdit(Movable):
         if not change.leads_to(self.text, False):
             self.clear_history()
             return
-        self.text = change.apply(self.text, False)
+        self._apply_change_text(change, False)
         self._restore_history_meta(change.after)
         self.history.run = RUN_CLOSED
         self.history.undo.append(change^)
@@ -1478,12 +2202,14 @@ struct RichEdit(Movable):
         """Rust `replace_text`: caret to end, edited tag cleared, blocks and soft breaks dropped.
         Rich flag and mask are kept."""
         self.text = text^
+        self._bump_rev_full()
         self.anchor = self.text.byte_length()
         self.focus = self.anchor
         self.edited = False
         self.blocks.clear()
         self.soft_breaks = List[Int]()
         self.marks = List[MarkRange]()
+        self.extra_carets = List[Tuple[Int, Int]]()
         self.disarm_typing_style()
         self.clear_history()
 

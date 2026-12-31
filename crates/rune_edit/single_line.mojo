@@ -94,6 +94,69 @@ struct EditOutcome(Copyable, ImplicitlyCopyable):
     var blur: Bool
 
 
+@fieldwise_init
+struct LastEdit(Copyable, ImplicitlyCopyable):
+    """Byte-level splice coordinates and pre/post fingerprints of the most recent single-range
+    edit (Rust LastEdit). Revisions are the content revisions before and after the edit."""
+
+    var prev_rev: Int
+    var new_rev: Int
+    var prev_hash: UInt64
+    var new_hash: UInt64
+    var at: Int
+    var removed: Int
+    var inserted: Int
+
+
+@fieldwise_init
+struct ReplaceSpan(Copyable, Movable):
+    """One range of a multi-range replacement, with its own replacement text."""
+
+    var primary: Bool
+    var start: Int
+    var end: Int
+    var text: String
+
+
+def text_fingerprint(text: String) -> UInt64:
+    """FNV-1a over the UTF-8 bytes. Recomputed from live bytes on every call."""
+    var h = UInt64(0xCBF29CE484222325)
+    for b in text.as_bytes():
+        h = (h ^ UInt64(b)) * UInt64(0x100000001B3)
+    return h
+
+
+def text_fingerprint_splice_pair(
+    text: String, start: Int, end: Int, inserted: String
+) -> Tuple[UInt64, UInt64]:
+    """(text_fingerprint(text), text_fingerprint(text[..start] + inserted + text[end..])) from one
+    shared-prefix pass (Rust fx_hash_splice_pair). Requires start <= end <= byte length. The FNV
+    state after [0, start) is hashed once and copied for the spliced text, and both results still
+    read the live bytes, so out-of-band writes are seen. Values match text_fingerprint exactly."""
+    var bytes = text.as_bytes()
+    var h_prefix = UInt64(0xCBF29CE484222325)
+    for i in range(start):
+        h_prefix = (h_prefix ^ UInt64(bytes[i])) * UInt64(0x100000001B3)
+    var h_old = h_prefix
+    for i in range(start, len(bytes)):
+        h_old = (h_old ^ UInt64(bytes[i])) * UInt64(0x100000001B3)
+    var h_new = h_prefix
+    for b in inserted.as_bytes():
+        h_new = (h_new ^ UInt64(b)) * UInt64(0x100000001B3)
+    for i in range(end, len(bytes)):
+        h_new = (h_new ^ UInt64(bytes[i])) * UInt64(0x100000001B3)
+    return (h_old, h_new)
+
+
+def _span_less(a: ReplaceSpan, b: ReplaceSpan) -> Bool:
+    """Rust sort key (start, end, !primary): equal ranges put the primary span first."""
+    if a.start != b.start:
+        return a.start < b.start
+    if a.end != b.end:
+        return a.end < b.end
+    return a.primary and not b.primary
+
+
 def sanitize_single_line(text: String) -> String:
     """Drop LF, CR, line separator and paragraph separator."""
     var bytes = text.as_bytes()
@@ -180,6 +243,52 @@ def _replace_bytes(
     return result^
 
 
+def _plain_word_byte(b: UInt8) -> Bool:
+    """ASCII alphanumerics, underscore, and every non-ASCII byte count as word characters."""
+    return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95 or b >= 128
+
+
+def _plain_first_free_match(
+    text: String,
+    needle: String,
+    lo: Int,
+    hi: Int,
+    covered: List[Tuple[Int, Int]],
+    start_ei: Int,
+) -> Int:
+    """Start of the first non-overlapping match of `needle` wholly inside [lo, hi) that touches
+    no range in `covered` (sorted by start), or -1. `start_ei` is the initial covered cursor."""
+    var hay = text.as_bytes()
+    var nd = needle.as_bytes()
+    var m = len(nd)
+    var ei = start_ei
+    var s = lo
+    while s + m <= hi:
+        var hit = True
+        for k in range(m):
+            if hay[s + k] != nd[k]:
+                hit = False
+                break
+        if not hit:
+            s += 1
+            continue
+        var e = s + m
+        # Matches are visited in ascending order, so the covered cursor only moves forward.
+        while ei < len(covered) and (
+            covered[ei][1] < s or (covered[ei][0] < covered[ei][1] and covered[ei][1] == s)
+        ):
+            ei += 1
+        var overlaps = False
+        if ei < len(covered):
+            var a = covered[ei][0]
+            var b = covered[ei][1]
+            overlaps = a <= e if a == b else a < e
+        if not overlaps:
+            return s
+        s = e
+    return -1
+
+
 struct TextEdit(Copyable, Movable):
     var text: String
     var anchor: Int
@@ -191,6 +300,8 @@ struct TextEdit(Copyable, Movable):
     var history_run: Int
     var line_home_end: Bool
     var composition: Optional[ImePreeditState]
+    var content_rev: Int
+    var _last_edit: Optional[LastEdit]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -203,6 +314,16 @@ struct TextEdit(Copyable, Movable):
         self.history_run = 0
         self.line_home_end = False
         self.composition = None
+        self.content_rev = 0
+        self._last_edit = None
+
+    def content_revision(self) -> Int:
+        """Monotonic counter bumped each time the text bytes change (edit, undo, redo, replace)."""
+        return self.content_rev
+
+    def last_edit(self) -> Optional[LastEdit]:
+        """Splice coordinates of the latest edit when it was a single range, else None."""
+        return self._last_edit
 
     def set_line_home_end(mut self, enabled: Bool):
         self.line_home_end = enabled
@@ -216,6 +337,8 @@ struct TextEdit(Copyable, Movable):
         self.secondary = List[Tuple[Int, Int]]()
         self.clear_history()
         self.composition = None
+        self.content_rev += 1
+        self._last_edit = None
 
     def preedit_text(self) -> Optional[String]:
         if self.composition:
@@ -282,6 +405,37 @@ struct TextEdit(Copyable, Movable):
             bytes -= self.undo_stack[0].cost
             _ = self.undo_stack.pop(0)
 
+    def _record_single(
+        mut self,
+        prev_rev: Int,
+        prev_hash: UInt64,
+        new_hash: UInt64,
+        changes: List[EditHunk],
+        undo: Bool,
+    ):
+        """Set last_edit after a history step applied `changes` (one hunk gives coordinates).
+        `prev_hash` and `new_hash` are only read for one hunk; the caller computes them then."""
+        if len(changes) != 1:
+            self._last_edit = None
+            return
+        var hunk = changes[0].copy()
+        var removed = hunk.removed.byte_length()
+        var inserted = hunk.inserted.byte_length()
+        if undo:
+            removed = hunk.inserted.byte_length()
+            inserted = hunk.removed.byte_length()
+        self._last_edit = Optional[LastEdit](
+            LastEdit(
+                prev_rev,
+                self.content_rev,
+                prev_hash,
+                new_hash,
+                hunk.at,
+                removed,
+                inserted,
+            )
+        )
+
     def undo(mut self):
         self.history_run = 0
         if self.composition:
@@ -290,6 +444,17 @@ struct TextEdit(Copyable, Movable):
         if len(self.undo_stack) == 0:
             return
         var snapshot = self.undo_stack.pop()
+        var prev_rev = self.content_rev
+        var prev_hash = UInt64(0)
+        var new_hash = UInt64(0)
+        if len(snapshot.changes) == 1:
+            var at = snapshot.changes[0].at
+            var remove_len = snapshot.changes[0].inserted.byte_length()
+            var pair = text_fingerprint_splice_pair(
+                self.text, at, at + remove_len, snapshot.changes[0].removed
+            )
+            prev_hash = pair[0]
+            new_hash = pair[1]
         var i = len(snapshot.changes)
         while i > 0:
             i -= 1
@@ -297,6 +462,10 @@ struct TextEdit(Copyable, Movable):
             var remove_len = snapshot.changes[i].inserted.byte_length()
             var restored = snapshot.changes[i].removed.copy()
             self.text = _replace_bytes(self.text, at, remove_len, restored)
+        self.content_rev += 1
+        self._record_single(
+            prev_rev, prev_hash, new_hash, snapshot.changes, True
+        )
         self.anchor = snapshot.anchor
         self.focus = snapshot.focus
         self.secondary = snapshot.before_secondary.copy()
@@ -310,11 +479,26 @@ struct TextEdit(Copyable, Movable):
         if len(self.redo_stack) == 0:
             return
         var snapshot = self.redo_stack.pop()
+        var prev_rev = self.content_rev
+        var prev_hash = UInt64(0)
+        var new_hash = UInt64(0)
+        if len(snapshot.changes) == 1:
+            var at = snapshot.changes[0].at
+            var remove_len = snapshot.changes[0].removed.byte_length()
+            var pair = text_fingerprint_splice_pair(
+                self.text, at, at + remove_len, snapshot.changes[0].inserted
+            )
+            prev_hash = pair[0]
+            new_hash = pair[1]
         for i in range(len(snapshot.changes)):
             var at = snapshot.changes[i].at
             var remove_len = snapshot.changes[i].removed.byte_length()
             var inserted = snapshot.changes[i].inserted.copy()
             self.text = _replace_bytes(self.text, at, remove_len, inserted)
+        self.content_rev += 1
+        self._record_single(
+            prev_rev, prev_hash, new_hash, snapshot.changes, False
+        )
         self.anchor = snapshot.after_anchor
         self.focus = snapshot.after_focus
         self.secondary = snapshot.after_secondary.copy()
@@ -499,6 +683,60 @@ struct TextEdit(Copyable, Movable):
         var bounds = self.range()
         return String(self.text[byte = bounds[0] : bounds[1]])
 
+    def add_next_occurrence(mut self) -> Bool:
+        """Rust add_next_occurrence: a collapsed primary selects the word under it. Otherwise the
+        next match of the primary selection (after the last caret, then wrapping) that touches no
+        caret is added as a secondary selection. Returns False when nothing changes."""
+        var bounds = self.range()
+        var pa = bounds[0]
+        var pb = bounds[1]
+        if pa == pb:
+            var bytes = self.text.as_bytes()
+            var ws = pa
+            while ws > 0 and _plain_word_byte(bytes[ws - 1]):
+                ws -= 1
+            var we = pa
+            while we < len(bytes) and _plain_word_byte(bytes[we]):
+                we += 1
+            if ws == we:
+                return False
+            var all = self.carets()
+            all[0] = (ws, we)
+            self.set_carets(all)
+            return True
+        var needle = String(self.text[byte=pa:pb])
+        var m = pb - pa
+        var forward = self.focus >= self.anchor
+        # Sorted by start, like Rust's covered list: every caret plus the primary selection.
+        var covered = List[Tuple[Int, Int]]()
+        for c in self.carets():
+            var lo = min(c[0], c[1])
+            var hi = max(c[0], c[1])
+            var at = len(covered)
+            while at > 0 and covered[at - 1][0] > lo:
+                at -= 1
+            covered.insert(at, (lo, hi))
+        var start_from = covered[len(covered) - 1][1]
+        var found = _plain_first_free_match(
+            self.text, needle, start_from, self.text.byte_length(), covered, len(covered) - 1
+        )
+        if found < 0:
+            found = _plain_first_free_match(self.text, needle, 0, start_from, covered, 0)
+        if found < 0:
+            return False
+        var a = found
+        var f = found + m
+        if not forward:
+            a = found + m
+            f = found
+        var pos = 0
+        var s = found
+        while pos < len(self.secondary) and min(self.secondary[pos][0], self.secondary[pos][1]) < s:
+            pos += 1
+        self.secondary.insert(pos, (a, f))
+        self.history_run = 0
+        return True
+
     def _replace_all(
         mut self,
         text: String,
@@ -558,6 +796,16 @@ struct TextEdit(Copyable, Movable):
         result += self.text[byte=cursor:]
 
         if result != self.text:
+            var prev_rev = self.content_rev
+            var prev_hash = UInt64(0)
+            var new_hash = UInt64(0)
+            if len(entries) == 1:
+                # One range: result is text[:start] + accepted + text[end:], hashed in one pass.
+                var pair = text_fingerprint_splice_pair(
+                    self.text, entries[0][0], entries[0][1], accepted
+                )
+                prev_hash = pair[0]
+                new_hash = pair[1]
             var changes = List[EditHunk]()
             var cost = 0
             var i = len(entries)
@@ -611,7 +859,131 @@ struct TextEdit(Copyable, Movable):
                 self._trim_history()
             self.redo_stack = List[EditSnapshot]()
             self.text = result^
+            self.content_rev += 1
+            if len(entries) == 1:
+                self._last_edit = Optional[LastEdit](
+                    LastEdit(
+                        prev_rev,
+                        self.content_rev,
+                        prev_hash,
+                        new_hash,
+                        entries[0][0],
+                        entries[0][1] - entries[0][0],
+                        accepted.byte_length(),
+                    )
+                )
+            else:
+                self._last_edit = None
             self.history_run = history_kind
+
+        self.anchor = primary_after
+        self.focus = primary_after
+        self.secondary = secondary_after^
+
+    def apply_multi_replace(
+        mut self, var spans: List[ReplaceSpan], origin: EditOrigin
+    ):
+        """Replace disjoint ranges, each with its own text, as one undo step.
+
+        Spans are ordered by (start, end, primary first). A span whose text is unchanged
+        records no change and does not bump content_revision. Overlapping spans are ignored.
+        Each replacement collapses its caret after the inserted text, and the primary span's
+        caret becomes the primary selection. Plain text only: no soft breaks or EditKind.
+        """
+        if len(spans) == 0:
+            return
+        for i in range(1, len(spans)):
+            var item = spans[i].copy()
+            var at = i
+            while at > 0 and _span_less(item, spans[at - 1]):
+                spans[at] = spans[at - 1].copy()
+                at -= 1
+            spans[at] = item^
+        for i in range(1, len(spans)):
+            if spans[i].start < spans[i - 1].end:
+                return
+        self.composition = None
+        self.history_run = 0
+
+        var accepted = List[String]()
+        for span in spans:
+            accepted.append(span.text.copy())
+        if self.input_budget:
+            var budget = self.input_budget.value()
+            if budget.applies_to(origin):
+                var retained = String()
+                var scan = 0
+                for span in spans:
+                    retained += self.text[byte=scan : span.start]
+                    scan = span.end
+                retained += self.text[byte=scan:]
+                var room = max(0, budget.max() - budget.measure(retained))
+                for i in range(len(spans)):
+                    accepted[i] = fit_prefix(
+                        spans[i].text, room // len(spans), budget.unit
+                    )
+
+        var result = String()
+        var cursor = 0
+        var primary_after = 0
+        var secondary_after = List[Tuple[Int, Int]]()
+        var hunks = List[EditHunk]()
+        var cost = 0
+        for i in range(len(spans)):
+            var start = spans[i].start
+            var end = spans[i].end
+            result += self.text[byte=cursor:start]
+            result += accepted[i]
+            var target = result.byte_length()
+            if spans[i].primary:
+                primary_after = target
+            else:
+                secondary_after.append((target, target))
+            var old = String(self.text[byte=start:end])
+            if old != accepted[i]:
+                cost += changed_byte_cost(old, accepted[i])
+                hunks.append(EditHunk(start, old.copy(), accepted[i].copy()))
+            cursor = end
+        result += self.text[byte=cursor:]
+
+        if len(hunks) != 0:
+            var prev_rev = self.content_rev
+            var prev_hash = UInt64(0)
+            var new_hash = UInt64(0)
+            if len(hunks) == 1:
+                # One changed range: the other spans are unchanged, so only this hunk moves bytes.
+                var hunk_end = hunks[0].at + hunks[0].removed.byte_length()
+                var pair = text_fingerprint_splice_pair(
+                    self.text, hunks[0].at, hunk_end, hunks[0].inserted
+                )
+                prev_hash = pair[0]
+                new_hash = pair[1]
+            # Hunks are stored from the last range to the first, so undo replays them in
+            # ascending order and every `at` stays valid in its own document state.
+            var changes = List[EditHunk]()
+            var k = len(hunks)
+            while k > 0:
+                k -= 1
+                changes.append(hunks[k].copy())
+            self.undo_stack.append(
+                EditSnapshot(
+                    changes^,
+                    self.anchor,
+                    self.focus,
+                    primary_after,
+                    primary_after,
+                    self.secondary.copy(),
+                    secondary_after.copy(),
+                    cost,
+                )
+            )
+            if len(self.undo_stack) > self.history_capacity():
+                _ = self.undo_stack.pop(0)
+            self._trim_history()
+            self.redo_stack = List[EditSnapshot]()
+            self.text = result^
+            self.content_rev += 1
+            self._record_single(prev_rev, prev_hash, new_hash, hunks, False)
 
         self.anchor = primary_after
         self.focus = primary_after
@@ -653,6 +1025,11 @@ struct TextEdit(Copyable, Movable):
                 var room = max(0, budget.max() - used)
                 accepted = fit_prefix(text, room, budget.unit)
         if self.text[byte=start:end] != accepted:
+            var prev_rev = self.content_rev
+            # The replacement is text[:start] + accepted + text[end:], hashed in one pass.
+            var pair = text_fingerprint_splice_pair(self.text, start, end, accepted)
+            var prev_hash = pair[0]
+            var new_hash = pair[1]
             var joins_open_run = self.anchor == self.focus and (
                 (history_kind == 1 and self.history_run != 0)
                 or (history_kind == 2 and self.history_run == 2)
@@ -691,6 +1068,18 @@ struct TextEdit(Copyable, Movable):
                 String(self.text[byte=:start]) + accepted + self.text[byte=end:]
             )
             self.text = replaced^
+            self.content_rev += 1
+            self._last_edit = Optional[LastEdit](
+                LastEdit(
+                    prev_rev,
+                    self.content_rev,
+                    prev_hash,
+                    new_hash,
+                    start,
+                    end - start,
+                    accepted.byte_length(),
+                )
+            )
             self.history_run = history_kind
             if joins_open_run and len(self.undo_stack) > 0:
                 self.undo_stack[len(self.undo_stack) - 1].after_anchor = (
