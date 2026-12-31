@@ -214,15 +214,17 @@ struct SanitizeScratch(Movable):
         Upstream shrinks each `Vec`/`String` capacity to the cap and keeps it when any buffer
         survives. Mojo 1.3 `List` capacity is not shrunk here; a buffer over either cap is
         dropped (replaced by an empty value), so the next checkout starts fresh.
+        Caps are checked against capacity before clearing, since clearing leaves lengths at zero.
         """
+        var bytes = self.out_attrs.byte_len() + self.work.compact.byte_length() + self.work.lower.byte_length()
+        var keep = bytes <= max_bytes
+        if self.raw_attrs.names.capacity() > max_entries or self.raw_attrs.values.capacity() > max_entries:
+            keep = False
+        if self.out_attrs.keys.capacity() > max_entries or self.out_attrs.vals.capacity() > max_entries:
+            keep = False
+        if self.stack.capacity() > max_entries or self.work.nums.capacity() > max_entries:
+            keep = False
         self.clear()
-        var keep = True
-        if len(self.raw_attrs.names) > max_entries:
-            keep = False
-        if self.out_attrs.byte_len() > max_bytes or len(self.out_attrs.keys) > max_entries:
-            keep = False
-        if len(self.stack) > max_entries or len(self.work.nums) > max_entries:
-            keep = False
         return keep
 
 
