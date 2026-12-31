@@ -181,6 +181,58 @@ struct EngineScratch(Movable):
         quantize: Bool,
         collection: FontCollection,
     ) raises -> ShapedParagraph:
+        var builder = ShapedParagraphBuilder(
+            UInt32(text.byte_length()), self.analysis.paragraph_level, quantize
+        )
+        return self._shape_analyzed_paragraph_with_builder(
+            text,
+            default_span,
+            override_spans,
+            inline_boxes,
+            quantize,
+            collection,
+            builder^,
+        )
+
+    def shape_analyzed_paragraph_reusing(
+        mut self,
+        var recycled: ShapedParagraph,
+        text: String,
+        default_span: SpanInput,
+        override_spans: List[SpanInput],
+        inline_boxes: List[InlineBox],
+        quantize: Bool,
+        collection: FontCollection,
+    ) raises -> ShapedParagraph:
+        assert self.analysis.analyzed_text_len and self.analysis.analyzed_text_len.value() == text.byte_length(), (
+            "shape_analyzed_paragraph requires analyze_paragraph for the same text"
+        )
+        var builder = ShapedParagraphBuilder.reuse(
+            recycled^,
+            UInt32(text.byte_length()),
+            self.analysis.paragraph_level,
+            quantize,
+        )
+        return self._shape_analyzed_paragraph_with_builder(
+            text,
+            default_span,
+            override_spans,
+            inline_boxes,
+            quantize,
+            collection,
+            builder^,
+        )
+
+    def _shape_analyzed_paragraph_with_builder(
+        mut self,
+        text: String,
+        default_span: SpanInput,
+        override_spans: List[SpanInput],
+        inline_boxes: List[InlineBox],
+        quantize: Bool,
+        collection: FontCollection,
+        var builder: ShapedParagraphBuilder,
+    ) raises -> ShapedParagraph:
         assert self.analysis.analyzed_text_len and self.analysis.analyzed_text_len.value() == text.byte_length(), (
             "shape_analyzed_paragraph requires analyze_paragraph for the same text"
         )
@@ -189,9 +241,6 @@ struct EngineScratch(Movable):
             default_span.copy(),
             override_spans,
             self.span_scratch,
-        )
-        var builder = ShapedParagraphBuilder(
-            UInt32(text.byte_length()), self.analysis.paragraph_level, quantize
         )
         var char_count = self.analysis.char_len()
         if char_count > 0:
@@ -313,6 +362,33 @@ struct EngineScratch(Movable):
         )
         return self.shape_analyzed_paragraph(
             text, default_span, override_spans, inline_boxes, quantize, collection
+        )
+
+    def shape_paragraph_reusing(
+        mut self,
+        var recycled: ShapedParagraph,
+        text: String,
+        default_span: SpanInput,
+        override_spans: List[SpanInput],
+        inline_boxes: List[InlineBox],
+        no_wrap_ranges: List[NoWrapRange],
+        base_direction: BaseDirection,
+        mode: AnalysisMode,
+        line_break: LineBreakConfig,
+        quantize: Bool,
+        collection: FontCollection,
+    ) raises -> ShapedParagraph:
+        self.analyze_paragraph(
+            text, no_wrap_ranges, base_direction, mode, line_break
+        )
+        return self.shape_analyzed_paragraph_reusing(
+            recycled^,
+            text,
+            default_span,
+            override_spans,
+            inline_boxes,
+            quantize,
+            collection,
         )
 
     def break_paragraph(

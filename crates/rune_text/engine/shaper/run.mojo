@@ -11,7 +11,11 @@ from rune_text.engine.shaper.cluster_map import (
 )
 from rune_text.engine.shaper.face_select.mod import FaceBucketCache
 from rune_text.engine.spans import FlattenedSpans, SpanInput
-from rune_text.engine.unicode import script_to_iso15924, script_to_opentype
+from rune_text.engine.unicode import (
+    is_neutral_script,
+    script_to_iso15924,
+    script_to_opentype,
+)
 from rune_text_fonts.collection import FamilyId, FontCollection
 from rune_text_fonts.fonts_blob import BlobIds, FontBlob
 from rune_text_types.engine_types import BidiLevel, FontMetrics
@@ -65,6 +69,34 @@ def _char_offsets(text: String) -> List[Int]:
         at += utf8_len(bytes[at])
         out.append(at)
     return out^
+
+
+def _same_shaping_style(left: SpanInput, right: SpanInput) -> Bool:
+    if (
+        left.font_size.to_bits() != right.font_size.to_bits()
+        or left.locale != right.locale
+        or left.letter_spacing.to_bits() != right.letter_spacing.to_bits()
+        or left.word_spacing.to_bits() != right.word_spacing.to_bits()
+        or left.mono_shift_px.to_bits() != right.mono_shift_px.to_bits()
+        or left.synth_bold != right.synth_bold
+        or len(left.features) != len(right.features)
+        or len(left.variations) != len(right.variations)
+    ):
+        return False
+    for i in range(len(left.features)):
+        if (
+            left.features[i].tag != right.features[i].tag
+            or left.features[i].value != right.features[i].value
+        ):
+            return False
+    for i in range(len(left.variations)):
+        if (
+            left.variations[i].tag != right.variations[i].tag
+            or left.variations[i].value.to_bits()
+            != right.variations[i].value.to_bits()
+        ):
+            return False
+    return True
 
 
 def _tag(tag: SIMD[DType.uint8, 4]) -> Tag:
@@ -420,12 +452,33 @@ def shape_paragraph_runs_with_caches(
     if len(offsets) != analysis.char_len() + 1:
         return False
     var family_buf = List[FamilyId]()
-    for run_idx in range(len(flattened.runs)):
-        ref style_run = flattened.runs[run_idx]
-        var style_idx = Int(style_run.style_index)
+    var run_idx = 0
+    while run_idx < len(flattened.runs):
+        ref first_style_run = flattened.runs[run_idx]
+        var style_idx = Int(first_style_run.style_index)
         if style_idx < 0 or style_idx >= len(flattened.styles):
             return False
         ref style = flattened.styles[style_idx]
+        var span_char_start = first_style_run.char_start
+        var span_char_end = first_style_run.char_end
+        var span_byte_end = first_style_run.byte_end
+        var next_run_idx = run_idx + 1
+        while next_run_idx < len(flattened.runs):
+            ref next_style_run = flattened.runs[next_run_idx]
+            var next_style_idx = Int(next_style_run.style_index)
+            if next_style_idx < 0 or next_style_idx >= len(flattened.styles):
+                return False
+            ref next_style = flattened.styles[next_style_idx]
+            if (
+                next_style_run.char_start != span_char_end
+                or next_style_run.byte_start != span_byte_end
+                or not _same_shaping_style(style, next_style)
+                or not style.same_font_query_as(next_style)
+            ):
+                break
+            span_char_end = next_style_run.char_end
+            span_byte_end = next_style_run.byte_end
+            next_run_idx += 1
         var current_face = Optional[SelectedFace]()
         var current_script = Script.default()
         var current_level = analysis.paragraph_level
@@ -434,11 +487,11 @@ def shape_paragraph_runs_with_caches(
         var group_char_end = 0
         var group_byte_start = 0
         var group_byte_end = 0
-        var char_at = style_run.char_start
-        while char_at < style_run.char_end:
+        var char_at = span_char_start
+        while char_at < span_char_end:
             var cluster_end = char_at + 1
             while (
-                cluster_end < style_run.char_end
+                cluster_end < span_char_end
                 and not analysis.info[cluster_end].is_grapheme_start()
             ):
                 cluster_end += 1
@@ -453,11 +506,26 @@ def shape_paragraph_runs_with_caches(
                 byte_start,
                 byte_end,
             )
-            var script = script_to_iso15924(analysis.info[char_at].script)
+            var raw_script = analysis.info[char_at].script
+            var script = script_to_iso15924(raw_script)
+            if is_neutral_script(raw_script):
+                if current_face:
+                    script = current_script
+                else:
+                    var lookahead = cluster_end
+                    while (
+                        lookahead < span_char_end
+                        and is_neutral_script(analysis.info[lookahead].script)
+                    ):
+                        lookahead += 1
+                    if lookahead < span_char_end:
+                        script = script_to_iso15924(
+                            analysis.info[lookahead].script
+                        )
             var level = analysis.level_at(char_at)
             var selected_opt = face_cache.select_face_for_cluster_cached(
                 collection,
-                style_run.style_index,
+                UInt32(style_idx),
                 style.families.copy(),
                 style.attributes(),
                 script,
@@ -493,7 +561,7 @@ def shape_paragraph_runs_with_caches(
                         analysis.info,
                         flattened.char_style_indices,
                         style,
-                        style_run.style_index,
+                        UInt32(style_idx),
                         current_script,
                         current_level,
                         char_byte_offsets,
@@ -526,7 +594,7 @@ def shape_paragraph_runs_with_caches(
                 analysis.info,
                 flattened.char_style_indices,
                 style,
-                style_run.style_index,
+                UInt32(style_idx),
                 current_script,
                 current_level,
                 char_byte_offsets,
@@ -537,4 +605,5 @@ def shape_paragraph_runs_with_caches(
                 ascii_hot,
             ):
                 return False
+        run_idx = next_run_idx
     return True

@@ -231,6 +231,17 @@ def _emit_cluster_group(
         var style_idx = UInt32(0)
         if len(char_styles) > 0:
             style_idx = char_styles[char_start + cluster_start]
+        if (
+            len(char_styles) > 0
+            and style_idx != run_style_idx
+            and not builder.has_multi_span_cluster
+            and builder.cluster_style_indices.capacity() == 0
+        ):
+            var cluster_capacity = 0
+            for info_idx in range(len(infos)):
+                if infos[info_idx].is_grapheme_start():
+                    cluster_capacity += 1
+            builder.cluster_style_indices.reserve(cluster_capacity)
         builder.push_cluster_style(
             len(char_styles) > 0,
             Int(cluster_idx),

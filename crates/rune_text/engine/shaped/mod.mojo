@@ -222,6 +222,39 @@ struct ShapedRare(Movable):
         self.large_run_coords.clear()
         self.logical_items.clear()
 
+    def has_storage(self) -> Bool:
+        return (
+            self.cluster_style_indices.capacity() > 0
+            or self.ligature_advances.capacity() > 0
+            or self.large_cluster_byte_lens.capacity() > 0
+            or self.large_cluster_glyph_lens.capacity() > 0
+            or self.large_run_coords.capacity() > 0
+            or self.logical_items.capacity() > 0
+        )
+
+    def take_reuse_lists(
+        mut self,
+        mut cluster_style_indices: List[UInt32],
+        mut ligature_advances: List[Tuple[UInt32, Float32]],
+        mut large_cluster_byte_lens: List[Tuple[UInt32, UInt32]],
+        mut large_cluster_glyph_lens: List[Tuple[UInt32, UInt32]],
+        mut large_run_coords: List[Tuple[UInt32, UInt32, UInt32]],
+        mut logical_items: List[LogicalItem],
+    ):
+        """Transfer rare-list storage into empty builder lists and leave this value valid."""
+        cluster_style_indices = self.cluster_style_indices^
+        self.cluster_style_indices = List[UInt32]()
+        ligature_advances = self.ligature_advances^
+        self.ligature_advances = List[Tuple[UInt32, Float32]]()
+        large_cluster_byte_lens = self.large_cluster_byte_lens^
+        self.large_cluster_byte_lens = List[Tuple[UInt32, UInt32]]()
+        large_cluster_glyph_lens = self.large_cluster_glyph_lens^
+        self.large_cluster_glyph_lens = List[Tuple[UInt32, UInt32]]()
+        large_run_coords = self.large_run_coords^
+        self.large_run_coords = List[Tuple[UInt32, UInt32, UInt32]]()
+        logical_items = self.logical_items^
+        self.logical_items = List[LogicalItem]()
+
     def heap_bytes(self) -> Int:
         var total = self.cluster_style_indices.capacity() * size_of[UInt32]()
         total += self.ligature_advances.capacity() * size_of[Tuple[UInt32, Float32]]()
@@ -476,6 +509,8 @@ struct ShapedParagraphBuilder(Movable):
     var para_base_levels: List[Tuple[UInt32, BidiLevel]]
     var l1_resettable_clusters: List[UInt32]
     var isolate_events: List[Tuple[UInt32, Int8]]
+    var recycled_inline_boxes: List[ShapedInlineBox]
+    var recycled_logical_items: List[LogicalItem]
 
     def __init__(out self, text_len: UInt32, base_level: BidiLevel, quantize: Bool):
         self.text_len = text_len
@@ -502,10 +537,63 @@ struct ShapedParagraphBuilder(Movable):
         self.para_base_levels = List[Tuple[UInt32, BidiLevel]]()
         self.l1_resettable_clusters = List[UInt32]()
         self.isolate_events = List[Tuple[UInt32, Int8]]()
+        self.recycled_inline_boxes = List[ShapedInlineBox]()
+        self.recycled_logical_items = List[LogicalItem]()
 
     @staticmethod
     def new(text_len: UInt32, base_level: BidiLevel, quantize: Bool) -> ShapedParagraphBuilder:
         return ShapedParagraphBuilder(text_len, base_level, quantize)
+
+    @staticmethod
+    def reuse(
+        var paragraph: ShapedParagraph,
+        text_len: UInt32,
+        base_level: BidiLevel,
+        quantize: Bool,
+    ) -> ShapedParagraphBuilder:
+        """Reset an owned paragraph and transfer its list storage into a new builder."""
+        paragraph.clear()
+        var recycled_rare = paragraph.rare^
+        paragraph.rare = None
+        var builder = ShapedParagraphBuilder(text_len, base_level, quantize)
+        builder.runs = paragraph.runs^
+        paragraph.runs = List[ShapedRun]()
+        builder.run_style_indices = paragraph.run_style_indices^
+        paragraph.run_style_indices = List[UInt32]()
+        builder.clusters = paragraph.clusters^
+        paragraph.clusters = List[ShapedCluster]()
+        builder.glyphs = paragraph.glyphs^
+        paragraph.glyphs = List[Glyph]()
+        builder.faces = paragraph.faces^
+        paragraph.faces = List[ShapedFace]()
+        builder.font_metrics = paragraph.font_metrics^
+        paragraph.font_metrics = List[FontMetrics]()
+        builder.normalized_coords = paragraph.normalized_coords^
+        paragraph.normalized_coords = List[Int16]()
+        builder.span_metrics = paragraph.span_metrics^
+        paragraph.span_metrics = List[SpanStyleMetrics]()
+        builder.span_flags = paragraph.span_flags^
+        paragraph.span_flags = List[UInt8]()
+        builder.style_span_ids = paragraph.style_span_ids^
+        paragraph.style_span_ids = List[UInt32]()
+        builder.para_base_levels = paragraph.para_base_levels^
+        paragraph.para_base_levels = List[Tuple[UInt32, BidiLevel]]()
+        builder.isolate_events = paragraph.isolate_events^
+        paragraph.isolate_events = List[Tuple[UInt32, Int8]]()
+        builder.l1_resettable_clusters = paragraph.l1_resettable_clusters^
+        paragraph.l1_resettable_clusters = List[UInt32]()
+        if recycled_rare:
+            recycled_rare.value().take_reuse_lists(
+                builder.cluster_style_indices,
+                builder.ligature_advances,
+                builder.large_cluster_byte_lens,
+                builder.large_cluster_glyph_lens,
+                builder.large_run_coords,
+                builder.recycled_logical_items,
+            )
+        builder.recycled_inline_boxes = paragraph.inline_boxes^
+        paragraph.inline_boxes = List[ShapedInlineBox]()
+        return builder^
 
     def push_cluster_style(
         mut self,
@@ -672,7 +760,11 @@ struct ShapedParagraphBuilder(Movable):
         self.large_cluster_glyph_lens = List[Tuple[UInt32, UInt32]]()
         rare.large_run_coords = self.large_run_coords^
         self.large_run_coords = List[Tuple[UInt32, UInt32, UInt32]]()
-        if len(ordered_boxes) == 0 and rare.is_empty():
+        rare.logical_items = self.recycled_logical_items^
+        self.recycled_logical_items = List[LogicalItem]()
+        out.inline_boxes = self.recycled_inline_boxes^
+        self.recycled_inline_boxes = List[ShapedInlineBox]()
+        if len(ordered_boxes) == 0 and rare.is_empty() and not rare.has_storage():
             out.rare = None
         else:
             var bi = 0

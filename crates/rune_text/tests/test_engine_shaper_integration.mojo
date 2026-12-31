@@ -208,6 +208,35 @@ def test_fresh_multi_style_shape_presizes_runs_faces_and_metrics() raises:
     assert_equal(shaped.faces.capacity(), len(shaped.faces))
     assert_equal(shaped.font_metrics.capacity(), len(shaped.font_metrics))
 
+    var link_text = String("Read the highlighted guide section carefully today")
+    var link = plain.copy()
+    link.span_id = 7
+    _set_span_range(link, 9, 26)
+    var link_overrides = List[SpanInput]()
+    link_overrides.append(link^)
+    var linked = _shape(
+        scratch,
+        link_text,
+        plain.copy(),
+        link_overrides,
+        collection,
+    )
+    assert_equal(len(linked.runs), 1)
+    assert_true(linked.runs[0].has_multi_span())
+    assert_true(Bool(linked.rare))
+    assert_equal(
+        len(linked.rare.value().cluster_style_indices), len(linked.clusters)
+    )
+    assert_equal(
+        linked.rare.value().cluster_style_indices.capacity(),
+        link_text.byte_length(),
+    )
+    for i in range(len(linked.clusters)):
+        var expected_style = UInt32(0)
+        if i >= 9 and i < 26:
+            expected_style = UInt32(1)
+        assert_equal(linked.cluster_style_index(0, i), expected_style)
+
 def test_actual_harf_notdef_and_clear_state() raises:
     var empty = ShapedParagraph.empty()
     assert_false(empty.has_notdef)
@@ -300,6 +329,21 @@ def test_multispan_shape_setup_breaks_like_single_span_reference() raises:
     var shaped = _shape(scratch, text, plain.copy(), _copy_spans(overrides), collection)
     assert_true(len(shaped.runs) >= 3)
     assert_true(len(shaped.style_span_ids) >= 3)
+    var has_multi = False
+    var has_single = False
+    for i in range(len(shaped.runs)):
+        if shaped.runs[i].has_multi_span():
+            has_multi = True
+        else:
+            has_single = True
+    assert_true(has_multi and has_single)
+    assert_true(Bool(shaped.rare))
+    assert_equal(
+        len(shaped.rare.value().cluster_style_indices), len(shaped.clusters)
+    )
+    assert_equal(
+        shaped.rare.value().cluster_style_indices.capacity(), len(shaped.clusters)
+    )
 
     for max_width in [Float32(48), Float32(110), Float32(220)]:
         var params = BreakParams.default()
