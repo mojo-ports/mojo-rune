@@ -1,7 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/aaa/raster_tests.rs (step 69.10).
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Ported (12 of 21 upstream tests, all through the Mask surface, no threads or unwinding):
+# Ported (16 of 21 upstream tests, no threads or unwinding):
+#   fill_bounded_rejects_short_slices_and_fixed_point_overflow_coordinates (the usize::MAX width case is omitted)
+#   flatten_without_leading_move_to_uses_transformed_origin
+#   scan_row_crossing_probe_cap_preserves_in_bounds_coverage
+#   scan_row_y_event_limit_preserves_in_bounds_coverage
 #   axis_aligned_rect_alpha_and_fractional_placement
 #   bottom_left_origin_places_top_above_baseline
 #   overlapping_half_pixel_rects_respect_nonzero_and_evenodd
@@ -19,9 +23,12 @@
 # fill_tight_with_scratch, the scan_row probes or the STACK_* stack/heap variants. Those are
 # the scratch-reusing fill variants of aaa/mod.mojo, which are not in this crate yet.
 
-from std.math import nan
+from std.math import inf, nan
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
+from rune_svg.aaa.flatten import BoundsAcc, FlatSeg, flatten_commands, flatten_path_buf
+from rune_svg.aaa.mod import RULE_EVENODD, RULE_NONZERO, fill_bounded
+from rune_svg.aaa.scan import RenderPlan, ScanScratch, Segment, rasterize_segments
 from rune_svg.aaa.raster import (
     MaskOpts,
     MaskStyle,
@@ -55,7 +62,7 @@ from rune_svg.geom import (
     Point,
     Transform,
 )
-from rune_svg.path_data import PathBuf, PathBuilder
+from rune_svg.path_data import VERB_CLOSE, VERB_LINE, PathBuf, PathBuilder
 from rune_svg.path_stroke.stroker.mod import Stroke
 
 
@@ -428,6 +435,204 @@ def test_empty_and_non_finite_paths_return_empty_without_panicking() raises:
     var r2 = _render(nan_cmds, mask_opts(fill_style(FILL_NON_ZERO)))
     assert_equal(len(r2[0]), 0)
     _at(r2[1], 0, 0, 0, 0)
+
+
+def _rect_path(x0: Float32, y0: Float32, x1: Float32, y1: Float32) -> PathBuf:
+    var pb = PathBuilder()
+    pb.move_to(x0, y0)
+    pb.line_to(x1, y0)
+    pb.line_to(x1, y1)
+    pb.line_to(x0, y1)
+    pb.close()
+    var done = pb^.finish()
+    return done.value().copy()
+
+
+def _zeros(n: Int, fill: UInt8) -> List[UInt8]:
+    var v = List[UInt8]()
+    for _ in range(n):
+        v.append(fill)
+    return v^
+
+
+def _is_some(r: Optional[Tuple[Int, Int, Int, Int]]) -> Bool:
+    return Bool(r)
+
+
+def test_fill_bounded_rejects_short_slices_and_fixed_point_overflow_coordinates() raises:
+    var small = _rect_path(2.0, 2.0, 6.0, 6.0)
+
+    var short = _zeros(63, 0xA5)
+    assert_false(_is_some(fill_bounded(small, RULE_NONZERO, 8, 8, short)))
+    for i in range(len(short)):
+        assert_equal(Int(short[i]), 0xA5)
+
+    var empty = List[UInt8]()
+    assert_false(_is_some(fill_bounded(small, RULE_NONZERO, 0, 8, empty)))
+    assert_false(_is_some(fill_bounded(small, RULE_NONZERO, 8, 0, empty)))
+
+    var padded = _zeros(70, 0xA5)
+    var r = fill_bounded(small, RULE_NONZERO, 8, 8, padded)
+    assert_true(Bool(r))
+    assert_equal(r.value()[0], 2)
+    assert_equal(r.value()[1], 2)
+    assert_equal(r.value()[2], 6)
+    assert_equal(r.value()[3], 6)
+    for y in range(8):
+        for x in range(8):
+            var inside = x >= 2 and x < 6 and y >= 2 and y < 6
+            assert_equal(Int(padded[y * 8 + x]), 255 if inside else 0xA5)
+    for i in range(64, 70):
+        assert_equal(Int(padded[i]), 0xA5)
+
+    var at_limit = _rect_path(8180.0, 0.0, 8191.0, 4.0)
+    var wide = _zeros(8192 * 4, 0)
+    var rl = fill_bounded(at_limit, RULE_NONZERO, 8192, 4, wide)
+    assert_true(Bool(rl))
+    assert_equal(rl.value()[0], 8180)
+    assert_equal(rl.value()[2], 8191)
+    assert_equal(Int(wide[8185]), 255)
+    assert_equal(Int(wide[8179]), 0)
+
+    var over_limit = _rect_path(8180.0, 0.0, 8192.0, 4.0)
+    var wide_guard = _zeros(8192 * 4, 0x5A)
+    assert_false(_is_some(fill_bounded(over_limit, RULE_NONZERO, 8192, 4, wide_guard)))
+    var frac_over = _rect_path(8180.0, 0.0, 8191.5, 4.0)
+    assert_false(_is_some(fill_bounded(frac_over, RULE_NONZERO, 8192, 4, wide_guard)))
+    for i in range(len(wide_guard)):
+        assert_equal(Int(wide_guard[i]), 0x5A)
+
+    var bads = List[Float32]()
+    bads.append(nan[DType.float32]())
+    bads.append(inf[DType.float32]())
+    bads.append(-inf[DType.float32]())
+    bads.append(8192.0)
+    bads.append(-8192.0)
+    for k in range(len(bads)):
+        var mutated = _rect_path(1.0, 1.0, 5.0, 5.0)
+        mutated.points[0].x = bads[k]
+        var buf = _zeros(64, 0x5A)
+        assert_false(_is_some(fill_bounded(mutated, RULE_NONZERO, 8, 8, buf)))
+        for i in range(len(buf)):
+            assert_equal(Int(buf[i]), 0x5A)
+
+
+def test_flatten_without_leading_move_to_uses_transformed_origin() raises:
+    var tf = Transform.translation(10.0, 20.0)
+    var zero = Point.zero()
+    var implicit_cmds = List[Command]()
+    implicit_cmds.append(_cmd(CMD_LINE_TO, Point(4.0, 0.0), zero, zero))
+    implicit_cmds.append(_cmd(CMD_LINE_TO, Point(4.0, 4.0), zero, zero))
+    implicit_cmds.append(_cmd(CMD_LINE_TO, Point(0.0, 4.0), zero, zero))
+    implicit_cmds.append(_cmd(CMD_CLOSE, zero, zero, zero))
+    var explicit_cmds = List[Command]()
+    explicit_cmds.append(_cmd(CMD_MOVE_TO, zero, zero, zero))
+    explicit_cmds.append(_cmd(CMD_LINE_TO, Point(4.0, 0.0), zero, zero))
+    explicit_cmds.append(_cmd(CMD_LINE_TO, Point(4.0, 4.0), zero, zero))
+    explicit_cmds.append(_cmd(CMD_LINE_TO, Point(0.0, 4.0), zero, zero))
+    explicit_cmds.append(_cmd(CMD_CLOSE, zero, zero, zero))
+    var imp_segs = List[FlatSeg]()
+    var exp_segs = List[FlatSeg]()
+    var imp_bounds = BoundsAcc()
+    var exp_bounds = BoundsAcc()
+    assert_true(flatten_commands(implicit_cmds, True, tf, imp_segs, imp_bounds))
+    assert_true(flatten_commands(explicit_cmds, True, tf, exp_segs, exp_bounds))
+    assert_equal(len(imp_segs), len(exp_segs))
+    for i in range(len(exp_segs)):
+        assert_equal(imp_segs[i].x0, exp_segs[i].x0)
+        assert_equal(imp_segs[i].y0, exp_segs[i].y0)
+        assert_equal(imp_segs[i].x1, exp_segs[i].x1)
+        assert_equal(imp_segs[i].y1, exp_segs[i].y1)
+    var ib = imp_bounds.finish().value()
+    assert_equal(ib[0], 10.0)
+    assert_equal(ib[1], 20.0)
+    assert_equal(ib[2], 14.0)
+    assert_equal(ib[3], 24.0)
+
+    var path = PathBuf()
+    path.verbs.append(VERB_LINE)
+    path.verbs.append(VERB_LINE)
+    path.verbs.append(VERB_LINE)
+    path.verbs.append(VERB_CLOSE)
+    path.points.append(Point(4.0, 0.0))
+    path.points.append(Point(4.0, 4.0))
+    path.points.append(Point(0.0, 4.0))
+    var pb_segs = List[FlatSeg]()
+    var pb_bounds = BoundsAcc()
+    assert_true(flatten_path_buf(path, True, tf, pb_segs, pb_bounds))
+    assert_equal(len(pb_segs), len(exp_segs))
+    for i in range(len(exp_segs)):
+        assert_equal(pb_segs[i].x0, exp_segs[i].x0)
+        assert_equal(pb_segs[i].y1, exp_segs[i].y1)
+    var pbb = pb_bounds.finish().value()
+    assert_equal(pbb[2], 14.0)
+    assert_equal(pbb[3], 24.0)
+
+
+def _single_row_plan() -> RenderPlan:
+    return RenderPlan(
+        Placement(Int32(0), Int32(0), UInt32(8), UInt32(1)),
+        FORMAT_ALPHA,
+        ORIGIN_TOP_LEFT,
+        FILL_NON_ZERO,
+        0.0,
+        0.0,
+        False,
+        False,
+        False,
+    )
+
+
+def _seg(x0: Float32, y0: Float32, x1: Float32, y1: Float32) -> Segment:
+    return Segment(x0, y0, x1, y1)
+
+
+def test_scan_row_crossing_probe_cap_preserves_in_bounds_coverage() raises:
+    var plan = _single_row_plan()
+    var scan = ScanScratch()
+    var hourglass = List[Segment]()
+    hourglass.append(_seg(2.0, 0.0, 4.0, 1.0))
+    hourglass.append(_seg(2.0, 1.0, 4.0, 0.0))
+    var base = _zeros(8, 0)
+    rasterize_segments(hourglass.copy(), plan, scan, base, 0)
+    assert_true(base[2] > 0 and base[2] == base[3])
+
+    # Steep canceling pair extrapolates past x = 1000 so later disjoint edges trigger
+    # backward probing until MAX_ROW_CROSSING_PROBES stops the inner scan.
+    var segs = hourglass.copy()
+    segs.append(_seg(10.0, 0.0, 260.0, 0.25))
+    segs.append(_seg(260.0, 0.25, 10.0, 0.0))
+    for k in range(250):
+        var x = 12.0 + Float32(k) * 0.5
+        segs.append(_seg(x, 0.5, x, 1.0))
+        segs.append(_seg(x, 1.0, x, 0.5))
+    var out = _zeros(8, 0)
+    rasterize_segments(segs, plan, scan, out, 0)
+    for i in range(8):
+        assert_equal(Int(out[i]), Int(base[i]))
+
+
+def test_scan_row_y_event_limit_preserves_in_bounds_coverage() raises:
+    var plan = _single_row_plan()
+    var scan = ScanScratch()
+    var hourglass = List[Segment]()
+    hourglass.append(_seg(2.0, 0.0, 4.0, 1.0))
+    hourglass.append(_seg(2.0, 1.0, 4.0, 0.0))
+    var base = _zeros(8, 0)
+    rasterize_segments(hourglass.copy(), plan, scan, base, 0)
+    assert_true(base[2] > 0 and base[2] == base[3])
+
+    # 8 canceling pairs crossing near (32, 0.5) give 112 pairwise crossings, which hits
+    # MAX_ROW_Y_EVENTS before MAX_ROW_CROSSING_PROBES.
+    var segs = hourglass.copy()
+    for k in range(8):
+        var dx = Float32(k)
+        segs.append(_seg(16.0 + dx, 0.0, 48.0 - dx, 1.0))
+        segs.append(_seg(48.0 - dx, 1.0, 16.0 + dx, 0.0))
+    var out = _zeros(8, 0)
+    rasterize_segments(segs, plan, scan, out, 0)
+    for i in range(8):
+        assert_equal(Int(out[i]), Int(base[i]))
 
 
 def main() raises:
