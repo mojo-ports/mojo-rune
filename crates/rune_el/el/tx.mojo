@@ -8,14 +8,18 @@
 # wakes (`wake_after`, `wake_at`, `request_poll`), clock, scale, frame id, focus and hover reads,
 # and `took` / `strip_live_only_motion`.
 #
+# Input value fields (`input_cause`, `key_fallback`, `press_activation`, `button`, `drag_id`,
+# `drag_operations`) live in tx_input.mojo. Their readers are named `*_of` because Mojo does not
+# allow a method and a field of the same name; upstream's `Tx::input_cause()` etc. map to those.
+#
 # Not ported (blocked on types or modules not yet in Mojo):
 # - `TxCold` (cold.rs) and every method that boxes it: scrolls, reveals, flights, live growth,
 #   drop and clipboard requests, window chrome, menus, memo eviction, panic recovery,
 #   `request_urgent_frame`, `hold_frame`, `defer_hover_enter`, `trace_event`, `trace_channel`,
 #   `invalidate_region`, `retained_only`, `frame_work`, `is_clean_for_text_coalesce`, `take_cold`.
-# - Key, pointer and drag fields: `KeyFallback`, `InputCause`, `PhysicalKeyCode`, `KeyModifierState`,
-#   `KeyPlatform`, `PointerButton`, `PointerMode`, `PointerEvent`, `PressActivation`, `FileDragId`,
-#   `DragOperations`, `DragOperation`, `RawPointerInput`, `TextSelection`, `Instant`.
+# - Key, pointer and drag fields still missing: `PhysicalKeyCode`, `KeyPlatform`, `PointerMode`,
+#   `PointerEvent` (in handlers/pointer.mojo, not yet wired into `Tx`), `RawPointerInput`,
+#   `TextSelection`, `Instant`, `drop_point`, `press_point`.
 # - `wall_time`, `unix_ms`, `is_app_dragging`, `active_app_drag`, `chain_step` (needs
 #   `el::handlers::take_chain_flags`/`merge_chain_flags`), `is_hovered` (needs element-path and
 #   flight helpers).
@@ -28,6 +32,14 @@ from rune_motion.spring import Spring
 
 from rune_el.el.tx_commit import Commit, MotionSource
 from rune_el.el.tx_hover import HoverSnapshot
+from rune_el.el.tx_input import (
+    DragOperations,
+    FileDragId,
+    InputCause,
+    KeyFallback,
+    PointerButton,
+    PressActivation,
+)
 
 
 comptime WAKE_CLAMP_SECS: Float64 = 31_536_000.0
@@ -85,6 +97,12 @@ struct Tx(Copyable, Movable, Defaultable):
     var scale: Float32
     var press_clicks: UInt32
     var double_click_interval: Float64
+    var input_cause: Optional[InputCause]
+    var key_fallback: Optional[KeyFallback]
+    var press_activation: Optional[PressActivation]
+    var button: PointerButton
+    var drag_id: Optional[FileDragId]
+    var drag_operations: DragOperations
 
     def __init__(out self):
         self.key_repeat = False
@@ -132,8 +150,38 @@ struct Tx(Copyable, Movable, Defaultable):
         self.scale = 0.0
         self.press_clicks = 0
         self.double_click_interval = 0.0
+        self.input_cause = None
+        self.key_fallback = None
+        self.press_activation = None
+        self.button = PointerButton.primary()
+        self.drag_id = None
+        self.drag_operations = DragOperations()
 
     # Reads
+
+    def key_fallback_of(self) -> Optional[KeyFallback]:
+        """The pending platform fallback of the key press being handled, if any."""
+        return self.key_fallback
+
+    def input_cause_of(self) -> Optional[InputCause]:
+        """The action that caused the text field's `on_input_change`; None outside that handler."""
+        return self.input_cause
+
+    def press_activation_of(self) -> Optional[PressActivation]:
+        """Whether the press that started this gesture activated an inactive window."""
+        return self.press_activation
+
+    def button_of(self) -> PointerButton:
+        """The mouse button driving this press or drag. Primary unless a runtime set another."""
+        return self.button
+
+    def drag_id_of(self) -> Optional[FileDragId]:
+        """The file-drag session this event belongs to, if any."""
+        return self.drag_id
+
+    def drag_operations_of(self) -> DragOperations:
+        """The operations the drag source allows; empty outside a drag."""
+        return self.drag_operations
 
     def hovered(self) -> Optional[String]:
         """The key of the innermost keyed element under the pointer, as this event runs."""
