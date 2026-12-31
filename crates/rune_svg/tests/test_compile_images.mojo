@@ -1,10 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-svg/src/tests.rs
 # standalone_jpeg_and_webp_header_probes_reject_oversized_embedded_images. The Rust test base64-encodes
 # the bytes; this port percent-encodes them (data:image/...,%XX), which takes the same decode path.
-# Not covered here (step 68.2 Done when, "canvas output with embedded rasters diff 0 vs Rust"): no Rust
-# printer run. golden/canvas_parity/cases.tsv leaves out <image> rows, and 68.2 owns no golden folder.
-# Only the Rust canvas.rs rule (DrawImage gives no Canvas 2D plan) is asserted, in
-# test_draw_image_canvas_plan_is_none. The probe test accepts any compile error, not Rust's exact error.
+# The canvas output over 1000 data: <image> bodies is checked by golden/compile_images (Rust printer vs Mojo
+# driver, diff 0). The embedded-raster decode callback is not reachable from the public Rust API, so the
+# golden runs with default options. Only the Rust canvas.rs rule (DrawImage gives no Canvas 2D plan) is
+# asserted here, in test_draw_image_canvas_plan_is_none. The probe test accepts any compile error, not
+# Rust's exact error.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 from rune_svg.compile_canvas import build_canvas_icon_plan
