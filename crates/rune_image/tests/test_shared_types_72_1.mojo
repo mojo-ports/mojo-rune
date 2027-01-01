@@ -14,7 +14,7 @@ Not ported in 72.1 (reasons; the markers are also at the end of shared_types_72_
 - need later parts: Slot and Slots struct (FrameInner, ImagePage), PendingData::Frame,
   PendingWrite, can_retain_undrawn_head, migrate_scope, decode_input_web,
   from_url items, set_default_svg_fonts and the other svg_* functions.
-Upstream test ported: indexed_min_heap_edge_cases_and_invariants (residency/heap_tests.rs); the random BTreeMap differential test is not ported.
+Upstream tests ported: indexed_min_heap_edge_cases_and_invariants and indexed_min_heap_matches_btreemap_under_random_ops_and_skips (residency/heap_tests.rs; the BTreeMap model is a linear list).
 """
 
 from std.memory import ArcPointer
@@ -434,6 +434,127 @@ def test_indexed_min_heap_remove() raises:
     var noop = Fn2[UInt32, UInt32, NoneType, ArcPointer[List[UInt32]]](pos_of, record_pos)
     heap.remove(NO_HEAP, noop)
     assert_equal(len(heap.entries), 3)
+
+
+def next_rand(mut state: UInt64) -> UInt64:
+    """Rust `next_rand` of heap_tests.rs: xorshift64 step."""
+    var x = state
+    x = x ^ (x << 13)
+    x = x ^ (x >> 7)
+    x = x ^ (x << 17)
+    state = x
+    return x
+
+
+def model_min(keys: List[LruKey], skip_mask: UInt64, use_skip: Bool, slots: List[UInt32]) -> Int:
+    """Index of the least key in the model whose slot is not in `skip_mask` (-1 if none)."""
+    var best = -1
+    for i in range(len(keys)):
+        if use_skip and (skip_mask & (UInt64(1) << UInt64(slots[i]))) != 0:
+            continue
+        if best < 0 or keys[i].lt(keys[best]):
+            best = i
+    return best
+
+
+def test_indexed_min_heap_matches_model_under_random_ops_and_skips() raises:
+    """Port of upstream `indexed_min_heap_matches_btreemap_under_random_ops_and_skips`
+    (residency/heap_tests.rs). The Rust BTreeMap model is a linear list here; the op sequence,
+    seed and invariant checks are the same."""
+    var pos_of = ArcPointer[List[UInt32]](List[UInt32]())
+    for _ in range(64):
+        pos_of[].append(NO_HEAP)
+    var heap = IndexedMinHeap()
+    var has = List[Bool]()
+    var slot_keys = List[LruKey]()
+    for _ in range(64):
+        has.append(False)
+        slot_keys.append(LruKey(0, 0, 0))
+    var mk = List[LruKey]()
+    var ms = List[UInt32]()
+    var seed = UInt64(0x9E3779B97F4A7C15)
+    var clock = UInt64(1)
+
+    for _ in range(5000):
+        var op = next_rand(seed) % 10
+        var slot_idx = Int(next_rand(seed) % 64)
+        var slot = UInt32(slot_idx)
+        if op < 3:
+            clock += 1
+            var key = LruKey(clock, UInt64(slot_idx), 7)
+            if has[slot_idx]:
+                var old = slot_keys[slot_idx]
+                slot_keys[slot_idx] = key
+                model_del(mk, ms, old)
+                model_add(mk, ms, key, slot)
+                heap.update_key(pos_of[][slot_idx], key, setter(pos_of))
+            else:
+                has[slot_idx] = True
+                slot_keys[slot_idx] = key
+                model_add(mk, ms, key, slot)
+                heap.push(key, slot, setter(pos_of))
+        elif op < 5:
+            if has[slot_idx]:
+                var touch = next_rand(seed) % (clock + 5)
+                var key = LruKey(touch, UInt64(slot_idx), 7)
+                var old = slot_keys[slot_idx]
+                slot_keys[slot_idx] = key
+                model_del(mk, ms, old)
+                model_add(mk, ms, key, slot)
+                heap.update_key(pos_of[][slot_idx], key, setter(pos_of))
+        elif op < 7:
+            if has[slot_idx]:
+                var old = slot_keys[slot_idx]
+                has[slot_idx] = False
+                model_del(mk, ms, old)
+                heap.remove(pos_of[][slot_idx], setter(pos_of))
+                assert_equal(pos_of[][slot_idx], NO_HEAP)
+        elif op < 9:
+            var want = model_min(mk, UInt64(0), False, ms)
+            var got = heap.pop(setter(pos_of))
+            if want < 0:
+                assert_false(got.__bool__())
+            else:
+                assert_true(got.__bool__())
+                var e = got.value()
+                assert_true(e.key == mk[want])
+                assert_equal(e.slot, ms[want])
+                has[Int(e.slot)] = False
+                assert_equal(pos_of[][Int(e.slot)], NO_HEAP)
+                model_del(mk, ms, e.key)
+        else:
+            var skip_mask = next_rand(seed)
+            var want = model_min(mk, skip_mask, True, ms)
+            var skipped_keys = List[LruKey]()
+            var skipped_slots = List[UInt32]()
+            var got_found = False
+            var got_key = LruKey(0, 0, 0)
+            var got_slot = UInt32(0)
+            while True:
+                var g = heap.pop(setter(pos_of))
+                if not g:
+                    break
+                var e = g.value()
+                if (skip_mask & (UInt64(1) << UInt64(e.slot))) != 0:
+                    skipped_keys.append(e.key)
+                    skipped_slots.append(e.slot)
+                else:
+                    got_found = True
+                    got_key = e.key
+                    got_slot = e.slot
+                    break
+            for i in range(len(skipped_keys)):
+                heap.push(skipped_keys[i], skipped_slots[i], setter(pos_of))
+            if want < 0:
+                assert_false(got_found)
+            else:
+                assert_true(got_found)
+                assert_true(got_key == mk[want])
+                assert_equal(got_slot, ms[want])
+                has[Int(got_slot)] = False
+                model_del(mk, ms, got_key)
+                assert_equal(pos_of[][Int(got_slot)], NO_HEAP)
+        assert_heap_invariants(heap, pos_of, mk, ms)
 
 
 struct FakeHeadControl(GpuHeadControlImpl):
