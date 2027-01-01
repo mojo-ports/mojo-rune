@@ -14,10 +14,12 @@
 # - register, adopt, set_badge, clear_badge, serve_activations, wait_activation: no-op paths
 #   (see test_non_platform_identity_badge_and_activation_are_noops).
 # - a_bare_test_binary_cannot_post: ported (available, post and remove on an unbundled process).
-# - unavailable_*, delivered/remove_group on unavailable process,
-#   and the windows/macos tests: not ported. They call the platform APIs.
+# - unavailable_process_returns_empty_delivered_and_ignores_remove_group: ported (unbundled path).
+#   unavailable_process_reports_unavailable_permission is in test_permission.mojo.
+# - the windows/macos tests: not ported. They call the platform APIs.
 # - a_panicking_handler_*, a_handler_that_installs_*, and the permission/callback tests: not
 #   ported. They need threads or callbacks across threads.
+from std.os import abort
 from std.testing import assert_true, assert_false, assert_equal, TestSuite
 from rune_notify.model import *
 from rune_notify.image import Dur
@@ -27,9 +29,11 @@ from rune_notify.lib import (
     clear_badge,
     click_from_url,
     click_from_url_with_scheme,
+    delivered,
     post,
     register,
     remove,
+    remove_group,
     serve_activations,
     set_badge,
     set_click_retention,
@@ -61,6 +65,17 @@ def test_a_bare_test_binary_cannot_post() raises:
     assert_false(available())
     assert_false(post(Notification("n-1", "Response ready").body("Fix the build")))
     remove(["n-1"])
+
+
+def _expect_no_delivered(list: List[DeliveredNotification]) -> None:
+    if len(list) != 0:
+        abort("expected an empty delivered list from an unbundled test process")
+
+
+def test_unavailable_process_returns_empty_delivered_and_ignores_remove_group() raises:
+    delivered(_expect_no_delivered)
+    remove_group("chat-1")
+    remove_group("")
 
 
 def test_click_reads_user_info() raises:
@@ -166,6 +181,7 @@ def test_click_from_url_with_scheme_validates_before_adoption() raises:
     bad_urls.append("opencode://notification/a%5cb")
     bad_urls.append("opencode://notification/1#frag")
     bad_urls.append("opencode://notification/1?k=v#frag")
+    bad_urls.append("opencode://notification/1\x00")
     bad_urls.append("opencode://notification/1%00")
     bad_urls.append("opencode://notification/1%0a")
     for i in range(len(bad_urls)):

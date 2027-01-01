@@ -14,7 +14,10 @@ Ported with the macOS bundle check: `available` (`mac.bundled`), and `post` and 
 return false and do nothing while the process is not bundled. A bundled `post` or `remove` raises,
 since the UNUserNotificationCenter path is not ported yet.
 
-Not ported yet: `delivered`, `remove_group`, `prepare`, `on_click`,
+Ported with the bundle check: `delivered` and `remove_group`, unbundled paths only (empty list and
+no-op). A bundled call raises.
+
+Not ported yet: `prepare`, `on_click`,
 `app_focused`, `open_settings`, `bring_to_front`, and the permission handler
 (`on_permission_change`, `deliver_permission`). They dispatch to the platform modules (`mac`,
 `linux`, `windows`, `android`, `ios`, `web`) and to callbacks that run on other threads, so they
@@ -23,7 +26,7 @@ wait for 124.6 to 124.12 and for rune_thread.
 
 from rune_notify.image import Dur
 from rune_notify.mac import bundled
-from rune_notify.model import Click, Identity, Notification
+from rune_notify.model import Click, DeliveredNotification, Identity, Notification
 from rune_notify.protocol import parse_protocol_click
 
 
@@ -44,6 +47,22 @@ def remove(ids: List[String]) raises:
     if len(ids) == 0 or not available():
         return
     raise Error("remove: the bundled UNUserNotificationCenter path is not ported yet")
+
+
+def delivered(cb: def(List[DeliveredNotification]) thin -> None) raises:
+    """Rust `delivered`: reports the notifications still in the notification center. Unbundled,
+    `cb` gets an empty list at once. Bundled, the UNUserNotificationCenter path is not ported yet."""
+    if not available():
+        cb(List[DeliveredNotification]())
+        return
+    raise Error("delivered: the bundled UNUserNotificationCenter path is not ported yet")
+
+
+def remove_group(group: String) raises:
+    """Rust `remove_group`: a no-op for an empty group or when the process is not bundled."""
+    if group == "" or not available():
+        return
+    raise Error("remove_group: the bundled UNUserNotificationCenter path is not ported yet")
 
 
 def click_from_url_with_scheme(url: String, scheme: String) -> Optional[Click]:

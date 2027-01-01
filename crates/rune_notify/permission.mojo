@@ -3,14 +3,20 @@
 """Port of permission.rs (step 124.5), pure part only: the `Permission` codes, `is_allowed`,
 `PermissionOptions` and the Apple `UNAuthorizationStatus` mapping.
 
-Not ported: `permission`, `request_permission`, `request_permission_with_options` and
-`on_permission_change`. They take callbacks (`impl FnOnce(Permission) + Send`), run on other
-threads, and read the OS through per-platform FFI.
+Ported with the macOS bundle check: `permission` and `request_permission_with_options` (and
+`request_permission`, which calls it). Outside a `.app` bundle they report Unavailable through the
+callback at once, on the calling thread. A bundled request raises, since the
+UNUserNotificationCenter path is not ported yet.
+
+Not ported: `on_permission_change`. It stores a handler that runs on other threads.
 
 Differences from the Rust source: `Permission` is an `Int` code (see PERMISSION_*), as in
 model.mojo's `Urgency`. Fields are prefixed with `_` because Mojo 1.3 does not allow a field and
-a method with the same name. Builders take `var self` and return `Self`.
+a method with the same name. Builders take `var self` and return `Self`. The callback is a
+`thin` function pointer, so it cannot capture state.
 """
+
+from rune_notify.mac import bundled
 
 # ---- Permission codes ---------------------------------------------------------------------------
 
@@ -68,3 +74,30 @@ struct PermissionOptions(Copyable, ImplicitlyCopyable):
 
     def has_sound(self) -> Bool:
         return self._sound
+
+
+# ---- Requests -----------------------------------------------------------------------------------
+
+
+def permission(cb: def(Int) thin -> None) raises:
+    """Rust `permission`: reports the current status to `cb`. Unbundled, `cb` gets Unavailable at
+    once. Bundled, the UNUserNotificationCenter status read is not ported yet."""
+    if not bundled():
+        cb(PERMISSION_UNAVAILABLE)
+        return
+    raise Error("permission: the bundled UNUserNotificationCenter path is not ported yet")
+
+
+def request_permission_with_options(options: PermissionOptions, cb: def(Int) thin -> None) raises:
+    """Rust `request_permission_with_options`: asks for authorization without posting. Unbundled,
+    `cb` gets Unavailable at once. Bundled, the authorization request is not ported yet."""
+    _ = options
+    if not bundled():
+        cb(PERMISSION_UNAVAILABLE)
+        return
+    raise Error("request_permission: the bundled UNUserNotificationCenter path is not ported yet")
+
+
+def request_permission(cb: def(Int) thin -> None) raises:
+    """Rust `request_permission`: `request_permission_with_options` with the silent default."""
+    request_permission_with_options(PermissionOptions(), cb)
