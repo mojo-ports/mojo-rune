@@ -1,40 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-el/src/el/tx/wake_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Checks for the `Tx` core, `Commit`, `MotionSource` and `HoverSnapshot`. Ports the upstream
-# wake test that needs no keyed wakes. The keyed-wake test needs `TxCold`, which is not ported yet
-# (see the header of rune_el/el/tx.mojo). Upstream has no other `#[test]` in the tx tree.
-from std.math import inf, nan
+# Checks for the `Tx` core, `Commit`, `MotionSource` and `HoverSnapshot`. The upstream wake tests
+# live in test_el_tx_wake.mojo. Upstream has no other `#[test]` in the tx tree.
+from std.math import inf
 from std.testing import TestSuite, assert_true, assert_false, assert_equal
 
 from rune_motion.curve import Anim
 from rune_motion.spring import Spring
 
-from rune_el.el.tx import Tx, WAKE_CLAMP_SECS
+from rune_el.el.tx import Tx
 from rune_el.el.tx_commit import Commit, MotionSource
 from rune_el.el.tx_hover import HoverSnapshot
-
-
-def test_unrepresentable_deadline_never_panics() raises:
-    # An infinite or NaN deadline can never fire.
-    var tx = Tx()
-    tx.wake_at(inf[DType.float64]())
-    tx.wake_at(-inf[DType.float64]())
-    tx.wake_at(nan[DType.float64]())
-    assert_true(len(tx.wakes) == 0)
-
-    # A finite deadline past the range waits a year instead of panicking.
-    tx.wake_at(Float64(1.0e300))
-    assert_equal(len(tx.wakes), 1)
-    assert_equal(tx.wakes[0], WAKE_CLAMP_SECS)
-
-    # A reachable deadline waits exactly as long as it asks.
-    tx.wake_at(2.5)
-    assert_equal(tx.wakes[1], 2.5)
-
-    # A deadline already past wakes the next frame.
-    tx.wake_at(-5.0)
-    assert_equal(tx.wakes[2], 0.0)
 
 
 def test_wake_delay_clamps_and_rejects_non_finite() raises:

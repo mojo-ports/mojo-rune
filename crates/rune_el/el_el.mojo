@@ -10,7 +10,9 @@ shifts its `UInt32` child handles. A press handler is a `PressHandler[S]` holdin
 
 Stored as data only (no a11y tree, no focus or motion engine): label, checked, focusable, motion (the Spring and the
 authored-instant mark only, not the rest of ElRare). Also ported: hover/press overlays and colours, shadows, text wrap/align.
-Skipped: input, memo, virtual lists, portals, drop, effects, gradients, scale/flags, live bindings, text truncate/spans.
+Also stored (no paint or layout yet): `ElCold` scroll edges (`scroll_margin`, anchor and `scroll_x_wheel`, see el/rare/mod.mojo),
+text highlights and text spans (`text_highlight`, `text_spans`; `highlight_texts` in el/highlight_texts.mojo).
+Skipped: input (and `TextEdit`), memo, virtual lists, portals, drop, effects, gradients, scale/flags, live bindings, text truncate.
 Builder methods take `var self` and return `Self`, so chains work; the `set_*` forms mutate in place.
 """
 from std.math import isfinite, nan
@@ -33,6 +35,8 @@ from rune_layout.types import (
 )
 from rune_motion.spring import Spring
 from rune_el.el_place import ElAlignContent, ElJustifyItems, ElJustifySelf, ElGridAutoFlow, ElGridTrack
+from rune_el.el.rare import ElCold
+from rune_text_types.tt_span import Span, TextHighlight
 
 
 def _non_neg_finite(v: Float32) -> Float32:
@@ -124,6 +128,11 @@ struct ElNode[S: AnyType](Copyable):
     var t_inked: Bool
     var t_wrap: Bool
     var t_align: ElAlign
+    # Text ranges (stored only, not painted): highlights from `highlight_texts` or `text_highlight`, and spans.
+    var t_highlights: List[TextHighlight]
+    var t_spans: List[Span]
+    # Cold storage: scroll edges and the other stored cold fields (see el/rare/mod.mojo).
+    var cold: ElCold
     # Interaction paint (visual cold fields); overlays are Color, the rest optional.
     var hover: Color
     var press_color_overlay: Color
@@ -171,6 +180,9 @@ struct ElNode[S: AnyType](Copyable):
         self.t_inked = False
         self.t_wrap = False
         self.t_align = ElAlign.Start
+        self.t_highlights = List[TextHighlight]()
+        self.t_spans = List[Span]()
+        self.cold = ElCold()
         self.hover = Color.TRANSPARENT()
         self.press_color_overlay = Color.TRANSPARENT()
         self.hover_fill = Optional[Color]()
@@ -991,6 +1003,62 @@ struct El[S: AnyType](Copyable):
         if self.nodes[0].role == "group":
             self.nodes[0].role = String("button")
             self.nodes[0].explicit_group = False
+
+    # ------------------------------------------- scroll edges, text ranges (stored only)
+    # Hand-written; upstream: el/scroll.rs (`scroll_margin`, anchor setters), el/text_spec.rs (highlights, spans).
+    def scroll_margin(var self, pts: Float32) -> Self:
+        """Space `scroll_into_view` leaves between a revealed row and the viewport's edge; negative clamps to 0."""
+        self.set_scroll_margin(pts)
+        return self^
+
+    def set_scroll_margin(mut self, pts: Float32):
+        self.nodes[0].cold.rare.scroll_edges.set_margin(pts)
+
+    def scroll_anchor(var self) -> Self:
+        self.set_scroll_anchor()
+        return self^
+
+    def set_scroll_anchor(mut self):
+        self.nodes[0].cold.rare.scroll_edges.anchor_viewport()
+
+    def scroll_anchor_off_top(var self) -> Self:
+        self.set_scroll_anchor_off_top()
+        return self^
+
+    def set_scroll_anchor_off_top(mut self):
+        self.nodes[0].cold.rare.scroll_edges.anchor_off_top()
+
+    def no_scroll_anchor(var self) -> Self:
+        self.set_no_scroll_anchor()
+        return self^
+
+    def set_no_scroll_anchor(mut self):
+        self.nodes[0].cold.rare.scroll_edges.no_anchor_set()
+
+    def scroll_x_wheel(var self, enabled: Bool) -> Self:
+        self.set_scroll_x_wheel(enabled)
+        return self^
+
+    def set_scroll_x_wheel(mut self, enabled: Bool):
+        self.nodes[0].cold.rare.scroll_edges.x_wheel = enabled
+
+    def text_highlight(var self, h: TextHighlight) -> Self:
+        """Adds a paint-only highlight to a `text` element; ignored elsewhere. Ranges are not checked here."""
+        self.set_text_highlight(h)
+        return self^
+
+    def set_text_highlight(mut self, h: TextHighlight):
+        if self.nodes[0].has_text:
+            self.nodes[0].t_highlights.append(h.copy())
+
+    def text_spans(var self, var spans: List[Span]) -> Self:
+        """Replaces the per-range spans of a `text` element; ignored elsewhere."""
+        self.set_text_spans(spans^)
+        return self^
+
+    def set_text_spans(mut self, var spans: List[Span]):
+        if self.nodes[0].has_text:
+            self.nodes[0].t_spans = spans^
 
     # ------------------------------------------- interaction paint, text, a11y, focus, motion
     # Hand-written (not from gen.py); upstream: el/visuals/interaction.rs, el/visuals/paint.rs, el/text/wrap.rs,

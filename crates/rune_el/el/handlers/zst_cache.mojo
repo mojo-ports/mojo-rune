@@ -9,17 +9,29 @@
 # keys are caller-supplied `Int`s (standing in for `TypeId`), values are any `Copyable & Movable`
 # type, and each entry records the handler slot it counts against.
 #
-# Not ported yet (blocked): the `CachedHandler` wrappers and `cached_*` constructors, which need the
-# handler aliases (PressFn, EditFn, LayoutTxFn, ...) from el/mod.mojo, `Tx`, `KeyEvent`,
-# `GestureArena`, `TextEdit` and the rune_core thread-local/rest-hook surface; and the upstream
-# tests that build elements through those constructors. Rust's `Rc::ptr_eq` identity checks map to
-# returning the same stored value on a hit; there is no thread-local storage here.
+# Lives at el/handlers/zst_cache.mojo to match upstream's el/handlers/zst_cache.rs.
+#
+# Decision in force: the `cached_*` constructors pass through. They return the handler they are
+# given and store nothing (no closures are kept), so the cache is never filled by them. Upstream's
+# identity checks (`Rc::ptr_eq`, shared `Rc` per key) are not made by the constructors. The cache
+# core also has `get_or_insert`, the sharing rule of upstream `cached_*` (same key gives the same
+# value; a full slot falls back to an unstored value), with identity compared on values (explicit
+# ids in the tests) instead of `Rc::ptr_eq`. It is not yet wired into the handler constructors.
+#
+# Not ported yet (blocked): the thread-local cache itself, the `CachedHandler` wrappers, and the
+# upstream tests that build elements through the constructors (they need `el/mod.mojo` handler
+# aliases, `Tx`-taking handlers and the rune_core rest-hook surface).
 """Bounded MRU + overflow cache for stateless handler values (generic core of `zst_cache`)."""
 
 from std.collections import Dict
 
 comptime MRU_LEN = 4
 comptime MAX_CACHE_LEN = 256
+
+
+def cached_handler[H: Movable](var handler: H) -> H:
+    """Pass-through `cached_*` constructor: returns `handler` unchanged and caches nothing."""
+    return handler^
 
 
 struct CacheEntry[V: Copyable & Deinitable](Copyable, Movable):
@@ -73,6 +85,26 @@ struct ZstCache[V: Copyable & Deinitable](Copyable, Movable):
         self._push_front(CacheEntry[Self.V](key, slot, value^))
         self.counts[slot] += 1
         return True
+
+    def get_or_insert(mut self, key: Int, slot: Int, var fresh: Self.V) raises -> Self.V:
+        """Cache-core form of upstream `cached_*` sharing. Upstream returns the same `Rc` for the
+        same `TypeId` key (`Rc::ptr_eq`); here the value itself plays the role of the `Rc`, so
+        callers compare the returned values (for example explicit ids) with `==`.
+
+        Returns the stored value when `key` is present. Otherwise stores `fresh` under `key` if
+        `slot` has room and returns it. When the slot is at MAX_CACHE_LEN, `fresh` is returned
+        unstored, so the next call with the same key gets a new value (upstream fallback)."""
+        for i in range(len(self.mru)):
+            if self.mru[i].key == key:
+                return self.mru[i].value.copy()
+        if key in self.overflow:
+            return self.overflow[key].value.copy()
+        if self.counts[slot] >= MAX_CACHE_LEN:
+            return fresh^
+        var out = fresh.copy()
+        self._push_front(CacheEntry[Self.V](key, slot, fresh^))
+        self.counts[slot] += 1
+        return out^
 
     def contains(self, key: Int) -> Bool:
         for i in range(len(self.mru)):

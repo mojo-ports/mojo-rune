@@ -13,23 +13,37 @@
 # allow a method and a field of the same name; upstream's `Tx::input_cause()` etc. map to those.
 #
 # Not ported (blocked on types or modules not yet in Mojo):
-# - `TxCold` (cold.rs) and every method that boxes it: scrolls, reveals, flights, live growth,
+# - `TxCold` (cold.mojo) holds only `keyed_wakes` so far. Every other field and every method that
+#   boxes it is not ported: scrolls, reveals, flights, live growth,
 #   drop and clipboard requests, window chrome, menus, memo eviction, panic recovery,
 #   `request_urgent_frame`, `hold_frame`, `defer_hover_enter`, `trace_event`, `trace_channel`,
 #   `invalidate_region`, `retained_only`, `frame_work`, `is_clean_for_text_coalesce`, `take_cold`.
+#   Ported keyed wakes: `wake_at_key`, `wake_after_key`, `cancel_wake`, `has_immediate_wake`,
+#   `has_arming_wakes`. Wall-clock wakes are not ported.
 # - Key, pointer and drag fields still missing: `PhysicalKeyCode`, `KeyPlatform`, `PointerMode`,
 #   `PointerEvent` (in handlers/pointer.mojo, not yet wired into `Tx`), `RawPointerInput`,
 #   `TextSelection`, `Instant`, `drop_point`, `press_point`.
 # - `wall_time`, `unix_ms`, `is_app_dragging`, `active_app_drag`, `chain_step` (needs
 #   `el::handlers::take_chain_flags`/`merge_chain_flags`), `is_hovered` (needs element-path and
 #   flight helpers).
-# - Upstream `wake_tests.rs` and the doc-test examples are owned by other parts.
+# - Upstream `wake_tests.rs`: all three tests are in tests/test_el_tx_wake.mojo. The doc-test
+#   examples are owned by other parts.
+# Layout: this package lives at el/tx/__init__.mojo (Mojo resolves `rune_el.el.tx` only through
+# `__init__.mojo`), with WakeKey in el/tx/wake.mojo, matching upstream's el/tx.rs + el/tx/wake.rs.
 """`Tx`: the requests a handler makes about the commit its change causes."""
 
 from rune_core.keys import Mods
 from rune_motion.curve import Anim
 from rune_motion.spring import Spring
 
+from rune_el.el.tx.cold import TxCold
+from rune_el.el.tx.wake import (
+    KeyedWakeOp,
+    MAX_DURATION_SECS,
+    MAX_WAKE_SECS,
+    WakeKey,
+    normalize_wake_deadline,
+)
 from rune_el.el.tx_commit import Commit, MotionSource
 from rune_el.el.tx_hover import HoverSnapshot
 from rune_el.el.tx_input import (
@@ -42,7 +56,7 @@ from rune_el.el.tx_input import (
 )
 
 
-comptime WAKE_CLAMP_SECS: Float64 = 31_536_000.0
+comptime WAKE_CLAMP_SECS: Float64 = MAX_WAKE_SECS
 """A finite deadline past the wake range waits a year, as upstream does."""
 
 comptime DEFAULT_SCALE: Float32 = 1.0
@@ -103,6 +117,7 @@ struct Tx(Copyable, Movable, Defaultable):
     var button: PointerButton
     var drag_id: Optional[FileDragId]
     var drag_operations: DragOperations
+    var cold: Optional[TxCold]
 
     def __init__(out self):
         self.key_repeat = False
@@ -156,6 +171,7 @@ struct Tx(Copyable, Movable, Defaultable):
         self.button = PointerButton.primary()
         self.drag_id = None
         self.drag_operations = DragOperations()
+        self.cold = None
 
     # Reads
 
@@ -281,10 +297,12 @@ struct Tx(Copyable, Movable, Defaultable):
         """The wait from `clock` to `due`. None for an infinite or NaN deadline (it never wakes)."""
         if due != due or due - due != 0.0:
             return None
+        # Upstream: `(due - clock).max(0.0)` (NaN becomes 0.0), then one year when the wait does not
+        # fit in `Duration` (2^64 seconds).
         var wait = due - clock
-        if wait < 0.0:
+        if not (wait > 0.0):
             wait = 0.0
-        if wait > WAKE_CLAMP_SECS:
+        if not (wait < MAX_DURATION_SECS):
             wait = WAKE_CLAMP_SECS
         return Optional[Float64](wait)
 
@@ -301,3 +319,59 @@ struct Tx(Copyable, Movable, Defaultable):
     def request_poll_again(mut self):
         """Ask for `poll` to run again for work queued in state."""
         self.request_poll = True
+
+    def _set_keyed_wake(mut self, key: WakeKey, var op: KeyedWakeOp):
+        """Boxes `cold` on first use, then coalesces `op` under `key`."""
+        if not self.cold:
+            self.cold = Optional[TxCold](TxCold())
+        self.cold.value().set_keyed_wake(key, op^)
+
+    def wake_at_key(mut self, key: WakeKey, due: Float64):
+        """Wake the app's poll hook once the clock reaches `due`, replacing any earlier wake under
+        `key`. A non-finite deadline cancels the key. A deadline past the duration range is clamped
+        to one year from `clock`."""
+        var deadline = normalize_wake_deadline(due, self.clock)
+        if deadline:
+            self._set_keyed_wake(key, KeyedWakeOp.At(deadline.value()))
+        else:
+            self.cancel_wake(key)
+
+    def wake_after_key(mut self, key: WakeKey, seconds: Float64):
+        """Wake the app's poll hook after `seconds`, replacing any earlier wake under `key`."""
+        self._set_keyed_wake(key, KeyedWakeOp.After(seconds))
+
+    def cancel_wake(mut self, key: WakeKey):
+        """Cancels any pending keyed wake under `key`. Cancelling an unarmed key is a no-op."""
+        self._set_keyed_wake(key, KeyedWakeOp.Cancel())
+
+    def has_immediate_wake(self, clock: Float64) -> Bool:
+        """Whether this transaction requests an immediate next-frame wake at `clock`."""
+        for w in self.wakes:
+            if w == 0.0:
+                return True
+        if self.cold:
+            for entry in self.cold.value().keyed_wakes:
+                match entry.op:
+                    case KeyedWakeOp.After(d):
+                        if d == 0.0:
+                            return True
+                    case KeyedWakeOp.At(due):
+                        if due <= clock:
+                            return True
+                    case KeyedWakeOp.Cancel():
+                        pass
+        return False
+
+    def has_arming_wakes(self) -> Bool:
+        """Whether this transaction carries at least one wake request that arms (rather than only
+        cancels) a timer."""
+        if len(self.wakes) > 0:
+            return True
+        if self.cold:
+            for entry in self.cold.value().keyed_wakes:
+                match entry.op:
+                    case KeyedWakeOp.Cancel():
+                        pass
+                    case _:
+                        return True
+        return False
