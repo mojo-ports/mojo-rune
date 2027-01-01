@@ -21,6 +21,7 @@ from rune_layout.store.uniform import UniformDirtyEvent, UniformGridCache, inval
 from rune_layout.store.slot import box_bit_eq, encode_style_flags, SlotMeta
 from rune_layout.store.simple_box import style_flags_mask
 from rune_layout.store.prev import PrevBox, PrevBoxIndex, lookup_prev
+from rune_layout.store.hidden_cleared import clear_hidden_cleared
 
 comptime NO_SLOT: UInt32 = 0xFFFFFFFF
 comptime STATE_FREE: UInt8 = 0
@@ -864,7 +865,14 @@ struct LayoutStore(Movable):
         self.clear_dirty()
 
     def end_commit(mut self, mut root: SlotId):
-        """Retires every slot that was not visited this commit (it returns to the free list)."""
+        """Retires every slot that was not visited this commit (it returns to the free list), then
+        compacts a sparse store (upstream `end_commit` = `finish_flatten` + `compact_with_root`)."""
+        self.end_commit_without_compaction()
+        if len(self.state) > 64 and self.live * 4 <= len(self.state):
+            _ = self.compact_with_remap_table(root, False)
+
+    def end_commit_without_compaction(mut self):
+        """The retire half of `end_commit` (upstream `finish_flatten` alone): slots keep their indices."""
         for i in range(len(self.state)):
             if self.state[i] == STATE_UNMOUNTED:
                 self._retire_slot(UInt32(i))
@@ -872,7 +880,6 @@ struct LayoutStore(Movable):
         self.clear_dirty()
         self.in_commit = False
         self._end_txn()
-        _ = root
 
     def _compact_children_arena(mut self):
         var fresh = List[UInt32]()
@@ -1032,12 +1039,12 @@ struct LayoutStore(Movable):
         Ported subset of `store/query.rs` line 386."""
         # TODO(S16): full-commit undo journal (needs S6/S13)
         # TODO(S16): invalidate_cull_column_slot (needs S10)
-        # TODO(S16): clear_hidden_cleared (needs S15)
         var i = id.idx()
         self._journal_style(i)
         self.styles[i] = style^
         self._sync_meta(i)
         self.cache_flags[i] = 255
+        clear_hidden_cleared(self.meta, i)
         self.remove_uniform_grid(UInt64(id.id))
         if len(self.grid_infos) > 0 and self.styles[i].display() != Display.Grid:
             var _ = self.grid_infos.pop(UInt64(id.id), DetailedGridInfo())
@@ -1400,6 +1407,8 @@ struct LayoutStore(Movable):
             self.key_map[UInt64(self.keys[k])] = UInt32(k)
         self.free_slots.clear()
         self._remap_side(table, new_len)
+        # upstream compaction rebuilds uniform-grid state from scratch (caches were cleared above)
+        self.uniform_grids = Dict[UInt64, UniformGridCache]()
         return table^
 
     def alloc_slot_for_key(mut self, key: UInt64) -> SlotId:

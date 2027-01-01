@@ -59,8 +59,7 @@ def _node(st: LayoutStore, key: UInt64) -> Int:
 
 def _finish(mut st: LayoutStore):
     """Upstream `finish_flatten`: ends the commit and retires every unvisited slot."""
-    var root = SlotId(NO_SLOT)
-    st.end_commit(root)
+    st.end_commit_without_compaction()
 
 
 def _fixed(w: Float32, h: Float32) -> LayoutStyle:

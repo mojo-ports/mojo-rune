@@ -5,8 +5,8 @@
 Ported: `shrink_vec` (trim.rs line 24), `PartialSlotUndo`, `PartialCacheUndo`, `FullCommitUndo` and
 `PartialCommitLog` (partial.rs), including the `uniform_grid_undo` journal in both (S8, uses
 `UniformGridCache` from store/uniform.mojo). `FullCommitUndo` begin, clear, trim and heap_bytes are ported
-here (they need nothing from later parts). Not ported yet: the clear, trim and heap_bytes methods of
-`PartialCommitLog`, which come with the partial commit step (S9). `DetailedLayoutInfo::None` has no
+here (they need nothing from later parts). `PartialCommitLog` clear, trim and heap_bytes are ported here
+too (S9); its overflow snapshot bytes are counted from `PartialCacheUndo.pool_block`. `DetailedLayoutInfo::None` has no
 form here, so a grid-info undo entry records absence with `GridInfoUndo.present`.
 """
 from std.sys import size_of
@@ -15,6 +15,7 @@ from rune_layout.types import BoxLayout, DetailedGridInfo
 from rune_layout.cache import NodeCache, FinalOut, MeasEntry
 from rune_layout.store.slot import SlotMeta
 from rune_layout.store.uniform import UniformGridCache
+from rune_layout.store.tables import detailed_grid_info_bytes
 
 
 def shrink_vec[T: Copyable & Deinitable](mut v: List[T], idle_rest: Bool, cap: Int):
@@ -270,3 +271,86 @@ struct PartialCommitLog(Copyable):
         self.deferred_child_frees = List[Tuple[UInt32, UInt32]]()
         self.born_slots = List[UInt32]()
         self.reused_free_slots = List[UInt32]()
+
+    def clear(mut self):
+        """`PartialCommitLog::clear` (partial.rs): resets every saved scalar and empties every journal."""
+        self.saved_commit_gen = 0
+        self.commit_gen_wrapped = False
+        self.saved_prev_live = 0
+        self.saved_visited_existing = 0
+        self.saved_curr_children_len = 0
+        self.saved_mutated_slots_len = 0
+        self.saved_dead_children = 0
+        self.saved_parked_count = 0
+        self.saved_staged_parked_count = 0
+        self.saved_exiting_count = 0
+        self.saved_adopted_parked = False
+        self.saved_has_custom_node_idx = False
+        self.saved_meta_len = 0
+        self.saved_dense_len = 0
+        self.saved_committed_free_len = 0
+        self.saved_reclaim_floor = None
+        self.saved_zero_key_slot = None
+        self.saved_boxes_clean = False
+        self.saved_box_written_len = 0
+        self.saved_prev_boxes_len = 0
+        self.saved_retired_boxes_len = 0
+        self.saved_retired_boxes_sorted = True
+        self.box_written_undo.clear()
+        self.scope.clear()
+        self.slot_undo.clear()
+        self.parent_undo.clear()
+        self.style_undo.clear()
+        self.child_undo.clear()
+        self.cache_undo.clear()
+        self.grid_info_undo.clear()
+        self.uniform_grid_undo.clear()
+        self.deferred_overflow_releases.clear()
+        self.deferred_child_frees.clear()
+        self.born_slots.clear()
+        self.reused_free_slots.clear()
+
+    def trim(mut self, idle_rest: Bool):
+        """`PartialCommitLog::trim` (partial.rs): `shrink_vec` on every journal with its cap."""
+        shrink_vec(self.box_written_undo, idle_rest, 16)
+        shrink_vec(self.scope, idle_rest, 64)
+        shrink_vec(self.slot_undo, idle_rest, 64)
+        shrink_vec(self.parent_undo, idle_rest, 64)
+        shrink_vec(self.style_undo, idle_rest, 32)
+        shrink_vec(self.child_undo, idle_rest, 32)
+        shrink_vec(self.cache_undo, idle_rest, 32)
+        shrink_vec(self.grid_info_undo, idle_rest, 8)
+        shrink_vec(self.uniform_grid_undo, idle_rest, 8)
+        shrink_vec(self.deferred_overflow_releases, idle_rest, 16)
+        shrink_vec(self.deferred_child_frees, idle_rest, 32)
+        shrink_vec(self.born_slots, idle_rest, 32)
+        shrink_vec(self.reused_free_slots, idle_rest, 16)
+
+    def heap_bytes(self) -> Int:
+        """`PartialCommitLog::heap_bytes` (partial.rs): capacity times element size per journal, plus the
+        grid-info entries' heap and the overflow blocks held by cache undo records. Sizes are Mojo's."""
+        var total = (
+            self.box_written_undo.capacity() * size_of[Tuple[Int, UInt64]]()
+            + (
+                self.scope.capacity()
+                + self.deferred_overflow_releases.capacity()
+                + self.born_slots.capacity()
+                + self.reused_free_slots.capacity()
+            ) * size_of[UInt32]()
+            + self.slot_undo.capacity() * size_of[PartialSlotUndo]()
+            + (
+                self.parent_undo.capacity()
+                + self.child_undo.capacity()
+                + self.deferred_child_frees.capacity()
+            ) * size_of[Tuple[UInt32, UInt32]]()
+            + self.style_undo.capacity() * size_of[Tuple[UInt32, LayoutStyle]]()
+            + self.cache_undo.capacity() * size_of[PartialCacheUndo]()
+            + self.grid_info_undo.capacity() * size_of[GridInfoUndo]()
+            + self.uniform_grid_undo.capacity() * size_of[Tuple[UInt64, Optional[UniformGridCache]]]()
+        )
+        for i in range(len(self.cache_undo)):
+            total += self.cache_undo[i].pool_block.capacity() * size_of[MeasEntry]()
+        for i in range(len(self.grid_info_undo)):
+            if self.grid_info_undo[i].present:
+                total += detailed_grid_info_bytes(self.grid_info_undo[i].info)
+        return total
