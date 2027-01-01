@@ -272,7 +272,7 @@ struct RecorderConfig(Copyable, ImplicitlyCopyable):
                 + String(self.sample_rate)
                 + " Hz (expected "
                 + String(MIN_RECORD_SAMPLE_RATE)
-                + ".."
+                + "..="
                 + String(MAX_RECORD_SAMPLE_RATE)
                 + ")"
             )
@@ -280,7 +280,7 @@ struct RecorderConfig(Copyable, ImplicitlyCopyable):
             raise Error(
                 "invalid channel count "
                 + String(self.channels)
-                + " (expected 1.."
+                + " (expected 1..="
                 + String(MAX_RECORD_CHANNELS)
                 + ")"
             )
