@@ -412,7 +412,12 @@ def client() raises HttpError -> Pointer[OpenSslClient, MutUntrackedOrigin]:
         pairs.append("libcrypto.so.1.1")
         pairs.append("libssl.so")
         pairs.append("libcrypto.so")
-        for i in range(3):
+        # macOS Homebrew fallbacks (lets the Unix backend be exercised on a developer machine).
+        pairs.append("/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib")
+        pairs.append("/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib")
+        pairs.append("/usr/local/opt/openssl@3/lib/libssl.3.dylib")
+        pairs.append("/usr/local/opt/openssl@3/lib/libcrypto.3.dylib")
+        for i in range(len(pairs) // 2):
             var r = _try_init_pair(pairs[2 * i], pairs[2 * i + 1], g[])
             if not r:
                 break
