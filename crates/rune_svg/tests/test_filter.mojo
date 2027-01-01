@@ -70,11 +70,6 @@ from rune_svg.xml_mod import AR_NONE, AR_XMINYMIN, PreserveAspectRatio, ViewBox,
 # ---- helpers ----
 
 
-# The four `blocked_` tests below compile SVG documents with `<filter>` elements. The compile
-# engine still refuses filter layers (compile_engine.mojo, "SVG filter is not supported by this port
-# yet (step 69)"), so they are kept, not discovered, until filter compilation is wired in.
-
-
 def bytes_of(s: String) -> List[UInt8]:
     var out = List[UInt8]()
     for b in s.as_bytes():
@@ -226,7 +221,7 @@ def filled(v: Float32, n: Int) -> List[Float32]:
 # ---- tests ----
 
 
-def blocked_test_drop_shadow_and_blur_guard_extreme_offsets_and_non_finite_params() raises:
+def test_drop_shadow_and_blur_guard_extreme_offsets_and_non_finite_params() raises:
     var src = pm_premul(4, 4, repeat_bytes([255, 0, 0, 255], 16))
     var plane = UInt64(len(src.data))
     var budget = CompileBudget.root()
@@ -299,7 +294,7 @@ def blocked_test_drop_shadow_and_blur_guard_extreme_offsets_and_non_finite_param
     assert_equal(len(rendered[3]), 16 * 16 * 4)
 
 
-def blocked_test_color_matrix_composite_and_parsed_filter_attrs_reject_non_finite() raises:
+def test_color_matrix_composite_and_parsed_filter_attrs_reject_non_finite() raises:
     var src = pm_straight(1, 1, [120, 60, 200, 255])
     var other = pm_straight(1, 1, [10, 20, 30, 255])
     var n = nan[DType.float32]()
@@ -332,7 +327,7 @@ def blocked_test_color_matrix_composite_and_parsed_filter_attrs_reject_non_finit
     _ = render_svg_rgba(svg, 8, SvgOptions.default())
 
 
-def blocked_test_filter_primitive_budget_and_step_error_cleanup_do_not_leak() raises:
+def test_filter_primitive_budget_and_step_error_cleanup_do_not_leak() raises:
     # 1. Parser enforces MAX_FILTER_PRIMITIVES and max_resource_refs on <filter> & CSS filters.
     var too_many_xml = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><defs><filter id="f">'
@@ -928,7 +923,7 @@ def test_linear_rgb_chain_drop_shadow_parity_and_sub_render_liveness() raises:
     assert_equal(bm.live_alloc_bytes, UInt64(0))
 
 
-def blocked_test_early_retirement_preserves_cumulative_blur_and_nested_feimage_budgets() raises:
+def test_early_retirement_preserves_cumulative_blur_and_nested_feimage_budgets() raises:
     var src = pm_premul(4, 4, repeat_bytes([120, 80, 40, 255], 16))
     var plane = UInt64(len(src.data))
     var cap = plane * 3  # 192 B live, 768 B cumulative churn cap

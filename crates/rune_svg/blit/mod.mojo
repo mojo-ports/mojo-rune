@@ -5,8 +5,10 @@
 Deviations from Rust:
 - Pattern tiles and mask bodies are rendered by a recursive call to run_session, not by a heap
   worklist of RenderSession values. The order of operations per draw command is the same.
-- The filter stage is not here: the compiler refuses filters (step 69 compile side), so no
-  PushLayer carries a FilterPlan. filter/mod.mojo is ready for the stage when compile emits one.
+- The filter stage (Filter before ClipPath and Mask) runs `FilterExecState.step` in a loop inside
+  `_run_filter`; each `<feImage>` sub-render is a recursive `_run_session` call, as for masks and
+  patterns. Rust sums `suspended_saved_live` over the suspended session stack; here the sum is
+  passed down as the `saved_live` argument of the recursive calls.
 - The per-thread scratch pool lives in blit/pool.mojo (ThreadKey slot, re-entry fallback, caps);
   render_compiled checks a BlitPools out of it. Its rest and trim hooks are registered by the host.
 """
@@ -21,6 +23,8 @@ from rune_svg.blit_stub import BM_NORMAL
 from rune_svg.compile_ir import CMD_DRAW_IMAGE, CMD_DRAW_PATH, CMD_POP_LAYER, CMD_PUSH_LAYER, NONE_IDX, Arena, CompiledSvg, DrawCmd
 from rune_svg.compile_mod import compile_svg, fitted_svg_dimensions
 from rune_svg.compile_shapes import concat_tf
+from rune_svg.filter.blur import try_new_pixmap
+from rune_svg.filter.mod import FilterExecState
 from rune_svg.filter.plan import FilterPlan
 from rune_svg.geom import Transform
 from rune_svg.limits import CompileBudget, SvgOptions
@@ -41,6 +45,7 @@ struct _Frame(Copyable, Movable):
     var rect_clip_tf: Transform
     var clip: Int
     var mask: Int
+    var filter: Int
 
     def __init__(
         out self,
@@ -56,6 +61,7 @@ struct _Frame(Copyable, Movable):
         rect_clip_tf: Transform,
         clip: Int,
         mask: Int,
+        filter: Int,
     ):
         self.pixmap = pixmap^
         self.charged = charged
@@ -69,6 +75,7 @@ struct _Frame(Copyable, Movable):
         self.rect_clip_tf = rect_clip_tf
         self.clip = clip
         self.mask = mask
+        self.filter = filter
 
 
 def render_compiled(
@@ -101,6 +108,7 @@ def render_compiled(
         current_color,
         stroke_scale,
         budget,
+        UInt64(0),
     )
 
 
@@ -115,6 +123,7 @@ def _run_session(
     current_color: SIMD[DType.uint8, 4],
     stroke_scale: Float32,
     mut budget: CompileBudget,
+    saved_live: UInt64,
 ) raises -> Pixmap:
     """Runs one command list onto a root layer and returns that layer's pixmap."""
     var stack = List[_Frame]()
@@ -130,6 +139,7 @@ def _run_session(
             False,
             SIMD[DType.float32, 4](0.0),
             Transform.identity(),
+            NONE_IDX,
             NONE_IDX,
             NONE_IDX,
         )
@@ -149,6 +159,9 @@ def _run_session(
             var bbox_opt = Optional[SIMD[DType.float32, 4]]()
             if cmd.has_layer_bbox_root:
                 bbox_opt = Optional(cmd.layer_bbox_root)
+            var filter_opt = Optional[FilterPlan]()
+            if cmd.filter != NONE_IDX:
+                filter_opt = Optional(arena.filters[cmd.filter].copy())
             var rect_opt = compute_layer_rect(
                 bbox_opt,
                 root_tf,
@@ -156,7 +169,7 @@ def _run_session(
                 stack[top].oy,
                 stack[top].pixmap.width,
                 stack[top].pixmap.height,
-                Optional[FilterPlan](),
+                filter_opt,
                 budget,
             )
             if not rect_opt:
@@ -198,6 +211,7 @@ def _run_session(
                     cmd.rect_clip_tf,
                     cmd.clip,
                     cmd.mask,
+                    cmd.filter,
                 )
             )
 
@@ -223,8 +237,25 @@ def _run_session(
             var layer_tf = frame.layer_tf
             var clip = frame.clip
             var mask = frame.mask
+            var filter = frame.filter
+            var pm = frame.pixmap.copy()
+            if filter != NONE_IDX:
+                # Spec order: Filter, then ClipPath, then Mask, then composite.
+                pm = _run_filter(
+                    pm^,
+                    arena.filters[filter],
+                    layer_tf,
+                    vp,
+                    charge,
+                    arena,
+                    pools,
+                    current_color,
+                    stroke_scale,
+                    budget,
+                    saved_live,
+                )
             var final_pm = _pop_stages(
-                frame.pixmap.copy(),
+                pm^,
                 charge,
                 clip,
                 mask,
@@ -235,6 +266,7 @@ def _run_session(
                 current_color,
                 stroke_scale,
                 budget,
+                saved_live,
             )
             var dst = len(stack) - 1
             stack[dst].pixmap.composite_pixmap(
@@ -279,6 +311,7 @@ def _run_session(
                             current_color,
                             stroke_scale,
                             budget,
+                            saved_live,
                         )
                 else:
                     var spawn = run_stroke_or_spawn(
@@ -304,6 +337,7 @@ def _run_session(
                             current_color,
                             stroke_scale,
                             budget,
+                            saved_live,
                         )
 
         elif cmd.kind == CMD_DRAW_IMAGE:
@@ -330,6 +364,7 @@ def _finish_pattern(
     current_color: SIMD[DType.uint8, 4],
     stroke_scale: Float32,
     mut budget: CompileBudget,
+    saved_live: UInt64,
 ) raises:
     """Renders a pattern tile and composites it through the saved coverage."""
     var tile_vp = SIMD[DType.float32, 2](spawn.prep.tile_w, spawn.prep.tile_h)
@@ -345,11 +380,64 @@ def _finish_pattern(
         current_color,
         stroke_scale,
         budget,
+        saved_live,
     )
     var sampler = PatternSampler(spawn.prep.copy(), result^)
     composite_pattern_mask(dst, spawn.mask, spawn.x0, spawn.y0, spawn.x1, spawn.y1, sampler)
     budget.release_bytes(tile_charge)
     budget.release_bytes(spawn.mask_bytes)
+
+
+def _run_filter(
+    var pm: Pixmap,
+    plan: FilterPlan,
+    layer_tf: Transform,
+    vp: SIMD[DType.float32, 2],
+    layer_charge: UInt64,
+    imm arena: Arena,
+    mut pools: BlitPools,
+    current_color: SIMD[DType.uint8, 4],
+    stroke_scale: Float32,
+    mut budget: CompileBudget,
+    saved_live: UInt64,
+) raises -> Pixmap:
+    """Filter stage of a popped layer (Rust advance_pop_layer step 1 and FinishFilterImage)."""
+    var fs = FilterExecState(pm^, plan, layer_tf, vp)
+    fs.set_parent_saved_live(saved_live)
+    while True:
+        var out = fs.step(budget)
+        if out.done:
+            return out.pixmap.take()
+        var sub = out.sub
+        var scharge: UInt64
+        try:
+            scharge = budget.charge_pixmap(sub.width, sub.height)
+        except e:
+            fs.release_all_extra(budget)
+            budget.release_bytes(layer_charge)
+            raise e^
+        var spm: Pixmap
+        try:
+            spm = try_new_pixmap(sub.width, sub.height)
+        except e:
+            fs.release_all_extra(budget)
+            budget.release_bytes(scharge)
+            budget.release_bytes(layer_charge)
+            raise e^
+        var result = _run_session(
+            fs.plan.prims[sub.prim_idx].kind.cmds,
+            sub.layer_tf,
+            sub.vp,
+            spm^,
+            scharge,
+            arena,
+            pools,
+            current_color,
+            stroke_scale,
+            budget,
+            saved_live + fs.suspended_saved_live(),
+        )
+        fs.supply_sub_render(result^, scharge, budget)
 
 
 def _pop_stages(
@@ -364,6 +452,7 @@ def _pop_stages(
     current_color: SIMD[DType.uint8, 4],
     stroke_scale: Float32,
     mut budget: CompileBudget,
+    saved_live: UInt64,
 ) raises -> Pixmap:
     """ClipPath then Mask stages of a popped layer (Rust advance_pop_layer, steps 2 and 3)."""
     if clip != NONE_IDX:
@@ -404,6 +493,7 @@ def _pop_stages(
             current_color,
             stroke_scale,
             budget,
+            saved_live,
         )
         apply_rendered_mask(
             pm,
