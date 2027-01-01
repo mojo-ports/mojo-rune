@@ -52,7 +52,7 @@ from rune_text_raster.shared.anim_parse_types import (
 from rune_text_raster.shared.anim_types import AnimState, AnimatedQuad, PlaybackInput
 from rune_text_raster.shared.anim_render_types import RenderScope, ResolvedPaint
 from rune_text_raster.shared.atlas_page import AtlasPage
-from rune_text_raster.atlas.mod import AtlasGlyph
+from rune_text_raster.shared.atlas_glyph import AtlasGlyph
 from rune_text_raster.shared.anim_slots import (
     EvalResult,
     PlanEntry,
