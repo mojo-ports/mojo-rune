@@ -16,6 +16,10 @@ Mojo 1.3 has no unwinding and no Send/Sync. Do not mark a part blocked, partial 
 
 Only a construct with no substitute above may stay unported. If you do this, name the construct and the test in the part's status line, with the reason.
 
+## Ownership comes from the wiki
+
+There is no fixed crate skip list. A part is off limits only when the wiki marks it as taken by another writer (for example a Codex mark on its step page). Check the step page before you start a part, and leave alone any part it marks as taken.
+
 ## Other rules
 
 - Do not commit or push unless the user asks for it.
