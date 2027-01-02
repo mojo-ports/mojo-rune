@@ -10,8 +10,11 @@ global epoch still advances on those branches. Layout rule: `size_of::<SlotMeta>
 as `SLOT_META_BYTES`; `Vec` capacities of the free heap are modelled (`FreeHeap.cap`) with Rust's
 growth and `shrink_to` rules, because `tracked_slab_bytes` and the shrink test read them.
 
-Not ported: the `panic_exhausted` paths (slot and id spaces are 2^32 and 2^64, unreachable in tests).
+`panic_exhausted` is ported as `abort()` (Rust panics; Mojo 1.3 has no unwinding). The id path is
+tested through `rune_thread.isolate.run_isolated`; the slot path (2^32 slots) is not reachable in tests.
 """
+
+from std.os import abort
 
 # High bit set on the version once the owning `Tracked` drops (dead recorded snapshots too).
 comptime DEAD: UInt64 = 0x8000000000000000
@@ -220,8 +223,12 @@ struct SlabState(Movable):
         self.pool_free.push(slot)
 
     def alloc_id(mut self) -> UInt64:
+        # Rust `try_update(.., checked_add(1))`: on u64::MAX the counter is left unchanged and the
+        # call panics instead of wrapping to 0.
         var id = self.next_id
-        self.next_id += 1
+        if id == UInt64.max:
+            abort("Tracked cell id space exhausted")
+        self.next_id = id + 1
         return id
 
     def current_thread_tag(self) -> UInt32:
