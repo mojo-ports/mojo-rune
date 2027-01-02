@@ -534,7 +534,7 @@ struct Pixmap(Copyable, Movable):
 
 
 def isfinite_f32(v: Float32) -> Bool:
-    return v == v and abs(v) < 3.4028234663852886e38
+    return v == v and abs(v) <= 3.4028234663852886e38
 
 
 def _scale_nonzero_alpha(sp: Rgba, alpha_scale: Int) -> Tuple[Rgba, Bool]:
