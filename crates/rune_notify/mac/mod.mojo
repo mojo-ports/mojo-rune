@@ -5,24 +5,27 @@
 `request_permission_on`, `delivered_on`, `remove_group_on`), `click`, and the
 `UNUserNotificationCenterDelegate` class (`delegate_class`, `did_receive`, `will_present`).
 
-Ported: `post_on` (single-threaded: the pending-post state is a `Global` and the completion block
-runs on the calling thread when the center answers synchronously; the Rust lock held across
-`add` is not reproduced).
+Ported: `post_on` and `remove_on`. The pending-post state is a `Global` guarded by its own
+`Mutex` (Rust `pending_posts()`); `post_on`'s completion holds it across `complete` and `add`, and
+`remove_on` holds it across cancelling the generations and both center removal calls, as upstream.
+`remove_on` skips `apple_media::cancel_expiry` (apple_media is not ported).
 
-Not ported: `add`, `category`, `remove_on`, `install_delegate`, `app_focused`, `bring_to_front`
-and `open_settings`. They need the pending-post lock shared with callbacks on the center's
-queues, and AppKit.
+Not ported: `add`, `category`, `install_delegate`, `app_focused`, `bring_to_front` and
+`open_settings` (they need a bundled app and AppKit).
 
 Differences from the Rust source: Rust closures become thin function pointers carried in block
-captures (rune_objc blocks capture `Int` words), so a callback cannot capture state. Upstream
-runs each callback inside `caught` (catch_unwind); Mojo has no unwinding and the callbacks do not
-raise, so they run directly. `click` sorts the user info with an insertion sort, as protocol.mojo.
+captures (rune_objc blocks capture `Int` words), so a callback cannot capture state. A Rust panic
+in a callback is a Mojo `raise` (callbacks are `raises`); upstream's `caught` (catch_unwind) is a
+try/except in each block invoke that prints "rune-notify: <what> panicked" to stderr. Block
+invokes are `abi("C")` and cannot raise, so no raise crosses the Objective-C frame. `click` sorts the user info with an insertion sort, as protocol.mojo.
 The `FnOnce` take-once guard is a capture word set after the first call.
 """
 
+from std.sys import stderr
 from rune_notify.dispatch import PendingGenerations, deliver
 from rune_notify.model import ACTION, INPUT, Click, DeliveredNotification, Notification, un_interruption_level
 from rune_thread.global_state import Global
+from rune_thread.sync import Mutex
 from rune_notify.permission import PERMISSION_ALLOWED, PERMISSION_DENIED, PERMISSION_UNAVAILABLE, PermissionOptions, permission_from_un_authorization_status
 from rune_objc.block import RcBlock, block_capture, set_block_capture
 from rune_objc.class_builder import ClassBuilder
@@ -147,6 +150,11 @@ comptime _TAKEN = 1
 comptime _EXTRA = 2
 
 
+def _panicked(what: String):
+    """Rust `caught`'s report line: the callback raised and the raise stops here."""
+    print("rune-notify:", what, "panicked", file=stderr)
+
+
 def _take(block: Int) -> Bool:
     """The take-once guard of upstream's `Mutex<Option<Box<FnOnce>>>`: true on the first call."""
     if block_capture(block, _TAKEN) != 0:
@@ -162,10 +170,13 @@ def _permission_settings_invoke(block: Int, settings: Id) abi("C"):
     else:
         status = permission_from_un_authorization_status(send[Int](settings, "authorizationStatus"))
     if _take(block):
-        as_fn[def(Int) thin -> None](block_capture(block, _CB))(status)
+        try:
+            as_fn[def(Int) thin raises -> None](block_capture(block, _CB))(status)
+        except:
+            _panicked("a notification permission callback")
 
 
-def permission_on(center: Id, cb: def(Int) thin -> None):
+def permission_on(center: Id, cb: def(Int) thin raises -> None):
     """Rust `mac::permission_on`: reads `authorizationStatus` from the center's settings and reports
     the Permission code to `cb` once (Unavailable when the center passes nil settings)."""
     var f: def(Int, Int) thin abi("C") -> None = _permission_settings_invoke
@@ -178,10 +189,13 @@ def _request_permission_invoke(block: Int, granted: Bool, error: Id) abi("C"):
     _ = error
     var status = PERMISSION_ALLOWED if granted else PERMISSION_DENIED
     if _take(block):
-        as_fn[def(Int) thin -> None](block_capture(block, _CB))(status)
+        try:
+            as_fn[def(Int) thin raises -> None](block_capture(block, _CB))(status)
+        except:
+            _panicked("a notification permission callback")
 
 
-def request_permission_on(center: Id, options: PermissionOptions, cb: def(Int) thin -> None):
+def request_permission_on(center: Id, options: PermissionOptions, cb: def(Int) thin raises -> None):
     """Rust `mac::request_permission_on`: requests authorization with `auth_options(sound)` and
     reports Allowed or Denied to `cb` once."""
     var auth = auth_options(options.has_sound())
@@ -196,13 +210,16 @@ def request_permission_on(center: Id, options: PermissionOptions, cb: def(Int) t
 
 struct PostState(Defaultable, Movable):
     """Upstream's `pending_posts()` static: the latest generation per id, and the notification of
-    each post still waiting for its authorization completion, keyed by generation."""
+    each post still waiting for its authorization completion, keyed by generation. `lock` guards
+    all three fields (Rust `Mutex<PendingGenerations>`); take it with `lock.lock()`."""
 
+    var lock: Mutex
     var generations: PendingGenerations
     var inflight_seqs: List[UInt64]
     var inflight: List[Notification]
 
     def __init__(out self):
+        self.lock = Mutex()
         self.generations = PendingGenerations()
         self.inflight_seqs = List[UInt64]()
         self.inflight = List[Notification]()
@@ -213,37 +230,69 @@ comptime PENDING_POSTS = Global["rune_notify.mac.pending_posts", PostState]
 
 def _post_done_invoke(block: Int, granted: Bool, error: Id) abi("C"):
     """The authorization completion of `post_on`: submits the notification with the capture's add
-    function only when the grant is allowed and this is still the id's newest generation."""
+    function only when the grant is allowed and this is still the id's newest generation.
+    `pending_posts` is held across both `complete` and `add`, so a concurrent `remove_on` cannot
+    clear the center in between; a raise in `add` is reported and the lock is still released."""
     _ = error
-    var add = as_fn[def(Notification) thin -> None](block_capture(block, 0))
+    var add = as_fn[def(Notification) thin raises -> None](block_capture(block, 0))
     var seq = UInt64(block_capture(block, 1))
     var state = PENDING_POSTS.get()
+    state[].lock.lock()
     var index = -1
     for i in range(len(state[].inflight_seqs)):
         if state[].inflight_seqs[i] == seq:
             index = i
             break
     if index < 0:
+        state[].lock.unlock()
         return
     var n = state[].inflight[index].copy()
     _ = state[].inflight.pop(index)
     _ = state[].inflight_seqs.pop(index)
     var current = state[].generations.complete(n._id, seq)
     if granted and current:
-        add(n)
+        try:
+            add(n)
+        except:
+            _panicked("a notification post callback")
+    state[].lock.unlock()
 
 
-def post_on(center: Id, n: Notification, add: def(Notification) thin -> None):
+def post_on(center: Id, n: Notification, add: def(Notification) thin raises -> None):
     """Rust `post_on`: records the post's generation, then asks the center for authorization with
     `auth_options(sound)`. `add` submits the notification when the completion is still current."""
     var options = auth_options(n._sound)
-    var seq = PENDING_POSTS.get()[].generations.post(n._id)
-    PENDING_POSTS.get()[].inflight_seqs.append(seq)
-    PENDING_POSTS.get()[].inflight.append(n.copy())
+    var state = PENDING_POSTS.get()
+    state[].lock.lock()
+    var seq = state[].generations.post(n._id)
+    state[].inflight_seqs.append(seq)
+    state[].inflight.append(n.copy())
+    state[].lock.unlock()
     var f: def(Int, Bool, Int) thin abi("C") -> None = _post_done_invoke
     var done = RcBlock.new(fn_addr(f), [fn_addr(add), Int(seq)])
     request_authorization_with_options(center, options, done.as_ptr())
     _ = done.as_ptr()
+
+
+def remove_on(center: Id, ids: List[String]):
+    """Rust `remove_on`: cancels the in-flight posts of `ids` and removes their pending and
+    delivered notifications from the center, all while holding `pending_posts`, so a concurrent
+    `post_on` completion cannot add one of them after the removal."""
+    if len(ids) == 0:
+        return
+    var state = PENDING_POSTS.get()
+    state[].lock.lock()
+    for id in ids:
+        state[].generations.remove(id)
+    var pool = pool_push()
+    var items = List[Id]()
+    for id in ids:
+        items.append(ns(id))
+    var array = _array(items)
+    send_v(center, "removePendingNotificationRequestsWithIdentifiers:", array)
+    send_v(center, "removeDeliveredNotificationsWithIdentifiers:", array)
+    pool_pop(pool)
+    state[].lock.unlock()
 
 
 # ---- Clicks and the delegate --------------------------------------------------------------------
@@ -396,14 +445,20 @@ def _delivered_invoke(block: Int, notifications: Id) abi("C"):
     var list = extract_delivered(notifications)
     pool_pop(pool)
     if _take(block):
-        as_fn[def(List[DeliveredNotification]) thin -> None](block_capture(block, _CB))(list)
+        try:
+            as_fn[def(List[DeliveredNotification]) thin raises -> None](block_capture(block, _CB))(list)
+        except:
+            _panicked("a delivered-notifications callback")
 
 
-def delivered_on(center: Id, cb: def(List[DeliveredNotification]) thin -> None):
+def delivered_on(center: Id, cb: def(List[DeliveredNotification]) thin raises -> None):
     """Rust `delivered_on`: the delivered notifications' metadata, reported to `cb` once (an empty
     list at once for a nil center)."""
     if center == NIL:
-        cb(List[DeliveredNotification]())
+        try:
+            cb(List[DeliveredNotification]())
+        except:
+            _panicked("a delivered-notifications callback")
         return
     var f: def(Int, Int) thin abi("C") -> None = _delivered_invoke
     var done = RcBlock.new(fn_addr(f), [fn_addr(cb), 0])
@@ -433,7 +488,10 @@ def _remove_delivered_group_invoke(block: Int, notifications: Id) abi("C"):
         if n.group and n.group.value() == target and n.id != "":
             ids.append(n.id)
     if len(ids) > 0:
-        as_fn[def(List[String]) thin -> None](block_capture(block, _CB))(ids)
+        try:
+            as_fn[def(List[String]) thin raises -> None](block_capture(block, _CB))(ids)
+        except:
+            _panicked("a notification group removal callback")
 
 
 def _remove_pending_group_invoke(block: Int, requests: Id) abi("C"):
@@ -442,10 +500,13 @@ def _remove_pending_group_invoke(block: Int, requests: Id) abi("C"):
     var ids = extract_pending_group_ids(requests, target)
     pool_pop(pool)
     if len(ids) > 0:
-        as_fn[def(List[String]) thin -> None](block_capture(block, _CB))(ids)
+        try:
+            as_fn[def(List[String]) thin raises -> None](block_capture(block, _CB))(ids)
+        except:
+            _panicked("a notification group removal callback")
 
 
-def _group_block(invoke: Int, group: String, remove_ids: def(List[String]) thin -> None) -> RcBlock:
+def _group_block(invoke: Int, group: String, remove_ids: def(List[String]) thin raises -> None) -> RcBlock:
     var bytes = group.as_bytes()
     var p = malloc(len(bytes) + 1)
     for i in range(len(bytes)):
@@ -455,7 +516,7 @@ def _group_block(invoke: Int, group: String, remove_ids: def(List[String]) thin 
     return RcBlock.new(invoke, [fn_addr(remove_ids), 0, p], fn_addr(d))
 
 
-def remove_group_on(center: Id, group: String, remove_ids: def(List[String]) thin -> None):
+def remove_group_on(center: Id, group: String, remove_ids: def(List[String]) thin raises -> None):
     """Rust `remove_group_on`: passes the ids of the delivered notifications and pending requests
     whose thread identifier is `group` to `remove_ids`. Selectors the center lacks are skipped."""
     if center == NIL or group == "":

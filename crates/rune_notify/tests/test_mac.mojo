@@ -12,20 +12,29 @@
 # - delivered_on_and_remove_group_on_read_metadata_and_filter_group (mac/tests.rs): ported.
 # Rust statics and channels become one Global test state; the stand-in centers call their
 # completion blocks synchronously, as upstream, so the callbacks have run when the call returns.
-# Not ported (mac/tests.rs):
-# - panicking_completion_callbacks_do_not_unwind_across_objc_blocks: needs catch_unwind.
-# - post_on_and_remove_on_serialize_under_pending_posts_lock: needs `remove_on` (not ported) and
-#   runs completions on other threads.
 # - post_on_skips_add_when_cancelled_or_superseded_before_auth_completes: ported (the fake center
 #   completes synchronously, as upstream).
+# - panicking_completion_callbacks_do_not_unwind_across_objc_blocks: ported. A Rust panic in a
+#   callback is a Mojo raise. Upstream's center wraps `done.call` in catch_unwind and sets UNWOUND
+#   when a panic comes out; here the block invoke is `abi("C")` (it cannot raise), so the check is
+#   that control comes back to the center after `done` (UNWOUND is set before the call and
+#   cleared after it) and that the callback did run and raise. Port addition: the pending-posts
+#   lock is free again after the raising `add`.
+# - post_on_and_remove_on_serialize_under_pending_posts_lock: ported with rune_thread: the remover
+#   is a `spawn_job` thread, `sync_channel::<()>(1)` is `Signal`, the Rust `Mutex<Option<_>>` slots
+#   are flags under the events Mutex, `thread::sleep` is `sleep_ns`.
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true, TestSuite
 from rune_port_rt.dyn_fn import RcDynFn1Raises, DynFn1Raises
 from rune_thread.global_state import Global
+from rune_thread.job import spawn_job
+from rune_thread.key import sleep_ns
+from rune_thread.signal import Signal
+from rune_thread.sync import Mutex
 from rune_notify.dispatch import set_handler
 from rune_notify.mac import (
     auth_options, configure_content, AUTH_OPTIONS, AUTH_SOUND, PENDING_POSTS, load_user_notifications,
-    delegate_class, delivered_on, dictionary, ns, permission_on, post_on, remove_group_on,
+    delegate_class, delivered_on, dictionary, ns, permission_on, post_on, remove_group_on, remove_on,
     request_authorization, request_permission_on,
 )
 from rune_notify.model import Click, DeliveredNotification, Notification, URGENCY_TIME_SENSITIVE, un_interruption_level
@@ -56,6 +65,23 @@ struct _State(Defaultable, Movable):
     var removed: List[String]
     var race_mode: Int
     var add_called: Bool
+    # panicking_completion_callbacks_do_not_unwind_across_objc_blocks
+    var unwound: Bool
+    var callback_raised: Int
+    # post_on_and_remove_on_serialize_under_pending_posts_lock: `events` and the five slot flags
+    # are guarded by `lock` (Rust EVENTS and the `Mutex<Option<Sender/Receiver>>` statics).
+    var lock: Mutex
+    var events: List[String]
+    var add_entered_tx: Bool
+    var remove_starting_rx: Bool
+    var auth_started_tx: Bool
+    var auth_gate_rx: Bool
+    var remove_entered_tx: Bool
+    var hold_remove_pending: Bool
+    var add_entered: Signal
+    var remove_starting: Signal
+    var auth_started: Signal
+    var remove_entered: Signal
 
     def __init__(out self):
         self.seen_options = 0
@@ -68,6 +94,20 @@ struct _State(Defaultable, Movable):
         self.removed = List[String]()
         self.race_mode = 0
         self.add_called = False
+        self.unwound = False
+        self.callback_raised = 0
+        self.lock = Mutex()
+        self.events = List[String]()
+        self.add_entered_tx = False
+        self.remove_starting_rx = False
+        self.auth_started_tx = False
+        self.auth_gate_rx = False
+        self.remove_entered_tx = False
+        self.hold_remove_pending = False
+        self.add_entered = Signal()
+        self.remove_starting = Signal()
+        self.auth_started = Signal()
+        self.remove_entered = Signal()
 
 
 comptime _S = Global["rune_notify.tests.test_mac", _State]
@@ -198,10 +238,12 @@ def test_a_click_reaches_the_handler_and_completes() raises:
 
 def _request_auth_race(this: Int, _cmd: Int, options: Int, done: Int) abi("C"):
     var mode = _S.get()[].race_mode
+    PENDING_POSTS.get()[].lock.lock()
     if mode == 1:
         PENDING_POSTS.get()[].generations.remove("n-race")
     elif mode == 2:
         _ = PENDING_POSTS.get()[].generations.post("n-race")
+    PENDING_POSTS.get()[].lock.unlock()
     _call_block_bool_id(done, True, NIL)
 
 
@@ -478,3 +520,253 @@ def test_delivered_on_and_remove_group_on_read_metadata_and_filter_group() raise
     pool_pop(pool)
     assert_equal(len(_S.get()[].removed), 1)
     assert_equal(_S.get()[].removed[0], "n-1")
+
+
+# ---- panicking_completion_callbacks_do_not_unwind_across_objc_blocks ----------------------------
+
+
+def _get_settings_catching(this: Int, _cmd: Int, done: Int) abi("C"):
+    # Rust: `catch_unwind(|| done.call(..))` and UNWOUND on Err. A raise cannot leave `done` (an
+    # abi("C") invoke), so reaching the line after the call is the "did not unwind" evidence.
+    _S.get()[].unwound = True
+    _call_block_id(done, NIL)
+    _S.get()[].unwound = False
+
+
+def _request_auth_catching(this: Int, _cmd: Int, options: Int, done: Int) abi("C"):
+    _S.get()[].unwound = True
+    _call_block_bool_id(done, True, NIL)
+    _S.get()[].unwound = False
+
+
+def _configure_panic_center(mut b: ClassBuilder):
+    var g: def(Int, Int, Int) thin abi("C") -> None = _get_settings_catching
+    var r: def(Int, Int, Int, Int) thin abi("C") -> None = _request_auth_catching
+    _ = b.add_method("getNotificationSettingsWithCompletionHandler:", fn_addr(g), "v@:@?")
+    _ = b.add_method("requestAuthorizationWithOptions:completionHandler:", fn_addr(r), "v@:Q@?")
+
+
+def _panic_permission(p: Int) raises:
+    _S.get()[].callback_raised += 1
+    raise Error("permission callback panic")
+
+
+def _panic_request_permission(p: Int) raises:
+    _S.get()[].callback_raised += 1
+    raise Error("request_permission callback panic")
+
+
+def _panic_add(n: Notification) raises:
+    _S.get()[].callback_raised += 1
+    raise Error("post add callback panic")
+
+
+def test_panicking_completion_callbacks_do_not_unwind_across_objc_blocks() raises:
+    var cls = _class("RuneMacPanicCompletionCenter", _configure_panic_center)
+    _S.get()[].unwound = False
+    _S.get()[].callback_raised = 0
+    var pool = pool_push()
+    var center = _new(cls)
+    permission_on(center, _panic_permission)
+    release(center)
+    pool_pop(pool)
+    assert_false(_S.get()[].unwound, "permission_on completion block unwound across ObjC FFI boundary")
+    assert_equal(_S.get()[].callback_raised, 1)
+
+    var opts = List[PermissionOptions]()
+    opts.append(PermissionOptions())
+    opts.append(PermissionOptions().sound(True))
+    for o in opts:
+        _S.get()[].unwound = False
+        var before = _S.get()[].callback_raised
+        pool = pool_push()
+        center = _new(cls)
+        request_permission_on(center, o, _panic_request_permission)
+        release(center)
+        pool_pop(pool)
+        assert_false(_S.get()[].unwound, "request_permission_on completion block unwound across ObjC FFI boundary")
+        assert_equal(_S.get()[].callback_raised, before + 1)
+
+    _S.get()[].unwound = False
+    var before = _S.get()[].callback_raised
+    pool = pool_push()
+    center = _new(cls)
+    post_on(center, Notification("n-panic", "Title"), _panic_add)
+    release(center)
+    pool_pop(pool)
+    assert_false(_S.get()[].unwound, "post completion block unwound across ObjC FFI boundary")
+    assert_equal(_S.get()[].callback_raised, before + 1)
+    # Port addition: the raise in `add` released pending_posts (Rust drops the guard in `caught`).
+    assert_true(PENDING_POSTS.get()[].lock.try_lock(), "pending_posts must be unlocked after a raising add")
+    PENDING_POSTS.get()[].lock.unlock()
+
+
+# ---- post_on_and_remove_on_serialize_under_pending_posts_lock ----------------------------------
+
+comptime _SLOT_ADD_ENTERED_TX = 0
+comptime _SLOT_REMOVE_STARTING_RX = 1
+comptime _SLOT_AUTH_STARTED_TX = 2
+comptime _SLOT_AUTH_GATE_RX = 3
+comptime _SLOT_REMOVE_ENTERED_TX = 4
+comptime _FIVE_S: Int = 5_000_000_000
+comptime _25_MS: Int = 25_000_000
+
+
+def _record(event: String):
+    var s = _S.get()
+    s[].lock.lock()
+    s[].events.append(event)
+    s[].lock.unlock()
+
+
+def _take_slot(slot: Int) -> Bool:
+    """Rust `take(&SLOT).is_some()`: true once after the slot was armed."""
+    var s = _S.get()
+    s[].lock.lock()
+    var armed: Bool
+    if slot == _SLOT_ADD_ENTERED_TX:
+        armed = s[].add_entered_tx
+        s[].add_entered_tx = False
+    elif slot == _SLOT_REMOVE_STARTING_RX:
+        armed = s[].remove_starting_rx
+        s[].remove_starting_rx = False
+    elif slot == _SLOT_AUTH_STARTED_TX:
+        armed = s[].auth_started_tx
+        s[].auth_started_tx = False
+    elif slot == _SLOT_AUTH_GATE_RX:
+        armed = s[].auth_gate_rx
+        s[].auth_gate_rx = False
+    else:
+        armed = s[].remove_entered_tx
+        s[].remove_entered_tx = False
+    s[].lock.unlock()
+    return armed
+
+
+def _take_events() -> List[String]:
+    var s = _S.get()
+    s[].lock.lock()
+    var out = s[].events.copy()
+    s[].events.clear()
+    s[].lock.unlock()
+    return out^
+
+
+def _request_auth_serialize(this: Int, _cmd: Int, options: Int, done: Int) abi("C"):
+    if _take_slot(_SLOT_AUTH_STARTED_TX):
+        _S.get()[].auth_started.send()
+    if _take_slot(_SLOT_AUTH_GATE_RX):
+        if not _S.get()[].remove_entered.recv_timeout(_FIVE_S):
+            _record("remove_on must enter center removal")
+    _call_block_bool_id(done, True, NIL)
+
+
+def _remove_pending_serialize(this: Int, _cmd: Int, ids: Int) abi("C"):
+    _record("remove_pending")
+    if _take_slot(_SLOT_REMOVE_ENTERED_TX):
+        _S.get()[].remove_entered.send()
+    if _S.get()[].hold_remove_pending:
+        sleep_ns(_25_MS)
+
+
+def _remove_delivered_serialize(this: Int, _cmd: Int, ids: Int) abi("C"):
+    _record("remove_delivered")
+
+
+def _slow_add(n: Notification) raises:
+    _record("add_enter")
+    if _take_slot(_SLOT_ADD_ENTERED_TX):
+        _S.get()[].add_entered.send()
+    if _take_slot(_SLOT_REMOVE_STARTING_RX):
+        if not _S.get()[].remove_starting.recv_timeout(_FIVE_S):
+            raise Error("remover thread must start racing")
+    sleep_ns(_25_MS)
+    _record("add_exit")
+
+
+def _configure_serialize_center(mut b: ClassBuilder):
+    var a: def(Int, Int, Int, Int) thin abi("C") -> None = _request_auth_serialize
+    var p: def(Int, Int, Int) thin abi("C") -> None = _remove_pending_serialize
+    var d: def(Int, Int, Int) thin abi("C") -> None = _remove_delivered_serialize
+    _ = b.add_method("requestAuthorizationWithOptions:completionHandler:", fn_addr(a), "v@:Q@?")
+    _ = b.add_method("removePendingNotificationRequestsWithIdentifiers:", fn_addr(p), "v@:@")
+    _ = b.add_method("removeDeliveredNotificationsWithIdentifiers:", fn_addr(d), "v@:@")
+
+
+def _run_post(cls: Class, id: String, title: String):
+    var pool = pool_push()
+    var c = _new(cls)
+    post_on(c, Notification(id, title), _slow_add)
+    release(c)
+    pool_pop(pool)
+
+
+def _run_remove(cls: Class, id: String):
+    var pool = pool_push()
+    var c = _new(cls)
+    remove_on(c, [id])
+    release(c)
+    pool_pop(pool)
+
+
+def _arm(add_entered: Bool, remove_starting: Bool, auth_started: Bool, auth_gate: Bool, remove_entered: Bool):
+    var s = _S.get()
+    s[].lock.lock()
+    s[].add_entered_tx = add_entered
+    s[].remove_starting_rx = remove_starting
+    s[].auth_started_tx = auth_started
+    s[].auth_gate_rx = auth_gate
+    s[].remove_entered_tx = remove_entered
+    s[].lock.unlock()
+
+
+def test_post_on_and_remove_on_serialize_under_pending_posts_lock() raises:
+    var cls = _class("RuneMacSerializeCenter", _configure_serialize_center)
+    _ = PENDING_POSTS.get()  # first touch on the main thread (Global rule G1)
+
+    # Case 1: `remove_on` races with an in-progress `add_fn`; it must linearize strictly AFTER it.
+    _ = _take_events()
+    _S.get()[].hold_remove_pending = False
+    _S.get()[].add_entered = Signal()
+    _S.get()[].remove_starting = Signal()
+    _arm(True, True, False, False, False)
+
+    def remover1() raises {var cls} -> Int:
+        if not _S.get()[].add_entered.recv_timeout(_FIVE_S):
+            raise Error("post_on must enter add_fn")
+        _S.get()[].remove_starting.send()
+        _run_remove(cls, "n-serialize-race")
+        return 0
+
+    var h1 = spawn_job(remover1)
+    _run_post(cls, "n-serialize-race", "In-progress")
+    var r1 = h1^.join()
+    assert_true(r1.ok, "remover thread must not panic: " + r1.error)
+    var ev1 = _take_events()
+    assert_equal(len(ev1), 4, "remove_on must linearize strictly after an in-progress add_fn finishes")
+    assert_equal(ev1[0], "add_enter")
+    assert_equal(ev1[1], "add_exit")
+    assert_equal(ev1[2], "remove_pending")
+    assert_equal(ev1[3], "remove_delivered")
+
+    # Case 2: `remove_on` wins `pending_posts` first; `post_on` must wait and cancel before `add_fn`.
+    _S.get()[].hold_remove_pending = True
+    _S.get()[].auth_started = Signal()
+    _S.get()[].remove_entered = Signal()
+    _arm(False, False, True, True, True)
+
+    def remover2() raises {var cls} -> Int:
+        if not _S.get()[].auth_started.recv_timeout(_FIVE_S):
+            raise Error("post_on must start auth")
+        _run_remove(cls, "n-serialize-cancel")
+        return 0
+
+    var h2 = spawn_job(remover2)
+    _run_post(cls, "n-serialize-cancel", "Cancelled")
+    var r2 = h2^.join()
+    assert_true(r2.ok, "remover thread must not panic: " + r2.error)
+    var ev2 = _take_events()
+    assert_equal(len(ev2), 2, "remove_on winning pending_posts must cancel post_on before add_fn starts")
+    assert_equal(ev2[0], "remove_pending")
+    assert_equal(ev2[1], "remove_delivered")
+    _S.get()[].hold_remove_pending = False
