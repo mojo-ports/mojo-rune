@@ -5,7 +5,11 @@ validation, subscription JSON serialization, and JS error classification.
 
 Differences from the Rust source (forced by Mojo 1.3 or the thread rule):
 - The browser entry points (`push_supported`, `subscribe_push`, `current_push_subscription`,
-  `unsubscribe_push`) take callbacks and only exist on wasm32 in Rust. They are not ported.
+  `unsubscribe_push`) are ported in their non-web form only (the port has no wasm32 target):
+  `push_supported` is False and each callback runs synchronously with Unsupported. The
+  callback is a generic `def(PushResult[T]) raises -> None` (Rust `impl FnOnce(Result<T, _>)`);
+  `PushResult[T]` stands for `Result<T, PushError>`. A Rust panic in the callback is a Mojo
+  raise: it is caught, "rune-notify: <what> panicked" goes to stderr (Rust `caught`).
 - `Result<T, PushError>` is `raises PushError`; `Option<T>` is `Optional[T]` for strings.
 - `&[u8]` is `List[UInt8]`. For `build_subscription`, an empty list stands for `None`, which the
   Rust code treats the same as `Some(&[])`. `keys_match` takes an explicit `has_existing` flag.
@@ -17,6 +21,7 @@ Differences from the Rust source (forced by Mojo 1.3 or the thread rule):
   check also rejects Unicode whitespace and C1 controls.
 """
 
+from std.sys import stderr
 from rune_notify.permission import (
     PERMISSION_ALLOWED,
     PERMISSION_DENIED,
@@ -670,6 +675,78 @@ def keys_match(
         if existing[i] != requested[i]:
             return False
     return True
+
+
+# ---- Non-web entry points ---------------------------------------------------------------------
+
+
+struct PushResult[T: Copyable & Deinitable](Copyable):
+    """Rust `Result<T, PushError>`: exactly one of `value` and `error` is set."""
+
+    var value: Optional[Self.T]
+    var error: Optional[PushError]
+
+    def __init__(out self, *, var ok: Self.T):
+        self.value = Optional[Self.T](ok^)
+        self.error = None
+
+    def __init__(out self, *, err: PushError):
+        self.value = None
+        self.error = Optional[PushError](err)
+
+    def is_err(self) -> Bool:
+        return Bool(self.error)
+
+    def unwrap_err(self) raises -> PushError:
+        if not self.error:
+            raise Error("called `Result::unwrap_err()` on an `Ok` value")
+        return self.error.value()
+
+
+def unsupported_non_web() -> PushError:
+    return PushError(
+        PUSH_UNSUPPORTED,
+        "Web Push is only supported in web browsers (wasm32-unknown-unknown)",
+    )
+
+
+def push_supported() -> Bool:
+    """False: the port has no wasm32 target, so Web Push is never available."""
+    return False
+
+
+def _report_callback_panic(what: String):
+    print("rune-notify:", what, "panicked", file=stderr)
+
+
+def subscribe_push[
+    F: def(PushResult[PushSubscription]) raises -> None
+](vapid_key: String, cb: F):
+    """Non-web `subscribe_push`: calls `cb` synchronously with Unsupported. A raise from `cb`
+    is caught and logged."""
+    _ = vapid_key
+    try:
+        cb(PushResult[PushSubscription](err=unsupported_non_web()))
+    except:
+        _report_callback_panic("a Web Push subscribe callback")
+
+
+def current_push_subscription[
+    F: def(PushResult[Optional[PushSubscription]]) raises -> None
+](cb: F):
+    """Non-web `current_push_subscription`: calls `cb` synchronously with Unsupported."""
+    try:
+        cb(PushResult[Optional[PushSubscription]](err=unsupported_non_web()))
+    except:
+        _report_callback_panic("a Web Push subscription callback")
+
+
+def unsubscribe_push[F: def(PushResult[Bool]) raises -> None](cb: F):
+    """Non-web `unsubscribe_push`: calls `cb` synchronously with Unsupported."""
+    try:
+        cb(PushResult[Bool](err=unsupported_non_web()))
+    except:
+        _report_callback_panic("a Web Push unsubscribe callback")
 
 
 # ---- Support check and JSON escaping ----------------------------------------------------------

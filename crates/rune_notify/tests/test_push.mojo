@@ -1,16 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/push_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Port status: 4 of 5 upstream tests ported in full, 1 not ported.
+# Port status: 5 of 5 upstream tests ported in full.
 # - base64url_round_trips_and_rejects_malformed_inputs: ported.
 # - vapid_public_key_decoding_enforces_uncompressed_p256: ported.
 # - support_endpoint_subscription_and_json_escaping: ported.
 # - permission_js_error_classification_and_key_matching: ported (Permission codes come from
 #   permission.mojo).
-# - non_web_targets_report_unsupported_and_catch_callback_panics: not ported. It needs the
-#   callback API (closures, Arc/Mutex, Send), and it checks that a panicking callback is caught,
-#   which needs unwinding. The browser entry points are wasm32-only in Rust anyway.
+# - non_web_targets_report_unsupported_and_catch_callback_panics: ported single-threaded (thread
+#   rule): `Arc<Mutex<Option<_>>>` slots are `ArcPointer[Optional[_]]` captured by the closures,
+#   and the panicking callback is a closure that raises (the wiki unwinding mapping).
 from std.testing import assert_true, assert_equal, TestSuite
+from std.memory import ArcPointer
 from rune_notify.push import *
 from rune_notify.permission import (
     PERMISSION_ALLOWED,
@@ -337,6 +338,42 @@ def test_js_error_classification_and_key_matching() raises:
     assert_true(keys_match(True, k1.copy(), k1.copy()))
     assert_true(not keys_match(True, k2.copy(), k1.copy()))
     assert_true(not keys_match(False, List[UInt8](), k1.copy()))
+
+
+def test_non_web_targets_report_unsupported_and_catch_callback_panics() raises:
+    assert_true(not push_supported())
+
+    var sub_res = ArcPointer[Optional[PushResult[PushSubscription]]](None)
+    var sub_slot = sub_res
+
+    def on_sub(r: PushResult[PushSubscription]) raises {var sub_slot} -> None:
+        sub_slot[] = Optional[PushResult[PushSubscription]](r.copy())
+
+    subscribe_push("invalid", on_sub)
+    assert_true(sub_res[].value().unwrap_err().is_unsupported())
+
+    var cur_res = ArcPointer[Optional[PushResult[Optional[PushSubscription]]]](None)
+    var cur_slot = cur_res
+
+    def on_cur(r: PushResult[Optional[PushSubscription]]) raises {var cur_slot} -> None:
+        cur_slot[] = Optional[PushResult[Optional[PushSubscription]]](r.copy())
+
+    current_push_subscription(on_cur)
+    assert_true(cur_res[].value().unwrap_err().is_unsupported())
+
+    var unsub_res = ArcPointer[Optional[PushResult[Bool]]](None)
+    var unsub_slot = unsub_res
+
+    def on_unsub(r: PushResult[Bool]) raises {var unsub_slot} -> None:
+        unsub_slot[] = Optional[PushResult[Bool]](r.copy())
+
+    unsubscribe_push(on_unsub)
+    assert_true(unsub_res[].value().unwrap_err().is_unsupported())
+
+    def panics(r: PushResult[PushSubscription]) raises -> None:
+        raise Error("callback panic must be caught")
+
+    subscribe_push("invalid", panics)
 
 
 def main() raises:
