@@ -37,11 +37,14 @@ from rune_a11y.model.props import (
     children as node_children,
     clips_children as node_clips_children,
     is_hidden as node_is_hidden,
+    is_multiline as node_is_multiline,
+    language as node_language,
+    live as node_live,
     role as node_role,
     transform as node_transform,
     tree_id as node_tree_id,
 )
-from rune_a11y.roles import Role
+from rune_a11y.roles import Live, Role
 from rune_a11y.tree.store import A11yTree
 
 
@@ -184,6 +187,59 @@ struct NodeRef(Copyable, ImplicitlyCopyable, Movable):
         if not r.is_finite():
             return None
         return Optional[Rect](r)
+
+    def relative_transform(self, stop_at: NodeRef) -> Affine:
+        """`NodeRef::relative_transform`: like `transform()` but stops below `stop_at`."""
+        var acc = self.direct_transform()
+        var cur = self
+        while True:
+            var po = cur.parent_ref()
+            if not po:
+                break
+            var parent = po.value()
+            if parent.id().value == stop_at.id().value:
+                break
+            acc = parent.direct_transform() * acc
+            cur = parent
+        return acc
+
+    def bounding_box_in_coordinate_space(self, other: NodeRef) -> Optional[Rect]:
+        """`NodeRef::bounding_box_in_coordinate_space`."""
+        var raw = self.raw_bounds()
+        if not raw:
+            return None
+        var r = self.relative_transform(other).transform_rect_bbox(raw.value())
+        if not r.is_finite():
+            return None
+        return Optional[Rect](r)
+
+    def is_multiline(self) -> Bool:
+        return self.role() == Role.MultilineTextInput or node_is_multiline(self._node())
+
+    def language(self) -> Optional[String]:
+        """`NodeRef::language` (upstream text/node.rs): the BCP 47 tag inherited from the nearest
+        ancestor that sets one. An explicit empty tag stops inheritance and resolves to None."""
+        var cur = Optional[NodeRef](self)
+        while cur:
+            var n = cur.value()
+            var lang = node_language(n._node())
+            if lang:
+                if lang.value().byte_length() == 0:
+                    return None
+                return lang
+            cur = n.parent_ref()
+        return None
+
+    def live(self) -> Live:
+        """`NodeRef::live`: the live-region setting inherited from ancestors, `Live.Off` if none."""
+        var cur = Optional[NodeRef](self)
+        while cur:
+            var n = cur.value()
+            var lv = node_live(n._node())
+            if lv:
+                return lv.value()
+            cur = n.parent_ref()
+        return Live.Off
 
 
 def _ptr(mut tree: A11yTree) -> Pointer[A11yTree, MutUntrackedOrigin]:

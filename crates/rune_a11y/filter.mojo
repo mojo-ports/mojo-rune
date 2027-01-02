@@ -19,7 +19,7 @@ Deviations from filter.rs:
 """
 from std.collections import Optional
 
-from rune_a11y.geometry import Rect
+from rune_a11y.geometry import Point, Rect
 from rune_a11y.roles import Role
 from rune_a11y.tree.node_ref import NodeRef
 
@@ -203,3 +203,51 @@ def common_filter_with_root_exception(node: NodeRef) -> FilterResult:
     if node.is_root():
         return FilterResult.Include
     return common_filter(node)
+
+
+def hit_test(
+    node: NodeRef, point: Point, filter: def(NodeRef) thin -> FilterResult
+) -> Optional[Tuple[NodeRef, Point]]:
+    """`NodeRef::hit_test` (upstream tree/node_ref.rs). It lives here because node_ref.mojo cannot
+    import `FilterResult` (this file imports node_ref.mojo). Iterative, so cycles terminate: a child
+    is visited only through its canonical parent edge."""
+    if not point.is_finite():
+        return None
+    # Entries are (is_test, node, point). The stack pops the last pushed first.
+    var stack = List[Tuple[Bool, NodeRef, Point]]()
+    stack.append((False, node, point))
+    while len(stack) > 0:
+        var frame = stack.pop()
+        var cur = frame[1]
+        var pt = frame[2]
+        if frame[0]:
+            var rb = cur.raw_bounds()
+            if rb and rb.value().contains(pt):
+                return Optional[Tuple[NodeRef, Point]]((cur, pt))
+            continue
+        var res = filter(cur)
+        if res == FilterResult.ExcludeSubtree:
+            continue
+        if cur.clips_children():
+            var rb2 = cur.raw_bounds()
+            if rb2 and not rb2.value().contains(pt):
+                continue
+        if res == FilterResult.Include:
+            stack.append((True, cur, pt))
+        var kids = cur.children()
+        for i in range(len(kids)):
+            var child = kids[i]
+            var cpt = child.direct_transform().inverse() * pt
+            if cpt.is_finite():
+                stack.append((False, child, cpt))
+    return None
+
+
+def node_at_point(
+    node: NodeRef, point: Point, filter: def(NodeRef) thin -> FilterResult
+) -> Optional[NodeRef]:
+    """`NodeRef::node_at_point`."""
+    var hit = hit_test(node, point, filter)
+    if hit:
+        return Optional[NodeRef](hit.value()[0])
+    return None
