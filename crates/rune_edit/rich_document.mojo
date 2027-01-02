@@ -746,6 +746,77 @@ struct RichEdit(Movable):
         out += self.text[byte=at:b]
         return out^
 
+    def _line_of(self, byte: Int) -> Int:
+        var line = 0
+        var bytes = self.text.as_bytes()
+        for i in range(min(byte, len(bytes))):
+            if bytes[i] == 10:
+                line += 1
+        return line
+
+    def selected_line_range(self) -> Tuple[Int, Int]:
+        """Line indexes `first..=last` covered by the selection (Rust selected_line_range)."""
+        var bounds = self.range()
+        var first = self._line_of(bounds[0])
+        var last = self._line_of(bounds[1])
+        var bytes = self.text.as_bytes()
+        if bounds[1] > bounds[0] and bytes[bounds[1] - 1] == 10:
+            last = self._line_of(bounds[1] - 1)
+        return (first, max(last, first))
+
+    def active_block(self) -> Block:
+        """The block of the paragraph at the caret or selection start."""
+        if self.blocks.is_empty():
+            return Block()
+        return self.blocks.get(self.selected_line_range()[0])
+
+    def _commit_block_change(mut self, first: Int, last: Int, block: Block, keep_list_level: Bool):
+        self.break_history_group()
+        var before_text = self.text.copy()
+        var before = self._history_meta()
+        var dense = self.blocks_dense()
+        for i in range(first, min(last + 1, len(dense))):
+            var cur = dense[i]
+            if keep_list_level and cur.is_list() and block.is_list() and block.level == 0:
+                dense[i] = Block(block.kind, cur.level)
+            else:
+                dense[i] = block
+        self.blocks.set_dense(dense)
+        if block.kind == BlockKind.Code:
+            self.disarm_typing_style()
+        self.sync_invariants()
+        self.record_change(before_text, before, KIND_OTHER)
+
+    def set_block(mut self, block: Block):
+        """Set the block of every selected paragraph unless the field disallows it. Block.Rule
+        insertion (insert_rule) is not ported, so a Rule request is ignored."""
+        if self.secure_mode or self.single_line or not self.allows_block(block):
+            return
+        if block.kind == BlockKind.Rule:
+            return
+        self.sync_invariants()
+        var rows = self.selected_line_range()
+        self._commit_block_change(rows[0], rows[1], block, False)
+
+    def toggle_block(mut self, block: Block):
+        """Reset to Paragraph when every selected line already has this block kind (same heading
+        level), else set it, keeping list nesting across Bullet/Numbered switches."""
+        if self.secure_mode or self.single_line or not self.allows_block(block):
+            return
+        if block.kind == BlockKind.Rule:
+            return
+        self.sync_invariants()
+        var rows = self.selected_line_range()
+        var all_same = True
+        for i in range(rows[0], rows[1] + 1):
+            var cur = self.blocks.get(i)
+            if cur.kind != block.kind or (block.kind == BlockKind.Heading and cur.level != block.level):
+                all_same = False
+        if all_same:
+            self.set_block(Block())
+        else:
+            self._commit_block_change(rows[0], rows[1], block, True)
+
     def insert_pill(mut self, var id: String, label: String):
         var bounds = self.range()
         self.replace_with_pill(bounds[0], bounds[1], id^, label)
@@ -1429,6 +1500,8 @@ struct RichEdit(Movable):
             var bounds = self.range()
             var start = bounds[0]
             var end = bounds[1]
+            if start == end and not alt and self._backspace_block_start(start):
+                return EditOutcome(False, False)
             if start == end:
                 var found_pill = False
                 for pill in self.pills():
@@ -1513,6 +1586,42 @@ struct RichEdit(Movable):
         elif key == Key.Escape:
             return EditOutcome(False, True)
         return EditOutcome(False, False)
+
+    def _backspace_block_start(mut self, at: Int) -> Bool:
+        """Rust Backspace at the start of a non-paragraph block: unwrap or outdent it instead of
+        deleting. Rule lines are not handled (Rule caret support is not ported). True if handled."""
+        var line_idx = self._line_of(at)
+        var blk = self.blocks.get(line_idx)
+        if blk.kind == BlockKind.Paragraph or blk.kind == BlockKind.Rule:
+            return False
+        var bytes = self.text.as_bytes()
+        var seen = 0
+        var i = 0
+        while seen < line_idx and i < len(bytes):
+            if bytes[i] == 10:
+                seen += 1
+            i += 1
+        var line_start = i
+        var line_end = line_start
+        while line_end < len(bytes) and bytes[line_end] != 10:
+            line_end += 1
+        if at != line_start:
+            return False
+        for j in range(len(self.soft_breaks)):
+            if self.soft_breaks[j] == line_idx:
+                return False
+        if blk.is_list():
+            if blk.level > 0:
+                self.set_block(Block(blk.kind, blk.level - 1))
+            else:
+                self.set_block(Block())
+        elif blk.kind == BlockKind.Heading:
+            self.set_block(Block())
+        elif at == 0 or line_start == line_end:
+            self.set_block(Block())
+        else:
+            self._delete_range(prev_backspace(self.text, at), at)
+        return True
 
     def key_text(mut self, text: String):
         """Insert sanitized typed scalars, then run the configured text substitutions. With
