@@ -36,6 +36,14 @@ enum AtlasBacking(Copyable, Equatable, ImplicitlyCopyable):
     case Gpu
 
 
+union Rasterized(Copyable, ImplicitlyCopyable):
+    """Outcome of rasterizing a glyph into an atlas."""
+
+    case Placed(AtlasGlyph)
+    case Empty()
+    case Unplaced()
+
+
 comptime MAX_STEADY_PAGES: Int = 4
 comptime MAX_STEADY_PAGES_LCD: Int = 5
 comptime MAX_OVERFLOW_PAGES: Int = 8

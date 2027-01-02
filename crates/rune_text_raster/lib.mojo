@@ -2,7 +2,12 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Public text-raster types currently implemented in Mojo."""
 
-from rune_text_raster.atlas.mod import Atlas, AtlasBacking, ColorGlyph
+from rune_text_raster.atlas.mod import (
+    Atlas,
+    AtlasBacking,
+    ColorGlyph,
+    Rasterized,
+)
 from rune_text_raster.atlas.place import Face, Placed
 from rune_text_raster.raster.mod import (
     HvglFaces,

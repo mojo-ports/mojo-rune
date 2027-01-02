@@ -1,0 +1,11 @@
+[package]
+name = "rune-text-raster-macos-golden"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rune-text-raster = { path = "../../../../../../rune-upstream/crates/rune-text-raster", default-features = false, features = ["test-hooks"] }
+rune-core = { path = "../../../../../../rune-upstream/crates/rune-core" }
+rune-font = { path = "../../../../../../rune-upstream/crates/rune-font" }
+
+[workspace]

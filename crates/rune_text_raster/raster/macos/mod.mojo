@@ -2,9 +2,81 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """macOS CoreGraphics raster helpers shared by smoothing and HVGL masks."""
 
-from std.math import round
+from std.math import fma, round
+from std.collections import Optional
 
 comptime WHITE_BUCKET: UInt8 = 4
+
+
+union Cmd(Copyable, ImplicitlyCopyable):
+    """One command in a device-pixel outline, with y increasing upward."""
+
+    case Move(Tuple[Float64, Float64])
+    case Line(Tuple[Float64, Float64])
+    case Quad(Tuple[Float64, Float64], Tuple[Float64, Float64])
+    case Cubic(
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+    )
+    case Close()
+
+    def end(self) -> Optional[Tuple[Float64, Float64]]:
+        match self:
+            case Cmd.Move(point):
+                return Optional[Tuple[Float64, Float64]](point)
+            case Cmd.Line(point):
+                return Optional[Tuple[Float64, Float64]](point)
+            case Cmd.Quad(_, point):
+                return Optional[Tuple[Float64, Float64]](point)
+            case Cmd.Cubic(_, _, point):
+                return Optional[Tuple[Float64, Float64]](point)
+            case Cmd.Close():
+                return None
+
+
+def f32p(point: Tuple[Float64, Float64]) -> Tuple[Float64, Float64]:
+    return (Float64(Float32(point[0])), Float64(Float32(point[1])))
+
+
+def lerp(
+    a: Tuple[Float64, Float64], b: Tuple[Float64, Float64], t: Float64
+) -> Tuple[Float64, Float64]:
+    return (
+        fma(b[0] - a[0], t, a[0]),
+        fma(b[1] - a[1], t, a[1]),
+    )
+
+
+def split(
+    p: Tuple[
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+    ],
+    t: Float64,
+) -> Tuple[
+    Tuple[
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+    ],
+    Tuple[
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+        Tuple[Float64, Float64],
+    ],
+]:
+    var a = lerp(p[0], p[1], t)
+    var b = lerp(p[1], p[2], t)
+    var c = lerp(p[2], p[3], t)
+    var d = lerp(a, b, t)
+    var e = lerp(b, c, t)
+    var f = lerp(d, e, t)
+    return ((p[0], a, d, f), (f, e, c, p[3]))
 
 
 def hvgl_raster_colors(smooth: Bool, lum: UInt8) -> Tuple[Float64, UInt8]:
