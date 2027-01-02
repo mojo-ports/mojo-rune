@@ -3,15 +3,35 @@
 """CoreText rasterization for Apple HVGL-only faces."""
 
 from std.math import ceil, floor, isfinite, tan
-from rune_font.be import Tag
+from rune_font.be import Tag, fixed_to_f32
+from rune_font.fvar import Avar, AxisSetting, normalize_coords_into_slice
+from rune_font.name import NAME_TYPO_FAMILY
 from rune_font.sfnt import FontRef
+from rune_objc.cf.mod import CfRef
+from rune_objc.cf.objects import CFURL
+from rune_objc.cf.string import CFString
+from rune_objc.cf.sys import CFRange
+from rune_objc.cf.values import CFArray, CFData, CFDictionary, CFNumber
 from rune_objc.core_graphics.types import CGImageAlphaInfo
 from rune_objc.core_graphics.wrappers import CGColorSpace, CGContext
-from rune_objc.core_text.mod import CTFont, CTFontOrientation
+from rune_objc.core_text.mod import (
+    CTFont,
+    CTFontDescriptor,
+    CTFontOrientation,
+    CTFontTableOptions,
+    CTFontUIFontType,
+    create_font_descriptors_from_data,
+    create_font_descriptors_from_url,
+    kCTFontTableCFF,
+    kCTFontTableCFF2,
+    kCTFontTableGlyf,
+    kCTFontTableHvgl,
+    kCTFontVariationAttribute,
+)
 from rune_objc.runtime.mod import CGAffineTransform, CGPoint, addr_of
 from rune_svg.geom import Placement
 from rune_text_fonts.fonts_blob import FontBlob
-from rune_text_raster.raster.color_glyph.core_text import Face
+from rune_text_raster.raster.apple_cf import font_data
 from rune_text_raster.raster.macos.mod import (
     hvgl_raster_colors,
     recover_hvgl_coverage,
@@ -44,11 +64,21 @@ union HvglRaster(Movable):
 
 
 @fieldwise_init
+struct HvglFace(Copyable):
+    """Retains font bytes for descriptors created from in-memory data."""
+
+    var source_data: Optional[CfRef[CFData]]
+    var descriptor: CfRef[CTFontDescriptor]
+    var reset_defaults: Bool
+
+
+@fieldwise_init
 struct FaceEntry(Movable):
     var blob_id: UInt64
     var index: UInt32
+    var coords: List[Int16]
     var age: UInt64
-    var face: Face
+    var face: HvglFace
 
 
 struct Faces(Movable):
@@ -62,16 +92,24 @@ struct Faces(Movable):
         self.entries = List[FaceEntry]()
         self.clock = 0
 
-    def get(mut self, blob: FontBlob, index: UInt32) -> Optional[Face]:
+    def get(
+        mut self,
+        blob: FontBlob,
+        index: UInt32,
+        coords: List[Int16],
+        font: FontRef,
+        path: Optional[String],
+    ) -> Optional[HvglFace]:
         self.clock += 1
         for i in range(len(self.entries)):
             if (
                 self.entries[i].blob_id == blob.id()
                 and self.entries[i].index == index
+                and self.entries[i].coords == coords
             ):
                 self.entries[i].age = self.clock
-                return Optional[Face](self.entries[i].face.copy())
-        var opened = Face.open(blob, index)
+                return Optional[HvglFace](self.entries[i].face.copy())
+        var opened = _open_face(blob, index, font, coords, path)
         if not opened:
             return None
         if len(self.entries) >= MAX_FACES:
@@ -80,11 +118,21 @@ struct Faces(Movable):
                 if self.entries[i].age < self.entries[oldest].age:
                     oldest = i
             self.entries[oldest] = FaceEntry(
-                blob.id(), index, self.clock, opened.value().copy()
+                blob.id(),
+                index,
+                coords.copy(),
+                self.clock,
+                opened.value().copy(),
             )
         else:
             self.entries.append(
-                FaceEntry(blob.id(), index, self.clock, opened.value().copy())
+                FaceEntry(
+                    blob.id(),
+                    index,
+                    coords.copy(),
+                    self.clock,
+                    opened.value().copy(),
+                )
             )
         return opened^
 
@@ -92,7 +140,312 @@ struct Faces(Movable):
         self.entries.clear()
 
     def heap_bytes(self) -> Int:
-        return len(self.entries) * 24
+        var bytes = len(self.entries) * 24
+        for i in range(len(self.entries)):
+            bytes += len(self.entries[i].coords) * 2
+        return bytes
+
+
+def _user_axis_values(
+    font: FontRef, coords: List[Int16], include_defaults: Bool = False
+) raises -> Tuple[List[UInt32], List[Float32]]:
+    """Converts normalized F2Dot14 coordinates to CoreText user-space axis values.
+
+    CoreText's variation descriptor takes user values. Search each monotonic avar-v1 axis for
+    the midpoint that normalizes to the requested F2Dot14 value, matching the Rust implementation.
+    """
+    var tags = List[UInt32]()
+    var values = List[Float32]()
+    var fvar_opt = font.fvar()
+    if not fvar_opt:
+        return (tags^, values^)
+    var fvar = fvar_opt.value().copy()
+    var avar = Optional[Avar]()
+    try:
+        avar = font.avar()
+    except:
+        pass
+    var axes = fvar.axes()
+    var loc = List[Int16](length=len(axes), fill=0)
+    for i in range(len(axes)):
+        var target = Int16(0)
+        if i < len(coords):
+            target = coords[i]
+        ref axis = axes[i]
+        if target == 0:
+            if include_defaults:
+                tags.append(axis.tag.to_u32())
+                values.append(fixed_to_f32(axis.default_value))
+            continue
+        var min_value = fixed_to_f32(axis.min_value)
+        var max_value = fixed_to_f32(axis.max_value)
+        var first_bound: Float32 = 0.0
+        var second_bound: Float32 = 0.0
+        for search in range(2):
+            var lo = min_value
+            var hi = max_value
+            for _ in range(48):
+                var mid = (lo + hi) * 0.5
+                var settings = List[AxisSetting]()
+                settings.append(AxisSetting(axis.tag, mid))
+                _ = normalize_coords_into_slice(fvar, avar, settings, loc)
+                var normalized = loc[i]
+                if normalized > target or (
+                    search == 0 and normalized == target
+                ):
+                    hi = mid
+                else:
+                    lo = mid
+            if search == 0:
+                first_bound = hi
+            else:
+                second_bound = hi
+        var value = (first_bound + second_bound) * 0.5
+        if isfinite(value):
+            tags.append(axis.tag.to_u32())
+            values.append(value)
+    return (tags^, values^)
+
+
+def _apply_variations(
+    face: HvglFace, font: FontRef, coords: List[Int16]
+) raises -> Optional[HvglFace]:
+    var has_nonzero = False
+    for coord in coords:
+        if coord != 0:
+            has_nonzero = True
+            break
+    if not has_nonzero and not face.reset_defaults:
+        return Optional[HvglFace](face.copy())
+    var axis_data = _user_axis_values(font, coords, face.reset_defaults)
+    var tags = axis_data[0].copy()
+    var values = axis_data[1].copy()
+    if len(tags) == 0:
+        return Optional[HvglFace](face.copy())
+    var keys = List[CfRef[CFNumber]]()
+    var vals = List[CfRef[CFNumber]]()
+    var key_ptrs = List[Int]()
+    var value_ptrs = List[Int]()
+    for i in range(len(tags)):
+        keys.append(CFNumber.from_i64(Int64(tags[i])))
+        vals.append(CFNumber.from_f64(Float64(values[i])))
+        key_ptrs.append(keys[i].as_type_ref())
+        value_ptrs.append(vals[i].as_type_ref())
+    var variation = CFDictionary.from_pairs(key_ptrs, value_ptrs)
+    var attributes = CFDictionary.from_pairs(
+        [kCTFontVariationAttribute()], [variation.as_type_ref()]
+    )
+    var descriptor = face.descriptor[].copy_with_attributes(attributes[])
+    if not descriptor:
+        return None
+    return Optional[HvglFace](
+        HvglFace(face.source_data.copy(), descriptor.take(), False)
+    )
+
+
+def _descriptor_at(
+    descriptors: CfRef[CFArray], index: UInt32
+) -> Optional[CfRef[CTFontDescriptor]]:
+    if index >= UInt32(descriptors[].len()):
+        return None
+    var raw = descriptors[].get_raw(Int(index))
+    if not raw:
+        return None
+    return CfRef[CTFontDescriptor].from_get_rule(raw.value())
+
+
+def _open_data_face(blob: FontBlob, index: UInt32) -> Optional[HvglFace]:
+    var data = font_data(blob)
+    if not data:
+        return None
+    var descriptors = create_font_descriptors_from_data(data.value()[])
+    if not descriptors:
+        return None
+    var descriptor = _descriptor_at(descriptors.value(), index)
+    if not descriptor:
+        return None
+    return Optional[HvglFace](
+        HvglFace(
+            Optional[CfRef[CFData]](data.value().copy()), descriptor.take(), False
+        )
+    )
+
+
+def _open_url_face(path: String, index: UInt32) -> Optional[HvglFace]:
+    var path_bytes = List[UInt8]()
+    for byte in path.as_bytes():
+        path_bytes.append(byte)
+    var url = CFURL.from_file_system_representation(path_bytes, False)
+    if not url:
+        return None
+    var descriptors = create_font_descriptors_from_url(url.value()[])
+    if not descriptors:
+        return None
+    var descriptor = _descriptor_at(descriptors.value(), index)
+    if not descriptor:
+        return None
+    return Optional[HvglFace](HvglFace(None, descriptor.take(), False))
+
+
+def _ctfont_is_hvgl_only(font: CTFont) -> Bool:
+    var tables = font.copy_available_tables(CTFontTableOptions.NoOptions)
+    if not tables:
+        return False
+    var has_hvgl = False
+    for i in range(tables.value()[].len()):
+        var raw = tables.value()[].get_raw(i)
+        if not raw:
+            continue
+        var tag = UInt32(raw.value())
+        if tag == kCTFontTableHvgl:
+            has_hvgl = True
+        elif (
+            tag == kCTFontTableGlyf
+            or tag == kCTFontTableCFF
+            or tag == kCTFontTableCFF2
+        ):
+            return False
+    return has_hvgl
+
+
+def _ctfont_matches_face(candidate: CTFont, font: FontRef) raises -> Bool:
+    if not _ctfont_is_hvgl_only(candidate):
+        return False
+    if candidate.glyph_count() != Int(
+        font.maxp().num_glyphs
+    ) or candidate.units_per_em() != UInt32(font.head().units_per_em):
+        return False
+    var cmap = font.cmap()
+    var probes: List[UInt16] = [0x4E2D, 0x7E41, 0x6587, 0x4E00, 0x41, 0x30]
+    var checked = 0
+    for unit in probes:
+        var expected = cmap.map(UInt32(unit))
+        if not expected or expected.value() == 0:
+            continue
+        var glyphs: List[UInt16] = [0]
+        if (
+            not candidate.glyphs_for_characters([unit], glyphs)
+            or glyphs[0] != expected.value()
+        ):
+            return False
+        checked += 1
+        if checked == 4:
+            break
+    return checked != 0
+
+
+def _matching_descriptor(
+    candidate: CfRef[CTFont], font: FontRef
+) raises -> Optional[CfRef[CTFontDescriptor]]:
+    if not _ctfont_matches_face(candidate[], font):
+        return None
+    return candidate[].copy_font_descriptor()
+
+
+def _push_name(mut names: List[String], name: String):
+    if not name:
+        return
+    for seen in names:
+        if seen == name:
+            return
+    names.append(name.copy())
+
+
+def _discover_face(font: FontRef) raises -> Optional[HvglFace]:
+    var names = List[String]()
+    var instance_names = List[String]()
+    var info = font.name()
+    var typographic_family = info.get(NAME_TYPO_FAMILY)
+    if typographic_family:
+        _push_name(names, typographic_family.value())
+        if typographic_family.value().startswith("."):
+            _push_name(names, String(typographic_family.value()[byte=1:]))
+    var ps = info.postscript_name()
+    if ps:
+        _push_name(names, ps.value())
+    var family = info.family_name()
+    if family:
+        _push_name(names, family.value())
+        if family.value().startswith("."):
+            _push_name(names, String(family.value()[byte=1:]))
+        _push_name(names, family.value().replace("PingFang UI", "PingFang"))
+    var fvar_opt = font.fvar()
+    if fvar_opt:
+        var fvar = fvar_opt.value().copy()
+        for i in range(Int(fvar.instance_count)):
+            var instance = fvar.instance(UInt16(i))
+            if instance and instance.value().postscript_name_id:
+                var instance_ps = info.get(
+                    instance.value().postscript_name_id.value()
+                )
+                if instance_ps:
+                    _push_name(instance_names, instance_ps.value())
+                    _push_name(names, instance_ps.value())
+    for known in ["PingFang SC", "PingFang TC", "PingFang HK", "PingFang MO"]:
+        _push_name(names, known)
+    for name in names:
+        var named_instance = False
+        for instance_name in instance_names:
+            if instance_name == name:
+                named_instance = True
+                break
+        var cf_name = CFString.from_str(name)
+        var candidate = CTFont.with_name(cf_name[], 0.0, 0)
+        if candidate:
+            var descriptor = _matching_descriptor(candidate.value(), font)
+            if descriptor:
+                return Optional[HvglFace](
+                    HvglFace(None, descriptor.take(), named_instance)
+                )
+    var ui_font = CTFont.new_ui_font_for_language(
+        CTFontUIFontType.System, 0.0, 0
+    )
+    if not ui_font:
+        return None
+    var sample = CFString.from_str("中")
+    for code in ["zh-Hans", "zh-Hant", "zh-HK", "zh-MO"]:
+        var language = CFString.from_str(code)
+        var candidate = ui_font.value()[].for_string_with_language(
+            sample[], CFRange(0, 1), language.as_type_ref()
+        )
+        if candidate:
+            var descriptor = _matching_descriptor(candidate.value(), font)
+            if descriptor:
+                return Optional[HvglFace](
+                    HvglFace(None, descriptor.take(), False)
+                )
+    return None
+
+
+def _open_face(
+    blob: FontBlob,
+    index: UInt32,
+    font: FontRef,
+    coords: List[Int16],
+    path: Optional[String],
+) -> Optional[HvglFace]:
+    var base = _open_data_face(blob, index)
+    if not base and path:
+        base = _open_url_face(path.value(), index)
+    if not base:
+        try:
+            base = _discover_face(font)
+        except:
+            pass
+    if not base:
+        return None
+    try:
+        var probe = CTFont.with_font_descriptor(
+            base.value().descriptor[], 0.0, 0
+        )
+        if not probe or not _ctfont_matches_face(probe.value()[], font):
+            return None
+    except:
+        return None
+    try:
+        return _apply_variations(base.value(), font, coords)
+    except:
+        return None
 
 
 @fieldwise_init
@@ -109,6 +462,7 @@ struct Job(Movable):
     var bold: Bool
     var smooth: Bool
     var lum: UInt8
+    var path: Optional[String]
 
 
 def rasterize_alpha(mut faces: Faces, job: Job) raises -> HvglRaster:
@@ -123,10 +477,7 @@ def rasterize_alpha(mut faces: Faces, job: Job) raises -> HvglRaster:
         or job.glyph > 65535
     ):
         return HvglRaster.Failed()
-    for coordinate in job.coords:
-        if coordinate != 0:
-            return HvglRaster.Failed()
-    var face = faces.get(job.blob, job.index)
+    var face = faces.get(job.blob, job.index, job.coords, job.font, job.path)
     if not face:
         return HvglRaster.Failed()
     var matrix = 0
