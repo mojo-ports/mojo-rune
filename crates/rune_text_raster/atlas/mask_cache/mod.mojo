@@ -13,6 +13,10 @@ from rune_text_types.tt_icon import Icon
 
 
 comptime ICON_FONT: UInt64 = 0x6E6F6369656E7572
+comptime FORMAT: UInt32 = 2
+comptime KEY_BYTES: Int = 40
+comptime ENTRY_BYTES: Int = KEY_BYTES + 16
+comptime BUDGET: Int = 1 << 20
 
 
 @fieldwise_init
@@ -82,6 +86,16 @@ struct Entry(Copyable, ImplicitlyCopyable):
     def len(self) -> Int:
         var channels = 4 if self.color else 1
         return Int(self.w) * Int(self.h) * channels
+
+
+def is_poisoned_zero_mask(w: UInt32, h: UInt32, bytes: List[UInt8]) -> Bool:
+    """A non-empty all-zero payload is a failed fill, while zero-sized glyphs are valid blanks."""
+    if w == 0 or h == 0:
+        return False
+    for byte in bytes:
+        if byte != 0:
+            return False
+    return True
 
 
 struct MaskCache(Movable):
