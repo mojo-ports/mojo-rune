@@ -304,6 +304,8 @@ struct TextEdit(Copyable, Movable):
     var content_rev: Int
     var _last_edit: Optional[LastEdit]
     var direction: Optional[Flow]
+    var secure: Bool
+    var line_mode: Int  # -1 default (follows `secure`), 0 multi line, 1 single line
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -319,6 +321,8 @@ struct TextEdit(Copyable, Movable):
         self.content_rev = 0
         self._last_edit = None
         self.direction = None
+        self.secure = False
+        self.line_mode = -1
 
     def content_revision(self) -> Int:
         """Monotonic counter bumped each time the text bytes change (edit, undo, redo, replace)."""
@@ -339,6 +343,27 @@ struct TextEdit(Copyable, Movable):
     def clear_dir(mut self):
         """Return to the natural direction, keeping text and undo history."""
         self.direction = None
+
+    def is_secure(self) -> Bool:
+        return self.secure
+
+    def set_secure(mut self, secure: Bool):
+        """Toggle secure editing; turning it on drops undo history, extra carets and composition."""
+        if self.secure != secure:
+            self.content_rev += 1
+        self.secure = secure
+        if secure:
+            self.clear_history()
+            self.secondary = List[Tuple[Int, Int]]()
+            self.composition = None
+
+    def is_single_line(self) -> Bool:
+        if self.line_mode >= 0:
+            return self.line_mode == 1
+        return self.secure
+
+    def set_single_line(mut self, single_line: Bool):
+        self.line_mode = 1 if single_line else 0
 
     def set_line_home_end(mut self, enabled: Bool):
         self.line_home_end = enabled
