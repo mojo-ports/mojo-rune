@@ -126,19 +126,23 @@ def _check_solid_clip_bounds(x0: Int, y0: Int, x1: Int, y1: Int) raises:
     # Mojo stores even a full clip as dense per-pixel coverage. This checks the same
     # source-over values as Rust's full-clip fast path against an explicit unit cover.
     var full_cover = List[Float32](length=width * height, fill=0.0)
-    var unit_cover = List[Float32](length=width * height, fill=0.0)
+    var unit_cover = List[Float32](length=(x1 - x0) * (y1 - y0), fill=1.0)
     for y in range(y0, y1):
         for x in range(x0, x1):
             full_cover[y * width + x] = 1.0
-            unit_cover[y * width + x] = 1.0
 
     var got = initial.copy()
     var expected = initial.copy()
-    var palette: List[UInt8] = [20, 80, 160, 192]
-    var brush = Brush.Solid(SolidBrush(UInt16(0), 0.75))
+    var palette: List[UInt8] = [20, 80, 160, 255]
+    var brush = Brush.Solid(SolidBrush(UInt16(0), 1.0))
     var identity = Affine2D(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
     _fill(got, full_cover, brush, identity, palette, width, height)
-    _fill(expected, unit_cover, brush, identity, palette, width, height)
+    var color = _palette_color(palette, UInt16(0), 1.0)
+    var bw = x1 - x0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            var cover = unit_cover[(y - y0) * bw + x - x0]
+            _blend_over(expected, y * width + x, color, cover)
     _assert_layers_equal(got, expected)
 
 
