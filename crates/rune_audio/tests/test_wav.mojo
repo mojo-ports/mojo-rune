@@ -5,7 +5,7 @@
 
 from std.math import abs
 from std.memory import bitcast
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 from rune_audio.error import DecodeLimits
 from rune_audio.wav import WavEncoding, decode_wav, decode_wav_into, decode_wav_with_limits, probe_wav
@@ -262,6 +262,105 @@ def test_limits_reject_large_stream() raises:
     except e:
         msg = String(e)
     assert_equal(msg, "MemoryLimitExceeded { needed: Some(16), max: 4 }")
+
+
+def push_u64(mut out: List[UInt8], v: Int):
+    for i in range(8):
+        out.append(UInt8((v >> (8 * i)) & 0xFF))
+
+
+def push_str(mut out: List[UInt8], s: String):
+    for c in s.as_bytes():
+        out.append(c)
+
+
+def bytes_of(vals: List[Int]) -> List[UInt8]:
+    var out = List[UInt8]()
+    for v in vals:
+        out.append(UInt8(v & 0xFF))
+    return out^
+
+
+def build_rf64_multi(
+    entry_ids: List[String],
+    entry_sizes: List[Int],
+    chunk_ids: List[String],
+    chunk_payloads: List[List[UInt8]],
+) -> List[UInt8]:
+    """RF64 with a ds64 table of (id, size) entries, then extra chunks; sizes in chunks are 0xFFFFFFFF."""
+    var fmt16 = fmt_payload(1, 1, 48000, 16, 2)
+    var pcm = bytes_of_i16([16384])
+    var ds64_len = 28 + len(entry_ids) * 12
+    var rest = List[UInt8]()
+    push_id(rest, "fmt ")
+    push_u32(rest, len(fmt16))
+    rest.extend(fmt16.copy())
+    for i in range(len(chunk_ids)):
+        push_str(rest, chunk_ids[i])
+        push_u32(rest, 0xFFFF_FFFF)
+        rest.extend(chunk_payloads[i].copy())
+        if len(chunk_payloads[i]) % 2 == 1:
+            rest.append(0)
+    push_id(rest, "data")
+    push_u32(rest, 0xFFFF_FFFF)
+    rest.extend(pcm.copy())
+    var total_body = 4 + 8 + ds64_len + len(rest)
+    var body = List[UInt8]()
+    push_id(body, "WAVEds64")
+    push_u32(body, ds64_len)
+    push_u64(body, total_body)
+    push_u64(body, len(pcm))
+    push_u64(body, 1)
+    push_u32(body, len(entry_ids))
+    for i in range(len(entry_ids)):
+        push_str(body, entry_ids[i])
+        push_u64(body, entry_sizes[i])
+    body.extend(rest^)
+    var out = List[UInt8]()
+    push_id(out, "RF64")
+    push_u32(out, 0xFFFF_FFFF)
+    out.extend(body^)
+    return out^
+
+
+def test_hardening_f64_clamp_and_rf64_chunk_order() raises:
+    # f64 values outside the f32 range clamp in f64 before the cast; non-finite values become 0.0.
+    var f64_bits: List[UInt64] = [
+        bitcast[DType.uint64](Float64(1e300)),
+        bitcast[DType.uint64](Float64(-1e300)),
+        0x7FF0_0000_0000_0000,  # +inf
+        0xFFF0_0000_0000_0000,  # -inf
+        0x7FF8_0000_0000_0000,  # NaN
+    ]
+    var f64_data = List[UInt8]()
+    for bits in f64_bits:
+        for i in range(8):
+            f64_data.append(UInt8((Int(bits) >> (8 * i)) & 0xFF))
+    var big_parts = List[List[UInt8]]()
+    big_parts.append(chunk("fmt ", fmt_payload(3, 1, 48000, 64, 8)))
+    big_parts.append(chunk("data", f64_data))
+    assert_bits(decode_wav(riff(big_parts)).samples, [1.0, -1.0, 0.0, 0.0, 0.0])
+
+    # RF64 ds64 repeated chunk IDs resolve in occurrence order, including an out-of-order table.
+    var ooo_chunks = List[List[UInt8]]()
+    ooo_chunks.append(bytes_of([1, 2, 3]))
+    ooo_chunks.append(bytes_of([9, 8]))
+    ooo_chunks.append(bytes_of([4, 5, 6, 7, 8]))
+    var ooo_ids: List[String] = ["LIST", "JUNK", "JUNK"]
+    var ooo_sizes: List[Int] = [2, 3, 5]
+    var ooo_chunk_ids: List[String] = ["JUNK", "LIST", "JUNK"]
+    assert_bits(
+        decode_wav(build_rf64_multi(ooo_ids, ooo_sizes, ooo_chunk_ids, ooo_chunks)).samples,
+        [0.5],
+    )
+    var ex_chunks = List[List[UInt8]]()
+    ex_chunks.append(bytes_of([1, 2]))
+    ex_chunks.append(bytes_of([3, 4]))
+    var ex_ids: List[String] = ["JUNK"]
+    var ex_sizes: List[Int] = [2]
+    var ex_chunk_ids: List[String] = ["JUNK", "JUNK"]
+    with assert_raises(contains="InvalidChunk"):
+        _ = decode_wav(build_rf64_multi(ex_ids, ex_sizes, ex_chunk_ids, ex_chunks))
 
 
 def main() raises:
