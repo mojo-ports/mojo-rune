@@ -9,6 +9,8 @@
 #   (8 * PENDING_GENERATIONS_MAX unique posts, then 2048 repeated posts for one id).
 # Upstream `PendingGenerations` is pure data with no threads or closures, so the tests need
 # no platform FFI. The format! ids of the bounded test are built with String concatenation.
+# - a_handler_that_installs_another_completes_and_installs_it (tests.rs, step 124.5): ported
+#   single-threaded, without the timeout thread; it checks the handler-lock release path.
 from std.testing import assert_true, assert_equal, assert_not_equal, TestSuite
 from std.memory import ArcPointer
 from rune_port_rt.dyn_fn import RcDynFn1Raises, DynFn1Raises
@@ -144,6 +146,27 @@ def test_deliver_or_buffer_dedup_key_drops_repeat() raises:
     deliver_or_buffer(Click("a", List[Tuple[String, String]]()), Optional[String]("k"))
     deliver_or_buffer(Click("a", List[Tuple[String, String]]()), Optional[String]("k"))
     assert_equal(len(take_pending()), 1)
+    _reset()
+
+
+def test_handler_that_installs_another_completes_and_installs_it() raises:
+    # Single-threaded form of upstream a_handler_that_installs_another_completes_and_installs_it:
+    # deliver copies the handler out and drops the lock before calling it, so a handler that
+    # installs a replacement does not deadlock, and the replacement takes the next click.
+    _reset()
+    var seen = ArcPointer[List[String]](List[String]())
+
+    def install_recorder(click: Click) raises {var seen} -> None:
+        def record(c: Click) raises {var seen} -> None:
+            seen[].append(c.id)
+
+        set_handler(RcDynFn1Raises[Click, NoneType](DynFn1Raises[Click, NoneType](record^)))
+
+    set_handler(RcDynFn1Raises[Click, NoneType](DynFn1Raises[Click, NoneType](install_recorder^)))
+    deliver(Click("n-1", List[Tuple[String, String]]()))
+    deliver(Click("n-2", List[Tuple[String, String]]()))
+    assert_equal(len(seen[]), 1)
+    assert_equal(seen[][0], "n-2")
     _reset()
 
 

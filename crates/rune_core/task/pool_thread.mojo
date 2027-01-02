@@ -43,6 +43,7 @@ from rune_core.task.pool import (
 from rune_core.task.pool_timer import (
     TIMER_DISPATCH,
     TIMER_RUNNING,
+    TIMER_SPAWNING,
     TIMER_STOP,
     TIMER_STOPPED,
     TimerState,
@@ -60,6 +61,13 @@ comptime TidyFn = def() thin -> None
 comptime SpawnFn = def(Int) thin -> Bool
 comptime _WorkThunk = def(Int32) thin -> None
 comptime _TidyThunk = def() thin -> None
+# Starts the lazy timer thread for the pool at `addr` under reservation `id`. Returns False if no
+# thread was created. Tests pass their own version to gate or fail the timer spawn.
+comptime TimerSpawnFn = def(Int, UInt64) thin -> Bool
+# Runs on the timer thread before its loop starts (upstream `timer_worker_with_startup`). Tests use it
+# to observe that the thread is parked while its reservation is still `Spawning`.
+comptime TimerStartFn = def() thin -> None
+comptime _TimerStartThunk = def() thin -> None
 
 
 def _noop_tidy():
@@ -328,11 +336,121 @@ def _min_due(t: TimerState) -> Optional[UInt64]:
     return Optional[UInt64](best)
 
 
+def spawn_timer_thread(addr: Int, id: UInt64) -> Bool:
+    """The production `TimerSpawnFn`: starts one `_timer_loop` pthread for the pool at `addr`."""
+    _ = id
+    var entry: ThreadFn = _timer_loop
+    try:
+        var tid = spawn_raw(addr_of(entry), addr, 0)
+        _record_tid(_ptr(addr), tid)
+        return True
+    except:
+        return False
+
+
+struct _TimerStart(Movable):
+    """Heap feed for one startup-hook timer thread: the pool address and the hook's code address.
+    The timer thread frees it after reading it."""
+
+    var addr: Int
+    var startup: Int
+
+    def __init__(out self, addr: Int, startup: Int):
+        self.addr = addr
+        self.startup = startup
+
+    def __init__(out self, *, deinit move: Self):
+        self.addr = move.addr
+        self.startup = move.startup
+
+
+def spawn_timer_thread_with_startup(addr: Int, id: UInt64, startup: TimerStartFn) -> Bool:
+    """Starts the timer thread like `spawn_timer_thread`, running `startup` on it before the loop."""
+    _ = id
+    var entry: ThreadFn = _timer_loop_startup
+    var feed = unsafe_alloc[_TimerStart](1)
+    feed.unsafe_write(_TimerStart(addr, addr_of(startup)))
+    try:
+        var tid = spawn_raw(addr_of(entry), Int(feed), 0)
+        _record_tid(_ptr(addr), tid)
+        return True
+    except:
+        feed.unsafe_deinit_pointee()
+        feed.unsafe_free()
+        return False
+
+
+def timer_try_kind_at(addr: Int) -> Int:
+    """Timer kind at the pool address, or -1 while `timer_m` is held (for a running spawn step)."""
+    var sh = _ptr(addr)
+    if sh[].timer_m.try_lock():
+        var kind = sh[].timer.thread.kind
+        sh[].timer_m.unlock()
+        return kind
+    return -1
+
+
+def timer_id_at(addr: Int) -> UInt64:
+    var sh = _ptr(addr)
+    sh[].timer_m.lock()
+    var id = sh[].timer.thread.id
+    sh[].timer_m.unlock()
+    return id
+
+
+def _run_after_at(
+    addr: Int,
+    payload: Int32,
+    due: UInt64,
+    now: UInt64,
+    spawn: TimerSpawnFn,
+) -> Bool:
+    """Upstream `run_after_with`. While the timer is Spawning, callers wait on `timer_cv` without
+    holding `timer_m`. A caller that finds Stopped reserves `Spawning(id)`, calls `spawn` with
+    `timer_m` released, and on success commits `Running(id)` and queues its job. A failed spawn
+    returns to Stopped and wakes waiters, so each one retries under its own reservation. A job is
+    queued only after its worker is committed, so a failed spawn never strands a delayed job."""
+    var sh = _ptr(addr)
+    sh[].timer_m.lock()
+    while True:
+        var kind = sh[].timer.thread.kind
+        if kind == TIMER_RUNNING:
+            var mn = _min_due(sh[].timer)
+            var notify = not mn or due < mn.value()
+            push_delayed(sh[].timer, due, payload)
+            sh[].timer_m.unlock()
+            if notify:
+                sh[].timer_cv.notify_one()
+            return True
+        if kind == TIMER_STOPPED:
+            var id = alloc_gen(sh[].timer)
+            sh[].timer.thread = TimerThread(TIMER_SPAWNING, id)
+            sh[].timer_last = now
+            sh[].timer_m.unlock()
+            var ok = spawn(addr, id)
+            sh[].timer_m.lock()
+            if ok:
+                sh[].timer.thread = TimerThread(TIMER_RUNNING, id)
+                push_delayed(sh[].timer, due, payload)
+                sh[].timer_m.unlock()
+                sh[].timer_cv.notify_all()
+                return True
+            sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+            sh[].timer_m.unlock()
+            sh[].timer_cv.notify_all()
+            return False
+        # Spawning: park until the reserving caller commits or releases the reservation.
+        sh[].timer_cv.wait(sh[].timer_m)
+
+
 def _timer_loop(arg: Int) abi("C") -> Int:
     """The single lazy timer thread. Holds `timer_m` while dispatching, so `close` (which takes
-    `timer_m` before joining) cannot race a dispatch that starts a worker."""
+    `timer_m` before joining) cannot race a dispatch that starts a worker. It first parks while the
+    spawner still holds `Spawning`, so linger cannot retire it before `Running` is committed."""
     var sh = _ptr(arg)
     sh[].timer_m.lock()
+    while sh[].timer.thread.kind == TIMER_SPAWNING:
+        sh[].timer_cv.wait(sh[].timer_m)
     while True:
         if sh[].timer_shutdown:
             break
@@ -356,6 +474,18 @@ def _timer_loop(arg: Int) abi("C") -> Int:
     sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
     sh[].timer_m.unlock()
     return 0
+
+
+def _timer_loop_startup(arg: Int) abi("C") -> Int:
+    """Timer thread entry for `spawn_timer_thread_with_startup`: runs the hook, then `_timer_loop`."""
+    var feed = Pointer[_TimerStart, MutUntrackedOrigin](unsafe_from_address=arg)
+    var addr = feed[].addr
+    var hcell = feed[].startup
+    feed.unsafe_deinit_pointee()
+    feed.unsafe_free()
+    var startup = Pointer(to=hcell).unsafe_bitcast[_TimerStartThunk]()[]
+    startup()
+    return _timer_loop(addr)
 
 
 struct ThreadPool(Movable):
@@ -419,8 +549,12 @@ struct ThreadPool(Movable):
         return _try_submit(Int(self._shared), payload, spawn)
 
     def run_after(self, delay_ns: UInt64, payload: Int32) -> Bool:
-        """Queues `payload` to run after `delay_ns`. False if the deadline overflows the clock."""
-        var sh = self._shared
+        """Queues `payload` to run after `delay_ns`. False if the deadline overflows the clock or
+        the timer thread could not start."""
+        return self.run_after_with(delay_ns, payload, spawn_timer_thread)
+
+    def run_after_with(self, delay_ns: UInt64, payload: Int32, spawn: TimerSpawnFn) -> Bool:
+        """`run_after` with a caller-supplied timer spawn step (upstream `run_after_with`)."""
         if delay_ns == 0:
             self.submit(payload)
             return True
@@ -428,24 +562,14 @@ struct ThreadPool(Movable):
         var due = checked_add_ns(now, delay_ns)
         if not due:
             return False
-        sh[].timer_m.lock()
-        push_delayed(sh[].timer, due.value(), payload)
-        if sh[].timer.thread.kind == TIMER_STOPPED:
-            sh[].timer.thread = TimerThread(TIMER_RUNNING, alloc_gen(sh[].timer))
-            sh[].timer_last = now
-            var entry: ThreadFn = _timer_loop
-            try:
-                var tid = spawn_raw(addr_of(entry), Int(sh), 0)
-                _record_tid(sh, tid)
-            except:
-                sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
-                _ = pop_earliest(sh[].timer)
-                sh[].timer_m.unlock()
-                return False
-        else:
-            sh[].timer_cv.notify_one()
-        sh[].timer_m.unlock()
-        return True
+        return _run_after_at(Int(self._shared), payload, due.value(), now, spawn)
+
+    def timer_try_kind(self) -> Int:
+        """The timer thread kind, or -1 while `timer_m` is held (upstream `try_lock` failing)."""
+        return timer_try_kind_at(Int(self._shared))
+
+    def timer_id(self) -> UInt64:
+        return timer_id_at(Int(self._shared))
 
     def wait_idle(self):
         """Blocks until every job submitted so far has finished."""
