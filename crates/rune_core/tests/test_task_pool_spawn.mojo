@@ -6,8 +6,10 @@
 # when a sibling starts; a failed spawn with a live worker keeps the job queued; a dependent job
 # completes after a prior in-flight spawn fails; an idle worker suppresses a spawn while an
 # unproven cold spawn does not; and the concurrent multi-thread cold burst.
+# Also ported: detached_replacement_spawn_runs_unlocked_and_rolls_back (its catch_unwind block is
+# left out).
 # Skipped (need unwinding or catch_unwind): panicking_spawn_rolls_back_reservation_and_drops_job_
-# outside_mutex, detached_replacement_spawn_runs_unlocked_and_rolls_back, startup_panic_in_sole_
+# outside_mutex, startup_panic_in_sole_
 # worker_spawns_replacement_for_accepted_job, startup_panic_in_replacement_worker_does_not_loop_
 # and_wakes_waiter.
 # Every wait is bounded by a timeout. Global state is touched on the main thread before any worker
@@ -25,6 +27,7 @@ from rune_core.task.pool_thread import (
     TidyFn,
     WorkFn,
     spawn_worker_thread,
+    state_unlocked_at,
     try_submit_at,
 )
 from rune_core.task.mod import IDLE_NS, IDLE_MIN_GAP_NS
@@ -70,6 +73,7 @@ struct Gate(Defaultable, Movable):
     var busy_release: Bool
     var spawned_extra: Bool  # a spawn step was reached by a submit that must not need one
     var handle_addr: Int  # shared-record address recorded by a spawn step that defers its thread
+    var detached_unlocked: Bool  # the state mutex was free inside the detached spawn step
 
     def __init__(out self):
         self.m = Mutex()
@@ -82,6 +86,7 @@ struct Gate(Defaultable, Movable):
         self.busy_release = False
         self.spawned_extra = False
         self.handle_addr = 0
+        self.detached_unlocked = False
 
     def __init__(out self, *, deinit move: Self):
         self.m = move.m^
@@ -94,6 +99,7 @@ struct Gate(Defaultable, Movable):
         self.busy_release = move.busy_release
         self.spawned_extra = move.spawned_extra
         self.handle_addr = move.handle_addr
+        self.detached_unlocked = move.detached_unlocked
 
 
 comptime GateG = Global["rune_core.test.task_pool_spawn.gate", Gate]
@@ -233,6 +239,16 @@ def gate_fail(addr: Int) -> Bool:
 def fail_now(addr: Int) -> Bool:
     """Arrives and fails the spawn at once."""
     _arrive(GateG.get())
+    return False
+
+
+def detached_fail_spawn(addr: Int) -> Bool:
+    """Records whether the state mutex is free while a detached spawn runs, then fails it."""
+    var unlocked = state_unlocked_at(addr)
+    var g = GateG.get()
+    g[].m.lock()
+    g[].detached_unlocked = unlocked
+    g[].m.unlock()
     return False
 
 
@@ -571,6 +587,24 @@ def test_failed_spawn_with_live_worker_keeps_job_queued_without_blocking() raise
     _open_busy_gate()
     assert_true(wait_ran(2, _TIMEOUT_MS))
     assert_true(wait_counts(pool, 0, 0, 0, 0, _TIMEOUT_MS))
+    pool^.close()
+
+
+def test_detached_replacement_spawn_runs_unlocked_and_rolls_back() raises:
+    _reset_gate()
+    var pool = _gate_pool(gate_work, 0, 20)
+    pool.reserve_spawn()
+    assert_true(not pool.spawn_reserved_detached(detached_fail_spawn))
+    var g = GateG.get()
+    g[].m.lock()
+    var unlocked = g[].detached_unlocked
+    g[].m.unlock()
+    assert_true(unlocked, "state mutex is free while the detached spawn runs")
+    assert_true(wait_counts(pool, 0, 0, 0, 0, _TIMEOUT_MS), "failed detached spawn released its slot")
+
+    pool.reserve_spawn()
+    assert_true(pool.spawn_reserved_detached(spawn_worker_thread))
+    assert_true(wait_counts(pool, 0, 0, 0, 0, _TIMEOUT_MS), "started detached worker exits after linger")
     pool^.close()
 
 

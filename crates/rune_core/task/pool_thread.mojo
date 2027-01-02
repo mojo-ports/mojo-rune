@@ -333,6 +333,28 @@ def try_submit_at(addr: Int, payload: Int32, spawn: SpawnFn) -> Optional[Int32]:
     return _try_submit(addr, payload, spawn)
 
 
+def spawn_reserved_detached_with(addr: Int, spawn: SpawnFn) -> Bool:
+    """Upstream `spawn_reserved_detached_with`: runs `spawn` for a spawn slot the caller already
+    reserved (`spawning` already counts it). A failed spawn releases the reservation and wakes failed
+    cold spawns if needed. A successful spawn keeps it: the started worker releases it on start."""
+    if spawn(addr):
+        return True
+    var sh = _ptr(addr)
+    sh[].m.lock()
+    _release_spawning(sh)
+    sh[].m.unlock()
+    return False
+
+
+def state_unlocked_at(addr: Int) -> Bool:
+    """True when the state mutex is free, for a spawn step that holds only the pool address."""
+    var sh = _ptr(addr)
+    if sh[].m.try_lock():
+        sh[].m.unlock()
+        return True
+    return False
+
+
 def _min_due(t: TimerState) -> Optional[UInt64]:
     if len(t.pending) == 0:
         return None
@@ -624,6 +646,16 @@ struct ThreadPool(Movable):
     def try_submit(self, payload: Int32, spawn: SpawnFn) -> Optional[Int32]:
         """Submits with a caller-supplied spawn step. Some(payload) means the job was rejected."""
         return _try_submit(Int(self._shared), payload, spawn)
+
+    def reserve_spawn(self):
+        """Takes one spawn slot without starting a thread (upstream tests assign `spawning += 1`)."""
+        self._shared[].m.lock()
+        self._shared[].spawning += 1
+        self._shared[].m.unlock()
+
+    def spawn_reserved_detached(self, spawn: SpawnFn) -> Bool:
+        """Runs `spawn` for a slot taken with `reserve_spawn`. False releases the slot."""
+        return spawn_reserved_detached_with(Int(self._shared), spawn)
 
     def run_after(self, delay_ns: UInt64, payload: Int32) -> Bool:
         """Queues `payload` to run after `delay_ns`. False if the deadline overflows the clock or

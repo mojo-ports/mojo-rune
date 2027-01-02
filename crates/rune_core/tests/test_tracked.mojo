@@ -1,9 +1,9 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/tracked_tests.rs (portable subset)
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-# Excluded upstream (thread rule, Selector, panic, Drop-order): tracked_drop_at_thread_exit...,
-# tracked_operations_during_tls_teardown...,
+# Excluded upstream (thread rule, Selector, panic, Drop-order): tracked_operations_during_tls_teardown...,
 # tracked_slot_reuse_aba..., tracked_ids_are_unique... (Tracked::default/from/clone),
-# tracked_cross_thread_writes..., tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
+# tracked_cross_thread_writes... (Selector and Send/Sync parts only; the write, touch and
+# invalidation checks are ported), tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
 # (Selector and panic), tracked_partial_eq... (no `==` on Tracked), and the Drop-order and nested
 # parts of tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested).
 # tracked_cross_thread_drop_invalidates_and_bounds_producer_consumer runs on rune_thread threads.
@@ -15,6 +15,7 @@ from std.memory.alloc import unsafe_alloc
 from std.testing import assert_true, assert_equal, TestSuite
 from std.collections import Dict
 from rune_thread.job import spawn_job
+from rune_thread.key import ThreadKey
 from rune_thread.sync import Condvar, Mutex
 from rune_core.tracked.mod import (
     TrackedState,
@@ -442,6 +443,181 @@ def test_cross_thread_drop_invalidates_and_bounds_producer_consumer() raises:
         len(seen_slots) < HANDOFFS // 2,
         "producer-consumer handoff must recycle slots across threads",
     )
+    sh.unsafe_deinit_pointee()
+    sh.unsafe_free()
+
+
+def _read_front(sh: Pointer[_Handoff, MutUntrackedOrigin], mut reads: Reads):
+    """Records a read of the single queued cell. Caller holds `m`."""
+    sh[].st.begin()
+    var c = sh[].queue.pop()
+    _ = c.get(sh[].st)
+    sh[].queue.append(c^)
+    sh[].st.end_frame_into(reads)
+
+
+def test_cross_thread_writes_invalidate_reads_and_tokens() raises:
+    var sh = unsafe_alloc[_Handoff](1)
+    sh.unsafe_write(_Handoff())
+    var addr = Int(sh)
+
+    sh[].m.lock()
+    sh[].queue.append(Tracked[UInt32](10, sh[].st))
+    var tok = sh[].queue[0].token()
+    var reads0 = Reads()
+    _read_front(sh, reads0)
+    assert_true(not reads0.changed(sh[].st))
+    sh[].m.unlock()
+
+    # Cross-thread distinct set bumps the version and invalidates readers and the token.
+    def set20() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        var c = h[].queue.pop()
+        _ = c.set(20, h[].st)
+        h[].queue.append(c^)
+        h[].m.unlock()
+        return 0
+
+    var t1 = spawn_job(set20)
+    var r1 = t1^.join()
+    assert_true(r1.ok, r1.error)
+    sh[].m.lock()
+    assert_equal(tok.version(sh[].st), 1)
+    assert_true(reads0.changed(sh[].st), "cross-thread set must invalidate Reads")
+    var reads1 = Reads()
+    _read_front(sh, reads1)
+    sh[].m.unlock()
+
+    # Equal cross-thread set does not bump the version or invalidate readers.
+    def set20_again() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        var c = h[].queue.pop()
+        var changed = c.set(20, h[].st)
+        h[].queue.append(c^)
+        h[].m.unlock()
+        assert_true(not changed, "equal cross-thread set must report no change")
+        return 0
+
+    var t2 = spawn_job(set20_again)
+    var r2 = t2^.join()
+    assert_true(r2.ok, r2.error)
+    sh[].m.lock()
+    assert_equal(tok.version(sh[].st), 1)
+    assert_true(not reads1.changed(sh[].st), "equal cross-thread set must not invalidate")
+    sh[].m.unlock()
+
+    # Distinct cross-thread set again invalidates all readers.
+    def set30() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        var c = h[].queue.pop()
+        var changed = c.set(30, h[].st)
+        h[].queue.append(c^)
+        h[].m.unlock()
+        assert_true(changed, "distinct cross-thread set must report a change")
+        return 0
+
+    var t3 = spawn_job(set30)
+    var r3 = t3^.join()
+    assert_true(r3.ok, r3.error)
+    sh[].m.lock()
+    assert_equal(tok.version(sh[].st), 2)
+    assert_true(reads1.changed(sh[].st), "cross-thread set must invalidate Reads")
+    var reads2 = Reads()
+    _read_front(sh, reads2)
+    sh[].m.unlock()
+
+    # Four threads each touch 64 times under the shared lock: no increment is lost.
+    def touch() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        for _ in range(64):
+            h[].m.lock()
+            var c = h[].queue.pop()
+            c.touch(h[].st)
+            h[].queue.append(c^)
+            h[].m.unlock()
+        return 0
+
+    var t4 = spawn_job(touch)
+    var t5 = spawn_job(touch)
+    var t6 = spawn_job(touch)
+    var t7 = spawn_job(touch)
+    var r4 = t4^.join()
+    var r5 = t5^.join()
+    var r6 = t6^.join()
+    var r7 = t7^.join()
+    assert_true(r4.ok and r5.ok and r6.ok and r7.ok, "touch worker failed")
+    sh[].m.lock()
+    assert_equal(tok.version(sh[].st), 2 + 4 * 64, "concurrent touches must lose no increments")
+    assert_true(reads2.changed(sh[].st), "cross-thread touch must invalidate Reads")
+    sh[].m.unlock()
+
+    var tail = sh[].queue.pop()
+    tail^.release(sh[].st)
+    sh.unsafe_deinit_pointee()
+    sh.unsafe_free()
+
+
+struct _ExitCell(Movable):
+    """Value held in a ThreadKey. Its destructor releases the Tracked on the exiting thread,
+    under the shared lock (upstream: a thread-local dropped at thread exit)."""
+
+    var addr: Int
+    var cell: Tracked[UInt32]
+
+    def __init__(out self, addr: Int, var cell: Tracked[UInt32]):
+        self.addr = addr
+        self.cell = cell^
+
+    def __init__(out self, *, deinit move: Self):
+        self.addr = move.addr
+        self.cell = move.cell^
+
+    def __deinit__(deinit self):
+        var h = _handoff_at(self.addr)
+        h[].m.lock()
+        self.cell^.release(h[].st)
+        h[].m.unlock()
+
+
+def test_thread_exit_drop_through_threadkey_invalidates_reads() raises:
+    var sh = unsafe_alloc[_Handoff](1)
+    sh.unsafe_write(_Handoff())
+    var addr = Int(sh)
+    var kp = unsafe_alloc[ThreadKey[_ExitCell]](1)
+    kp.unsafe_write(ThreadKey[_ExitCell]())
+    var kaddr = Int(kp)
+
+    sh[].m.lock()
+    sh[].queue.append(Tracked[UInt32](5, sh[].st))
+    var tok = sh[].queue[0].token()
+    var reads = Reads()
+    _read_front(sh, reads)
+    assert_true(not reads.changed(sh[].st))
+    sh[].m.unlock()
+
+    # The worker moves the cell into its ThreadKey slot and exits; the destructor releases it.
+    def exiter() raises {var addr, var kaddr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        var c = h[].queue.pop()
+        h[].m.unlock()
+        var k = Pointer[ThreadKey[_ExitCell], MutUntrackedOrigin](unsafe_from_address=kaddr)
+        k[].set(_ExitCell(addr, c^))
+        return 0
+
+    var t = spawn_job(exiter)
+    var r = t^.join()
+    assert_true(r.ok, r.error)
+
+    sh[].m.lock()
+    assert_true(reads.changed(sh[].st), "thread-exit drop must invalidate recorded reads")
+    assert_equal(tok.version(sh[].st), 1, "thread-exit drop advances the version once")
+    sh[].m.unlock()
+    kp.unsafe_deinit_pointee()
+    kp.unsafe_free()
     sh.unsafe_deinit_pointee()
     sh.unsafe_free()
 
