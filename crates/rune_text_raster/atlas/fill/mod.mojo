@@ -6,6 +6,13 @@ from rune_core.machine import Effects
 from rune_paint.atlas import Fill, QueuedFill, COVERAGE_LCD_BGR, COVERAGE_LCD_RGB
 from rune_text_raster.shared.atlas_glyph import AtlasGlyph
 from rune_text_types.tt_raster import ApplePipeline
+from rune_text_raster.atlas.fill.outline_epoch import (
+    OutlineEpochEffect,
+    OutlineEpochEvent,
+    OutlineEpochState,
+    QUIET_TRIMS_BEFORE_RELEASE,
+    step_outline_epoch,
+)
 
 
 union CgHintPipeline(Copyable, ImplicitlyCopyable):
@@ -104,29 +111,6 @@ union ResidencyEvent(Copyable, ImplicitlyCopyable):
 union ResidencyEffect(Copyable, ImplicitlyCopyable):
     case Queue()
     case Evict()
-
-
-union OutlineEpochState(Copyable, ImplicitlyCopyable):
-    case Empty()
-    case Filling()
-    case Pinned()
-    case Settled(UInt8)
-
-
-union OutlineEpochEvent(Copyable, ImplicitlyCopyable):
-    case FillQueued()
-    case FillsDrained(Bool)
-    case BeginFrame(Bool, Bool, Bool)
-    case TrimUnused(Bool)
-    case Rest(Bool)
-    case Cleared()
-
-
-enum OutlineEpochEffect(Copyable, ImplicitlyCopyable, Equatable):
-    case PromoteAndRelease
-
-
-comptime QUIET_TRIMS_BEFORE_RELEASE: UInt8 = 2
 
 
 def queued_fill(glyph: AtlasGlyph, fill: Fill) -> QueuedFill:

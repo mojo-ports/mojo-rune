@@ -3,15 +3,20 @@
 """Paged glyph masks, atlas placement and GPU-fill residency bookkeeping."""
 
 from std.collections import Dict, List, Optional
-from rune_paint.atlas import ATLAS_SIZE, AtlasCpuResidency, Fill, OutlineBacking, QueuedFill
+from rune_paint.atlas import ATLAS_SIZE, AtlasCpuResidency, Fill, OutlineBacking, QueuedFill, OUTLINE_MIN_ROWS
 from rune_text_raster.atlas.cache_gauge import CacheLease
 from rune_text_raster.atlas.fill.mod import (
     CgHintPipeline,
-    OutlineEpochState,
     Residency,
     ResidencyEffect,
     ResidencyEvent,
     queued_fill,
+)
+from rune_text_raster.atlas.fill.outline_epoch import (
+    OutlineEpochState,
+    OutlineEpochEvent,
+    OutlineEpochEffect,
+    step_outline_epoch,
 )
 from rune_text_raster.shared.atlas_glyph import AtlasGlyph
 from rune_text_raster.shared.atlas_page import AtlasPage
@@ -1216,7 +1221,9 @@ struct Atlas(Movable):
                 out.append((page, batch^))
         self._sync_gpu_bookkeeping()
         self._bump_slot_eviction(evicted_pages)
-        self.outline_epoch = OutlineEpochState.Settled(0)
+        self.step_outline_epoch(
+            OutlineEpochEvent.FillsDrained(self.outlines.has_records())
+        )
         return out^
 
     def take_cpu_fills(mut self) -> List[Tuple[Int, List[QueuedFill]]]:
@@ -1323,7 +1330,64 @@ struct Atlas(Movable):
                 case _:
                     pass
         self._sync_gpu_bookkeeping()
+        self.outlines.release_keeping_backing()
         return True
+
+    def _can_promote_gpu_outlines(self) -> Bool:
+        return (
+            self.backing_value == AtlasBacking.Gpu
+            and self.outlines.backing == OutlineBacking.Gpu
+            and not self.has_pending_fills()
+            and not self.outlines.has_dirty_texels()
+        )
+
+    def step_outline_epoch(mut self, event: OutlineEpochEvent):
+        var effects = step_outline_epoch(self.outline_epoch, event)
+        for effect in effects.items:
+            match effect:
+                case OutlineEpochEffect.PromoteAndRelease:
+                    if not self.promote_settled_outlines():
+                        self.outline_epoch = OutlineEpochState.Filling()
+
+    def begin_outline_frame(mut self, pin_outlines: Bool):
+        if self.outlines.begin_frame(pin_outlines):
+            self.forget_outline_records()
+        elif (
+            not pin_outlines
+            and self.outlines.exceeds_active_soft_rows()
+            and self._can_promote_gpu_outlines()
+            and self.promote_settled_outlines()
+        ):
+            self.step_outline_epoch(OutlineEpochEvent.Cleared())
+        self.step_outline_epoch(
+            OutlineEpochEvent.BeginFrame(
+                pin_outlines,
+                self.has_pending_fills(),
+                self.outlines.has_records(),
+            )
+        )
+
+    def trim_settled_outlines(mut self):
+        var can_release = (
+            self._can_promote_gpu_outlines()
+            and self.outlines.rows() > OUTLINE_MIN_ROWS
+        )
+        self.step_outline_epoch(OutlineEpochEvent.TrimUnused(can_release))
+
+    def rest_outlines(mut self):
+        var can_release = (
+            self._can_promote_gpu_outlines()
+            and self.outlines.rows() > OUTLINE_MIN_ROWS
+        )
+        self.step_outline_epoch(OutlineEpochEvent.Rest(can_release))
+
+    def ensure_cpu_outlines(mut self) -> Bool:
+        if self.outlines.backing == OutlineBacking.Cpu:
+            return False
+        if self.outlines.set_backing(OutlineBacking.Cpu):
+            self.forget_outline_masks()
+            return True
+        return False
 
     def refill_gpu_masks(mut self):
         var keys = List[GlyphKey]()
@@ -1502,6 +1566,7 @@ struct Atlas(Movable):
         for page in range(self.page_count()):
             if (pinned_mask & (UInt32(1) << UInt32(min(page, 31)))) != 0:
                 self.touch(page, 0)
+        self.begin_outline_frame(pinned_mask != 0)
 
     def _page_busy_for_reclaim(self, page: Int) -> Bool:
         if page >= 0 and page < len(self.fills) and len(self.fills[page]) > 0:
@@ -1574,6 +1639,7 @@ struct Atlas(Movable):
             self.pages[page].shelf.trim_unused()
             self.pages[page].sparse.trim_unused()
         self.sparse.trim_unused()
+        self.trim_settled_outlines()
         self.gpu_keys = List[List[GlyphKey]]()
         self.gpu_key_index = GlyphMap[UInt32]()
         self._sync_gpu_bookkeeping()
