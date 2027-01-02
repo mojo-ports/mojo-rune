@@ -5,9 +5,11 @@
 # with no stranded timer; a transient failure wakes waiters and one of them spawns; the timer thread
 # stays parked while Spawning even past linger (via a timer startup hook).
 # Also covers the portable TimerState, generation, and sequence-ordering behavior.
+# timer_guard_drop_respawns_unlocked_and_respects_allow_replace_and_id calls the ported
+# `TimerGuard::drop_with` directly, as upstream does; a respawn step that must not run counts into
+# `unexpected` (upstream panics in it). The delayed job's payload stands in for the sent 77u8.
 # Skipped: spawn_failure Part A and B (they drop a boxed closure and observe the lock from its Drop,
-# and the shell takes Int32 payloads); timer_guard_drop_respawns (needs the TimerGuard value); and the
-# four unwind tests.
+# and the shell takes Int32 payloads); and the four unwind tests (cfg(panic = "unwind")).
 # Every wait is bounded. Global state is reset on the main thread before any timer thread starts
 # (rune_thread G1 rule).
 from std.memory.alloc import unsafe_alloc
@@ -21,10 +23,13 @@ from rune_core.task.pool import KeepPolicy
 from rune_core.task.pool_thread import (
     ThreadPool,
     TidyFn,
+    TimerRespawnFn,
     TimerSpawnFn,
     WorkFn,
+    spawn_timer_replacement,
     spawn_timer_thread,
     spawn_timer_thread_with_startup,
+    timer_id_at,
     timer_try_kind_at,
 )
 from rune_core.task.pool_timer import (
@@ -54,6 +59,8 @@ struct TProbe(Defaultable, Movable):
     var fired: Int  # delayed jobs that ran
     var fired_mask: Int  # bit p is set when payload p ran
     var ok_mask: Int  # bit slot is set when that caller's run_after returned True
+    var last_payload: Int  # payload of the most recent delayed job that ran
+    var replace_flags: Int  # respawn steps that were passed allow_replace = True
 
     def __init__(out self):
         self.m = Mutex()
@@ -67,6 +74,8 @@ struct TProbe(Defaultable, Movable):
         self.fired = 0
         self.fired_mask = 0
         self.ok_mask = 0
+        self.last_payload = -1
+        self.replace_flags = 0
 
     def __init__(out self, *, deinit move: Self):
         self.m = move.m^
@@ -80,6 +89,8 @@ struct TProbe(Defaultable, Movable):
         self.fired = move.fired
         self.fired_mask = move.fired_mask
         self.ok_mask = move.ok_mask
+        self.last_payload = move.last_payload
+        self.replace_flags = move.replace_flags
 
 
 comptime ProbeG = Global["rune_core.test.task_pool_timer.probe", TProbe]
@@ -106,13 +117,17 @@ def _reset_probe():
     g[].fired = 0
     g[].fired_mask = 0
     g[].ok_mask = 0
+    g[].last_payload = -1
+    g[].replace_flags = 0
     g[].m.unlock()
 
 
 def timer_work(p: Int32):
     var g = ProbeG.get()
     g[].m.lock()
-    g[].fired_mask = g[].fired_mask | (1 << Int(p))
+    if Int(p) < 63:
+        g[].fired_mask = g[].fired_mask | (1 << Int(p))
+    g[].last_payload = Int(p)
     g[].fired += 1
     g[].cv.notify_all()
     g[].m.unlock()
@@ -132,6 +147,12 @@ def _probe_read(which: Int) -> Int:
         v = g[].ok_mask
     elif which == 4:
         v = g[].unlocked_kind
+    elif which == 6:
+        v = Int(g[].last_id)
+    elif which == 7:
+        v = g[].last_payload
+    elif which == 8:
+        v = g[].replace_flags
     else:
         v = 1 if g[].entered else 0
     g[].m.unlock()
@@ -512,6 +533,96 @@ def test_delayed_sequence_wraps_and_pop_uses_due_then_sequence() raises:
     assert_equal(third.value().seq, UInt64(0xFFFFFFFFFFFFFFFF))
     assert_equal(third.value().payload, Int32(10))
     assert_true(not pop_earliest(t))
+
+
+def respawn_fail_observed(addr: Int, id: UInt64, allow_replace: Bool) -> Bool:
+    """Records the state seen with timer_m free (`try_lock` succeeding), then fails the respawn."""
+    var kind = timer_try_kind_at(addr)
+    var same_id = timer_id_at(addr) == id
+    var g = ProbeG.get()
+    g[].m.lock()
+    g[].attempts += 1
+    g[].unlocked_kind = kind
+    g[].last_id = id
+    if not same_id:
+        g[].unexpected += 1
+    if allow_replace:
+        g[].replace_flags += 1
+    g[].m.unlock()
+    return False
+
+
+def respawn_forbidden(addr: Int, id: UInt64, allow_replace: Bool) -> Bool:
+    """A respawn step that must never run (upstream: `panic!` in the closure)."""
+    _ = addr
+    _ = id
+    _ = allow_replace
+    var g = ProbeG.get()
+    g[].m.lock()
+    g[].unexpected += 1
+    g[].m.unlock()
+    return False
+
+
+def test_timer_guard_drop_respawns_unlocked_and_respects_allow_replace_and_id() raises:
+    _reset_probe()
+    var pool = _timer_pool(50)
+    pool.set_timer_next_gen(1)
+    pool.set_timer_thread(TIMER_RUNNING, 0)
+    pool.push_timer(_ms(20), Int32(77))
+
+    # Matching id with allow_replace: the spawn runs unlocked with Spawning(next_id) and
+    # allow_replace False; failure rolls back to Stopped.
+    var respawn_fail: TimerRespawnFn = respawn_fail_observed
+    pool.timer_guard_drop_with(0, True, True, respawn_fail)
+    assert_equal(_probe_read(0), 1)
+    var next_id = _probe_read(6)
+    assert_true(next_id != 0)
+    assert_equal(_probe_read(8), 0, "the replacement must get allow_replace = False")
+    assert_equal(_probe_read(4), TIMER_SPAWNING, "respawn must release timer_m before spawning")
+    assert_equal(pool.timer_id(), UInt64(0))  # Stopped carries no id
+    assert_equal(pool.timer_kind(), TIMER_STOPPED)
+
+    # A succeeding respawn drains the pending job and retires cleanly.
+    pool.set_timer_thread(TIMER_RUNNING, 2)
+    pool.set_timer_next_gen(3)
+    var respawn_ok: TimerRespawnFn = spawn_timer_replacement
+    pool.timer_guard_drop_with(2, True, True, respawn_ok)
+    assert_true(_wait_probe(2, 1, _TIMEOUT_MS), "the respawned timer should fire the pending job")
+    assert_equal(_probe_read(7), 77)
+    assert_true(_wait_timer_stopped(pool, _TIMEOUT_MS))
+    assert_true(_wait_threads(pool, 0, _TIMEOUT_MS))
+
+    # A stale id never mutates Running(cur) or Spawning(cur).
+    var forbidden: TimerRespawnFn = respawn_forbidden
+    pool.set_timer_thread(TIMER_RUNNING, 9)
+    pool.push_timer(_ms(10_000), Int32(1))
+    pool.timer_guard_drop_with(1, True, True, forbidden)
+    assert_equal(pool.timer_kind(), TIMER_RUNNING)
+    assert_equal(pool.timer_id(), UInt64(9))
+
+    pool.set_timer_thread(TIMER_SPAWNING, 9)
+    pool.timer_guard_drop_with(1, True, True, forbidden)
+    assert_equal(pool.timer_kind(), TIMER_SPAWNING)
+    assert_equal(pool.timer_id(), UInt64(9))
+
+    # allow_replace False, an empty pending heap, and a Disarmed guard never respawn.
+    pool.set_timer_thread(TIMER_RUNNING, 9)
+    pool.timer_guard_drop_with(9, True, False, forbidden)
+    assert_equal(pool.timer_kind(), TIMER_STOPPED)
+    pool.clear_timers()
+
+    pool.set_timer_thread(TIMER_RUNNING, 10)
+    pool.timer_guard_drop_with(10, True, True, forbidden)
+    assert_equal(pool.timer_kind(), TIMER_STOPPED)
+
+    pool.set_timer_thread(TIMER_RUNNING, 11)
+    pool.timer_guard_drop_with(11, False, True, forbidden)
+    assert_equal(pool.timer_kind(), TIMER_RUNNING)
+    assert_equal(pool.timer_id(), UInt64(11))
+    pool.set_timer_thread(TIMER_STOPPED, 0)
+    assert_equal(_probe_read(1), 0, "a guard that must not respawn reached its spawn step")
+    pool^.close()
 
 
 def main() raises:
