@@ -4,3 +4,4 @@
 (part 89.12 and parts 90.x) are added here as they are ported."""
 from .inspect import *
 from .text_hit import *
+from .info import *
