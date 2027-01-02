@@ -46,6 +46,18 @@ from rune_text_raster.raster.subpixel import (
     system_order,
 )
 from rune_text_raster.raster.support import RasterSupportState, lcd_ok
+from rune_text_raster.raster.apple_hvgl import (
+    Faces as HvglFaces,
+    HvglRaster,
+    Job as HvglJob,
+    is_hvgl_only,
+    rasterize_alpha as rasterize_hvgl_alpha,
+)
+from rune_text_raster.raster.macos.mod import (
+    WHITE_BUCKET,
+    hvgl_raster_colors,
+    recover_hvgl_coverage,
+)
 from rune_text_raster.raster.synthetic_bold import (
     ADVANCE as SYNTHETIC_BOLD_ADVANCE,
     BoldScratch,
