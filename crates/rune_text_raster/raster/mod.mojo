@@ -47,6 +47,19 @@ from rune_text_raster.raster.subpixel import (
 )
 from rune_text_raster.raster.support import RasterSupportState, lcd_ok
 from rune_text_raster.raster.state import RasterState
+from rune_text_raster.raster.windfoil.mod import (
+    GaspCache,
+    ResolvedOutlineRun,
+    face_kind,
+    gasp_grid_fits,
+    gpu_mask_needs_cg_hint,
+    is_tt_hinted,
+    mask_box,
+    outline_hinting_with,
+    pen_phase,
+    smoothing_from_key_tag,
+)
+from rune_text_raster.shared.face_kind import FaceKind
 from rune_text_raster.raster.apple_hvgl import (
     Faces as HvglFaces,
     HvglRaster,

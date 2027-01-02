@@ -99,7 +99,7 @@ def is_poisoned_zero_mask(w: UInt32, h: UInt32, bytes: List[UInt8]) -> Bool:
 
 
 struct MaskCache(Movable):
-    """Owned cache snapshot; step 52.8 supplies the byte codec."""
+    """Owned decoded cache snapshot from the bounded versioned codec."""
 
     var entries: Dict[StableKey, Entry]
     var data: List[UInt8]

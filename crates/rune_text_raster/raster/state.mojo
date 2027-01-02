@@ -3,26 +3,43 @@
 """Owned per-text-system rasterizer, colour, smoothing, icon, and mask-cache state.
 
 The Windows DirectWrite backend is not available on the supported Mojo target, so the state
-keeps the platform-neutral and macOS data only. Step 52.8 adds the outline-run operations.
+keeps the platform-neutral and macOS data only. Outline-run operations keep their hint state here.
 """
 
 from std.collections import Dict, List, Optional
+from std.math import floor
+from std.sys import CompilationTarget
 from rune_core.color import Color
+from rune_core.machine import Effects
+from rune_font.sfnt import FontRef
 from rune_image.pixels.mod import Pixels
 from rune_text_fonts.collection import FontCollection
 from rune_text_raster.atlas.cache_gauge import CacheLease
 from rune_text_raster.atlas.mod import Atlas, AtlasBacking, ColorGlyph
+from rune_text_raster.atlas.place import Face
 from rune_text_raster.atlas.mask_cache.mod import Masks
-from rune_text_raster.outline.path import Paths, Emit
+from rune_text_raster.atlas.mask_cache.codec import font_identity
+from rune_text_raster.outline.mod import Hinting
+from rune_text_raster.outline.path import Paths, Emit, Frame, PathEffect
 from rune_text_raster.raster.apple_hvgl import Faces as HvglFaces
 from rune_text_raster.raster.color_glyph.mod import ColorFaces
 from rune_text_raster.raster.macos.smoothing import Smoothing
 from rune_text_raster.raster.subpixel import SubpixelState
+from rune_text_raster.raster.synthetic_bold import stroke as synthetic_bold_stroke
+from rune_text_raster.raster.windfoil.mod import (
+    CJK_WEIGHT,
+    GaspCache,
+    ResolvedOutlineRun,
+    RunLook,
+    face_kind,
+    is_tt_hinted,
+    outline_hinting_with,
+)
 from rune_text_raster.shared.animated_icons import AnimatedIcons
 from rune_text_raster.shared.color_icons import ColorIcons
 from rune_text_raster.shared.face_kind import FaceKind
 from rune_text_raster.shared.glyph_key import GlyphMap
-from rune_text_types.tt_raster import ApplePipeline, FontSmoothing, GlyphEffect, SubpixelOrder
+from rune_text_types.tt_raster import ApplePipeline, FontSmoothing, GlyphEffect, OutlineHint, SubpixelOrder
 from rune_text_types.tt_span import ColorSpan, Span
 
 
@@ -52,6 +69,7 @@ struct RasterState(Movable):
     var paths: Paths
     var face_kinds: Dict[Tuple[UInt64, UInt32], FaceKind]
     var outline_coords: Dict[Tuple[UInt64, UInt32, UInt64], List[Int16]]
+    var gasp_cache: GaspCache
     var masks: Masks
 
     def __init__(out self):
@@ -78,6 +96,7 @@ struct RasterState(Movable):
         self.paths = Paths()
         self.face_kinds = Dict[Tuple[UInt64, UInt32], FaceKind]()
         self.outline_coords = Dict[Tuple[UInt64, UInt32, UInt64], List[Int16]]()
+        self.gasp_cache = GaspCache()
         self.masks = Masks()
 
     @staticmethod
@@ -199,4 +218,157 @@ struct RasterState(Movable):
 
     def set_glyph_effect(mut self, effect: Optional[GlyphEffect]):
         self.glyph_effect = effect
+
+    def draws_outlines(self, atlas: Atlas, smoothing: FontSmoothing) -> Bool:
+        return Bool(smoothing.look()) and atlas.outlines.support.draws_outlines()
+
+    def keep_outline_moving(mut self, atlas: Atlas, smoothing: FontSmoothing, node: UInt64):
+        if self.draws_outlines(atlas, smoothing):
+            self.paths.keep_moving(node)
+
+    def quarter_pens(self, smoothing: FontSmoothing) -> Bool:
+        return Bool(smoothing.look())
+
+    def whole_pens(self, smoothing: FontSmoothing, tt_hinted: Bool) -> Bool:
+        if tt_hinted:
+            return True
+        var look = smoothing.look()
+        return Bool(look) and look.value().whole_pens
+
+    def begin_text(
+        mut self, atlas: Atlas, smoothing: FontSmoothing, node: UInt64, moving: Bool
+    ) -> Effects[PathEffect]:
+        var frame = Frame.Moving if moving and self.draws_outlines(atlas, smoothing) else Frame.Resting
+        var result = self.paths.step(node, frame)
+        self.emit = result[0].emit() if self.draws_outlines(atlas, smoothing) else Emit.Atlas
+        return result[1]
+
+    def set_emit(mut self, emit: Emit):
+        self.emit = emit
+
+    def emit_value(self) -> Emit:
+        return self.emit
+
+    def moving_emit(self, atlas: Atlas, smoothing: FontSmoothing) -> Emit:
+        return Emit.Outline if self.draws_outlines(atlas, smoothing) else Emit.Atlas
+
+    def _note_mask_font(mut self, face: Face):
+        var id = face.font.data.id()
+        if id not in self.masks.font_hashes:
+            self.masks.font_hashes[id] = font_identity(face.font.data.data.copy())
+
+    def prepare_outline_run(
+        mut self,
+        smoothing: FontSmoothing,
+        face: Face,
+        coords: List[Int16],
+        k: Float32,
+        ink: UInt32,
+    ) -> Optional[ResolvedOutlineRun]:
+        """Resolve per-run outline policy and ink state once for the outline drawing path."""
+        var blob_id = face.font.data.id()
+        var index = face.font.index
+        var face_key = (blob_id, index)
+        var ppem = face.size * k
+        var kind = self.face_kinds.get(face_key)
+        var font_ref = Optional[FontRef]()
+        var face_kind_value: FaceKind
+        if kind:
+            face_kind_value = kind.value()
+        else:
+            try:
+                var parsed = FontRef(face.font.data.data.copy(), index)
+                face_kind_value = face_kind(parsed.copy())
+                self.face_kinds[face_key] = face_kind_value
+                font_ref = Optional[FontRef](parsed^)
+            except:
+                return None
+        if face_kind_value == FaceKind.Color or face_kind_value == FaceKind.Platform:
+            return None
+        var gasp = Optional[Bool]()
+        var smoothing_look = smoothing.look()
+        if (
+            not CompilationTarget.is_macos()
+            and face_kind_value == FaceKind.Hinted
+            and smoothing_look
+            and smoothing_look.value().hint == OutlineHint.DirectWrite
+        ):
+            var cached = self.gasp_cache.lookup(blob_id, index, ppem)
+            if cached:
+                gasp = cached
+            else:
+                if not font_ref:
+                    try:
+                        font_ref = Optional[FontRef](FontRef(face.font.data.data.copy(), index))
+                    except:
+                        return None
+                var fitted = self.gasp_cache.grid_fits(
+                    blob_id, index, ppem, font_ref.value().copy()
+                )
+                if not fitted:
+                    return None
+                gasp = fitted
+        var maybe_hinting = outline_hinting_with(
+            smoothing, face_kind_value, ppem, gasp
+        )
+        if not maybe_hinting:
+            return None
+        var hinting = maybe_hinting.value()
+        self._note_mask_font(face)
+        if len(coords) > 0 and (blob_id, index, face.coords_key) not in self.outline_coords:
+            self.outline_coords[(blob_id, index, face.coords_key)] = coords.copy()
+        var tt_hinted = is_tt_hinted(hinting)
+        var quarters = self.quarter_pens(smoothing)
+        var whole = self.whole_pens(smoothing, tt_hinted)
+        var coverage: UInt32 = 0
+        if smoothing_look:
+            coverage = UInt32(smoothing_look.value().coverage.to_tag())
+            if coverage == UInt32(2) and self.subpixel_order().is_bgr():
+                coverage = UInt32(4)
+        var weight = Float64(1.0)
+        if smoothing == FontSmoothing.Windfoil:
+            weight = CJK_WEIGHT if tt_hinted else Float64(0.93)
+        var radius = self.apple.radius(ink, ppem) * weight
+        if face.bold:
+            radius += Float64(synthetic_bold_stroke(ppem)) / 2.0
+        var run_look = RunLook.Ready(ink, Float32(radius), 0)
+        if (
+            face.skew == 0
+            and not tt_hinted
+            and (not smoothing_look or smoothing_look.value().hint == OutlineHint.CoreGraphics)
+            and ppem >= 7.0 and ppem <= 18.0 and floor(ppem) == ppem
+            and self.apple.resolve().hint
+        ):
+            if not font_ref:
+                try:
+                    font_ref = Optional[FontRef](FontRef(face.font.data.data.copy(), index))
+                except:
+                    return None
+            var transform = self.apple.hint(
+                font_ref.value().copy(),
+                (blob_id, index, face.coords_key),
+                coords.copy(),
+                Float64(ppem),
+                radius,
+            )
+            if transform:
+                var values = SIMD[DType.float64, 16](0)
+                for i in range(min(11, len(transform.value().values))):
+                    values[i] = transform.value().values[i]
+                run_look = RunLook.PendingCg(ink, Float32(radius), values)
+        return Optional[ResolvedOutlineRun](ResolvedOutlineRun(
+            smoothing,
+            blob_id,
+            index,
+            face.coords_key,
+            face.skew,
+            ppem,
+            hinting,
+            hinting.key(),
+            tt_hinted,
+            quarters,
+            whole,
+            coverage,
+            run_look,
+        ))
 

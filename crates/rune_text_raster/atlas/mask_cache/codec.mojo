@@ -4,6 +4,9 @@
 
 from std.collections import Dict, List, Optional
 from std.memory import bitcast
+from rune_font.be import Tag
+from rune_font.sfnt import FontRef
+from rune_motion.fx import Fx
 from rune_paint.atlas import ATLAS_SIZE
 from rune_text_raster.atlas.cache_gauge import CacheLease
 from rune_text_raster.atlas.mask_cache.mod import (
@@ -30,6 +33,29 @@ def _u32_le(bytes: List[UInt8], at: Int) -> UInt32:
 
 def _u64_le(bytes: List[UInt8], at: Int) -> UInt64:
     return UInt64(_u32_le(bytes, at)) | (UInt64(_u32_le(bytes, at + 4)) << 32)
+
+
+def font_identity(bytes: List[UInt8]) -> UInt64:
+    """Stable, bounded-work identity from file length, both edges, and the first `head` table."""
+    var h = Fx()
+    h.add(UInt64(len(bytes)))
+    var edge = min(len(bytes), 64 * 1024)
+    var first = List[UInt8]()
+    var last = List[UInt8]()
+    for i in range(edge):
+        first.append(bytes[i])
+    for i in range(max(len(bytes) - edge, 0), len(bytes)):
+        last.append(bytes[i])
+    h.write(first)
+    h.write(last)
+    try:
+        var font = FontRef(bytes.copy(), UInt32(0))
+        var head = font.table_data(Tag.new("head"))
+        if head:
+            h.write(head.value())
+    except:
+        pass
+    return h.finish()
 
 
 def _stable_key(bytes: List[UInt8], at: Int) -> Optional[StableKey]:

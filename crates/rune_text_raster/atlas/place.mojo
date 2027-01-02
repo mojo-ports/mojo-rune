@@ -6,7 +6,26 @@ Pens are device pixels. `place` returns the whole-pixel pen and the x and y phas
 sixtieths of a pixel (CoreGraphics steps, or Skia's quarters when `skia`), y in quarters.
 """
 from std.math import floor, ceil
+from rune_text_fonts.fonts_blob import FontBlob
 from rune_text_raster.outline.mod import V2
+
+
+@fieldwise_init
+struct FaceFont(Copyable):
+    """Face bytes and collection index needed by outline and atlas rasterization."""
+    var data: FontBlob
+    var index: UInt32
+
+
+@fieldwise_init
+struct Face(Copyable):
+    """One glyph run's face, as the rasterizer needs it."""
+    var font: FaceFont
+    var size: Float32
+    var coords_key: UInt64
+    var skew: UInt8
+    var bold: Bool
+    var baseline: Float32
 
 comptime PHASES: Float32 = 60.0
 comptime GLIDE_PHASES: Float32 = 4.0
