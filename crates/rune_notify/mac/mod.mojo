@@ -1,19 +1,39 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-notify/src/mac.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Port of mac.rs (step 124.6): the UNAuthorizationOptions mask and `configure_content`.
+"""Port of mac.rs and mac/delivered.rs (step 124.6): the UNAuthorizationOptions mask,
+`configure_content`, the `*_on` center calls (`request_authorization`, `permission_on`,
+`request_permission_on`, `delivered_on`, `remove_group_on`), `click`, and the
+`UNUserNotificationCenterDelegate` class (`delegate_class`, `did_receive`, `will_present`).
 
-Not ported: the rest of mac.rs. It calls UNUserNotificationCenter through rune_objc (ObjC
-blocks, delegate classes) and runs callbacks on other threads.
+Not ported: `post_on`, `add`, `category`, `remove_on`, `install_delegate`, `app_focused`,
+`bring_to_front` and `open_settings`. They need the process-wide pending-post lock shared with
+callbacks on the center's queues, and AppKit.
+
+Differences from the Rust source: Rust closures become thin function pointers carried in block
+captures (rune_objc blocks capture `Int` words), so a callback cannot capture state. Upstream
+runs each callback inside `caught` (catch_unwind); Mojo has no unwinding and the callbacks do not
+raise, so they run directly. `click` sorts the user info with an insertion sort, as protocol.mojo.
+The `FnOnce` take-once guard is a capture word set after the first call.
 """
 
-from rune_notify.model import Notification, un_interruption_level
+from rune_notify.dispatch import deliver
+from rune_notify.model import ACTION, INPUT, Click, DeliveredNotification, Notification, un_interruption_level
+from rune_notify.permission import PERMISSION_ALLOWED, PERMISSION_DENIED, PERMISSION_UNAVAILABLE, PermissionOptions, permission_from_un_authorization_status
+from rune_objc.block import RcBlock, block_capture, set_block_capture
+from rune_objc.class_builder import ClassBuilder
 from rune_objc.runtime.dispatch import send, send_v
-from rune_objc.runtime.mod import NIL, Id, get_class, load_framework, ns_string, ns_string_value, responds_to_selector
+from rune_objc.runtime.mod import (
+    NIL, Class, Id, as_fn, fn_addr, free, get_class, load_framework, malloc, ns_string, ns_string_value,
+    objc_getProtocol, objc_lookUpClass, peek, poke, pool_pop, pool_push, read_cstr, responds_to_selector,
+)
 
 # UNAuthorizationOptionBadge | UNAuthorizationOptionAlert: banners and Dock icon badges.
 comptime AUTH_OPTIONS: Int = (1 << 0) | (1 << 2)
 # UNAuthorizationOptionSound, added only when a notification or permission request opts in.
 comptime AUTH_SOUND: Int = 1 << 1
+# UNNotificationPresentationOptionList | Banner: shown even while the app is in front.
+comptime PRESENT_LIST_BANNER: Int = (1 << 3) | (1 << 4)
+comptime PRESENT_SOUND: Int = 1 << 1
 
 
 def auth_options(sound: Bool) -> Int:
@@ -56,3 +76,339 @@ def configure_content(content: Id, n: Notification):
         send_v(content, "setThreadIdentifier:", ns_string(n._group.value()))
     if responds_to_selector(content, "setInterruptionLevel:"):
         send_v(content, "setInterruptionLevel:", un_interruption_level(n._urgency))
+
+
+# ---- Strings and dictionaries -------------------------------------------------------------------
+
+
+def ns(s: String) -> Id:
+    """Rust `mac::ns`: an autoreleased `NSString` with any NUL bytes removed. Caller holds a pool."""
+    if not s.find("\0"):
+        return ns_string(s)
+    return ns_string(s.replace("\0", ""))
+
+
+def string(s: Id) -> Optional[String]:
+    """Rust `mac::string`: the text of a live `NSString`, None for nil."""
+    return ns_string_value(s)
+
+
+def dictionary(info: List[Tuple[String, String]]) -> Id:
+    """Rust `mac::dictionary`: an autoreleased `NSDictionary` of `info`. Caller holds a pool."""
+    var n = len(info)
+    var keys = malloc(max(n, 1) * 8)
+    var values = malloc(max(n, 1) * 8)
+    for i in range(n):
+        poke[Int](keys + 8 * i, ns(info[i][0]))
+        poke[Int](values + 8 * i, ns(info[i][1]))
+    var d = send[Id](get_class("NSDictionary"), "dictionaryWithObjects:forKeys:count:", values, keys, n)
+    free(keys)
+    free(values)
+    return d
+
+
+def _array(items: List[Id]) -> Id:
+    var n = len(items)
+    var buf = malloc(max(n, 1) * 8)
+    for i in range(n):
+        poke[Int](buf + 8 * i, items[i])
+    var a = send[Id](get_class("NSArray"), "arrayWithObjects:count:", buf, n)
+    free(buf)
+    return a
+
+
+# ---- Authorization and settings -----------------------------------------------------------------
+
+
+def request_authorization(center: Id, done: Int):
+    """Rust `mac::request_authorization` (test helper): the default (silent) options."""
+    request_authorization_with_options(center, AUTH_OPTIONS, done)
+
+
+def request_authorization_with_options(center: Id, options: Int, done: Int):
+    """`[center requestAuthorizationWithOptions:options completionHandler:done]`; `done` is a block
+    pointer taking `(BOOL granted, NSError *error)`."""
+    send_v(center, "requestAuthorizationWithOptions:completionHandler:", options, done)
+
+
+def get_notification_settings(center: Id, done: Int):
+    """`[center getNotificationSettingsWithCompletionHandler:done]`; `done` takes the settings."""
+    send_v(center, "getNotificationSettingsWithCompletionHandler:", done)
+
+
+# Block capture layout of the permission and delivered blocks: 0 callback, 1 taken flag, 2 extra.
+comptime _CB = 0
+comptime _TAKEN = 1
+comptime _EXTRA = 2
+
+
+def _take(block: Int) -> Bool:
+    """The take-once guard of upstream's `Mutex<Option<Box<FnOnce>>>`: true on the first call."""
+    if block_capture(block, _TAKEN) != 0:
+        return False
+    set_block_capture(block, _TAKEN, 1)
+    return True
+
+
+def _permission_settings_invoke(block: Int, settings: Id) abi("C"):
+    var status: Int
+    if settings == NIL:
+        status = PERMISSION_UNAVAILABLE
+    else:
+        status = permission_from_un_authorization_status(send[Int](settings, "authorizationStatus"))
+    if _take(block):
+        as_fn[def(Int) thin -> None](block_capture(block, _CB))(status)
+
+
+def permission_on(center: Id, cb: def(Int) thin -> None):
+    """Rust `mac::permission_on`: reads `authorizationStatus` from the center's settings and reports
+    the Permission code to `cb` once (Unavailable when the center passes nil settings)."""
+    var f: def(Int, Int) thin abi("C") -> None = _permission_settings_invoke
+    var done = RcBlock.new(fn_addr(f), [fn_addr(cb), 0])
+    get_notification_settings(center, done.as_ptr())
+    _ = done.as_ptr()
+
+
+def _request_permission_invoke(block: Int, granted: Bool, error: Id) abi("C"):
+    _ = error
+    var status = PERMISSION_ALLOWED if granted else PERMISSION_DENIED
+    if _take(block):
+        as_fn[def(Int) thin -> None](block_capture(block, _CB))(status)
+
+
+def request_permission_on(center: Id, options: PermissionOptions, cb: def(Int) thin -> None):
+    """Rust `mac::request_permission_on`: requests authorization with `auth_options(sound)` and
+    reports Allowed or Denied to `cb` once."""
+    var auth = auth_options(options.has_sound())
+    var f: def(Int, Bool, Int) thin abi("C") -> None = _request_permission_invoke
+    var done = RcBlock.new(fn_addr(f), [fn_addr(cb), 0])
+    request_authorization_with_options(center, auth, done.as_ptr())
+    _ = done.as_ptr()
+
+
+# ---- Clicks and the delegate --------------------------------------------------------------------
+
+
+def _is_string(o: Id) -> Bool:
+    return send[Bool](o, "isKindOfClass:", get_class("NSString"))
+
+
+def click(response: Id) -> Click:
+    """Rust `mac::click`: the click's notification id and string user info, from a
+    `UNNotificationResponse`, plus the button's action and a text box's words. Caller holds a pool."""
+    var notification = send[Id](response, "notification")
+    var request = send[Id](notification, "request")
+    var id = string(send[Id](request, "identifier")).or_else(String())
+    var content = send[Id](request, "content")
+    var info = send[Id](content, "userInfo")
+    var pairs = List[Tuple[String, String]]()
+    if info != NIL:
+        var keys = send[Id](info, "allKeys")
+        var n = send[Int](keys, "count")
+        for i in range(n):
+            var key = send[Id](keys, "objectAtIndex:", i)
+            var value = send[Id](info, "objectForKey:", key)
+            if _is_string(key) and value != NIL and _is_string(value):
+                pairs.append((string(key).or_else(String()), string(value).or_else(String())))
+        # Insertion sort by (key, value), as upstream's `small_sort_unstable_by(a < b)`.
+        for i in range(1, len(pairs)):
+            var j = i
+            while j > 0 and (pairs[j][0] < pairs[j - 1][0] or (pairs[j][0] == pairs[j - 1][0] and pairs[j][1] < pairs[j - 1][1])):
+                pairs.swap_elements(j, j - 1)
+                j -= 1
+    var action = string(send[Id](response, "actionIdentifier"))
+    if action and not action.value().startswith("com.apple.UNNotification"):
+        var a = action.value()
+        var text_cls = get_class("UNTextInputNotificationResponse")
+        if text_cls != NIL and send[Bool](response, "isKindOfClass:", text_cls):
+            var text = string(send[Id](response, "userText"))
+            if text:
+                pairs.append((INPUT + a, text.value()))
+        pairs.append((ACTION, a))
+    return Click(id^, pairs^)
+
+
+def did_receive(this: Id, cmd: Int, center: Id, response: Id, done: Int) abi("C"):
+    """Rust `mac::did_receive`: delivers the click, then runs the completion handler."""
+    _ = this
+    _ = cmd
+    _ = center
+    var pool = pool_push()
+    var c = click(response)
+    pool_pop(pool)
+    deliver(c)
+    as_fn[def(Int) thin abi("C") -> None](_invoke_of(done))(done)
+
+
+def will_present(this: Id, cmd: Int, center: Id, notification: Id, done: Int) abi("C"):
+    """Rust `mac::will_present`: list and banner, plus sound when the content has one."""
+    _ = this
+    _ = cmd
+    _ = center
+    var has_sound = False
+    if notification != NIL:
+        var request = send[Id](notification, "request")
+        var content = send[Id](request, "content") if request != NIL else NIL
+        var sound = send[Id](content, "sound") if content != NIL else NIL
+        has_sound = sound != NIL
+    var options = PRESENT_LIST_BANNER | PRESENT_SOUND if has_sound else PRESENT_LIST_BANNER
+    as_fn[def(Int, Int) thin abi("C") -> None](_invoke_of(done))(done, options)
+
+
+def _invoke_of(block: Int) -> Int:
+    """The invoke function of any Clang block the caller passes (offset 16 of `Block_layout`)."""
+    return peek[Int](block + 16)
+
+
+def delegate_class() -> Class:
+    """Rust `mac::delegate_class`: `RuneMacNotificationDelegate`, registered on first use."""
+    comptime NAME = "RuneMacNotificationDelegate"
+    var existing = objc_lookUpClass(NAME)
+    if existing != NIL:
+        return existing
+    load_user_notifications()
+    var builder = ClassBuilder.new(get_class("NSObject"), NAME)
+    if not builder:
+        return objc_lookUpClass(NAME)
+    var b = builder.take()
+    var p = objc_getProtocol("UNUserNotificationCenterDelegate")
+    if p != NIL:
+        _ = b.add_protocol(p)
+    var dr: def(Int, Int, Int, Int, Int) thin abi("C") -> None = did_receive
+    var wp: def(Int, Int, Int, Int, Int) thin abi("C") -> None = will_present
+    _ = b.add_method("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:", fn_addr(dr), "v@:@@@?")
+    _ = b.add_method("userNotificationCenter:willPresentNotification:withCompletionHandler:", fn_addr(wp), "v@:@@@?")
+    return b^.register()
+
+
+# ---- Delivered notifications (mac/delivered.rs) -------------------------------------------------
+
+
+def extract_delivered(notifications: Id) -> List[DeliveredNotification]:
+    """Rust `extract_delivered`: id, thread group and title of each `UNNotification` in an array."""
+    var out = List[DeliveredNotification]()
+    if notifications == NIL:
+        return out^
+    var count = send[Int](notifications, "count")
+    for i in range(count):
+        var notif = send[Id](notifications, "objectAtIndex:", i)
+        if notif == NIL:
+            continue
+        var request = send[Id](notif, "request")
+        if request == NIL:
+            continue
+        var id = string(send[Id](request, "identifier")).or_else(String())
+        var content = send[Id](request, "content")
+        if content == NIL:
+            out.append(DeliveredNotification(id^, None, String()))
+            continue
+        var title = string(send[Id](content, "title")).or_else(String())
+        var group = string(send[Id](content, "threadIdentifier"))
+        if group and group.value() == "":
+            group = None
+        out.append(DeliveredNotification(id^, group^, title^))
+    return out^
+
+
+def extract_pending_group_ids(requests: Id, group: String) -> List[String]:
+    """Rust `extract_pending_group_ids`: ids of the requests whose thread identifier is `group`."""
+    var ids = List[String]()
+    if requests == NIL:
+        return ids^
+    var count = send[Int](requests, "count")
+    for i in range(count):
+        var request = send[Id](requests, "objectAtIndex:", i)
+        if request == NIL:
+            continue
+        var content = send[Id](request, "content")
+        if content == NIL:
+            continue
+        var thread = string(send[Id](content, "threadIdentifier"))
+        if thread and thread.value() == group:
+            var id = string(send[Id](request, "identifier"))
+            if id and id.value() != "":
+                ids.append(id.value())
+    return ids^
+
+
+def _delivered_invoke(block: Int, notifications: Id) abi("C"):
+    var pool = pool_push()
+    var list = extract_delivered(notifications)
+    pool_pop(pool)
+    if _take(block):
+        as_fn[def(List[DeliveredNotification]) thin -> None](block_capture(block, _CB))(list)
+
+
+def delivered_on(center: Id, cb: def(List[DeliveredNotification]) thin -> None):
+    """Rust `delivered_on`: the delivered notifications' metadata, reported to `cb` once (an empty
+    list at once for a nil center)."""
+    if center == NIL:
+        cb(List[DeliveredNotification]())
+        return
+    var f: def(Int, Int) thin abi("C") -> None = _delivered_invoke
+    var done = RcBlock.new(fn_addr(f), [fn_addr(cb), 0])
+    send_v(center, "getDeliveredNotificationsWithCompletionHandler:", done.as_ptr())
+    _ = done.as_ptr()
+
+
+def _group_of(block: Int) -> String:
+    """The target group held in capture `_EXTRA` (a `malloc` NUL-terminated copy)."""
+    return read_cstr(block_capture(block, _EXTRA))
+
+
+def _dispose_group(block: Int) abi("C"):
+    var p = block_capture(block, _EXTRA)
+    if p != 0:
+        free(p)
+        set_block_capture(block, _EXTRA, 0)
+
+
+def _remove_delivered_group_invoke(block: Int, notifications: Id) abi("C"):
+    var target = _group_of(block)
+    var pool = pool_push()
+    var list = extract_delivered(notifications)
+    pool_pop(pool)
+    var ids = List[String]()
+    for n in list:
+        if n.group and n.group.value() == target and n.id != "":
+            ids.append(n.id)
+    if len(ids) > 0:
+        as_fn[def(List[String]) thin -> None](block_capture(block, _CB))(ids)
+
+
+def _remove_pending_group_invoke(block: Int, requests: Id) abi("C"):
+    var target = _group_of(block)
+    var pool = pool_push()
+    var ids = extract_pending_group_ids(requests, target)
+    pool_pop(pool)
+    if len(ids) > 0:
+        as_fn[def(List[String]) thin -> None](block_capture(block, _CB))(ids)
+
+
+def _group_block(invoke: Int, group: String, remove_ids: def(List[String]) thin -> None) -> RcBlock:
+    var bytes = group.as_bytes()
+    var p = malloc(len(bytes) + 1)
+    for i in range(len(bytes)):
+        poke[UInt8](p + i, bytes[i])
+    poke[UInt8](p + len(bytes), 0)
+    var d: def(Int) thin abi("C") -> None = _dispose_group
+    return RcBlock.new(invoke, [fn_addr(remove_ids), 0, p], fn_addr(d))
+
+
+def remove_group_on(center: Id, group: String, remove_ids: def(List[String]) thin -> None):
+    """Rust `remove_group_on`: passes the ids of the delivered notifications and pending requests
+    whose thread identifier is `group` to `remove_ids`. Selectors the center lacks are skipped."""
+    if center == NIL or group == "":
+        return
+    var has_delivered = responds_to_selector(center, "getDeliveredNotificationsWithCompletionHandler:")
+    var has_pending = responds_to_selector(center, "getPendingNotificationRequestsWithCompletionHandler:")
+    if has_delivered:
+        var f: def(Int, Int) thin abi("C") -> None = _remove_delivered_group_invoke
+        var done = _group_block(fn_addr(f), group, remove_ids)
+        send_v(center, "getDeliveredNotificationsWithCompletionHandler:", done.as_ptr())
+        _ = done.as_ptr()
+    if has_pending:
+        var f: def(Int, Int) thin abi("C") -> None = _remove_pending_group_invoke
+        var done = _group_block(fn_addr(f), group, remove_ids)
+        send_v(center, "getPendingNotificationRequestsWithCompletionHandler:", done.as_ptr())
+        _ = done.as_ptr()
