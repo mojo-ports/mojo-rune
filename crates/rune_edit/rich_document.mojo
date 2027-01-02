@@ -709,6 +709,43 @@ struct RichEdit(Movable):
         self.anchor = self.out_of_pill(self.anchor, not forward)
         self.focus = self.out_of_pill(self.focus, forward)
 
+    def selected_with_pills(
+        self, replacements: List[Tuple[String, String]], mut seen: List[String]
+    ) -> String:
+        """Rust selected_with_pills with the closure as a table: a pill whose id is a key gets
+        the paired text (Some), any other pill keeps its label (None). `seen` collects the ids
+        the closure would have been called with. Partly selected pills keep raw bytes."""
+        var bounds = self.range()
+        var a = bounds[0]
+        var b = bounds[1]
+        if a == b or self.secure_mode:
+            return String("")
+        var out = String()
+        var at = a
+        var rows = self.pills()
+        for i in range(len(rows)):
+            var ps = rows[i][0]
+            var pe = rows[i][1]
+            if pe <= a:
+                continue
+            if ps >= b:
+                break
+            if ps < at or pe > b:
+                continue
+            out += self.text[byte=at:ps]
+            seen.append(rows[i][2].copy())
+            var found = False
+            for j in range(len(replacements)):
+                if replacements[j][0] == rows[i][2]:
+                    out += replacements[j][1]
+                    found = True
+                    break
+            if not found:
+                out += self.text[byte=ps:pe]
+            at = pe
+        out += self.text[byte=at:b]
+        return out^
+
     def insert_pill(mut self, var id: String, label: String):
         var bounds = self.range()
         self.replace_with_pill(bounds[0], bounds[1], id^, label)

@@ -5,6 +5,7 @@
 Selection and replacement also follow rune-edit/src/lib.rs and replace.rs.
 Text and selection indices use UTF-8 bytes, with indices clamped to scalar boundaries.
 """
+from rune_text_types.tt_direction import Flow
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_unicode.lookup import lookup
 from rune_unicode.utf8 import cp_at, floor_boundary, prev_cp_start, utf8_len
@@ -302,6 +303,7 @@ struct TextEdit(Copyable, Movable):
     var composition: Optional[ImePreeditState]
     var content_rev: Int
     var _last_edit: Optional[LastEdit]
+    var direction: Optional[Flow]
 
     def __init__(out self, var text: String):
         self.anchor = text.byte_length()
@@ -316,6 +318,7 @@ struct TextEdit(Copyable, Movable):
         self.composition = None
         self.content_rev = 0
         self._last_edit = None
+        self.direction = None
 
     def content_revision(self) -> Int:
         """Monotonic counter bumped each time the text bytes change (edit, undo, redo, replace)."""
@@ -324,6 +327,18 @@ struct TextEdit(Copyable, Movable):
     def last_edit(self) -> Optional[LastEdit]:
         """Splice coordinates of the latest edit when it was a single range, else None."""
         return self._last_edit
+
+    def forced_dir(self) -> Optional[Flow]:
+        """Direction forced by Ctrl+Shift, or None for the natural direction."""
+        return self.direction
+
+    def force_dir(mut self, flow: Flow):
+        """Set every line's direction, as Ctrl+Shift does."""
+        self.direction = Optional[Flow](flow)
+
+    def clear_dir(mut self):
+        """Return to the natural direction, keeping text and undo history."""
+        self.direction = None
 
     def set_line_home_end(mut self, enabled: Bool):
         self.line_home_end = enabled

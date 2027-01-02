@@ -1,11 +1,11 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-edit/src/direction_keys_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 #
-# Not ported: clear_dir_resets_forced_direction_without_losing_text_or_history needs
-# TextEdit.force_dir/forced_dir/clear_dir and a hashable TextEdit (single_line.mojo has no
-# direction field yet). step_dir_chord_is_windows_only checks the non-Windows branch, the only
+# The clear_dir test omits the Rust hash comparison (TextEdit is not hashable here) and uses
+# replace_text for clear(). step_dir_chord_is_windows_only checks the non-Windows branch, the only
 # one Mojo 1.3 can build.
-from std.testing import TestSuite, assert_true
+from std.testing import TestSuite, assert_equal, assert_true
+from rune_edit.single_line import TextEdit
 from rune_core.keys import KeySide, Modifier
 from rune_edit.direction_keys import DirChord, step_dir_chord, step_dir_chord_win
 from rune_text_types.tt_direction import Flow
@@ -67,6 +67,28 @@ def test_step_dir_chord_is_windows_only() raises:
     r = step_dir_chord(r[0], Modifier.ShiftRight, False, True, False)
     # Mojo 1.3 has no Windows target, so the chord never sets a direction.
     assert_true(not r[1])
+
+
+def test_clear_dir_resets_forced_direction_without_losing_text_or_history() raises:
+    var edit = TextEdit(String(""))
+    edit.key_text(String("hello"))
+    assert_true(edit.history_len()[0] > 0)
+    assert_true(not edit.forced_dir())
+
+    edit.force_dir(Flow.Rtl)
+    assert_true(edit.forced_dir() and edit.forced_dir().value() == Flow.Rtl)
+
+    # Clearing text keeps the forced direction.
+    var cleared = edit.copy()
+    cleared.replace_text(String(""))
+    assert_true(cleared.forced_dir() and cleared.forced_dir().value() == Flow.Rtl)
+    cleared.clear_dir()
+    assert_true(not cleared.forced_dir())
+
+    edit.clear_dir()
+    assert_true(not edit.forced_dir())
+    assert_equal(edit.text, "hello")
+    assert_true(edit.history_len()[0] > 0)
 
 
 def main() raises:
