@@ -6,8 +6,8 @@
 Upstream tests reach the engine through `A11yTree::apply_update`, which is not ported here. The
 cases below call `transact` with the same operations, and check the same outcomes.
 
-Ported (14 of 17 upstream tests in tree_tests.rs, plus 2 cases derived from tx.rs and the shared
-tree test; 16 test functions):
+Ported (15 of 17 upstream tests in tree_tests.rs, plus 2 cases derived from tx.rs and the shared
+tree test; 17 test functions):
 - reparenting, relink cycles, rect and bounding box guards, is_multiline, and the derived
   explicit-remove and auto-detach cases
 - focus_only_and_incremental_updates (the old-view label check is dropped: `TxResult` carries no
@@ -23,8 +23,10 @@ tree test; 16 test functions):
 - cyclic_duplicate_and_dangling_children (reduced: hit-test, live inheritance, explicit detach and
   the DAG hit-test; the iterator and stale-NodeRef checks are dropped)
 
-Blocked (3 of 17, the shared-tree test is covered only by the derived explicit-remove case):
-- panicking_transaction_body_rolls_back_nodes_and_clears_scratch: Mojo has no unwinding.
+Blocked (2 of 17, the shared-tree test is covered only by the derived explicit-remove case):
+- panicking_transaction_body_rolls_back_nodes_and_clears_scratch: the panic is ported as a raise;
+  `transact_guarded` restores the tree and re-raises, and `catch_raise` (rune_thread.isolate)
+  catches it. The heap-byte checks are dropped (not ported).
 - node_inline_size_stays_within_128_bytes: layout rule, not a behavior.
 - shared_tree_transaction_explicit_remove_and_eq_ignoring_geometry: needs `SharedA11yTree`,
   `eq_ignoring_geometry` and heap-byte tracking, none ported.
@@ -66,7 +68,8 @@ from rune_a11y.tree.node_ref import focus, node_by_id, root
 from rune_a11y.tree.update import apply_update
 from rune_a11y.roles import Live, Role
 from rune_a11y.tree.store import A11yTree, ChangeFlags
-from rune_a11y.tree.tx.mod import DetachMode, TreeTx, TreeTxBody, TxChange, TxResult, transact
+from rune_a11y.tree.tx.mod import DetachMode, TreeTx, TreeTxBody, TxChange, TxResult, transact, transact_guarded
+from rune_thread.isolate import catch_raise
 
 
 struct UpsertBody(TreeTxBody, Copyable, Movable):
@@ -99,6 +102,27 @@ struct NoopBody(TreeTxBody, Copyable, Movable):
 
     def run(mut self, mut tx: TreeTx) raises:
         pass
+
+
+struct PanicBody(TreeTxBody, Copyable, Movable):
+    """Upserts node 1 and a new node 99, then raises (the port of `panic!` in the body)."""
+
+    def __init__(out self):
+        pass
+
+    def run(mut self, mut tx: TreeTx) raises:
+        var mutated = new_node(Role.Button)
+        set_label(mutated, "Mutated before panic")
+        _ = tx.upsert(NodeId(1), mutated^, 42, 2, False)
+        var extra = new_node(Role.Label)
+        _ = tx.upsert(NodeId(99), extra^, 43, 2, False)
+        raise Error("simulated body unwind")
+
+
+def _panic_transact(ctx: Int) raises:
+    var tp = Pointer[A11yTree, MutUntrackedOrigin](unsafe_from_address=ctx)
+    var body = PanicBody()
+    _ = transact_guarded(tp[], UpdateKind.Incremental, DetachMode(DetachMode.EXPLICIT), NodeId(0), body)
 
 
 def _children(ids: List[UInt64]) -> List[NodeId]:
@@ -827,6 +851,34 @@ def test_cyclic_duplicate_and_dangling_children_terminate_in_hit_test_and_live()
     assert_false(Bool(node_at_point(dr, Point(50.0, 50.0), common_filter)))
     assert_equal(dag_tree.node_count(), 33)
     assert_equal(tree.node_count(), 5)  # explicit mode prunes nothing
+
+
+def test_panicking_transaction_body_rolls_back_nodes_and_clears_scratch() raises:
+    var root = new_node(Role.Window)
+    var kids = List[UInt64]()
+    kids.append(1)
+    set_children(root, _children(kids))
+    var btn = new_node(Role.Button)
+    set_label(btn, "Original")
+    var nodes = List[Tuple[NodeId, Node]]()
+    nodes.append((NodeId(0), root^))
+    nodes.append((NodeId(1), btn^))
+    var tree = _full(NodeId(0), NodeId(1), nodes^)
+    var count = tree.node_count()
+
+    var err = catch_raise[_panic_transact](Int(Pointer(to=tree).unsafe_origin_cast[MutUntrackedOrigin]()))
+    assert_true(Bool(err))
+    assert_true("simulated body unwind" in err.value())
+
+    var kept = tree.entry(NodeId(1))
+    assert_true(Bool(kept))
+    assert_equal(label(kept.value().node).value(), "Original")
+    var pa = kept.value().parent()
+    assert_true(Bool(pa))
+    assert_equal(pa.value()[0].value, UInt64(0))
+    assert_false(Bool(tree.entry(NodeId(99))))
+    assert_equal(tree.node_count(), count)
+    assert_equal(tree.focus_id.value, UInt64(1))
 
 
 def main() raises:

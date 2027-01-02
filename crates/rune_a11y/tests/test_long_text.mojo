@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Tests for long_text/mod.mojo and long_text/drawn.mojo (part 84.5).
 
-Ported (8 of 9 upstream tests):
+Ported (9 of 9 upstream tests; the rest-hook test omits its RefCell borrow-skip check, see below):
 - checkpoint_utf16_and_usv_round_trip_beyond_64k
 - drawn_lines_spelling_geometry_and_hit_testing
 - unkeyed_long_documents_never_alias_cached_checkpoints
@@ -11,9 +11,7 @@ Ported (8 of 9 upstream tests):
 - format_run_at_splits_language_spelling_and_direction_and_merges_matching_drawn_lines
 - virtualized_long_text_page_navigation_crosses_undrawn_gap_without_stalling
 - checkpoints_match_scalar_reference_for_ascii_unicode_and_straddling_chars
-
-Not ported: checkpoints_rest_hook_clears_slots_and_skips_active_borrow. It checks the thread-local
-checkpoint ring and its rest hook; the Mojo port has no such cache (see long_text/mod.mojo).
+- checkpoints_rest_hook_clears_slots (the borrow-skip step is not ported: no RefCell in Mojo)
 """
 from std.collections import Optional
 from std.math import inf, nan
@@ -39,12 +37,16 @@ from rune_a11y.long_text.mod import (
     LINES_BOX_CLASS,
     Text,
     Unit,
+    checkpoint_ring_next,
+    checkpoint_slots_occupied,
     checkpoints,
     count_newlines_between,
+    register_checkpoint_rest_hook,
     long_text,
     long_text_selection,
 )
 from rune_a11y.model.mod import Node, NodeId, TreeId, TreeInfo, TreeUpdate, UpdateKind
+from rune_core.rest_hooks import RestHooks
 from rune_a11y.model.props import (
     new_node,
     set_author_id,
@@ -532,6 +534,30 @@ def test_checkpoints_match_scalar_reference_for_ascii_unicode_and_straddling_cha
 
     for idx in range(len(cases)):
         check_case(idx, labels[idx], cases[idx])
+
+
+def test_checkpoints_rest_hook_clears_slots() raises:
+    var hooks = RestHooks()
+    register_checkpoint_rest_hook(hooks)
+    hooks.run_thread_rest_hooks()
+    assert_equal(checkpoint_slots_occupied(), 0)
+
+    var payload = "a" * (CHECKPOINT_STRIDE + 16)
+    for i in range(4):
+        var cp = checkpoints(payload, UInt64(0x20_0001 + i))
+        assert_equal(len(cp.marks), 2)
+    assert_equal(checkpoint_slots_occupied(), 4)
+
+    hooks.run_thread_rest_hooks()
+    assert_equal(checkpoint_slots_occupied(), 0)
+    assert_equal(checkpoint_ring_next(), 0)
+
+    # The registration survives a rest and caches again on the next insert.
+    var cp = checkpoints(payload, UInt64(0x20_0099))
+    assert_equal(len(cp.marks), 2)
+    assert_equal(checkpoint_slots_occupied(), 1)
+    hooks.run_thread_rest_hooks()
+    assert_equal(checkpoint_slots_occupied(), 0)
 
 
 def main() raises:

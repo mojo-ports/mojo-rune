@@ -823,6 +823,22 @@ def transact[B: TreeTxBody](
     return result^
 
 
+def transact_guarded[B: TreeTxBody](
+    mut tree: A11yTree, kind: UpdateKind, detach_mode: DetachMode, focus: NodeId, mut body: B
+) raises -> TxResult:
+    """`transact` with the Rust drop-guard rollback: if `body` raises (the port of a panic), the
+    tree is restored to its state before the call, scratch included, and the error is re-raised.
+
+    Costs one copy of the tree per call, so it is opt-in; `transact` keeps the plain path.
+    """
+    var saved = tree.copy()
+    try:
+        return transact(tree, kind, detach_mode, focus, body)
+    except e:
+        tree = saved^
+        raise e^
+
+
 def _already_emitted(tree: A11yTree, buf: TxBuf, id: NodeId) -> Bool:
     if id.value in buf.updated_idx:
         return True

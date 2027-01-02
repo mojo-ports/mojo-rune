@@ -8,9 +8,9 @@ bounded time without allocating per-character `Role.TextRun` sub-trees.
 Deviations from the Rust form:
 - `Text` owns a `String` (Rust `Text<'a>(&'a str)`); methods read it and never copy it.
   `Text.clamp` and every offset are byte offsets (`Int`); the Rust `usize::MAX` is `Int.max`.
-- The thread-local four-slot checkpoint ring (`CHECKPOINTS`, `clear_checkpoints`,
-  `register_rest_hook_once`) is not ported: Mojo 1.3 has no module-level mutable state. The
-  checkpoints are recomputed per call (same results, no cache). The rest-hook test is not ported.
+- The thread-local four-slot checkpoint ring is a process `Global` (`_CheckpointRing`) cleared by
+  `register_checkpoint_rest_hook`, registered by the host on its `RestHooks` (no lazy one-shot
+  registration, no RefCell borrow-skip).
 - Rust closures `with_checkpoints_total(s, key, |marks, total| ..)` become `checkpoints(s, key)`
   returning a `Checkpoints` value with `marks` and `total`.
 - `long_text(node)` returns `Optional[LongText]` (text and selection). `Text.0` is `Text.s`.
@@ -34,6 +34,8 @@ from rune_a11y.model.props import value as node_value
 from rune_a11y.roles import TextPosition, TextSelection
 from rune_a11y.text.node import is_password_input, is_text_input, supports_text_ranges
 from rune_a11y.tree.node_ref import NodeRef
+from rune_core.rest_hooks import RestHooks
+from rune_thread.global_state import Global
 
 comptime LINES_BOX_CLASS = "\x1frune-lines"
 comptime LINE_CLASS = "\x1frune-line"
@@ -182,12 +184,148 @@ def _on_boundary(s: String, i: Int) -> Bool:
 # ---------------------------------------------------------------- checkpoints
 
 
+# ---------------------------------------------------------------- checkpoint ring
+#
+# Upstream keeps a thread-local four-slot ring of checkpoints keyed by content key, with a rest hook
+# that clears it. The Mojo port keeps one process-wide ring in a `Global` (rune_thread rule G1:
+# touch it on the main thread first) and exposes `register_checkpoint_rest_hook` for the host's
+# `RestHooks`. Upstream's RefCell borrow-skip is not modelled: there is no borrow state in Mojo.
+
+
+comptime CHECKPOINT_EDGE = 16
+comptime _CHECKPOINT_RING_NAME = "rune_a11y.long_text.checkpoints"
+
+
+struct CheckpointSlot(Copyable, Movable):
+    var occupied: Bool
+    var content_key: UInt64
+    var length: Int
+    var edge: List[UInt8]
+    var total_usv: Int
+    var marks: List[Mark]
+
+    def __init__(out self):
+        self.occupied = False
+        self.content_key = 0
+        self.length = 0
+        self.edge = List[UInt8]()
+        self.total_usv = 0
+        self.marks = List[Mark]()
+
+    def __init__(
+        out self,
+        content_key: UInt64,
+        length: Int,
+        var edge: List[UInt8],
+        total_usv: Int,
+        var marks: List[Mark],
+    ):
+        self.occupied = True
+        self.content_key = content_key
+        self.length = length
+        self.edge = edge^
+        self.total_usv = total_usv
+        self.marks = marks^
+
+
+struct CheckpointRing(Defaultable, Movable):
+    var slots: List[CheckpointSlot]
+    var next: Int
+
+    def __init__(out self):
+        self.slots = List[CheckpointSlot]()
+        for _ in range(CHECKPOINT_SLOTS):
+            self.slots.append(CheckpointSlot())
+        self.next = 0
+
+    def occupied_count(self) -> Int:
+        var n = 0
+        for i in range(len(self.slots)):
+            if self.slots[i].occupied:
+                n += 1
+        return n
+
+    def clear(mut self):
+        """Empties every slot and resets the round-robin cursor (upstream `clear_checkpoints`)."""
+        for i in range(len(self.slots)):
+            self.slots[i] = CheckpointSlot()
+        self.next = 0
+
+
+comptime _CheckpointRing = Global[_CHECKPOINT_RING_NAME, CheckpointRing]
+
+
+def _clear_checkpoints():
+    _CheckpointRing.get()[].clear()
+
+
+def register_checkpoint_rest_hook(mut hooks: RestHooks):
+    """Registers `clear_checkpoints` on the thread rest list (deduped by name, so repeats are safe)."""
+    hooks.register_thread_rest_hook("rune_a11y.long_text.checkpoints", _clear_checkpoints)
+
+
+def checkpoint_slots_occupied() -> Int:
+    """Number of filled ring slots (test and diagnostic hook)."""
+    return _CheckpointRing.get()[].occupied_count()
+
+
+def checkpoint_ring_next() -> Int:
+    """The ring's round-robin cursor (test and diagnostic hook)."""
+    return _CheckpointRing.get()[].next
+
+
+def _edge_sample(s: String) -> List[UInt8]:
+    """First and last `CHECKPOINT_EDGE` bytes (upstream `edge_sample`, for texts past one stride)."""
+    var b = s.as_bytes()
+    var n = len(b)
+    var head = n if n < CHECKPOINT_EDGE else CHECKPOINT_EDGE
+    var out = List[UInt8]()
+    for i in range(head):
+        out.append(b[i])
+    for i in range(n - head, n):
+        out.append(b[i])
+    return out^
+
+
+def _same_edge(a: List[UInt8], b: List[UInt8]) -> Bool:
+    if len(a) != len(b):
+        return False
+    for i in range(len(a)):
+        if a[i] != b[i]:
+            return False
+    return True
+
+
 def checkpoints(s: String, content_key: UInt64) -> Checkpoints:
-    """`with_checkpoints_total` without the cache: the marks and the total USV count (`None` when
-    the text is not indexed: key 0 or length at most one stride)."""
-    var marks = List[Mark]()
+    """`with_checkpoints_total`: the marks and total USV count (`None` when the text is not indexed:
+    key 0 or length at most one stride). Keyed texts past one stride are cached in the ring; a hit
+    needs the same key, byte length and edge sample."""
     var n = s.byte_length()
     if content_key == 0 or n <= CHECKPOINT_STRIDE:
+        return _scan_checkpoints(s)
+    var edge = _edge_sample(s)
+    var ring = _CheckpointRing.get()
+    for i in range(len(ring[].slots)):
+        if (
+            ring[].slots[i].occupied
+            and ring[].slots[i].content_key == content_key
+            and ring[].slots[i].length == n
+            and _same_edge(ring[].slots[i].edge, edge)
+        ):
+            return Checkpoints(ring[].slots[i].marks.copy(), Optional[Int](ring[].slots[i].total_usv))
+    var fresh = _scan_checkpoints(s)
+    var total = fresh.total.value()
+    var idx = ring[].next % CHECKPOINT_SLOTS
+    ring[].next += 1
+    ring[].slots[idx] = CheckpointSlot(content_key, n, edge^, total, fresh.marks.copy())
+    return fresh^
+
+
+def _scan_checkpoints(s: String) -> Checkpoints:
+    """The uncached scan: the marks and the total USV count."""
+    var marks = List[Mark]()
+    var n = s.byte_length()
+    if n <= CHECKPOINT_STRIDE:
         marks.append(Mark(0, 0, 0, 0))
         return Checkpoints(marks^, None)
     var usv = 0
