@@ -1,14 +1,17 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-i18n/src/system_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Upstream system tests, ported as-is where the platform allows (5 of 7).
+"""Upstream system tests, ported as-is where the platform allows (6 of 7).
 
 Not ported (reason):
 - windows_preferred_languages_queries_profile_and_ui_apis: Windows API (registry, GetUserPreferredUILanguages) and a worker thread.
-- android_system_languages_reads_shared_rune_core_store_and_tracks_live_updates: Android host store (LocaleManager, LocaleList).
+
+The Android test only exercises the host-synced language store (`AndroidLanguages`) and `negotiate`, so it
+runs on any host; the process-wide static is an explicit local value.
 """
 
 from std.testing import assert_equal, TestSuite
-from rune_core.languages import normalize, parse_wide_multi_sz, posix_languages
+from rune_core.languages import AndroidLanguages, normalize, parse_wide_multi_sz, posix_languages
+from rune_i18n.locale import negotiate
 
 
 def encode_utf16(s: String) -> List[UInt16]:
@@ -136,6 +139,49 @@ def test_normalize_trims_and_deduplicates_preserving_order() raises:
     assert_equal(len(got), len(want))
     for i in range(len(want)):
         assert_equal(got[i], want[i])
+
+
+def _l(*items: String) -> List[String]:
+    var out = List[String]()
+    for i in range(len(items)):
+        out.append(items[i])
+    return out^
+
+
+def _assert_list(got: List[String], want: List[String]) raises:
+    assert_equal(len(got), len(want))
+    for i in range(len(want)):
+        assert_equal(got[i], want[i])
+
+
+def test_android_system_languages_reads_shared_store_and_tracks_live_updates() raises:
+    var store = AndroidLanguages()
+    store.clear_android_languages()
+    var supported = _l("en", "de-DE", "fr")
+
+    # Before the Android host pushes LocaleList, fall back to POSIX env resolution.
+    var fb = store.android_languages()
+    assert_equal(Bool(fb), False)
+
+    _assert_list(store.set_android_languages_merged("", "de-DE,en-US"), _l("de-DE", "en-US"))
+    var initial = store.android_languages().value().copy()
+    _assert_list(initial, _l("de-DE", "en-US"))
+    assert_equal(negotiate(initial, supported).value(), 1)
+
+    _assert_list(
+        store.set_android_languages_merged("fr, en-US", "de-DE, en-US, fr"), _l("fr", "en-US", "de-DE")
+    )
+    var per_app = store.android_languages().value().copy()
+    _assert_list(per_app, _l("fr", "en-US", "de-DE"))
+    assert_equal(negotiate(per_app, supported).value(), 2)
+
+    _assert_list(store.set_android_languages_from_tags("de-DE, en-US, de-DE"), _l("de-DE", "en-US"))
+    var restored = store.android_languages().value().copy()
+    _assert_list(restored, _l("de-DE", "en-US"))
+    assert_equal(negotiate(restored, supported).value(), 1)
+
+    store.clear_android_languages()
+    assert_equal(Bool(store.android_languages()), False)
 
 
 def main() raises:
