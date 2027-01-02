@@ -5,6 +5,7 @@
 Selection and replacement also follow rune-edit/src/lib.rs and replace.rs.
 Text and selection indices use UTF-8 bytes, with indices clamped to scalar boundaries.
 """
+from rune_core.keys import KeyEvent, KeyPlatform, Key as CoreKey
 from rune_text_types.tt_direction import Flow
 from rune_unicode.grapheme import next_grapheme_boundary, prev_grapheme_boundary
 from rune_unicode.lookup import lookup
@@ -93,6 +94,18 @@ struct ImePreeditState(Copyable, Movable):
 struct EditOutcome(Copyable, ImplicitlyCopyable):
     var submit: Bool
     var blur: Bool
+
+
+struct KeyOutcome(Copyable):
+    """Result of `TextEdit.key_event`: submit/blur flags and the text a cut puts on the clipboard."""
+    var submit: Bool
+    var blur: Bool
+    var copied: Optional[String]
+
+    def __init__(out self, submit: Bool = False, blur: Bool = False):
+        self.submit = submit
+        self.blur = blur
+        self.copied = None
 
 
 @fieldwise_init
@@ -1281,3 +1294,34 @@ struct TextEdit(Copyable, Movable):
             case Key.Tab:
                 pass
         return EditOutcome(False, False)
+
+    def key_event(
+        mut self, ev: KeyEvent, platform: KeyPlatform = KeyPlatform.current()
+    ) -> KeyOutcome:
+        """Apply a modifier-aware key event (plain text editing, no layout).
+
+        Command chords (and Alt chords off macOS) type nothing. Cmd+X cuts the selection
+        into `copied` unless the field is secure. Enter submits even with Shift held.
+        """
+        if ev.is_command_chord_on(platform):
+            return KeyOutcome()
+        match ev.key:
+            case CoreKey.Text(t):
+                self.key_text(t)
+                return KeyOutcome()
+            case CoreKey.Enter():
+                return KeyOutcome(True, False)
+            case CoreKey.Escape():
+                return KeyOutcome(False, True)
+            case CoreKey.Command(_):
+                var c = ev.edit_command_on(platform)
+                if c and c.value() == 120 and not self.secure:
+                    var bounds = self.range()
+                    if bounds[0] != bounds[1]:
+                        var out = KeyOutcome()
+                        out.copied = String(self.text[byte = bounds[0] : bounds[1]])
+                        self._replace(bounds[0], bounds[1], "", EditOrigin.User, 0)
+                        return out^
+                return KeyOutcome()
+            case _:
+                return KeyOutcome()
