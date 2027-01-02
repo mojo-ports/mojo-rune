@@ -14,18 +14,19 @@
 # completion blocks synchronously, as upstream, so the callbacks have run when the call returns.
 # Not ported (mac/tests.rs):
 # - panicking_completion_callbacks_do_not_unwind_across_objc_blocks: needs catch_unwind.
-# - post_on_skips_add_when_cancelled_or_superseded_before_auth_completes and
-#   post_on_and_remove_on_serialize_under_pending_posts_lock: need `post_on` / `remove_on` (not
-#   ported) and run completions on other threads.
+# - post_on_and_remove_on_serialize_under_pending_posts_lock: needs `remove_on` (not ported) and
+#   runs completions on other threads.
+# - post_on_skips_add_when_cancelled_or_superseded_before_auth_completes: ported (the fake center
+#   completes synchronously, as upstream).
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true, TestSuite
 from rune_port_rt.dyn_fn import RcDynFn1Raises, DynFn1Raises
 from rune_thread.global_state import Global
 from rune_notify.dispatch import set_handler
 from rune_notify.mac import (
-    auth_options, configure_content, AUTH_OPTIONS, AUTH_SOUND, load_user_notifications, delegate_class,
-    delivered_on, dictionary, ns, permission_on, remove_group_on, request_authorization,
-    request_permission_on,
+    auth_options, configure_content, AUTH_OPTIONS, AUTH_SOUND, PENDING_POSTS, load_user_notifications,
+    delegate_class, delivered_on, dictionary, ns, permission_on, post_on, remove_group_on,
+    request_authorization, request_permission_on,
 )
 from rune_notify.model import Click, DeliveredNotification, Notification, URGENCY_TIME_SENSITIVE, un_interruption_level
 from rune_notify.permission import (
@@ -53,6 +54,8 @@ struct _State(Defaultable, Movable):
     var permissions: List[Int]
     var delivered: List[List[DeliveredNotification]]
     var removed: List[String]
+    var race_mode: Int
+    var add_called: Bool
 
     def __init__(out self):
         self.seen_options = 0
@@ -63,6 +66,8 @@ struct _State(Defaultable, Movable):
         self.permissions = List[Int]()
         self.delivered = List[List[DeliveredNotification]]()
         self.removed = List[String]()
+        self.race_mode = 0
+        self.add_called = False
 
 
 comptime _S = Global["rune_notify.tests.test_mac", _State]
@@ -186,6 +191,53 @@ def test_a_click_reaches_the_handler_and_completes() raises:
     assert_equal(got[][0].get("session").value(), "ses_7")
     assert_equal(len(got[][0].info), 2)
     assert_true(_S.get()[].completed, "the completion handler runs")
+
+
+# ---- post_on_skips_add_when_cancelled_or_superseded_before_auth_completes ------------------------
+
+
+def _request_auth_race(this: Int, _cmd: Int, options: Int, done: Int) abi("C"):
+    var mode = _S.get()[].race_mode
+    if mode == 1:
+        PENDING_POSTS.get()[].generations.remove("n-race")
+    elif mode == 2:
+        _ = PENDING_POSTS.get()[].generations.post("n-race")
+    _call_block_bool_id(done, True, NIL)
+
+
+def _configure_race_center(mut b: ClassBuilder):
+    var f: def(Int, Int, Int, Int) thin abi("C") -> None = _request_auth_race
+    _ = b.add_method("requestAuthorizationWithOptions:completionHandler:", fn_addr(f), "v@:Q@?")
+
+
+def _record_add(n: Notification):
+    _S.get()[].add_called = True
+
+
+def test_post_on_skips_add_when_cancelled_or_superseded_before_auth_completes() raises:
+    var race = _class("RuneMacRaceCompletionCenter", _configure_race_center)
+    var pool = pool_push()
+    var center = _new(race)
+
+    _S.get()[].race_mode = 0
+    _S.get()[].add_called = False
+    post_on(center, Notification("n-race", "Deliver"), _record_add)
+    assert_true(_S.get()[].add_called, "uncancelled post must invoke add")
+
+    _S.get()[].race_mode = 1
+    _S.get()[].add_called = False
+    post_on(center, Notification("n-race", "Cancelled"), _record_add)
+    assert_false(_S.get()[].add_called, "cancelled post must not invoke add")
+
+    _S.get()[].race_mode = 2
+    _S.get()[].add_called = False
+    post_on(center, Notification("n-race", "Superseded"), _record_add)
+    assert_false(_S.get()[].add_called, "superseded post must not invoke add")
+
+    release(center)
+    pool_pop(pool)
+    PENDING_POSTS.get()[].generations.remove("n-race")
+    assert_equal(PENDING_POSTS.get()[].generations.len(), 0)
 
 
 # ---- authorization_requests_alert_and_badge_without_sound ---------------------------------------

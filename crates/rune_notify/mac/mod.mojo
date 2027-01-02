@@ -5,9 +5,13 @@
 `request_permission_on`, `delivered_on`, `remove_group_on`), `click`, and the
 `UNUserNotificationCenterDelegate` class (`delegate_class`, `did_receive`, `will_present`).
 
-Not ported: `post_on`, `add`, `category`, `remove_on`, `install_delegate`, `app_focused`,
-`bring_to_front` and `open_settings`. They need the process-wide pending-post lock shared with
-callbacks on the center's queues, and AppKit.
+Ported: `post_on` (single-threaded: the pending-post state is a `Global` and the completion block
+runs on the calling thread when the center answers synchronously; the Rust lock held across
+`add` is not reproduced).
+
+Not ported: `add`, `category`, `remove_on`, `install_delegate`, `app_focused`, `bring_to_front`
+and `open_settings`. They need the pending-post lock shared with callbacks on the center's
+queues, and AppKit.
 
 Differences from the Rust source: Rust closures become thin function pointers carried in block
 captures (rune_objc blocks capture `Int` words), so a callback cannot capture state. Upstream
@@ -16,8 +20,9 @@ raise, so they run directly. `click` sorts the user info with an insertion sort,
 The `FnOnce` take-once guard is a capture word set after the first call.
 """
 
-from rune_notify.dispatch import deliver
+from rune_notify.dispatch import PendingGenerations, deliver
 from rune_notify.model import ACTION, INPUT, Click, DeliveredNotification, Notification, un_interruption_level
+from rune_thread.global_state import Global
 from rune_notify.permission import PERMISSION_ALLOWED, PERMISSION_DENIED, PERMISSION_UNAVAILABLE, PermissionOptions, permission_from_un_authorization_status
 from rune_objc.block import RcBlock, block_capture, set_block_capture
 from rune_objc.class_builder import ClassBuilder
@@ -183,6 +188,61 @@ def request_permission_on(center: Id, options: PermissionOptions, cb: def(Int) t
     var f: def(Int, Bool, Int) thin abi("C") -> None = _request_permission_invoke
     var done = RcBlock.new(fn_addr(f), [fn_addr(cb), 0])
     request_authorization_with_options(center, auth, done.as_ptr())
+    _ = done.as_ptr()
+
+
+# ---- Posting ------------------------------------------------------------------------------------
+
+
+struct PostState(Defaultable, Movable):
+    """Upstream's `pending_posts()` static: the latest generation per id, and the notification of
+    each post still waiting for its authorization completion, keyed by generation."""
+
+    var generations: PendingGenerations
+    var inflight_seqs: List[UInt64]
+    var inflight: List[Notification]
+
+    def __init__(out self):
+        self.generations = PendingGenerations()
+        self.inflight_seqs = List[UInt64]()
+        self.inflight = List[Notification]()
+
+
+comptime PENDING_POSTS = Global["rune_notify.mac.pending_posts", PostState]
+
+
+def _post_done_invoke(block: Int, granted: Bool, error: Id) abi("C"):
+    """The authorization completion of `post_on`: submits the notification with the capture's add
+    function only when the grant is allowed and this is still the id's newest generation."""
+    _ = error
+    var add = as_fn[def(Notification) thin -> None](block_capture(block, 0))
+    var seq = UInt64(block_capture(block, 1))
+    var state = PENDING_POSTS.get()
+    var index = -1
+    for i in range(len(state[].inflight_seqs)):
+        if state[].inflight_seqs[i] == seq:
+            index = i
+            break
+    if index < 0:
+        return
+    var n = state[].inflight[index].copy()
+    _ = state[].inflight.pop(index)
+    _ = state[].inflight_seqs.pop(index)
+    var current = state[].generations.complete(n._id, seq)
+    if granted and current:
+        add(n)
+
+
+def post_on(center: Id, n: Notification, add: def(Notification) thin -> None):
+    """Rust `post_on`: records the post's generation, then asks the center for authorization with
+    `auth_options(sound)`. `add` submits the notification when the completion is still current."""
+    var options = auth_options(n._sound)
+    var seq = PENDING_POSTS.get()[].generations.post(n._id)
+    PENDING_POSTS.get()[].inflight_seqs.append(seq)
+    PENDING_POSTS.get()[].inflight.append(n.copy())
+    var f: def(Int, Bool, Int) thin abi("C") -> None = _post_done_invoke
+    var done = RcBlock.new(fn_addr(f), [fn_addr(add), Int(seq)])
+    request_authorization_with_options(center, options, done.as_ptr())
     _ = done.as_ptr()
 
 
