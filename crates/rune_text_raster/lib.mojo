@@ -13,6 +13,7 @@ from rune_text_raster.raster.mod import (
     HvglFaces,
     HvglJob,
     HvglRaster,
+    RasterState,
     RasterSupportState,
     SubpixelState,
     is_hvgl_only,

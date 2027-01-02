@@ -3,7 +3,7 @@
 """Paged glyph masks, atlas placement and GPU-fill residency bookkeeping."""
 
 from std.collections import Dict, List, Optional
-from rune_paint.atlas import ATLAS_SIZE, Fill, OutlineBacking, QueuedFill
+from rune_paint.atlas import ATLAS_SIZE, AtlasCpuResidency, Fill, OutlineBacking, QueuedFill
 from rune_text_raster.atlas.cache_gauge import CacheLease
 from rune_text_raster.atlas.fill.mod import (
     CgHintPipeline,
@@ -29,6 +29,7 @@ from rune_text_raster.shared.sparse import (
 )
 from rune_text_raster.outline.store.mod import OutlineStore
 from rune_text_raster.shared.atlas_quad import IconKey
+from rune_text_raster.atlas.trim import logical_page_residency, shrink_page_data
 
 
 enum AtlasBacking(Copyable, Equatable, ImplicitlyCopyable):
@@ -623,6 +624,67 @@ struct Atlas(Movable):
 
     def page_count(self) -> Int:
         return len(self.pages) + 1
+
+    def page_used_rows(self, page: Int) -> UInt32:
+        if page == 0:
+            var rows = union_rows(_row_band(self.dirty), _row_band(self.shelf.used_rows()))
+            return UInt32(rows.y1 if rows.present else 0)
+        if page > 0 and page - 1 < len(self.pages):
+            var rows = union_rows(
+                _row_band(self.pages[page - 1].dirty),
+                _row_band(self.pages[page - 1].shelf.used_rows()),
+            )
+            return UInt32(rows.y1 if rows.present else 0)
+        return UInt32(0)
+
+    def cpu_residency(self) -> AtlasCpuResidency:
+        var out = AtlasCpuResidency.empty()
+        var page = logical_page_residency(self.data, self.shelf.used_rows(), self.dirty)
+        out.allocated_bytes += page.allocated_bytes
+        out.used_bytes += page.used_bytes
+        out.pinned_bytes += page.pinned_bytes
+        out.evictable_bytes += page.evictable_bytes
+        out.allocations += page.allocations
+        for i in range(len(self.pages)):
+            page = logical_page_residency(
+                self.pages[i].data,
+                self.pages[i].shelf.used_rows(),
+                self.pages[i].dirty,
+            )
+            out.allocated_bytes += page.allocated_bytes
+            out.used_bytes += page.used_bytes
+            out.pinned_bytes += page.pinned_bytes
+            out.evictable_bytes += page.evictable_bytes
+            out.allocations += page.allocations
+        var sparse_bytes = _sparse_bytes(self.sparse)
+        for i in range(len(self.pages)):
+            sparse_bytes += _sparse_bytes(self.pages[i].sparse)
+        if sparse_bytes > 0:
+            out.allocated_bytes += UInt64(sparse_bytes)
+            out.used_bytes += UInt64(sparse_bytes)
+            out.pinned_bytes += UInt64(sparse_bytes)
+            out.allocations += 1
+        var outline_bytes = len(self.outlines.texels) * 16
+        if outline_bytes > 0:
+            out.allocated_bytes += UInt64(outline_bytes)
+            out.used_bytes += UInt64(outline_bytes)
+            out.pinned_bytes += UInt64(outline_bytes)
+            out.allocations += 1
+        return out
+
+    def has_masks(self) -> Bool:
+        return (
+            self.shelf.non_empty()
+            or len(self.pages) > 0
+            or len(self.map) > 0
+            or len(self.icons) > 0
+            or len(self.data) > 0
+            or Bool(self.dirty)
+            or self.sparse.has_masks()
+            or self.sparse.has_pending_work()
+            or self.has_pending_fills()
+            or self.outlines.has_records()
+        )
 
     def resets(self) -> UInt64:
         return self.resets_count
@@ -1441,27 +1503,81 @@ struct Atlas(Movable):
             if (pinned_mask & (UInt32(1) << UInt32(min(page, 31)))) != 0:
                 self.touch(page, 0)
 
+    def _page_busy_for_reclaim(self, page: Int) -> Bool:
+        if page >= 0 and page < len(self.fills) and len(self.fills[page]) > 0:
+            return True
+        if page == 0:
+            return Bool(self.dirty) or self.sparse.has_pending_work() or self.sparse.external_data
+        if page > 0 and page - 1 < len(self.pages):
+            return (
+                Bool(self.pages[page - 1].dirty)
+                or self.pages[page - 1].sparse.has_pending_work()
+                or self.pages[page - 1].sparse.external_data
+            )
+        return False
+
     def reclaim_idle_pages(mut self) -> Bool:
-        var changed = False
-        var page = self.page_count() - 1
-        while page > 0:
-            if self.pages[page - 1].shelf.used == Use.Idle:
-                if self.pages[page - 1].shelf.non_empty():
-                    self.evict_page(page)
-                _ = self.pages.pop()
-                changed = True
-                page = min(page, self.page_count() - 1)
-            else:
-                page -= 1
-        return changed
+        var reclaimed = False
+        for page in range(1, self.page_count()):
+            if (
+                self.pages[page - 1].shelf.used == Use.Idle
+                and self.pages[page - 1].shelf.non_empty()
+                and not self._page_busy_for_reclaim(page)
+            ):
+                self.evict_page(page)
+                reclaimed = True
+        var popped = False
+        while self.page_count() > 1:
+            var last = self.page_count() - 1
+            if (
+                self.pages[last - 1].shelf.used != Use.Idle
+                or self.pages[last - 1].shelf.non_empty()
+                or self._page_busy_for_reclaim(last)
+            ):
+                break
+            _ = self.pages.pop()
+            var count = self.page_count()
+            while len(self.fills) > count:
+                _ = self.fills.pop()
+            while len(self.gpu_keys) > count:
+                _ = self.gpu_keys.pop()
+            popped = True
+            reclaimed = True
+        var used_rows = self.page_used_rows(0)
+        var live = max(self.shelf.live_texels, self.shelf.last_active_live_texels_value())
+        var area = UInt64(used_rows) * UInt64(ATLAS_SIZE)
+        if (
+            self.shelf.used == Use.Idle
+            and self.shelf.non_empty()
+            and used_rows >= 512
+            and UInt64(live) * UInt64(8) < area
+            and not self._page_busy_for_reclaim(0)
+        ):
+            self.evict_page(0)
+            reclaimed = True
+        elif popped:
+            self._sync_gpu_bookkeeping()
+        return reclaimed
 
     def trim_unused(mut self):
+        self.shelf.evicted = shrink_page_data(
+            self.data, self.shelf.used_rows(), self.dirty, self.shelf.evicted
+        )
         self.shelf.trim_unused()
         for page in range(len(self.pages)):
+            self.pages[page].shelf.evicted = shrink_page_data(
+                self.pages[page].data,
+                self.pages[page].shelf.used_rows(),
+                self.pages[page].dirty,
+                self.pages[page].shelf.evicted,
+            )
             self.pages[page].shelf.trim_unused()
+            self.pages[page].sparse.trim_unused()
+        self.sparse.trim_unused()
         self.gpu_keys = List[List[GlyphKey]]()
         self.gpu_key_index = GlyphMap[UInt32]()
         self._sync_gpu_bookkeeping()
+        self.outlines.trim_unused()
 
     def shelf_packed_texels(self, page: Int) -> UInt32:
         return self._shelf_packed(page)

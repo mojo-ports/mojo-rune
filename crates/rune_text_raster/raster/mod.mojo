@@ -46,6 +46,7 @@ from rune_text_raster.raster.subpixel import (
     system_order,
 )
 from rune_text_raster.raster.support import RasterSupportState, lcd_ok
+from rune_text_raster.raster.state import RasterState
 from rune_text_raster.raster.apple_hvgl import (
     Faces as HvglFaces,
     HvglRaster,

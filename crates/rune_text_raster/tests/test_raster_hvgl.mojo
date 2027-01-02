@@ -17,6 +17,8 @@ from rune_text_raster.raster.apple_hvgl import (
     _open_url_face,
 )
 from rune_text_raster.raster.macos.mod import WHITE_BUCKET
+from rune_text_raster.raster.mod import RasterState
+from rune_text_raster.atlas.mod import Atlas
 
 
 def _put_u16(mut bytes: List[UInt8], offset: Int, value: UInt16):
@@ -117,6 +119,12 @@ def test_variable_coordinates_map_back_to_coretext_user_axis_values() raises:
     assert_equal(len(reset[0]), 1)
     assert_equal(reset[0][0], UInt32(0x77676874))
     assert_true(abs(reset[1][0] - Float32(400.0)) < 0.01)
+
+
+def test_raster_state_starts_without_retained_masks() raises:
+    var state = RasterState.empty()
+    var atlas = Atlas()
+    assert_false(state.has_masks(atlas))
 
 
 def test_coretext_can_open_a_font_descriptor_from_a_file_url() raises:
