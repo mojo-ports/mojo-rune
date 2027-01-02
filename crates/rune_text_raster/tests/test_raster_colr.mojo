@@ -20,12 +20,12 @@ from rune_text_raster.raster.colr import (
 from rune_font.color.mod import ClipBox
 
 
-def test_affine_transform_composition_and_inverse():
+def test_affine_transform_composition_and_inverse() raises:
     var scale = Affine2D(2.0, 0.0, 0.0, 3.0, 0.0, 0.0)
     var shift = Affine2D(1.0, 0.0, 0.0, 1.0, 4.0, -2.0)
     var composed = _concat(scale, shift)
     var p = composed.apply(5.0, 7.0)
-    assert_equal(p, (18.0, 15.0))
+    assert_equal(p, (Float32(18.0), Float32(15.0)))
     var inv = _invert(composed)
     assert_true(Bool(inv))
     var back = inv.value().apply(p[0], p[1])
@@ -33,7 +33,7 @@ def test_affine_transform_composition_and_inverse():
     assert_true(abs(back[1] - 7.0) < 1e-5)
 
 
-def test_palette_color_is_bgra_decoded_and_premultiplied():
+def test_palette_color_is_bgra_decoded_and_premultiplied() raises:
     var palette: List[UInt8] = [12, 34, 56, 128]
     var color = _palette_color(palette, 0, 0.5)
     assert_true(abs(color[0] - (56.0 / 255.0 * 128.0 / 255.0 * 0.5)) < 1e-6)
@@ -42,7 +42,7 @@ def test_palette_color_is_bgra_decoded_and_premultiplied():
     assert_true(abs(color[3] - (128.0 / 255.0 * 0.5)) < 1e-6)
 
 
-def test_gradient_lookup_uses_pad_repeat_and_reflect():
+def test_gradient_lookup_uses_pad_repeat_and_reflect() raises:
     var palette: List[UInt8] = [0, 0, 255, 255, 255, 0, 0, 255]
     var stops: List[ColorStop] = [
         ColorStop(0.0, 0, 1.0),
@@ -54,11 +54,11 @@ def test_gradient_lookup_uses_pad_repeat_and_reflect():
     assert_true(pad_high[0] < 0.01 and pad_high[2] > 0.99)
     var repeat = _gradient_color(palette, stops, Extend.Repeat, 1.25)
     var reflect = _gradient_color(palette, stops, Extend.Reflect, 1.25)
-    assert_true(repeat[2] > repeat[0])
-    assert_true(reflect[0] > reflect[2])
+    assert_true(repeat[0] > repeat[2])
+    assert_true(reflect[2] > reflect[0])
 
 
-def test_layer_composites_handle_clear_source_and_source_over():
+def test_layer_composites_handle_clear_source_and_source_over() raises:
     var src = Pixel(0.2, 0.1, 0.05, 0.5)
     var dst = Pixel(0.1, 0.2, 0.3, 0.6)
     assert_equal(_composite(CompositeMode.Clear, src, dst), Pixel(0.0))
@@ -70,7 +70,7 @@ def test_layer_composites_handle_clear_source_and_source_over():
     assert_true(abs(over[3] - 0.80) < 1e-6)
 
 
-def test_mask_path_clears_outside_and_rasterizes_shape():
+def test_mask_path_clears_outside_and_rasterizes_shape() raises:
     var commands: List[Command] = [
         Command(CMD_MOVE_TO, Point(2.0, 2.0), Point.zero(), Point.zero()),
         Command(CMD_LINE_TO, Point(6.0, 2.0), Point.zero(), Point.zero()),
@@ -85,13 +85,13 @@ def test_mask_path_clears_outside_and_rasterizes_shape():
     assert_true(mask[3 * 8 + 3] > 0)
 
 
-def test_clip_box_path_transforms_each_corner():
+def test_clip_box_path_transforms_each_corner() raises:
     var path = _clip_box_path(
         ClipBox(1.0, 2.0, 5.0, 7.0), Affine2D(2.0, 0.0, 0.0, 2.0, 3.0, 4.0)
     )
     assert_equal(len(path), 5)
-    assert_equal(path[0].p0, Point(5.0, 8.0))
-    assert_equal(path[2].p0, Point(13.0, 18.0))
+    assert_equal((path[0].p0.x, path[0].p0.y), (Float32(5.0), Float32(8.0)))
+    assert_equal((path[2].p0.x, path[2].p0.y), (Float32(13.0), Float32(18.0)))
     assert_equal(path[4].kind, CMD_CLOSE)
 
 

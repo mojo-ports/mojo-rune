@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 """Platform color glyph fallback for sbix images outside the bitmap decoder."""
 
-from rune_port_rt.fn import Fn0
+from rune_port_rt.`fn` import Fn0
 from rune_font.sfnt import FontRef
 from rune_image.pixels.mod import Pixels, pixels_from_rgba
 from rune_svg.geom import Placement
@@ -33,7 +33,7 @@ struct ColorFaces(Movable):
 
     def get(mut self, blob: FontBlob, index: UInt32) -> Optional[Face]:
         var open = Fn0[Optional[Face], FaceOpenEnv](
-            FaceOpenEnv(blob, index), _open_face
+            FaceOpenEnv(blob.copy(), index), _open_face
         )
         return self.cache.get((blob.id(), index), open)
 
@@ -94,6 +94,6 @@ def platform(
         return None
     var frame = rgba.take()
     var pixels = pixels_from_rgba(
-        Int(frame[1].width), Int(frame[1].height), frame[0]^
+        Int(frame[1].width), Int(frame[1].height), frame[0].copy()
     )
     return Optional[Tuple[Pixels, Placement]]((pixels^, frame[1]))

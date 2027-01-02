@@ -46,7 +46,8 @@ def test_mask_decode_packed_and_byte_aligned_depths() raises:
 
 def test_decode_bgra_swaps_red_and_blue_channels() raises:
     var bgra: List[UInt8] = [10, 20, 30, 255, 40, 50, 60, 128]
-    var decoded = decode_bgra(bgra, 2, 1).value()
+    var decoded_opt = decode_bgra(bgra, 2, 1)
+    var decoded = decoded_opt.take()
     assert_equal((decoded[0], decoded[1]), (2, 1))
     assert_equal(decoded[2], [30, 20, 10, 255, 60, 50, 40, 128])
     var short: List[UInt8] = [10, 20, 30, 255]
@@ -76,7 +77,8 @@ def test_bilinear_resamplers_preserve_solid_fills_and_dimensions() raises:
     assert_equal(len(up), 5 * 4 * 4)
     for i in range(0, len(up), 4):
         assert_equal(
-            (up[i], up[i + 1], up[i + 2], up[i + 3]), (200, 100, 50, 255)
+            (Int(up[i]), Int(up[i + 1]), Int(up[i + 2]), Int(up[i + 3])),
+            (200, 100, 50, 255),
         )
     var alpha: List[UInt8] = [180, 180, 180, 180]
     assert_equal(

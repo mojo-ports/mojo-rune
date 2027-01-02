@@ -7,11 +7,12 @@ thread-local state, which Mojo 1.3 does not provide for this package.
 """
 
 from std.math import abs, atan2, ceil, floor, isfinite, sqrt
-from rune_font.be import Rect
+from rune_font.be import Rect, Tag
 from rune_font.cff import CffScratch
 from rune_font.color.mod import (
     Affine2D,
     Brush,
+    Cpal,
     ClipBox,
     ColorRecorder,
     ColorStop,
@@ -38,6 +39,7 @@ from rune_svg.geom import (
     CMD_CURVE_TO,
     CMD_LINE_TO,
     CMD_MOVE_TO,
+    CMD_QUAD_TO,
     FILL_NON_ZERO,
     Command,
     Placement,
@@ -151,7 +153,7 @@ def _outline_path(
         )
     except:
         pass
-    return pen.commands^
+    return pen.commands.copy()
 
 
 def _mask_path(
@@ -188,7 +190,7 @@ def _combine_clip(
     mut clips: List[List[Float32]], mask: List[UInt8], count: Int
 ):
     var combined = List[Float32](length=count, fill=0.0)
-    var under = clips[len(clips) - 1]
+    var under = clips[len(clips) - 1].copy()
     for i in range(count):
         if i < len(mask):
             combined[i] = under[i] * Float32(mask[i]) / 255.0
@@ -412,8 +414,8 @@ def rasterize_rgba(
     if glyph < 0 or glyph > 65535 or not isfinite(size) or size <= 0.0:
         return None
     var gid = UInt16(glyph)
-    var upem: Float32 = 0.0
-    var head = Optional[Rect]()
+    var upem: Float32
+    var head: Optional[Rect]
     try:
         upem = Float32(font.head().units_per_em)
         if upem <= 0.0:
@@ -461,7 +463,7 @@ def rasterize_rgba(
     var height = Int(height_f)
 
     var rec = ColorRecorder()
-    var painted = False
+    var painted: Bool
     try:
         painted = colr_paint_glyph(font, gid, coords.copy(), rec)
     except:
@@ -470,11 +472,10 @@ def rasterize_rgba(
         return None
     var palette = List[UInt8]()
     try:
-        var cpal = font.cpal()
-        if cpal:
-            var p = cpal.value().palette_slice(0)
-            if p:
-                palette = p.take()
+        var cpal = Cpal.parse(font.expect_table(Tag(0x4350414C)))
+        var p = cpal.palette_slice(0)
+        if p:
+            palette = p.take()
     except:
         pass
 
@@ -497,7 +498,7 @@ def rasterize_rgba(
     var raster_scratch = Scratch()
 
     for i in range(len(rec.ops)):
-        var op = rec.ops[i]
+        var op = rec.ops[i].copy()
         match op:
             case PaintOp.PushTransform(transform):
                 transforms.append(
@@ -548,7 +549,7 @@ def rasterize_rgba(
                 )
                 var mask = _mask_path(commands, width, height, raster_scratch)
                 var local_clip = List[Float32](length=count, fill=0.0)
-                var under = clips[len(clips) - 1]
+                var under = clips[len(clips) - 1].copy()
                 for p in range(count):
                     if p < len(mask):
                         local_clip[p] = under[p] * Float32(mask[p]) / 255.0
@@ -607,6 +608,6 @@ def rasterize(
         return None
     var frame = result.take()
     var pixels = pixels_from_rgba(
-        Int(frame[1].width), Int(frame[1].height), frame[0]^
+        Int(frame[1].width), Int(frame[1].height), frame[0].copy()
     )
     return Optional[Tuple[Pixels, Placement]]((pixels^, frame[1]))

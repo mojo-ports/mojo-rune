@@ -32,7 +32,7 @@ def rasterize_color(
         return None
     var frame = result.take()
     var pixels = pixels_from_rgba(
-        Int(frame[1].width), Int(frame[1].height), frame[0]^
+        Int(frame[1].width), Int(frame[1].height), frame[0].copy()
     )
     return Optional[Tuple[Pixels, Placement]]((pixels^, frame[1]))
 
@@ -62,7 +62,7 @@ def rasterize_color_rgba(
         var image = decoded.take()
         src_w = image[0]
         src_h = image[1]
-        rgba = image[2]^
+        rgba = image[2].copy()
     elif bitmap.kind == DATA_BGRA:
         var decoded = decode_bgra(bitmap.data, src_w, src_h)
         if not decoded:
@@ -70,7 +70,7 @@ def rasterize_color_rgba(
         var image = decoded.take()
         src_w = image[0]
         src_h = image[1]
-        rgba = image[2]^
+        rgba = image[2].copy()
     else:
         return None
 
@@ -85,7 +85,7 @@ def rasterize_color_rgba(
     if dst_w != src_w or dst_h != src_h:
         if dst_w <= src_w and dst_h <= src_h:
             try:
-                rgba = downsample_rgba(src_w, src_h, rgba^, dst_w, dst_h)
+                rgba = downsample_rgba(src_w, src_h, rgba, dst_w, dst_h)
             except:
                 return None
         else:
@@ -314,13 +314,13 @@ def bilinear_rgba(
     var out = List[UInt8](length=dw * dh * 4, fill=0)
     for y in range(dh):
         var fy = (Float32(y) + 0.5) * Float32(sh) / Float32(dh) - 0.5
-        fy = max(0.0, min(fy, Float32(sh - 1)))
+        fy = max(Float32(0.0), min(fy, Float32(sh - 1)))
         var y0 = Int(floor(fy))
         var y1 = min(y0 + 1, sh - 1)
         var wy = fy - Float32(y0)
         for x in range(dw):
             var fx = (Float32(x) + 0.5) * Float32(sw) / Float32(dw) - 0.5
-            fx = max(0.0, min(fx, Float32(sw - 1)))
+            fx = max(Float32(0.0), min(fx, Float32(sw - 1)))
             var x0 = Int(floor(fx))
             var x1 = min(x0 + 1, sw - 1)
             var wx = fx - Float32(x0)
@@ -341,7 +341,12 @@ def bilinear_rgba(
                 out[dst + c] = UInt8(
                     Int(
                         (
-                            max(0.0, min(top * (1.0 - wy) + bot * wy, 255.0))
+                            max(
+                                Float32(0.0),
+                                min(
+                                    top * (1.0 - wy) + bot * wy, Float32(255.0)
+                                ),
+                            )
                             + 0.5
                         )
                     )
@@ -355,13 +360,13 @@ def bilinear_alpha(
     var out = List[UInt8](length=dw * dh, fill=0)
     for y in range(dh):
         var fy = (Float32(y) + 0.5) * Float32(sh) / Float32(dh) - 0.5
-        fy = max(0.0, min(fy, Float32(sh - 1)))
+        fy = max(Float32(0.0), min(fy, Float32(sh - 1)))
         var y0 = Int(floor(fy))
         var y1 = min(y0 + 1, sh - 1)
         var wy = fy - Float32(y0)
         for x in range(dw):
             var fx = (Float32(x) + 0.5) * Float32(sw) / Float32(dw) - 0.5
-            fx = max(0.0, min(fx, Float32(sw - 1)))
+            fx = max(Float32(0.0), min(fx, Float32(sw - 1)))
             var x0 = Int(floor(fx))
             var x1 = min(x0 + 1, sw - 1)
             var wx = fx - Float32(x0)
@@ -374,6 +379,12 @@ def bilinear_alpha(
                 + Float32(src[y1 * sw + x1]) * wx
             )
             out[y * dw + x] = UInt8(
-                Int((max(0.0, min(top * (1.0 - wy) + bot * wy, 255.0)) + 0.5))
+                Int(
+                    max(
+                        Float32(0.0),
+                        min(top * (1.0 - wy) + bot * wy, Float32(255.0)),
+                    )
+                    + 0.5
+                )
             )
     return out^

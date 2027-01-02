@@ -43,8 +43,8 @@ def _table(tags: List[UInt32], targets: List[UInt16]) -> List[UInt8]:
                 offset += 2
     _u32(offsets, UInt32(offset))
     out.extend([160, 0, 0, 72])
-    out.extend(offsets)
-    out.extend(images)
+    out.extend(offsets^)
+    out.extend(images^)
     return out^
 
 
@@ -54,39 +54,39 @@ def _font(sbix: List[UInt8]) -> List[UInt8]:
     _u32(out, 0)
     _u32(out, 28)
     _u32(out, UInt32(len(sbix)))
-    out.extend(sbix)
+    out.extend(sbix.copy())
     return out^
 
 
-def test_an_image_that_is_not_a_png_is_foreign():
+def test_an_image_that_is_not_a_png_is_foreign() raises:
     var data = _table([0, _EMJC, _PNG, _JPG], [])
     assert_true(foreign_image(data, 1))
     assert_true(not foreign_image(data, 2))
     assert_true(foreign_image(data, 3))
 
 
-def test_a_glyph_with_no_image_has_none_that_is_foreign():
+def test_a_glyph_with_no_image_has_none_that_is_foreign() raises:
     var data = _table([0, _EMJC], [])
     assert_true(not foreign_image(data, 0))
     assert_true(not foreign_image(data, 400))
     assert_true(not foreign_image(data, 65535))
 
 
-def test_a_font_of_pngs_has_no_foreign_image():
+def test_a_font_of_pngs_has_no_foreign_image() raises:
     var data = _table([_PNG, _PNG, _PNG, _DUPE, _PNG], [0, 0, 0, 0, 0])
     assert_true(not foreign_image(data, 0))
     assert_true(not foreign_image(data, 1))
     assert_true(not foreign_image(data, 3))
 
 
-def test_any_foreign_glyph_image_counts():
+def test_any_foreign_glyph_image_counts() raises:
     var data = _table([_PNG, _PNG, _EMJC], [])
     assert_true(not foreign_image(data, 0))
     assert_true(not foreign_image(data, 1))
     assert_true(foreign_image(data, 2))
 
 
-def test_a_dupe_is_followed_once_within_its_strike():
+def test_a_dupe_is_followed_once_within_its_strike() raises:
     var data = _table(
         [_DUPE, _DUPE, _EMJC, _DUPE, 0, _DUPE, _PNG, _DUPE],
         [2, 0, 0, 4, 0, 6, 0, 5],
@@ -99,19 +99,19 @@ def test_a_dupe_is_followed_once_within_its_strike():
     assert_true(not foreign_image(data, 8))
 
 
-def test_a_cut_or_empty_table_has_no_foreign_image():
+def test_a_cut_or_empty_table_has_no_foreign_image() raises:
     var full = _table([_EMJC], [])
     var cut = full.copy()
     while len(cut) > 0:
-        cut.pop()
+        _ = cut.pop()
         assert_true(not foreign_image(cut, 0))
     assert_true(foreign_image(full, 0))
     var broken_dupe = _table([_DUPE, _EMJC], [1, 0])
-    broken_dupe.pop()
+    _ = broken_dupe.pop()
     assert_true(not foreign_image(broken_dupe, 0))
 
 
-def test_a_font_needs_platform_for_a_foreign_image():
+def test_a_font_needs_platform_for_a_foreign_image() raises:
     var data = _font(_table([0, _EMJC, _PNG], []))
     assert_true(needs_platform(data, 0, 1))
     assert_true(not needs_platform(data, 0, 2))

@@ -4,6 +4,7 @@
 
 from std.math import ceil, floor, isfinite
 from rune_objc.cf.mod import CfRef
+from rune_objc.cf.values import CFArray, CFData
 from rune_objc.core_graphics.types import CGImageAlphaInfo
 from rune_objc.core_graphics.wrappers import CGColorSpace, CGContext
 from rune_objc.core_text.mod import (
@@ -23,6 +24,7 @@ comptime MARGIN: Float64 = 1.0
 
 @fieldwise_init
 struct Face(Copyable):
+    var source_data: CfRef[CFData]
     var descriptor: CfRef[CTFontDescriptor]
 
     @staticmethod
@@ -30,16 +32,13 @@ struct Face(Copyable):
         var data = font_data(blob)
         if not data:
             return None
-        var descriptors = create_font_descriptors_from_data(data.value())
-        if not descriptors or Int(index) >= descriptors.value().len():
+        var descriptors = create_font_descriptors_from_data(data.value()[])
+        if not descriptors:
             return None
-        var raw = descriptors.value().get_raw(Int(index))
-        if not raw:
-            return None
-        var descriptor = CfRef[CTFontDescriptor].from_get_rule(raw.value())
+        var descriptor = _descriptor_at(descriptors.take(), Int(index))
         if not descriptor:
             return None
-        return Optional[Face](Face(descriptor.take()))
+        return Optional[Face](Face(data.value().copy(), descriptor.take()))
 
     def rasterize_rgba(
         self, glyph: UInt16, size: Float32
@@ -102,6 +101,17 @@ struct Face(Copyable):
                 Placement(Int32(x0), Int32(y1), UInt32(width), UInt32(height)),
             )
         )
+
+
+def _descriptor_at(
+    descriptors: CfRef[CFArray], index: Int
+) -> Optional[CfRef[CTFontDescriptor]]:
+    if index < 0 or index >= descriptors[].len():
+        return None
+    var raw = descriptors[].get_raw(index)
+    if not raw:
+        return None
+    return CfRef[CTFontDescriptor].from_get_rule(raw.value())
 
 
 def _draw_glyph(
