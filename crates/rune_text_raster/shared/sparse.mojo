@@ -32,7 +32,8 @@ comptime SPARSE_BATCH_MAX_BYTES: Int = 256 * 1024
 
 @fieldwise_init
 struct RowBand(Copyable, ImplicitlyCopyable):
-    """`Option<(u32, u32)>`: a row band `[y0, y1)`, absent when `present` is false."""
+    """`Option<(u32, u32)>`: a row band `[y0, y1)`, absent when `present` is false.
+    """
 
     var present: Bool
     var y0: Int
@@ -41,7 +42,8 @@ struct RowBand(Copyable, ImplicitlyCopyable):
 
 @fieldwise_init
 struct DirtyRect(Copyable, ImplicitlyCopyable):
-    """`Option<(u32, u32, u32, u32)>`: a rect `[x0, y0, x1, y1)`, absent when `present` is false."""
+    """`Option<(u32, u32, u32, u32)>`: a rect `[x0, y0, x1, y1)`, absent when `present` is false.
+    """
 
     var present: Bool
     var x0: Int
@@ -73,7 +75,8 @@ struct UploadRect(Movable):
 
 @fieldwise_init
 struct DrainResult(Movable):
-    """What `SparsePage.drain_uploads` returns: the flags and the upload batches in order."""
+    """What `SparsePage.drain_uploads` returns: the flags and the upload batches in order.
+    """
 
     var did_full: Bool
     var non_append: Bool
@@ -82,7 +85,8 @@ struct DrainResult(Movable):
 
 @fieldwise_init
 struct CpuSlot(Copyable, ImplicitlyCopyable):
-    """Coordinates of one CPU-written mask recorded while the page is CPU-backed."""
+    """Coordinates of one CPU-written mask recorded while the page is CPU-backed.
+    """
 
     var x: Int
     var y: Int
@@ -93,7 +97,8 @@ struct CpuSlot(Copyable, ImplicitlyCopyable):
 
 @fieldwise_init
 struct SparseEntry(Copyable, ImplicitlyCopyable):
-    """One live CPU-written mask on a GPU-backed page. Its pixels are `slab[off : off + w * h]`."""
+    """One live CPU-written mask on a GPU-backed page. Its pixels are `slab[off : off + w * h]`.
+    """
 
     var x: Int
     var y: Int
@@ -121,7 +126,8 @@ def no_band() -> RowBand:
 
 
 def _key(x: Int, y: Int) -> Int:
-    """Index key for an inner mask origin: `x | y << 16`, the packed form of the Rust `(u16, u16)` key."""
+    """Index key for an inner mask origin: `x | y << 16`, the packed form of the Rust `(u16, u16)` key.
+    """
     return x | (y << 16)
 
 
@@ -131,7 +137,8 @@ def _entry_key(e: SparseEntry) -> UInt64:
 
 
 def clamp_rows(rows: RowBand) -> RowBand:
-    """Clamps a dirty row band to `0..=ATLAS_SIZE`, dropping empty or inverted bands."""
+    """Clamps a dirty row band to `0..=ATLAS_SIZE`, dropping empty or inverted bands.
+    """
     if not rows.present:
         return no_band()
     var y0 = min(rows.y0, ATLAS_SIZE)
@@ -142,7 +149,8 @@ def clamp_rows(rows: RowBand) -> RowBand:
 
 
 def union_rows(a: RowBand, b: RowBand) -> RowBand:
-    """The rows either band covers, clamped with empty or inverted bands dropped."""
+    """The rows either band covers, clamped with empty or inverted bands dropped.
+    """
     var ca = clamp_rows(a)
     var cb = clamp_rows(b)
     if ca.present and cb.present:
@@ -152,8 +160,11 @@ def union_rows(a: RowBand, b: RowBand) -> RowBand:
     return cb
 
 
-def mark_dirty(mut dirty: RowBand, mut rect: DirtyRect, x0: Int, y0: Int, x1: Int, y1: Int):
-    """Widens the dirty row band by `[y0, y1)` and keeps the dirty rect only while it stays one block."""
+def mark_dirty(
+    mut dirty: RowBand, mut rect: DirtyRect, x0: Int, y0: Int, x1: Int, y1: Int
+):
+    """Widens the dirty row band by `[y0, y1)` and keeps the dirty rect only while it stays one block.
+    """
     var prev = dirty
     if dirty.present:
         dirty.y0 = min(dirty.y0, y0)
@@ -175,7 +186,8 @@ def mark_dirty(mut dirty: RowBand, mut rect: DirtyRect, x0: Int, y0: Int, x1: In
 
 
 def ensure_rows(mut data: List[UInt8], need_rows: Int):
-    """Grows a flat CPU page buffer to a power-of-two row count of at least `need_rows`."""
+    """Grows a flat CPU page buffer to a power-of-two row count of at least `need_rows`.
+    """
     var rows = min(max(need_rows, ATLAS_CPU_START_ROWS), ATLAS_SIZE)
     var p = 1
     while p < rows:
@@ -213,7 +225,8 @@ def _emit_batch(
     entries: List[SparseEntry],
     mut out: List[UploadRect],
 ):
-    """Builds the upload(s) for one coalesced batch. A single mask larger than the cap is cut into row bands."""
+    """Builds the upload(s) for one coalesced batch. A single mask larger than the cap is cut into row bands.
+    """
     var bw = batch.x1 - batch.x0
     var bh = batch.y1 - batch.y0
     var total = bw * bh
@@ -250,7 +263,9 @@ def _emit_batch(
     out.append(UploadRect(batch.x0, batch.y0, bw, bh, buf^))
 
 
-def _flush_slice(entries: List[SparseEntry], slab: List[UInt8], mut out: List[UploadRect]):
+def _flush_slice(
+    entries: List[SparseEntry], slab: List[UInt8], mut out: List[UploadRect]
+):
     var start = 0
     var n = len(entries)
     while start < n:
@@ -329,7 +344,8 @@ struct SparsePage(Defaultable, Movable):
         return len(self.entries) > 0
 
     def contains_mask(self, x: Int, y: Int, allow_apron: Bool) -> Bool:
-        """Whether `(x, y)` names a live mask origin (or, with `allow_apron`, the outer apron of a bordered slot)."""
+        """Whether `(x, y)` names a live mask origin (or, with `allow_apron`, the outer apron of a bordered slot).
+        """
         if _key(x, y) in self.index:
             return True
         if allow_apron and x + 1 <= 65535 and y + 1 <= 65535:
@@ -338,8 +354,11 @@ struct SparsePage(Defaultable, Movable):
                 return self.entries[self.index.get(k, -1)].bordered
         return False
 
-    def contains_cpu_slot(self, x: Int, y: Int, allow_apron: Bool, max_rows: Int) -> Bool:
-        """Whether `(x, y)` names a recorded CPU slot that fits in a flat buffer of `max_rows` rows."""
+    def contains_cpu_slot(
+        self, x: Int, y: Int, allow_apron: Bool, max_rows: Int
+    ) -> Bool:
+        """Whether `(x, y)` names a recorded CPU slot that fits in a flat buffer of `max_rows` rows.
+        """
         for s in self.cpu_slots:
             if s.w == 0 or s.h == 0:
                 continue
@@ -362,7 +381,8 @@ struct SparsePage(Defaultable, Movable):
         return self.full_resend or len(self.pending) > 0
 
     def clear_and_free(mut self):
-        """Drops all sparse state. Capacity is not modelled, so this is the same as `clear_keeping_capacity`."""
+        """Drops all sparse state. Capacity is not modelled, so this is the same as `clear_keeping_capacity`.
+        """
         self.entries = List[SparseEntry]()
         self.slab = List[UInt8]()
         self.pending = List[Int]()
@@ -376,14 +396,18 @@ struct SparsePage(Defaultable, Movable):
     def clear_keeping_capacity(mut self):
         self.clear_and_free()
 
-    def record_cpu_slot(mut self, x: Int, y: Int, w: Int, h: Int, bordered: Bool):
-        """Records a CPU-written mask. Values are truncated to u16 as the Rust `as u16` casts do."""
+    def record_cpu_slot(
+        mut self, x: Int, y: Int, w: Int, h: Int, bordered: Bool
+    ):
+        """Records a CPU-written mask. Values are truncated to u16 as the Rust `as u16` casts do.
+        """
         self.cpu_slots.append(
             CpuSlot(x & 0xFFFF, y & 0xFFFF, w & 0xFFFF, h & 0xFFFF, bordered)
         )
 
     def migrate_from_cpu(mut self, data: List[UInt8]):
-        """Extracts every recorded CPU slot from a flat `2048 x H` buffer into this sparse store and clears `cpu_slots`."""
+        """Extracts every recorded CPU slot from a flat `2048 x H` buffer into this sparse store and clears `cpu_slots`.
+        """
         var slots = self.cpu_slots.copy()
         self.cpu_slots = List[CpuSlot]()
         if len(slots) == 0 or len(data) == 0:
@@ -401,7 +425,13 @@ struct SparsePage(Defaultable, Movable):
             if key in self.index:
                 var existing = self.index.get(key, -1)
                 var e = self.entries[existing]
-                if e.x == s.x and e.y == s.y and e.w == s.w and e.h == s.h and e.bordered == s.bordered:
+                if (
+                    e.x == s.x
+                    and e.y == s.y
+                    and e.w == s.w
+                    and e.h == s.h
+                    and e.bordered == s.bordered
+                ):
                     for row in range(h):
                         var src = (iy + row) * stride + ix
                         var dst = e.off + row * w
@@ -414,23 +444,36 @@ struct SparsePage(Defaultable, Movable):
                 for c in range(w):
                     self.slab.append(data[src + c])
             var idx = len(self.entries)
-            self.entries.append(SparseEntry(s.x, s.y, w, h, s.bordered, False, off))
+            self.entries.append(
+                SparseEntry(s.x, s.y, w, h, s.bordered, False, off)
+            )
             self.index[key] = idx
 
-    def push(mut self, x: Int, y: Int, w: Int, h: Int, bordered: Bool, src: List[UInt8]):
+    def push(
+        mut self,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int,
+        bordered: Bool,
+        src: List[UInt8],
+    ):
         """Appends a new mask and stages it for the next GPU upload."""
         var off = len(self.slab)
         for c in range(w * h):
             self.slab.append(src[c])
         var idx = len(self.entries)
-        var entry = SparseEntry(x & 0xFFFF, y & 0xFFFF, w & 0xFFFF, h & 0xFFFF, bordered, True, off)
+        var entry = SparseEntry(
+            x & 0xFFFF, y & 0xFFFF, w & 0xFFFF, h & 0xFFFF, bordered, True, off
+        )
         var origin = entry.inner_origin()
         self.index[_key(origin[0], origin[1])] = idx
         self.entries.append(entry)
         self.pending.append(idx)
 
     def update_bordered(mut self, x: Int, y: Int, px: Int, cov: List[UInt8]):
-        """Overwrites an existing bordered slot in place when its size matches, else appends a new one."""
+        """Overwrites an existing bordered slot in place when its size matches, else appends a new one.
+        """
         var key = _key(x + 1, y + 1)
         if key in self.index:
             var idx = self.index.get(key, -1)
@@ -446,7 +489,8 @@ struct SparsePage(Defaultable, Movable):
         self.push(x, y, px, px, True, cov)
 
     def drain_uploads(mut self, force_full: Bool) raises -> DrainResult:
-        """Builds the upload batches for pending masks, or for every mask when `force_full` or a full resend is set."""
+        """Builds the upload batches for pending masks, or for every mask when `force_full` or a full resend is set.
+        """
         var full = force_full or self.full_resend
         self.full_resend = False
         var had_in_place = self.in_place_overwrite
@@ -460,7 +504,9 @@ struct SparsePage(Defaultable, Movable):
             var n = len(self.entries)
             var sorted_ok = True
             for i in range(1, n):
-                if _entry_key(self.entries[i - 1]) > _entry_key(self.entries[i]):
+                if _entry_key(self.entries[i - 1]) > _entry_key(
+                    self.entries[i]
+                ):
                     sorted_ok = False
             if n > 1 and not sorted_ok:
                 var order = List[Int]()
@@ -485,8 +531,11 @@ struct SparsePage(Defaultable, Movable):
         _flush_indices(queued, self.entries, self.slab, out)
         return DrainResult(False, had_in_place, out^)
 
-    def find_mask(self, x: Int, y: Int, w: Int, h: Int) -> Optional[List[UInt8]]:
-        """The stored pixels at origin `(x, y)` when the size matches exactly."""
+    def find_mask(
+        self, x: Int, y: Int, w: Int, h: Int
+    ) -> Optional[List[UInt8]]:
+        """The stored pixels at origin `(x, y)` when the size matches exactly.
+        """
         if x < 0 or y < 0 or x > 65535 or y > 65535:
             return None
         var k = _key(x, y)
@@ -500,9 +549,12 @@ struct SparsePage(Defaultable, Movable):
             out.append(self.slab[e.off + c])
         return out^
 
-    def merge_into_cpu_data(mut self, mut data: List[UInt8], skip: RowBand) -> RowBand:
+    def merge_into_cpu_data(
+        mut self, mut data: List[UInt8], skip: RowBand
+    ) -> RowBand:
         """Blits every live mask into flat `data` (skipping rows in `skip`), records their CPU slots,
-        clears sparse storage and returns the union band of masks that were still pending GPU upload."""
+        clears sparse storage and returns the union band of masks that were still pending GPU upload.
+        """
         self.full_resend = False
         self.in_place_overwrite = False
         self.pending = List[Int]()
@@ -547,7 +599,8 @@ struct SparsePage(Defaultable, Movable):
         return pending_rows
 
     def blit_into(self, mut out: List[UInt8]):
-        """Copies every live mask into the flat buffer `out`, skipping masks that do not fit."""
+        """Copies every live mask into the flat buffer `out`, skipping masks that do not fit.
+        """
         var stride = ATLAS_SIZE
         var max_rows = len(out) // stride
         for e in self.entries:
@@ -558,3 +611,19 @@ struct SparsePage(Defaultable, Movable):
                 var dst = (origin[1] + row) * stride + origin[0]
                 for c in range(e.w):
                     out[dst + c] = self.slab[e.off + row * e.w + c]
+
+    def trim_unused(mut self):
+        """Releases empty sparse buffers; List capacity shrinking is not observable in Mojo.
+        """
+        if len(self.entries) == 0:
+            self.entries = List[SparseEntry]()
+            self.slab = List[UInt8]()
+            self.pending = List[Int]()
+            self.index = Dict[Int, Int]()
+            if len(self.cpu_slots) == 0:
+                self.cpu_slots = List[CpuSlot]()
+            return
+        if len(self.pending) == 0:
+            self.pending = List[Int]()
+        if len(self.cpu_slots) == 0:
+            self.cpu_slots = List[CpuSlot]()
