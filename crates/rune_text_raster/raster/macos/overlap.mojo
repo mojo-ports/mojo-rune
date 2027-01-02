@@ -5,6 +5,10 @@
 from std.math import atan2, inf, sqrt
 from rune_text_raster.raster.macos.flatten import flatten_into
 from rune_text_raster.raster.macos.mod import Cmd
+from rune_text_raster.raster.macos.overlap_touch import (
+    row_shared_len,
+    shares_level_edge,
+)
 
 
 def _include(
@@ -71,8 +75,8 @@ def _resolve_into(
         return True
     if not unite:
         _drop_degenerate_contours(path_a, path_b)
-        return cell_acc_safe(path_a)
-    if cell_acc_safe(path_a):
+        return not _needs_union(path_a, True)
+    if not _needs_union(path_a, False):
         return True
     path_b.clear()
     if not _build_union(path_a, path_b):
@@ -85,58 +89,61 @@ def _resolve_into(
 
 
 def cell_acc_safe(path: List[Cmd]) -> Bool:
-    return not _needs_union(path)
+    return not _needs_union(path, False)
 
 
 def _push_scan_seg(
-    mut segs: List[Tuple[Float64, Float64, Float64, Float64, Int32]],
+    mut segs: List[Tuple[Float64, Float64, Float64, Float64, Int32, Int32]],
     a: Tuple[Float64, Float64],
     b: Tuple[Float64, Float64],
+    contour: Int32,
 ):
     if a[1] < b[1]:
-        segs.append((a[0], a[1], b[0], b[1], Int32(1)))
+        segs.append((a[0], a[1], b[0], b[1], Int32(1), contour))
     elif b[1] < a[1]:
-        segs.append((b[0], b[1], a[0], a[1], Int32(-1)))
+        segs.append((b[0], b[1], a[0], a[1], Int32(-1), contour))
 
 
 def _x_at(
-    seg: Tuple[Float64, Float64, Float64, Float64, Int32], y: Float64
+    seg: Tuple[Float64, Float64, Float64, Float64, Int32, Int32], y: Float64
 ) -> Float64:
     var t = (y - seg[1]) / (seg[3] - seg[1])
     return (seg[2] - seg[0]) * t + seg[0]
 
 
-def _needs_union(path: List[Cmd]) -> Bool:
+def _needs_union(path: List[Cmd], include_touch: Bool) -> Bool:
     if len(path) == 0:
         return False
     var flat = List[Cmd]()
     flatten_into(path, flat)
-    var segs = List[Tuple[Float64, Float64, Float64, Float64, Int32]]()
+    var segs = List[Tuple[Float64, Float64, Float64, Float64, Int32, Int32]]()
     var ys = List[Float64]()
     var first = (0.0, 0.0)
     var current = first
     var open = False
+    var contour = Int32(0)
     for cmd in flat:
         match cmd:
             case Cmd.Move(point):
                 if open:
-                    _push_scan_seg(segs, current, first)
+                    _push_scan_seg(segs, current, first, contour)
+                contour += 1
                 first = point
                 current = point
                 open = True
             case Cmd.Line(point):
                 if open:
-                    _push_scan_seg(segs, current, point)
+                    _push_scan_seg(segs, current, point, contour)
                     current = point
             case Cmd.Close():
                 if open:
-                    _push_scan_seg(segs, current, first)
+                    _push_scan_seg(segs, current, first, contour)
                     current = first
                     open = False
             case _:
                 pass
     if open:
-        _push_scan_seg(segs, current, first)
+        _push_scan_seg(segs, current, first, contour)
     if len(segs) == 0:
         return False
 
@@ -173,7 +180,8 @@ def _needs_union(path: List[Cmd]) -> Bool:
     var positive = False
     var negative = False
     var multi = False
-    var row = List[Tuple[Float64, Int32]]()
+    var shared = 0.0
+    var row = List[Tuple[Float64, Float64, Float64, Int32, Int32]]()
     for slab in range(len(unique) - 1):
         var y0 = unique[slab]
         var y1 = unique[slab + 1]
@@ -183,7 +191,15 @@ def _needs_union(path: List[Cmd]) -> Bool:
         row.clear()
         for seg in segs:
             if seg[1] <= ym and seg[3] > ym:
-                row.append((_x_at(seg, ym), seg[4]))
+                row.append(
+                    (
+                        _x_at(seg, ym),
+                        _x_at(seg, y0),
+                        _x_at(seg, y1),
+                        seg[4],
+                        seg[5],
+                    )
+                )
         for i in range(1, len(row)):
             var item = row[i]
             var j = i
@@ -191,6 +207,7 @@ def _needs_union(path: List[Cmd]) -> Bool:
                 row[j] = row[j - 1]
                 j -= 1
             row[j] = item
+        shared += row_shared_len(row, y1 - y0)
         var winding = Int32(0)
         var idx = 0
         while idx < len(row):
@@ -198,7 +215,7 @@ def _needs_union(path: List[Cmd]) -> Bool:
             var sum = Int32(0)
             var gx_end = gx
             while idx < len(row) and row[idx][0] - gx <= 1e-5:
-                sum += row[idx][1]
+                sum += row[idx][3]
                 gx_end = row[idx][0]
                 idx += 1
             winding += sum
@@ -208,38 +225,42 @@ def _needs_union(path: List[Cmd]) -> Bool:
                 multi = multi or abs(winding) > 1
                 if (positive and negative) or multi:
                     return True
+    if include_touch and (shared >= 0.25 or shares_level_edge(flat)):
+        return True
     return False
 
 
 def _build_union(path: List[Cmd], mut out: List[Cmd]) -> Bool:
     var flat = List[Cmd]()
     flatten_into(path, flat)
-    var segs = List[Tuple[Float64, Float64, Float64, Float64, Int32]]()
+    var segs = List[Tuple[Float64, Float64, Float64, Float64, Int32, Int32]]()
     var ys = List[Float64]()
     var first = (0.0, 0.0)
     var current = first
     var open = False
+    var contour = Int32(0)
     for cmd in flat:
         match cmd:
             case Cmd.Move(point):
                 if open:
-                    _push_scan_seg(segs, current, first)
+                    _push_scan_seg(segs, current, first, contour)
+                contour += 1
                 first = point
                 current = point
                 open = True
             case Cmd.Line(point):
                 if open:
-                    _push_scan_seg(segs, current, point)
+                    _push_scan_seg(segs, current, point, contour)
                     current = point
             case Cmd.Close():
                 if open:
-                    _push_scan_seg(segs, current, first)
+                    _push_scan_seg(segs, current, first, contour)
                     current = first
                     open = False
             case _:
                 pass
     if open:
-        _push_scan_seg(segs, current, first)
+        _push_scan_seg(segs, current, first, contour)
     if len(segs) == 0:
         out.clear()
         return True
@@ -650,11 +671,12 @@ def _normalize_into(
     path_b.clear()
 
 
-def resolve_path(path: List[Cmd], unite: Bool) -> List[Cmd]:
-    var path_a = path.copy()
+def resolve_path(path: List[Cmd], unite: Bool, mut out: List[Cmd]) -> Bool:
+    out.clear()
+    for cmd in path:
+        out.append(cmd)
     var path_b = List[Cmd]()
-    _ = _resolve_into(path_a, path_b, unite)
-    return path_a^
+    return _resolve_into(out, path_b, unite)
 
 
 def normalize_path(path: List[Cmd]) -> List[Cmd]:

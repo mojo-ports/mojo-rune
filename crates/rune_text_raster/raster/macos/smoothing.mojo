@@ -41,7 +41,6 @@ from rune_text_raster.raster.macos.hint import (
 )
 from rune_text_raster.raster.macos.mod import Cmd, f32p, lerp, split
 from rune_text_raster.raster.macos.overlap import (
-    cell_acc_safe,
     normalize_path,
     resolve_path,
 )
@@ -590,10 +589,11 @@ def prepare_outline_inner(
                 )
             case Cmd.Close():
                 pass
+    var plain = False
     if pipeline.dilate:
-        var cleaned = resolve_path(scratch.path_a.copy(), False)
+        var cleaned = List[Cmd]()
+        plain = resolve_path(scratch.path_a, False, cleaned)
         scratch.path_a = cleaned^
-    var plain = pipeline.dilate and cell_acc_safe(scratch.path_a)
     if pipeline.dilate:
         dilate_into(scratch, radius, radius)
     if pipeline.hint and phase[1] == 0.0 and metrics:
@@ -608,9 +608,12 @@ def prepare_outline_inner(
         for cmd in scratch.path_b:
             scratch.path_a.append(cmd)
         scratch.path_b.clear()
-    var resolved = resolve_path(scratch.path_a.copy(), True)
+    if plain:
+        return True
+    var resolved = List[Cmd]()
+    var safe = resolve_path(scratch.path_a, True, resolved)
     scratch.path_a = resolved^
-    return plain or cell_acc_safe(scratch.path_a)
+    return plain or safe
 
 
 def _apply_hint(mut path: List[Cmd], transform: HintTransform):
