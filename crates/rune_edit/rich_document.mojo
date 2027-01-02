@@ -396,6 +396,7 @@ struct RichEdit(Movable):
         edit.marks = marks^
         edit.blocks.set_dense(blocks)
         edit.sync_invariants()
+        edit._snap_off_rules(False)
         return edit^
 
     def set_marks(mut self, var marks: List[MarkRange]):
@@ -617,6 +618,7 @@ struct RichEdit(Movable):
         applied after syncing the current pill marks."""
         var next_anchor = _floor_char(self.text, anchor)
         var next_focus = _floor_char(self.text, focus)
+        var forward = next_focus >= self.focus
         if next_anchor != self.anchor or next_focus != self.focus:
             self.break_history_group()
         self.anchor = next_anchor
@@ -625,9 +627,11 @@ struct RichEdit(Movable):
         self.disarm_typing_style()
         self.sync_invariants()
         self.snap_to_pills()
+        self._snap_off_rules(forward)
 
     def set_caret(mut self, at: Int):
         var i = _floor_char(self.text, at)
+        var forward = i >= self.focus
         if i != self.anchor or i != self.focus:
             self.break_history_group()
         self.disarm_typing_style()
@@ -635,6 +639,105 @@ struct RichEdit(Movable):
         self.focus = i
         self.extra_carets = List[Tuple[Int, Int]]()
         self.snap_to_pills()
+        self._snap_off_rules(forward)
+
+    def _line_bounds(self, line: Int) -> Tuple[Int, Int]:
+        """Byte start and end (excluding the newline) of 0-based `line`."""
+        var bytes = self.text.as_bytes()
+        var seen = 0
+        var i = 0
+        while seen < line and i < len(bytes):
+            if bytes[i] == 10:
+                seen += 1
+            i += 1
+        var e = i
+        while e < len(bytes) and bytes[e] != 10:
+            e += 1
+        return (i, e)
+
+    def on_rule(self, i: Int) -> Bool:
+        """Whether byte `i` falls on a Rule line."""
+        return self.blocks.contains_kind(BlockKind.Rule) and self.blocks.get(self._line_of(i)).kind == BlockKind.Rule
+
+    def out_of_rule(self, i: Int, forward: Bool) -> Int:
+        """Move `i` off any Rule line, falling back to the other side (Rust out_of_rule)."""
+        if not self.on_rule(i):
+            return i
+        var line = self._line_of(i)
+        var line_count = count_lines(self.text)
+        var rule = Block(BlockKind.Rule)
+        var after = self.blocks.find_next_not(line, line_count, rule)
+        var before = self.blocks.find_prev_not(line, rule)
+        if forward:
+            if after >= 0:
+                return self._line_bounds(after)[0]
+            if before >= 0:
+                return self._line_bounds(before)[1]
+        else:
+            if before >= 0:
+                return self._line_bounds(before)[1]
+            if after >= 0:
+                return self._line_bounds(after)[0]
+        return i
+
+    def extend_out_of_rule(self, i: Int, forward: Bool) -> Int:
+        """Step an extending endpoint over Rule lines, still reaching leading or trailing ones."""
+        if not self.on_rule(i):
+            return i
+        var line = self._line_of(i)
+        var rule = Block(BlockKind.Rule)
+        if forward:
+            var after = self.blocks.find_next_not(line, count_lines(self.text), rule)
+            return self._line_bounds(after)[0] if after >= 0 else self.text.byte_length()
+        var before = self.blocks.find_prev_not(line, rule)
+        return self._line_bounds(before)[1] if before >= 0 else 0
+
+    def _snap_off_rules(mut self, forward: Bool):
+        if self.anchor == self.focus and self.on_rule(self.focus):
+            var to = self.out_of_rule(self.focus, forward)
+            self.anchor = to
+            self.focus = to
+
+    def insert_rule(mut self):
+        """Insert a horizontal rule at the caret or selection and put the caret on the paragraph
+        after it, as one undo step."""
+        if self.secure_mode or self.single_line or not self.allows_block(Block(BlockKind.Rule)):
+            return
+        self.sync_invariants()
+        self.clear_secondary_carets()
+        self.begin_undo_group()
+        var bounds = self.range()
+        var pos = bounds[0]
+        if bounds[0] < bounds[1]:
+            self._replace_range_impl(bounds[0], bounds[1], String(""), bounds[0], False, False)
+        var line_idx = self._line_of(pos)
+        var lb = self._line_bounds(line_idx)
+        var cur_blk = self.blocks.get(line_idx)
+        var is_last = lb[1] == self.text.byte_length()
+        var rule = Block(BlockKind.Rule)
+        self.disarm_typing_style()
+        if lb[0] == lb[1] and cur_blk.kind != BlockKind.Rule:
+            _ = self.blocks.set(line_idx, rule)
+            if is_last:
+                self._replace_range_impl(pos, pos, String("\n"), -1, False, False)
+                _ = self.blocks.set(line_idx + 1, Block())
+            else:
+                var next_pos = self.out_of_rule(pos, True)
+                self.anchor = next_pos
+                self.focus = next_pos
+        elif lb[0] == lb[1]:
+            self._replace_range_impl(pos, pos, String("\n"), -1, False, False)
+            _ = self.blocks.set(line_idx + 1, Block())
+        elif pos == lb[0]:
+            self._replace_range_impl(pos, pos, String("\n"), -1, False, False)
+            _ = self.blocks.set(line_idx + 1, cur_blk)
+            _ = self.blocks.set(line_idx, rule)
+        else:
+            self._replace_range_impl(pos, pos, String("\n\n"), -1, False, False)
+            _ = self.blocks.set(line_idx + 1, rule)
+            _ = self.blocks.set(line_idx + 2, Block())
+        self.sync_invariants()
+        self.end_undo_group()
 
     def pills(self) -> List[Tuple[Int, Int, String]]:
         """Valid pill marks as `(start, end, id)` rows, skipping stale direct-text ranges."""
@@ -788,22 +891,31 @@ struct RichEdit(Movable):
         self.record_change(before_text, before, KIND_OTHER)
 
     def set_block(mut self, block: Block):
-        """Set the block of every selected paragraph unless the field disallows it. Block.Rule
-        insertion (insert_rule) is not ported, so a Rule request is ignored."""
+        """Set the block of every selected paragraph unless the field disallows it. A Rule request
+        turns a single empty line into a rule, otherwise it inserts one (insert_rule)."""
         if self.secure_mode or self.single_line or not self.allows_block(block):
-            return
-        if block.kind == BlockKind.Rule:
             return
         self.sync_invariants()
         var rows = self.selected_line_range()
+        if block.kind == BlockKind.Rule:
+            if rows[0] == rows[1] and self._line_bounds(rows[0])[0] == self._line_bounds(rows[0])[1]:
+                self.break_history_group()
+                var before_text = self.text.copy()
+                var before = self._history_meta()
+                _ = self.blocks.set(rows[0], block)
+                self.disarm_typing_style()
+                self.sync_invariants()
+                self._snap_off_rules(True)
+                self.record_change(before_text, before, KIND_OTHER)
+            else:
+                self.insert_rule()
+            return
         self._commit_block_change(rows[0], rows[1], block, False)
 
     def toggle_block(mut self, block: Block):
         """Reset to Paragraph when every selected line already has this block kind (same heading
         level), else set it, keeping list nesting across Bullet/Numbered switches."""
         if self.secure_mode or self.single_line or not self.allows_block(block):
-            return
-        if block.kind == BlockKind.Rule:
             return
         self.sync_invariants()
         var rows = self.selected_line_range()
@@ -814,6 +926,8 @@ struct RichEdit(Movable):
                 all_same = False
         if all_same:
             self.set_block(Block())
+        elif block.kind == BlockKind.Rule:
+            self.insert_rule()
         else:
             self._commit_block_change(rows[0], rows[1], block, True)
 
@@ -1338,6 +1452,8 @@ struct RichEdit(Movable):
             if not right and self.focus == pill[1]:
                 target = pill[0]
                 break
+        if extend:
+            target = self.extend_out_of_rule(target, right)
         self.set_selection(self.anchor if extend else target, target)
 
     def _set_block_at_line(mut self, line: Int, block: Block):
@@ -1472,15 +1588,23 @@ struct RichEdit(Movable):
             not shift
             and (key == Key.Right or key == Key.Down)
             and self.anchor == self.focus
-            and self.focus == self.text.byte_length()
             and not self.secure_mode
             and not self.single_line
         ):
+            var n = self.text.byte_length()
             var last_line = count_lines(self.text) - 1
             var last_block = self.blocks.get(last_line)
-            if last_block.kind == BlockKind.Code or last_block.kind == BlockKind.Quote:
+            if (last_block.kind == BlockKind.Code or last_block.kind == BlockKind.Quote) and self.focus == n:
                 self._insert_line_break(Block())
                 return EditOutcome(False, False)
+            if last_block.kind == BlockKind.Rule:
+                var prev = self.blocks.find_prev_not(last_line + 1, Block(BlockKind.Rule))
+                var stop = self._line_bounds(prev)[1] if prev >= 0 else n
+                if self.focus == stop or self.focus == n:
+                    self.anchor = n
+                    self.focus = n
+                    self._insert_line_break(Block())
+                    return EditOutcome(False, False)
         if key == Key.Left:
             self._move_horizontal(False, shift, alt)
         elif key == Key.Right:

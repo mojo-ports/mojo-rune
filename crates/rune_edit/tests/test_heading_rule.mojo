@@ -2,9 +2,8 @@
 # Ported: heading level clamping and same-kind, heading toggle/undo, heading Bold rules, heading
 # Enter/Backspace, allow_blocks gating (no insert_rule), HTML round trip with headings and rules.
 # Not ported: heading_size and the display-spec test (rich_display_specs/flatten_spans are
-# layout-side), history_json clauses (json feature), and
-# horizontal_rule_insertion_caret_stepping_deletion_and_undo (needs insert_rule and Rule caret
-# snapping, which RichEdit does not own yet). Cmd+B is covered by mark_ops tests.
+# layout-side). The horizontal-rule test and the history_json clauses are ported below. Cmd+B is
+# covered by mark_ops tests.
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -90,11 +89,13 @@ def test_heading_reports_bold_active_and_ignores_bold_toggle_while_keeping_other
     e.set_selection(0, 5)
     assert_true(has_mark(e, Mark(MARK_BOLD)))
 
+    var hist_before = e.history_json(32, 64 * 1024)
     toggle_mark(e, Mark(MARK_BOLD))
     remove_mark(e, Mark(MARK_BOLD))
     set_mark(e, Mark(MARK_BOLD))
     assert_true(has_mark(e, Mark(MARK_BOLD)))
     assert_equal(len(e.marks), 0)
+    assert_true(e.history_json(32, 64 * 1024).value() == hist_before.value())
 
     toggle_mark(e, Mark(MARK_ITALIC))
     assert_true(has_mark(e, Mark(MARK_BOLD)))
@@ -258,6 +259,90 @@ def test_html_round_trip_for_headings_and_rules() raises:
     bad_blocks.append(_rule())
     var bad = RichEdit.from_parts(String("not empty"), List[MarkRange](), bad_blocks)
     assert_true(_blocks(bad, _p()))
+
+
+    var h = RichEdit(String("Title")).rich_on()
+    h.set_block(_h(2))
+    h.set_caret(5)
+    h.insert_rule()
+    var json = h.history_json(32, 64 * 1024)
+    assert_true(Bool(json))
+    var loaded = RichEdit.from_parts(h.text.copy(), List[MarkRange](), h.blocks_dense())
+    assert_true(loaded.restore_history_json(json.value()))
+    loaded.undo()
+    assert_equal(loaded.text, "Title")
+    assert_true(_blocks(loaded, _h(2)))
+    loaded.redo()
+    assert_equal(loaded.text, "Title\n\n")
+    assert_true(_blocks(loaded, _h(2), _rule(), _p()))
+
+
+def test_horizontal_rule_insertion_caret_stepping_deletion_and_undo() raises:
+    var e = RichEdit(String("above")).rich_on()
+    e.set_caret(5)
+    e.insert_rule()
+    assert_equal(e.text, "above\n\n")
+    assert_true(_blocks(e, _p(), _rule(), _p()))
+    assert_equal(e.range()[0], 7)
+    assert_equal(e.range()[1], 7)
+
+    e.key_text(String("below"))
+    assert_equal(e.text, "above\n\nbelow")
+    assert_true(_blocks(e, _p(), _rule(), _p()))
+
+    e.set_caret(5)
+    _ = e.key(Key.Right)
+    assert_equal(e.range()[0], 7)
+    _ = e.key(Key.Left)
+    assert_equal(e.range()[0], 5)
+
+    e.set_caret(6)
+    assert_true(e.range()[0] != 6)
+
+    e.set_caret(7)
+    _ = e.key(Key.Backspace)
+    assert_equal(e.text, "above\nbelow")
+    assert_true(_blocks(e, _p(), _p()))
+    assert_equal(e.range()[0], 6)
+    e.undo()
+    assert_equal(e.text, "above\n\nbelow")
+    assert_true(_blocks(e, _p(), _rule(), _p()))
+
+    e.set_caret(5)
+    _ = e.key(Key.Delete)
+    assert_equal(e.text, "above\nbelow")
+    assert_true(_blocks(e, _p(), _p()))
+    e.undo()
+    assert_true(_blocks(e, _p(), _rule(), _p()))
+
+    var tb = List[Block]()
+    tb.append(_p())
+    tb.append(_rule())
+    var trailing = RichEdit.from_parts(String("top\n"), List[MarkRange](), tb)
+    assert_equal(trailing.range()[0], 3)
+    assert_equal(trailing.range()[1], 3)
+    _ = trailing.key(Key.Right)
+    assert_equal(trailing.text, "top\n\n")
+    assert_true(_blocks(trailing, _p(), _rule(), _p()))
+    assert_equal(trailing.range()[0], 5)
+    trailing.undo()
+    assert_equal(trailing.text, "top\n")
+    assert_true(_blocks(trailing, _p(), _rule()))
+
+    var empty = RichEdit(String("")).rich_on()
+    empty.insert_rule()
+    assert_equal(empty.text, "\n")
+    assert_true(_blocks(empty, _rule(), _p()))
+    assert_equal(empty.range()[0], 1)
+    empty.undo()
+    assert_equal(empty.text, "")
+    assert_true(_blocks(empty, _p()))
+
+    var keep = RichEdit(String("keep")).rich_on()
+    keep.set_caret(4)
+    keep.toggle_block(_rule())
+    assert_equal(keep.text, "keep\n\n")
+    assert_true(_blocks(keep, _p(), _rule(), _p()))
 
 
 def main() raises:
