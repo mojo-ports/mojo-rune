@@ -4,7 +4,6 @@
 #   use_ancestor_cycles_and_element_coord_extent_guards: the <image> clause needs raster_header_check and
 #     raster_decode closures (SvgOptions has a decode_rasters flag only).
 #   mask_bounds_pattern_bbox_and_decoded_image_budget_guards: part 4 (resolve_image_href with decode closures) not ported.
-#   viewport_diag_gradient_f64_transform_and_shape_guards: the InheritedStyle.apply_props stroke-width clause is not ported.
 #   svg_dimensions_and_cover_reject_scale_and_translation_overflow: preflight_svg_dimensions,
 #     preflight_compiled_svg_dimensions, render_svg_cover and CompiledSvg.render are not ported.
 #   canvas_export_guards_and_pixmap_linear_slice_safety: to_canvas_ops is not ported; only part 4
@@ -31,7 +30,9 @@ from rune_svg.compile_defs import (
 )
 from rune_svg.compile_resources import OwnedDoc, PendingLayer, ResourceGuard, prepare_mask_level, record_bbox
 from rune_svg.compile_shapes import build_circle, build_ellipse, build_line, build_rect, parse_transform, viewport_diag
-from rune_svg.css_mod import Stylesheet
+from rune_svg.compile_style import InheritedStyle, LocalProps
+from rune_svg.css_mod import ResolvedProps, Stylesheet
+from rune_svg.css_props import PROP_STROKE_WIDTH
 from rune_svg.xml_mod import LEN_EM, LEN_NUMBER, LEN_PERCENT, Length
 from rune_svg.geom import Point, Transform
 from rune_svg.limits import CompileBudget, SvgOptions
@@ -502,6 +503,12 @@ def test_viewport_diag_gradient_f64_transform_and_shape_guards() raises:
     assert_true(not isfinite(viewport_diag(SIMD[DType.float32, 2](nan[DType.float32](), 1.0))))
     var big_vp = SIMD[DType.float32, 2](1e30, 1e30)
     assert_true(Bool(build_circle(Optional("0"), Optional("0"), Optional("10%"), big_vp, 12.0)))
+    var stroke_props = ResolvedProps()
+    stroke_props.set(PROP_STROKE_WIDTH, "10%")
+    var style = InheritedStyle.root(SIMD[DType.uint8, 4](0, 0, 0, 255))
+    var stroke_local = style.apply_props(stroke_props, Optional[LocalProps](), big_vp)
+    assert_true(not stroke_local.display_none)
+    assert_true(isfinite(style.stroke_width) and abs(style.stroke_width - 1e29) / 1e29 < 1e-5)
 
     # 3. parse_transform and basic shape builders reject non-finite values and overflowing extents.
     var bad_tfs = List[String]()
