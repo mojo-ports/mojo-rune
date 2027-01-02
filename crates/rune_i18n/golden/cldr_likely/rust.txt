@@ -1,0 +1,4725 @@
+T en
+  id en numsys -
+  chain en|und
+  pchain en|und
+  max en-Latn-US raw en- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T en-US
+  id en-US numsys -
+  chain en-US|en|und
+  pchain en-US|en|und
+  max en-Latn-US raw en-US variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T en-GB
+  id en-GB numsys -
+  chain en-GB|en-001|en|und
+  pchain en-GB|en-001|en|und
+  max en-Latn-GB raw en-GB variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b and c or a, b or c
+  list a|b|c|d and a, b, c and d or a, b, c or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b and iglesia or a, b or iglesia
+T en-DE
+  id en-DE numsys -
+  chain en-DE|en-150|en-001|en|und
+  pchain en-DE|en-150|en-001|en|und
+  max en-Latn-DE raw en-DE variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b and c or a, b or c
+  list a|b|c|d and a, b, c and d or a, b, c or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b and iglesia or a, b or iglesia
+T es
+  id es numsys -
+  chain es|und
+  pchain es|und
+  max es-Latn-ES raw es- variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a y b or a o b
+  list a|b|c and a, b y c or a, b o c
+  list a|b|c|d and a, b, c y d or a, b, c o d
+  list a|isla and a e isla or a o isla
+  list a|Isla and a e Isla or a o Isla
+  list a|hielo and a y hielo or a o hielo
+  list a|hi and a e hi or a o hi
+  list a|oso and a y oso or a u oso
+  list a|hora and a y hora or a u hora
+  list a|8 and a y 8 or a u 8
+  list a|11 and a y 11 or a u 11
+  list a|11,5 and a y 11,5 or a u 11,5
+  list a|11.000 and a y 11.000 or a u 11.000
+  list a|110 and a y 110 or a o 110
+  list a|11.5 and a y 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} y \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} y hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} y 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b e iglesia or a, b o iglesia
+T es-MX
+  id es-MX numsys -
+  chain es-MX|es-419|es|und
+  pchain es-MX|es-419|es|und
+  max es-Latn-MX raw es-MX variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a y b or a o b
+  list a|b|c and a, b y c or a, b o c
+  list a|b|c|d and a, b, c y d or a, b, c o d
+  list a|isla and a e isla or a o isla
+  list a|Isla and a e Isla or a o Isla
+  list a|hielo and a y hielo or a o hielo
+  list a|hi and a e hi or a o hi
+  list a|oso and a y oso or a u oso
+  list a|hora and a y hora or a u hora
+  list a|8 and a y 8 or a u 8
+  list a|11 and a y 11 or a u 11
+  list a|11,5 and a y 11,5 or a u 11,5
+  list a|11.000 and a y 11.000 or a u 11.000
+  list a|110 and a y 110 or a o 110
+  list a|11.5 and a y 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} y \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} y hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} y 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b e iglesia or a, b o iglesia
+T es-AR
+  id es-AR numsys -
+  chain es-AR|es-419|es|und
+  pchain es-AR|es-419|es|und
+  max es-Latn-AR raw es-AR variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a y b or a o b
+  list a|b|c and a, b y c or a, b o c
+  list a|b|c|d and a, b, c y d or a, b, c o d
+  list a|isla and a e isla or a o isla
+  list a|Isla and a e Isla or a o Isla
+  list a|hielo and a y hielo or a o hielo
+  list a|hi and a e hi or a o hi
+  list a|oso and a y oso or a u oso
+  list a|hora and a y hora or a u hora
+  list a|8 and a y 8 or a u 8
+  list a|11 and a y 11 or a u 11
+  list a|11,5 and a y 11,5 or a u 11,5
+  list a|11.000 and a y 11.000 or a u 11.000
+  list a|110 and a y 110 or a o 110
+  list a|11.5 and a y 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} y \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} y hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} y 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b e iglesia or a, b o iglesia
+T pt
+  id pt numsys -
+  chain pt|und
+  pchain pt|und
+  max pt-Latn-BR raw pt- variants 
+  card 1155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 11111111551545515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a e b or a ou b
+  list a|b|c and a, b e c or a, b ou c
+  list a|b|c|d and a, b, c e d or a, b, c ou d
+  list a|isla and a e isla or a ou isla
+  list a|Isla and a e Isla or a ou Isla
+  list a|hielo and a e hielo or a ou hielo
+  list a|hi and a e hi or a ou hi
+  list a|oso and a e oso or a ou oso
+  list a|hora and a e hora or a ou hora
+  list a|8 and a e 8 or a ou 8
+  list a|11 and a e 11 or a ou 11
+  list a|11,5 and a e 11,5 or a ou 11,5
+  list a|11.000 and a e 11.000 or a ou 11.000
+  list a|110 and a e 110 or a ou 110
+  list a|11.5 and a e 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} e \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} e hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} e 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b e iglesia or a, b ou iglesia
+T pt-PT
+  id pt-PT numsys -
+  chain pt-PT|pt|und
+  pchain pt-PT|pt|und
+  max pt-Latn-PT raw pt-PT variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a e b or a ou b
+  list a|b|c and a, b e c or a, b ou c
+  list a|b|c|d and a, b, c e d or a, b, c ou d
+  list a|isla and a e isla or a ou isla
+  list a|Isla and a e Isla or a ou Isla
+  list a|hielo and a e hielo or a ou hielo
+  list a|hi and a e hi or a ou hi
+  list a|oso and a e oso or a ou oso
+  list a|hora and a e hora or a ou hora
+  list a|8 and a e 8 or a ou 8
+  list a|11 and a e 11 or a ou 11
+  list a|11,5 and a e 11,5 or a ou 11,5
+  list a|11.000 and a e 11.000 or a ou 11.000
+  list a|110 and a e 110 or a ou 110
+  list a|11.5 and a e 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} e \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} e hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} e 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b e iglesia or a, b ou iglesia
+T pt-BR
+  id pt-BR numsys -
+  chain pt-BR|pt|und
+  pchain pt-BR|pt|und
+  max pt-Latn-BR raw pt-BR variants 
+  card 1155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 11111111551545515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a e b or a ou b
+  list a|b|c and a, b e c or a, b ou c
+  list a|b|c|d and a, b, c e d or a, b, c ou d
+  list a|isla and a e isla or a ou isla
+  list a|Isla and a e Isla or a ou Isla
+  list a|hielo and a e hielo or a ou hielo
+  list a|hi and a e hi or a ou hi
+  list a|oso and a e oso or a ou oso
+  list a|hora and a e hora or a ou hora
+  list a|8 and a e 8 or a ou 8
+  list a|11 and a e 11 or a ou 11
+  list a|11,5 and a e 11,5 or a ou 11,5
+  list a|11.000 and a e 11.000 or a ou 11.000
+  list a|110 and a e 110 or a ou 110
+  list a|11.5 and a e 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} e \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} e hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} e 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b e iglesia or a, b ou iglesia
+T pt-AO
+  id pt-AO numsys -
+  chain pt-AO|pt-PT|pt|und
+  pchain pt-AO|pt-PT|pt|und
+  max pt-Latn-AO raw pt-AO variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a e b or a ou b
+  list a|b|c and a, b e c or a, b ou c
+  list a|b|c|d and a, b, c e d or a, b, c ou d
+  list a|isla and a e isla or a ou isla
+  list a|Isla and a e Isla or a ou Isla
+  list a|hielo and a e hielo or a ou hielo
+  list a|hi and a e hi or a ou hi
+  list a|oso and a e oso or a ou oso
+  list a|hora and a e hora or a ou hora
+  list a|8 and a e 8 or a ou 8
+  list a|11 and a e 11 or a ou 11
+  list a|11,5 and a e 11,5 or a ou 11,5
+  list a|11.000 and a e 11.000 or a ou 11.000
+  list a|110 and a e 110 or a ou 110
+  list a|11.5 and a e 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} e \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} e hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} e 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b e iglesia or a, b ou iglesia
+T fr
+  id fr numsys -
+  chain fr|und
+  pchain fr|und
+  max fr-Latn-FR raw fr- variants 
+  card 1155555555555555555555555555555555555555445
+  ord 5155555555555555555555555555555555555555555
+  cardd 11111111551545515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{202f}234
+  fmt 12345 12\u{202f}345
+  fmt 123456 123\u{202f}456
+  fmt 1234567 1\u{202f}234\u{202f}567
+  fmt -1234567.5 -1\u{202f}234\u{202f}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{202f}456\u{202f}789\u{202f}012
+  fmt -5 -5
+  fmt 1029 1\u{202f}029
+  fmt 1234.5678 1\u{202f}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{202f}000
+  fmt 10000000 10\u{202f}000\u{202f}000
+  list  and  or 
+  list a and a or a
+  list a|b and a et b or a ou b
+  list a|b|c and a, b et c or a, b ou c
+  list a|b|c|d and a, b, c et d or a, b, c ou d
+  list a|isla and a et isla or a ou isla
+  list a|Isla and a et Isla or a ou Isla
+  list a|hielo and a et hielo or a ou hielo
+  list a|hi and a et hi or a ou hi
+  list a|oso and a et oso or a ou oso
+  list a|hora and a et hora or a ou hora
+  list a|8 and a et 8 or a ou 8
+  list a|11 and a et 11 or a ou 11
+  list a|11,5 and a et 11,5 or a ou 11,5
+  list a|11.000 and a et 11.000 or a ou 11.000
+  list a|110 and a et 110 or a ou 110
+  list a|11.5 and a et 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} et \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} et hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} et 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b et iglesia or a, b ou iglesia
+T fr-CA
+  id fr-CA numsys -
+  chain fr-CA|fr|und
+  pchain fr-CA|fr|und
+  max fr-Latn-CA raw fr-CA variants 
+  card 1155555555555555555555555555555555555555445
+  ord 5155555555555555555555555555555555555555555
+  cardd 11111111551545515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a et b or a ou b
+  list a|b|c and a, b et c or a, b ou c
+  list a|b|c|d and a, b, c et d or a, b, c ou d
+  list a|isla and a et isla or a ou isla
+  list a|Isla and a et Isla or a ou Isla
+  list a|hielo and a et hielo or a ou hielo
+  list a|hi and a et hi or a ou hi
+  list a|oso and a et oso or a ou oso
+  list a|hora and a et hora or a ou hora
+  list a|8 and a et 8 or a ou 8
+  list a|11 and a et 11 or a ou 11
+  list a|11,5 and a et 11,5 or a ou 11,5
+  list a|11.000 and a et 11.000 or a ou 11.000
+  list a|110 and a et 110 or a ou 110
+  list a|11.5 and a et 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} et \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} et hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} et 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b et iglesia or a, b ou iglesia
+T de
+  id de numsys -
+  chain de|und
+  pchain de|und
+  max de-Latn-DE raw de- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a und b or a oder b
+  list a|b|c and a, b und c or a, b oder c
+  list a|b|c|d and a, b, c und d or a, b, c oder d
+  list a|isla and a und isla or a oder isla
+  list a|Isla and a und Isla or a oder Isla
+  list a|hielo and a und hielo or a oder hielo
+  list a|hi and a und hi or a oder hi
+  list a|oso and a und oso or a oder oso
+  list a|hora and a und hora or a oder hora
+  list a|8 and a und 8 or a oder 8
+  list a|11 and a und 11 or a oder 11
+  list a|11,5 and a und 11,5 or a oder 11,5
+  list a|11.000 and a und 11.000 or a oder 11.000
+  list a|110 and a und 110 or a oder 110
+  list a|11.5 and a und 11.5 or a oder 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} und \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} oder \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} und hello or \u{5d0} oder hello
+  list \u{5d0}|123 and \u{5d0} und 123 or \u{5d0} oder 123
+  list a|b|iglesia and a, b und iglesia or a, b oder iglesia
+T de-CH
+  id de-CH numsys -
+  chain de-CH|de|und
+  pchain de-CH|de|und
+  max de-Latn-CH raw de-CH variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1'234
+  fmt 12345 12'345
+  fmt 123456 123'456
+  fmt 1234567 1'234'567
+  fmt -1234567.5 -1'234'567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123'456'789'012
+  fmt -5 -5
+  fmt 1029 1'029
+  fmt 1234.5678 1'234.5678
+  fmt -0 -0
+  fmt 100000 100'000
+  fmt 10000000 10'000'000
+  list  and  or 
+  list a and a or a
+  list a|b and a und b or a oder b
+  list a|b|c and a, b und c or a, b oder c
+  list a|b|c|d and a, b, c und d or a, b, c oder d
+  list a|isla and a und isla or a oder isla
+  list a|Isla and a und Isla or a oder Isla
+  list a|hielo and a und hielo or a oder hielo
+  list a|hi and a und hi or a oder hi
+  list a|oso and a und oso or a oder oso
+  list a|hora and a und hora or a oder hora
+  list a|8 and a und 8 or a oder 8
+  list a|11 and a und 11 or a oder 11
+  list a|11,5 and a und 11,5 or a oder 11,5
+  list a|11.000 and a und 11.000 or a oder 11.000
+  list a|110 and a und 110 or a oder 110
+  list a|11.5 and a und 11.5 or a oder 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} und \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} oder \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} und hello or \u{5d0} oder hello
+  list \u{5d0}|123 and \u{5d0} und 123 or \u{5d0} oder 123
+  list a|b|iglesia and a, b und iglesia or a, b oder iglesia
+T ja
+  id ja numsys -
+  chain ja|und
+  pchain ja|und
+  max ja-Jpan-JP raw ja- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{3001}b or a\u{307e}\u{305f}\u{306f}b
+  list a|b|c and a\u{3001}b\u{3001}c or a\u{3001}b\u{3001}\u{307e}\u{305f}\u{306f}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{3001}d or a\u{3001}b\u{3001}c\u{3001}\u{307e}\u{305f}\u{306f}d
+  list a|isla and a\u{3001}isla or a\u{307e}\u{305f}\u{306f}isla
+  list a|Isla and a\u{3001}Isla or a\u{307e}\u{305f}\u{306f}Isla
+  list a|hielo and a\u{3001}hielo or a\u{307e}\u{305f}\u{306f}hielo
+  list a|hi and a\u{3001}hi or a\u{307e}\u{305f}\u{306f}hi
+  list a|oso and a\u{3001}oso or a\u{307e}\u{305f}\u{306f}oso
+  list a|hora and a\u{3001}hora or a\u{307e}\u{305f}\u{306f}hora
+  list a|8 and a\u{3001}8 or a\u{307e}\u{305f}\u{306f}8
+  list a|11 and a\u{3001}11 or a\u{307e}\u{305f}\u{306f}11
+  list a|11,5 and a\u{3001}11,5 or a\u{307e}\u{305f}\u{306f}11,5
+  list a|11.000 and a\u{3001}11.000 or a\u{307e}\u{305f}\u{306f}11.000
+  list a|110 and a\u{3001}110 or a\u{307e}\u{305f}\u{306f}110
+  list a|11.5 and a\u{3001}11.5 or a\u{307e}\u{305f}\u{306f}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{3001}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{307e}\u{305f}\u{306f}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{3001}hello or \u{5d0}\u{307e}\u{305f}\u{306f}hello
+  list \u{5d0}|123 and \u{5d0}\u{3001}123 or \u{5d0}\u{307e}\u{305f}\u{306f}123
+  list a|b|iglesia and a\u{3001}b\u{3001}iglesia or a\u{3001}b\u{3001}\u{307e}\u{305f}\u{306f}iglesia
+T zh
+  id zh numsys -
+  chain zh|und
+  pchain zh|und
+  max zh-Hans-CN raw zh- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{548c}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{548c}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{548c}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{548c}isla or a\u{6216}isla
+  list a|Isla and a\u{548c}Isla or a\u{6216}Isla
+  list a|hielo and a\u{548c}hielo or a\u{6216}hielo
+  list a|hi and a\u{548c}hi or a\u{6216}hi
+  list a|oso and a\u{548c}oso or a\u{6216}oso
+  list a|hora and a\u{548c}hora or a\u{6216}hora
+  list a|8 and a\u{548c}8 or a\u{6216}8
+  list a|11 and a\u{548c}11 or a\u{6216}11
+  list a|11,5 and a\u{548c}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{548c}11.000 or a\u{6216}11.000
+  list a|110 and a\u{548c}110 or a\u{6216}110
+  list a|11.5 and a\u{548c}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{548c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{548c}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{548c}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{548c}iglesia or a\u{3001}b\u{6216}iglesia
+T zh-TW
+  id zh-TW numsys -
+  chain zh-TW|zh-Hant|und
+  pchain zh-TW|zh-Hant|zh|und
+  max zh-Hant-TW raw zh-TW variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{548c}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{548c}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{548c}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{548c}isla or a\u{6216}isla
+  list a|Isla and a\u{548c}Isla or a\u{6216}Isla
+  list a|hielo and a\u{548c}hielo or a\u{6216}hielo
+  list a|hi and a\u{548c}hi or a\u{6216}hi
+  list a|oso and a\u{548c}oso or a\u{6216}oso
+  list a|hora and a\u{548c}hora or a\u{6216}hora
+  list a|8 and a\u{548c}8 or a\u{6216}8
+  list a|11 and a\u{548c}11 or a\u{6216}11
+  list a|11,5 and a\u{548c}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{548c}11.000 or a\u{6216}11.000
+  list a|110 and a\u{548c}110 or a\u{6216}110
+  list a|11.5 and a\u{548c}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{548c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{548c}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{548c}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{548c}iglesia or a\u{3001}b\u{6216}iglesia
+T zh-HK
+  id zh-HK numsys -
+  chain zh-HK|zh-Hant|und
+  pchain zh-HK|zh-Hant|zh|und
+  max zh-Hant-HK raw zh-HK variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{53ca}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{53ca}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{53ca}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{53ca}isla or a\u{6216}isla
+  list a|Isla and a\u{53ca}Isla or a\u{6216}Isla
+  list a|hielo and a\u{53ca}hielo or a\u{6216}hielo
+  list a|hi and a\u{53ca}hi or a\u{6216}hi
+  list a|oso and a\u{53ca}oso or a\u{6216}oso
+  list a|hora and a\u{53ca}hora or a\u{6216}hora
+  list a|8 and a\u{53ca}8 or a\u{6216}8
+  list a|11 and a\u{53ca}11 or a\u{6216}11
+  list a|11,5 and a\u{53ca}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{53ca}11.000 or a\u{6216}11.000
+  list a|110 and a\u{53ca}110 or a\u{6216}110
+  list a|11.5 and a\u{53ca}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{53ca}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{53ca}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{53ca}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{53ca}iglesia or a\u{3001}b\u{6216}iglesia
+T zh-Hant-MO
+  id zh-Hant-MO numsys -
+  chain zh-MO|zh-Hant|und
+  pchain zh-MO|zh-Hant|zh|und
+  max zh-Hant-MO raw zh-MO variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{53ca}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{53ca}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{53ca}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{53ca}isla or a\u{6216}isla
+  list a|Isla and a\u{53ca}Isla or a\u{6216}Isla
+  list a|hielo and a\u{53ca}hielo or a\u{6216}hielo
+  list a|hi and a\u{53ca}hi or a\u{6216}hi
+  list a|oso and a\u{53ca}oso or a\u{6216}oso
+  list a|hora and a\u{53ca}hora or a\u{6216}hora
+  list a|8 and a\u{53ca}8 or a\u{6216}8
+  list a|11 and a\u{53ca}11 or a\u{6216}11
+  list a|11,5 and a\u{53ca}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{53ca}11.000 or a\u{6216}11.000
+  list a|110 and a\u{53ca}110 or a\u{6216}110
+  list a|11.5 and a\u{53ca}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{53ca}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{53ca}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{53ca}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{53ca}iglesia or a\u{3001}b\u{6216}iglesia
+T zh-Hans-TW
+  id zh-Hans-TW numsys -
+  chain zh-Hans-TW|zh|und
+  pchain zh-Hans-TW|zh|und
+  max zh-Hans-TW raw zh-TW variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{548c}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{548c}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{548c}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{548c}isla or a\u{6216}isla
+  list a|Isla and a\u{548c}Isla or a\u{6216}Isla
+  list a|hielo and a\u{548c}hielo or a\u{6216}hielo
+  list a|hi and a\u{548c}hi or a\u{6216}hi
+  list a|oso and a\u{548c}oso or a\u{6216}oso
+  list a|hora and a\u{548c}hora or a\u{6216}hora
+  list a|8 and a\u{548c}8 or a\u{6216}8
+  list a|11 and a\u{548c}11 or a\u{6216}11
+  list a|11,5 and a\u{548c}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{548c}11.000 or a\u{6216}11.000
+  list a|110 and a\u{548c}110 or a\u{6216}110
+  list a|11.5 and a\u{548c}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{548c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{548c}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{548c}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{548c}iglesia or a\u{3001}b\u{6216}iglesia
+T ko
+  id ko numsys -
+  chain ko|und
+  pchain ko|und
+  max ko-Kore-KR raw ko- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{bc0f} b or a \u{b610}\u{b294} b
+  list a|b|c and a, b \u{bc0f} c or a, b \u{b610}\u{b294} c
+  list a|b|c|d and a, b, c \u{bc0f} d or a, b, c \u{b610}\u{b294} d
+  list a|isla and a \u{bc0f} isla or a \u{b610}\u{b294} isla
+  list a|Isla and a \u{bc0f} Isla or a \u{b610}\u{b294} Isla
+  list a|hielo and a \u{bc0f} hielo or a \u{b610}\u{b294} hielo
+  list a|hi and a \u{bc0f} hi or a \u{b610}\u{b294} hi
+  list a|oso and a \u{bc0f} oso or a \u{b610}\u{b294} oso
+  list a|hora and a \u{bc0f} hora or a \u{b610}\u{b294} hora
+  list a|8 and a \u{bc0f} 8 or a \u{b610}\u{b294} 8
+  list a|11 and a \u{bc0f} 11 or a \u{b610}\u{b294} 11
+  list a|11,5 and a \u{bc0f} 11,5 or a \u{b610}\u{b294} 11,5
+  list a|11.000 and a \u{bc0f} 11.000 or a \u{b610}\u{b294} 11.000
+  list a|110 and a \u{bc0f} 110 or a \u{b610}\u{b294} 110
+  list a|11.5 and a \u{bc0f} 11.5 or a \u{b610}\u{b294} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{bc0f} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{b610}\u{b294} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{bc0f} hello or \u{5d0} \u{b610}\u{b294} hello
+  list \u{5d0}|123 and \u{5d0} \u{bc0f} 123 or \u{5d0} \u{b610}\u{b294} 123
+  list a|b|iglesia and a, b \u{bc0f} iglesia or a, b \u{b610}\u{b294} iglesia
+T ru
+  id ru numsys -
+  chain ru|und
+  pchain ru|und
+  max ru-Cyrl-RU raw ru- variants 
+  card 4133344444444444413334444441344144134444444
+  ord 5555555555555555555555555555555555555555555
+  cardd 41555555555545451
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{438} b or a \u{438}\u{43b}\u{438} b
+  list a|b|c and a, b \u{438} c or a, b \u{438}\u{43b}\u{438} c
+  list a|b|c|d and a, b, c \u{438} d or a, b, c \u{438}\u{43b}\u{438} d
+  list a|isla and a \u{438} isla or a \u{438}\u{43b}\u{438} isla
+  list a|Isla and a \u{438} Isla or a \u{438}\u{43b}\u{438} Isla
+  list a|hielo and a \u{438} hielo or a \u{438}\u{43b}\u{438} hielo
+  list a|hi and a \u{438} hi or a \u{438}\u{43b}\u{438} hi
+  list a|oso and a \u{438} oso or a \u{438}\u{43b}\u{438} oso
+  list a|hora and a \u{438} hora or a \u{438}\u{43b}\u{438} hora
+  list a|8 and a \u{438} 8 or a \u{438}\u{43b}\u{438} 8
+  list a|11 and a \u{438} 11 or a \u{438}\u{43b}\u{438} 11
+  list a|11,5 and a \u{438} 11,5 or a \u{438}\u{43b}\u{438} 11,5
+  list a|11.000 and a \u{438} 11.000 or a \u{438}\u{43b}\u{438} 11.000
+  list a|110 and a \u{438} 110 or a \u{438}\u{43b}\u{438} 110
+  list a|11.5 and a \u{438} 11.5 or a \u{438}\u{43b}\u{438} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{438}\u{43b}\u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{438} hello or \u{5d0} \u{438}\u{43b}\u{438} hello
+  list \u{5d0}|123 and \u{5d0} \u{438} 123 or \u{5d0} \u{438}\u{43b}\u{438} 123
+  list a|b|iglesia and a, b \u{438} iglesia or a, b \u{438}\u{43b}\u{438} iglesia
+T uk
+  id uk numsys -
+  chain uk|und
+  pchain uk|und
+  max uk-Cyrl-UA raw uk- variants 
+  card 4133344444444444413334444441344144134444444
+  ord 5553555555555555555355555555555555555555555
+  cardd 41555555555545451
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{456} b or a \u{430}\u{431}\u{43e} b
+  list a|b|c and a, b \u{456} c or a, b \u{430}\u{431}\u{43e} c
+  list a|b|c|d and a, b, c \u{456} d or a, b, c \u{430}\u{431}\u{43e} d
+  list a|isla and a \u{456} isla or a \u{430}\u{431}\u{43e} isla
+  list a|Isla and a \u{456} Isla or a \u{430}\u{431}\u{43e} Isla
+  list a|hielo and a \u{456} hielo or a \u{430}\u{431}\u{43e} hielo
+  list a|hi and a \u{456} hi or a \u{430}\u{431}\u{43e} hi
+  list a|oso and a \u{456} oso or a \u{430}\u{431}\u{43e} oso
+  list a|hora and a \u{456} hora or a \u{430}\u{431}\u{43e} hora
+  list a|8 and a \u{456} 8 or a \u{430}\u{431}\u{43e} 8
+  list a|11 and a \u{456} 11 or a \u{430}\u{431}\u{43e} 11
+  list a|11,5 and a \u{456} 11,5 or a \u{430}\u{431}\u{43e} 11,5
+  list a|11.000 and a \u{456} 11.000 or a \u{430}\u{431}\u{43e} 11.000
+  list a|110 and a \u{456} 110 or a \u{430}\u{431}\u{43e} 110
+  list a|11.5 and a \u{456} 11.5 or a \u{430}\u{431}\u{43e} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{456} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{430}\u{431}\u{43e} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{456} hello or \u{5d0} \u{430}\u{431}\u{43e} hello
+  list \u{5d0}|123 and \u{5d0} \u{456} 123 or \u{5d0} \u{430}\u{431}\u{43e} 123
+  list a|b|iglesia and a, b \u{456} iglesia or a, b \u{430}\u{431}\u{43e} iglesia
+T ar
+  id ar numsys -
+  chain ar|und
+  pchain ar|und
+  max ar-Arab-EG raw ar- variants 
+  card 0123333333344444444444444444444445554455554
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150555245555454
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 \u{200e}-1,234,567.5
+  fmt +12.500 \u{200e}+12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 \u{200e}-5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 \u{200e}-0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648}b or a \u{623}\u{648} b
+  list a|b|c and a \u{648}b \u{648}c or a \u{623}\u{648} b \u{623}\u{648} c
+  list a|b|c|d and a \u{648}b \u{648}c \u{648}d or a \u{623}\u{648} b \u{623}\u{648} c \u{623}\u{648} d
+  list a|isla and a \u{648}isla or a \u{623}\u{648} isla
+  list a|Isla and a \u{648}Isla or a \u{623}\u{648} Isla
+  list a|hielo and a \u{648}hielo or a \u{623}\u{648} hielo
+  list a|hi and a \u{648}hi or a \u{623}\u{648} hi
+  list a|oso and a \u{648}oso or a \u{623}\u{648} oso
+  list a|hora and a \u{648}hora or a \u{623}\u{648} hora
+  list a|8 and a \u{648}8 or a \u{623}\u{648} 8
+  list a|11 and a \u{648}11 or a \u{623}\u{648} 11
+  list a|11,5 and a \u{648}11,5 or a \u{623}\u{648} 11,5
+  list a|11.000 and a \u{648}11.000 or a \u{623}\u{648} 11.000
+  list a|110 and a \u{648}110 or a \u{623}\u{648} 110
+  list a|11.5 and a \u{648}11.5 or a \u{623}\u{648} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{623}\u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648}hello or \u{5d0} \u{623}\u{648} hello
+  list \u{5d0}|123 and \u{5d0} \u{648}123 or \u{5d0} \u{623}\u{648} 123
+  list a|b|iglesia and a \u{648}b \u{648}iglesia or a \u{623}\u{648} b \u{623}\u{648} iglesia
+T ar-EG
+  id ar-EG numsys -
+  chain ar-EG|ar|und
+  pchain ar-EG|ar|und
+  max ar-Arab-EG raw ar-EG variants 
+  card 0123333333344444444444444444444445554455554
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150555245555454
+  fmt 0 \u{660}
+  fmt 5 \u{665}
+  fmt 1234 \u{661}\u{66c}\u{662}\u{663}\u{664}
+  fmt 12345 \u{661}\u{662}\u{66c}\u{663}\u{664}\u{665}
+  fmt 123456 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}
+  fmt 1234567 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}
+  fmt -1234567.5 \u{61c}-\u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}\u{66b}\u{665}
+  fmt +12.500 \u{61c}+\u{661}\u{662}\u{66b}\u{665}\u{660}\u{660}
+  fmt 0.0012 \u{660}\u{66b}\u{660}\u{660}\u{661}\u{662}
+  fmt 123456789012 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}\u{66c}\u{667}\u{668}\u{669}\u{66c}\u{660}\u{661}\u{662}
+  fmt -5 \u{61c}-\u{665}
+  fmt 1029 \u{661}\u{66c}\u{660}\u{662}\u{669}
+  fmt 1234.5678 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66b}\u{665}\u{666}\u{667}\u{668}
+  fmt -0 \u{61c}-\u{660}
+  fmt 100000 \u{661}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  fmt 10000000 \u{661}\u{660}\u{66c}\u{660}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648}b or a \u{623}\u{648} b
+  list a|b|c and a \u{648}b \u{648}c or a \u{623}\u{648} b \u{623}\u{648} c
+  list a|b|c|d and a \u{648}b \u{648}c \u{648}d or a \u{623}\u{648} b \u{623}\u{648} c \u{623}\u{648} d
+  list a|isla and a \u{648}isla or a \u{623}\u{648} isla
+  list a|Isla and a \u{648}Isla or a \u{623}\u{648} Isla
+  list a|hielo and a \u{648}hielo or a \u{623}\u{648} hielo
+  list a|hi and a \u{648}hi or a \u{623}\u{648} hi
+  list a|oso and a \u{648}oso or a \u{623}\u{648} oso
+  list a|hora and a \u{648}hora or a \u{623}\u{648} hora
+  list a|8 and a \u{648}8 or a \u{623}\u{648} 8
+  list a|11 and a \u{648}11 or a \u{623}\u{648} 11
+  list a|11,5 and a \u{648}11,5 or a \u{623}\u{648} 11,5
+  list a|11.000 and a \u{648}11.000 or a \u{623}\u{648} 11.000
+  list a|110 and a \u{648}110 or a \u{623}\u{648} 110
+  list a|11.5 and a \u{648}11.5 or a \u{623}\u{648} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{623}\u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648}hello or \u{5d0} \u{623}\u{648} hello
+  list \u{5d0}|123 and \u{5d0} \u{648}123 or \u{5d0} \u{623}\u{648} 123
+  list a|b|iglesia and a \u{648}b \u{648}iglesia or a \u{623}\u{648} b \u{623}\u{648} iglesia
+T ar-SA
+  id ar-SA numsys -
+  chain ar-SA|ar|und
+  pchain ar-SA|ar|und
+  max ar-Arab-SA raw ar-SA variants 
+  card 0123333333344444444444444444444445554455554
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150555245555454
+  fmt 0 \u{660}
+  fmt 5 \u{665}
+  fmt 1234 \u{661}\u{66c}\u{662}\u{663}\u{664}
+  fmt 12345 \u{661}\u{662}\u{66c}\u{663}\u{664}\u{665}
+  fmt 123456 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}
+  fmt 1234567 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}
+  fmt -1234567.5 \u{61c}-\u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}\u{66b}\u{665}
+  fmt +12.500 \u{61c}+\u{661}\u{662}\u{66b}\u{665}\u{660}\u{660}
+  fmt 0.0012 \u{660}\u{66b}\u{660}\u{660}\u{661}\u{662}
+  fmt 123456789012 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}\u{66c}\u{667}\u{668}\u{669}\u{66c}\u{660}\u{661}\u{662}
+  fmt -5 \u{61c}-\u{665}
+  fmt 1029 \u{661}\u{66c}\u{660}\u{662}\u{669}
+  fmt 1234.5678 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66b}\u{665}\u{666}\u{667}\u{668}
+  fmt -0 \u{61c}-\u{660}
+  fmt 100000 \u{661}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  fmt 10000000 \u{661}\u{660}\u{66c}\u{660}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648}b or a \u{623}\u{648} b
+  list a|b|c and a \u{648}b \u{648}c or a \u{623}\u{648} b \u{623}\u{648} c
+  list a|b|c|d and a \u{648}b \u{648}c \u{648}d or a \u{623}\u{648} b \u{623}\u{648} c \u{623}\u{648} d
+  list a|isla and a \u{648}isla or a \u{623}\u{648} isla
+  list a|Isla and a \u{648}Isla or a \u{623}\u{648} Isla
+  list a|hielo and a \u{648}hielo or a \u{623}\u{648} hielo
+  list a|hi and a \u{648}hi or a \u{623}\u{648} hi
+  list a|oso and a \u{648}oso or a \u{623}\u{648} oso
+  list a|hora and a \u{648}hora or a \u{623}\u{648} hora
+  list a|8 and a \u{648}8 or a \u{623}\u{648} 8
+  list a|11 and a \u{648}11 or a \u{623}\u{648} 11
+  list a|11,5 and a \u{648}11,5 or a \u{623}\u{648} 11,5
+  list a|11.000 and a \u{648}11.000 or a \u{623}\u{648} 11.000
+  list a|110 and a \u{648}110 or a \u{623}\u{648} 110
+  list a|11.5 and a \u{648}11.5 or a \u{623}\u{648} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{623}\u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648}hello or \u{5d0} \u{623}\u{648} hello
+  list \u{5d0}|123 and \u{5d0} \u{648}123 or \u{5d0} \u{623}\u{648} 123
+  list a|b|iglesia and a \u{648}b \u{648}iglesia or a \u{623}\u{648} b \u{623}\u{648} iglesia
+T ar-EG-u-nu-latn
+  id ar-EG-u-nu-latn numsys latn
+  chain ar-EG|ar|und
+  pchain ar-EG|ar|und
+  max ar-Arab-EG raw ar-EG variants 
+  card 0123333333344444444444444444444445554455554
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150555245555454
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 \u{200e}-1,234,567.5
+  fmt +12.500 \u{200e}+12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 \u{200e}-5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 \u{200e}-0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648}b or a \u{623}\u{648} b
+  list a|b|c and a \u{648}b \u{648}c or a \u{623}\u{648} b \u{623}\u{648} c
+  list a|b|c|d and a \u{648}b \u{648}c \u{648}d or a \u{623}\u{648} b \u{623}\u{648} c \u{623}\u{648} d
+  list a|isla and a \u{648}isla or a \u{623}\u{648} isla
+  list a|Isla and a \u{648}Isla or a \u{623}\u{648} Isla
+  list a|hielo and a \u{648}hielo or a \u{623}\u{648} hielo
+  list a|hi and a \u{648}hi or a \u{623}\u{648} hi
+  list a|oso and a \u{648}oso or a \u{623}\u{648} oso
+  list a|hora and a \u{648}hora or a \u{623}\u{648} hora
+  list a|8 and a \u{648}8 or a \u{623}\u{648} 8
+  list a|11 and a \u{648}11 or a \u{623}\u{648} 11
+  list a|11,5 and a \u{648}11,5 or a \u{623}\u{648} 11,5
+  list a|11.000 and a \u{648}11.000 or a \u{623}\u{648} 11.000
+  list a|110 and a \u{648}110 or a \u{623}\u{648} 110
+  list a|11.5 and a \u{648}11.5 or a \u{623}\u{648} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{623}\u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648}hello or \u{5d0} \u{623}\u{648} hello
+  list \u{5d0}|123 and \u{5d0} \u{648}123 or \u{5d0} \u{623}\u{648} 123
+  list a|b|iglesia and a \u{648}b \u{648}iglesia or a \u{623}\u{648} b \u{623}\u{648} iglesia
+T he
+  id he numsys -
+  chain he|und
+  pchain he|und
+  max he-Hebr-IL raw he- variants 
+  card 5125555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51551111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 \u{200e}-1,234,567.5
+  fmt +12.500 \u{200e}+12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 \u{200e}-5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 \u{200e}-0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{5d5}\u{2011}b or a \u{5d0}\u{5d5} b
+  list a|b|c and a, b \u{5d5}\u{2011}c or a, b \u{5d0}\u{5d5} c
+  list a|b|c|d and a, b, c \u{5d5}\u{2011}d or a, b, c \u{5d0}\u{5d5} d
+  list a|isla and a \u{5d5}\u{2011}isla or a \u{5d0}\u{5d5} isla
+  list a|Isla and a \u{5d5}\u{2011}Isla or a \u{5d0}\u{5d5} Isla
+  list a|hielo and a \u{5d5}\u{2011}hielo or a \u{5d0}\u{5d5} hielo
+  list a|hi and a \u{5d5}\u{2011}hi or a \u{5d0}\u{5d5} hi
+  list a|oso and a \u{5d5}\u{2011}oso or a \u{5d0}\u{5d5} oso
+  list a|hora and a \u{5d5}\u{2011}hora or a \u{5d0}\u{5d5} hora
+  list a|8 and a \u{5d5}\u{2011}8 or a \u{5d0}\u{5d5} 8
+  list a|11 and a \u{5d5}\u{2011}11 or a \u{5d0}\u{5d5} 11
+  list a|11,5 and a \u{5d5}\u{2011}11,5 or a \u{5d0}\u{5d5} 11,5
+  list a|11.000 and a \u{5d5}\u{2011}11.000 or a \u{5d0}\u{5d5} 11.000
+  list a|110 and a \u{5d5}\u{2011}110 or a \u{5d0}\u{5d5} 110
+  list a|11.5 and a \u{5d5}\u{2011}11.5 or a \u{5d0}\u{5d5} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{5d5}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{5d0}\u{5d5} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{5d5}\u{2011}hello or \u{5d0} \u{5d0}\u{5d5} hello
+  list \u{5d0}|123 and \u{5d0} \u{5d5}\u{2011}123 or \u{5d0} \u{5d0}\u{5d5} 123
+  list a|b|iglesia and a, b \u{5d5}\u{2011}iglesia or a, b \u{5d0}\u{5d5} iglesia
+T hi
+  id hi numsys -
+  chain hi|und
+  pchain hi|und
+  max hi-Deva-IN raw hi- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5122354555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 1,23,456
+  fmt 1234567 12,34,567
+  fmt -1234567.5 -12,34,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 1,23,45,67,89,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 1,00,000
+  fmt 10000000 1,00,00,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{914}\u{930} b or a \u{92f}\u{93e} b
+  list a|b|c and a, b, \u{914}\u{930} c or a, b \u{92f}\u{93e} c
+  list a|b|c|d and a, b, c, \u{914}\u{930} d or a, b, c \u{92f}\u{93e} d
+  list a|isla and a \u{914}\u{930} isla or a \u{92f}\u{93e} isla
+  list a|Isla and a \u{914}\u{930} Isla or a \u{92f}\u{93e} Isla
+  list a|hielo and a \u{914}\u{930} hielo or a \u{92f}\u{93e} hielo
+  list a|hi and a \u{914}\u{930} hi or a \u{92f}\u{93e} hi
+  list a|oso and a \u{914}\u{930} oso or a \u{92f}\u{93e} oso
+  list a|hora and a \u{914}\u{930} hora or a \u{92f}\u{93e} hora
+  list a|8 and a \u{914}\u{930} 8 or a \u{92f}\u{93e} 8
+  list a|11 and a \u{914}\u{930} 11 or a \u{92f}\u{93e} 11
+  list a|11,5 and a \u{914}\u{930} 11,5 or a \u{92f}\u{93e} 11,5
+  list a|11.000 and a \u{914}\u{930} 11.000 or a \u{92f}\u{93e} 11.000
+  list a|110 and a \u{914}\u{930} 110 or a \u{92f}\u{93e} 110
+  list a|11.5 and a \u{914}\u{930} 11.5 or a \u{92f}\u{93e} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{914}\u{930} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{92f}\u{93e} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{914}\u{930} hello or \u{5d0} \u{92f}\u{93e} hello
+  list \u{5d0}|123 and \u{5d0} \u{914}\u{930} 123 or \u{5d0} \u{92f}\u{93e} 123
+  list a|b|iglesia and a, b, \u{914}\u{930} iglesia or a, b \u{92f}\u{93e} iglesia
+T hi-Latn
+  id hi-Latn numsys -
+  chain hi-Latn|en-IN|en-001|en|und
+  pchain hi-Latn|hi|und
+  max hi-Latn-IN raw hi- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5122354555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 1,23,456
+  fmt 1234567 12,34,567
+  fmt -1234567.5 -12,34,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 1,23,45,67,89,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 1,00,000
+  fmt 10000000 1,00,00,000
+  list  and  or 
+  list a and a or a
+  list a|b and a aur b or a yaa b
+  list a|b|c and a, b, aur c or a, b yaa c
+  list a|b|c|d and a, b, c, aur d or a, b, c yaa d
+  list a|isla and a aur isla or a yaa isla
+  list a|Isla and a aur Isla or a yaa Isla
+  list a|hielo and a aur hielo or a yaa hielo
+  list a|hi and a aur hi or a yaa hi
+  list a|oso and a aur oso or a yaa oso
+  list a|hora and a aur hora or a yaa hora
+  list a|8 and a aur 8 or a yaa 8
+  list a|11 and a aur 11 or a yaa 11
+  list a|11,5 and a aur 11,5 or a yaa 11,5
+  list a|11.000 and a aur 11.000 or a yaa 11.000
+  list a|110 and a aur 110 or a yaa 110
+  list a|11.5 and a aur 11.5 or a yaa 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} aur \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} yaa \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} aur hello or \u{5d0} yaa hello
+  list \u{5d0}|123 and \u{5d0} aur 123 or \u{5d0} yaa 123
+  list a|b|iglesia and a, b, aur iglesia or a, b yaa iglesia
+T bn
+  id bn numsys -
+  chain bn|und
+  pchain bn|und
+  max bn-Beng-BD raw bn- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5122314111155555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 \u{9e6}
+  fmt 5 \u{9eb}
+  fmt 1234 \u{9e7},\u{9e8}\u{9e9}\u{9ea}
+  fmt 12345 \u{9e7}\u{9e8},\u{9e9}\u{9ea}\u{9eb}
+  fmt 123456 \u{9e7},\u{9e8}\u{9e9},\u{9ea}\u{9eb}\u{9ec}
+  fmt 1234567 \u{9e7}\u{9e8},\u{9e9}\u{9ea},\u{9eb}\u{9ec}\u{9ed}
+  fmt -1234567.5 -\u{9e7}\u{9e8},\u{9e9}\u{9ea},\u{9eb}\u{9ec}\u{9ed}.\u{9eb}
+  fmt +12.500 +\u{9e7}\u{9e8}.\u{9eb}\u{9e6}\u{9e6}
+  fmt 0.0012 \u{9e6}.\u{9e6}\u{9e6}\u{9e7}\u{9e8}
+  fmt 123456789012 \u{9e7},\u{9e8}\u{9e9},\u{9ea}\u{9eb},\u{9ec}\u{9ed},\u{9ee}\u{9ef},\u{9e6}\u{9e7}\u{9e8}
+  fmt -5 -\u{9eb}
+  fmt 1029 \u{9e7},\u{9e6}\u{9e8}\u{9ef}
+  fmt 1234.5678 \u{9e7},\u{9e8}\u{9e9}\u{9ea}.\u{9eb}\u{9ec}\u{9ed}\u{9ee}
+  fmt -0 -\u{9e6}
+  fmt 100000 \u{9e7},\u{9e6}\u{9e6},\u{9e6}\u{9e6}\u{9e6}
+  fmt 10000000 \u{9e7},\u{9e6}\u{9e6},\u{9e6}\u{9e6},\u{9e6}\u{9e6}\u{9e6}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{98f}\u{9ac}\u{982} b or a \u{9ac}\u{9be} b
+  list a|b|c and a, b \u{98f}\u{9ac}\u{982} c or a, b, \u{9ac}\u{9be} c
+  list a|b|c|d and a, b, c \u{98f}\u{9ac}\u{982} d or a, b, c, \u{9ac}\u{9be} d
+  list a|isla and a \u{98f}\u{9ac}\u{982} isla or a \u{9ac}\u{9be} isla
+  list a|Isla and a \u{98f}\u{9ac}\u{982} Isla or a \u{9ac}\u{9be} Isla
+  list a|hielo and a \u{98f}\u{9ac}\u{982} hielo or a \u{9ac}\u{9be} hielo
+  list a|hi and a \u{98f}\u{9ac}\u{982} hi or a \u{9ac}\u{9be} hi
+  list a|oso and a \u{98f}\u{9ac}\u{982} oso or a \u{9ac}\u{9be} oso
+  list a|hora and a \u{98f}\u{9ac}\u{982} hora or a \u{9ac}\u{9be} hora
+  list a|8 and a \u{98f}\u{9ac}\u{982} 8 or a \u{9ac}\u{9be} 8
+  list a|11 and a \u{98f}\u{9ac}\u{982} 11 or a \u{9ac}\u{9be} 11
+  list a|11,5 and a \u{98f}\u{9ac}\u{982} 11,5 or a \u{9ac}\u{9be} 11,5
+  list a|11.000 and a \u{98f}\u{9ac}\u{982} 11.000 or a \u{9ac}\u{9be} 11.000
+  list a|110 and a \u{98f}\u{9ac}\u{982} 110 or a \u{9ac}\u{9be} 110
+  list a|11.5 and a \u{98f}\u{9ac}\u{982} 11.5 or a \u{9ac}\u{9be} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{98f}\u{9ac}\u{982} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{9ac}\u{9be} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{98f}\u{9ac}\u{982} hello or \u{5d0} \u{9ac}\u{9be} hello
+  list \u{5d0}|123 and \u{5d0} \u{98f}\u{9ac}\u{982} 123 or \u{5d0} \u{9ac}\u{9be} 123
+  list a|b|iglesia and a, b \u{98f}\u{9ac}\u{982} iglesia or a, b, \u{9ac}\u{9be} iglesia
+T fa
+  id fa numsys -
+  chain fa|und
+  pchain fa|und
+  max fa-Arab-IR raw fa- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 \u{6f0}
+  fmt 5 \u{6f5}
+  fmt 1234 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}
+  fmt 12345 \u{6f1}\u{6f2}\u{66c}\u{6f3}\u{6f4}\u{6f5}
+  fmt 123456 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}
+  fmt 1234567 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}
+  fmt -1234567.5 \u{200e}\u{2212}\u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}\u{66b}\u{6f5}
+  fmt +12.500 \u{200e}+\u{6f1}\u{6f2}\u{66b}\u{6f5}\u{6f0}\u{6f0}
+  fmt 0.0012 \u{6f0}\u{66b}\u{6f0}\u{6f0}\u{6f1}\u{6f2}
+  fmt 123456789012 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}\u{66c}\u{6f7}\u{6f8}\u{6f9}\u{66c}\u{6f0}\u{6f1}\u{6f2}
+  fmt -5 \u{200e}\u{2212}\u{6f5}
+  fmt 1029 \u{6f1}\u{66c}\u{6f0}\u{6f2}\u{6f9}
+  fmt 1234.5678 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66b}\u{6f5}\u{6f6}\u{6f7}\u{6f8}
+  fmt -0 \u{200e}\u{2212}\u{6f0}
+  fmt 100000 \u{6f1}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  fmt 10000000 \u{6f1}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648} b or a \u{6cc}\u{627} b
+  list a|b|c and a\u{60c}\u{200f} b\u{60c} \u{648} c or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} c
+  list a|b|c|d and a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{648} d or a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{6cc}\u{627} d
+  list a|isla and a \u{648} isla or a \u{6cc}\u{627} isla
+  list a|Isla and a \u{648} Isla or a \u{6cc}\u{627} Isla
+  list a|hielo and a \u{648} hielo or a \u{6cc}\u{627} hielo
+  list a|hi and a \u{648} hi or a \u{6cc}\u{627} hi
+  list a|oso and a \u{648} oso or a \u{6cc}\u{627} oso
+  list a|hora and a \u{648} hora or a \u{6cc}\u{627} hora
+  list a|8 and a \u{648} 8 or a \u{6cc}\u{627} 8
+  list a|11 and a \u{648} 11 or a \u{6cc}\u{627} 11
+  list a|11,5 and a \u{648} 11,5 or a \u{6cc}\u{627} 11,5
+  list a|11.000 and a \u{648} 11.000 or a \u{6cc}\u{627} 11.000
+  list a|110 and a \u{648} 110 or a \u{6cc}\u{627} 110
+  list a|11.5 and a \u{648} 11.5 or a \u{6cc}\u{627} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6cc}\u{627} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648} hello or \u{5d0} \u{6cc}\u{627} hello
+  list \u{5d0}|123 and \u{5d0} \u{648} 123 or \u{5d0} \u{6cc}\u{627} 123
+  list a|b|iglesia and a\u{60c}\u{200f} b\u{60c} \u{648} iglesia or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} iglesia
+T fa-u-nu-latn
+  id fa-u-nu-latn numsys latn
+  chain fa|und
+  pchain fa|und
+  max fa-Arab-IR raw fa- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 \u{200e}\u{2212}1,234,567.5
+  fmt +12.500 \u{200e}+12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 \u{200e}\u{2212}5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 \u{200e}\u{2212}0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648} b or a \u{6cc}\u{627} b
+  list a|b|c and a\u{60c}\u{200f} b\u{60c} \u{648} c or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} c
+  list a|b|c|d and a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{648} d or a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{6cc}\u{627} d
+  list a|isla and a \u{648} isla or a \u{6cc}\u{627} isla
+  list a|Isla and a \u{648} Isla or a \u{6cc}\u{627} Isla
+  list a|hielo and a \u{648} hielo or a \u{6cc}\u{627} hielo
+  list a|hi and a \u{648} hi or a \u{6cc}\u{627} hi
+  list a|oso and a \u{648} oso or a \u{6cc}\u{627} oso
+  list a|hora and a \u{648} hora or a \u{6cc}\u{627} hora
+  list a|8 and a \u{648} 8 or a \u{6cc}\u{627} 8
+  list a|11 and a \u{648} 11 or a \u{6cc}\u{627} 11
+  list a|11,5 and a \u{648} 11,5 or a \u{6cc}\u{627} 11,5
+  list a|11.000 and a \u{648} 11.000 or a \u{6cc}\u{627} 11.000
+  list a|110 and a \u{648} 110 or a \u{6cc}\u{627} 110
+  list a|11.5 and a \u{648} 11.5 or a \u{6cc}\u{627} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6cc}\u{627} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648} hello or \u{5d0} \u{6cc}\u{627} hello
+  list \u{5d0}|123 and \u{5d0} \u{648} 123 or \u{5d0} \u{6cc}\u{627} 123
+  list a|b|iglesia and a\u{60c}\u{200f} b\u{60c} \u{648} iglesia or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} iglesia
+T fa-u-nu-arabext
+  id fa-u-nu-arabext numsys arabext
+  chain fa|und
+  pchain fa|und
+  max fa-Arab-IR raw fa- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 \u{6f0}
+  fmt 5 \u{6f5}
+  fmt 1234 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}
+  fmt 12345 \u{6f1}\u{6f2}\u{66c}\u{6f3}\u{6f4}\u{6f5}
+  fmt 123456 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}
+  fmt 1234567 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}
+  fmt -1234567.5 \u{200e}\u{2212}\u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}\u{66b}\u{6f5}
+  fmt +12.500 \u{200e}+\u{6f1}\u{6f2}\u{66b}\u{6f5}\u{6f0}\u{6f0}
+  fmt 0.0012 \u{6f0}\u{66b}\u{6f0}\u{6f0}\u{6f1}\u{6f2}
+  fmt 123456789012 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}\u{66c}\u{6f7}\u{6f8}\u{6f9}\u{66c}\u{6f0}\u{6f1}\u{6f2}
+  fmt -5 \u{200e}\u{2212}\u{6f5}
+  fmt 1029 \u{6f1}\u{66c}\u{6f0}\u{6f2}\u{6f9}
+  fmt 1234.5678 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66b}\u{6f5}\u{6f6}\u{6f7}\u{6f8}
+  fmt -0 \u{200e}\u{2212}\u{6f0}
+  fmt 100000 \u{6f1}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  fmt 10000000 \u{6f1}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648} b or a \u{6cc}\u{627} b
+  list a|b|c and a\u{60c}\u{200f} b\u{60c} \u{648} c or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} c
+  list a|b|c|d and a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{648} d or a\u{60c}\u{200f} b\u{60c}\u{200f} c\u{60c} \u{6cc}\u{627} d
+  list a|isla and a \u{648} isla or a \u{6cc}\u{627} isla
+  list a|Isla and a \u{648} Isla or a \u{6cc}\u{627} Isla
+  list a|hielo and a \u{648} hielo or a \u{6cc}\u{627} hielo
+  list a|hi and a \u{648} hi or a \u{6cc}\u{627} hi
+  list a|oso and a \u{648} oso or a \u{6cc}\u{627} oso
+  list a|hora and a \u{648} hora or a \u{6cc}\u{627} hora
+  list a|8 and a \u{648} 8 or a \u{6cc}\u{627} 8
+  list a|11 and a \u{648} 11 or a \u{6cc}\u{627} 11
+  list a|11,5 and a \u{648} 11,5 or a \u{6cc}\u{627} 11,5
+  list a|11.000 and a \u{648} 11.000 or a \u{6cc}\u{627} 11.000
+  list a|110 and a \u{648} 110 or a \u{6cc}\u{627} 110
+  list a|11.5 and a \u{648} 11.5 or a \u{6cc}\u{627} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6cc}\u{627} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648} hello or \u{5d0} \u{6cc}\u{627} hello
+  list \u{5d0}|123 and \u{5d0} \u{648} 123 or \u{5d0} \u{6cc}\u{627} 123
+  list a|b|iglesia and a\u{60c}\u{200f} b\u{60c} \u{648} iglesia or a\u{60c}\u{200f} b\u{60c} \u{6cc}\u{627} iglesia
+T th
+  id th numsys -
+  chain th|und
+  pchain th|und
+  max th-Thai-TH raw th- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{e41}\u{e25}\u{e30}b or a \u{e2b}\u{e23}\u{e37}\u{e2d} b
+  list a|b|c and a b \u{e41}\u{e25}\u{e30}c or a, b \u{e2b}\u{e23}\u{e37}\u{e2d} c
+  list a|b|c|d and a b c \u{e41}\u{e25}\u{e30}d or a, b, c \u{e2b}\u{e23}\u{e37}\u{e2d} d
+  list a|isla and a\u{e41}\u{e25}\u{e30}isla or a \u{e2b}\u{e23}\u{e37}\u{e2d} isla
+  list a|Isla and a\u{e41}\u{e25}\u{e30}Isla or a \u{e2b}\u{e23}\u{e37}\u{e2d} Isla
+  list a|hielo and a\u{e41}\u{e25}\u{e30}hielo or a \u{e2b}\u{e23}\u{e37}\u{e2d} hielo
+  list a|hi and a\u{e41}\u{e25}\u{e30}hi or a \u{e2b}\u{e23}\u{e37}\u{e2d} hi
+  list a|oso and a\u{e41}\u{e25}\u{e30}oso or a \u{e2b}\u{e23}\u{e37}\u{e2d} oso
+  list a|hora and a\u{e41}\u{e25}\u{e30}hora or a \u{e2b}\u{e23}\u{e37}\u{e2d} hora
+  list a|8 and a\u{e41}\u{e25}\u{e30}8 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 8
+  list a|11 and a\u{e41}\u{e25}\u{e30}11 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 11
+  list a|11,5 and a\u{e41}\u{e25}\u{e30}11,5 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 11,5
+  list a|11.000 and a\u{e41}\u{e25}\u{e30}11.000 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 11.000
+  list a|110 and a\u{e41}\u{e25}\u{e30}110 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 110
+  list a|11.5 and a\u{e41}\u{e25}\u{e30}11.5 or a \u{e2b}\u{e23}\u{e37}\u{e2d} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{e41}\u{e25}\u{e30}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{e2b}\u{e23}\u{e37}\u{e2d} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{e41}\u{e25}\u{e30}hello or \u{5d0} \u{e2b}\u{e23}\u{e37}\u{e2d} hello
+  list \u{5d0}|123 and \u{5d0}\u{e41}\u{e25}\u{e30}123 or \u{5d0} \u{e2b}\u{e23}\u{e37}\u{e2d} 123
+  list a|b|iglesia and a b \u{e41}\u{e25}\u{e30}iglesia or a, b \u{e2b}\u{e23}\u{e37}\u{e2d} iglesia
+T en-u-nu-thai
+  id en-u-nu-thai numsys thai
+  chain en|und
+  pchain en|und
+  max en-Latn-US raw en- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 \u{e50}
+  fmt 5 \u{e55}
+  fmt 1234 \u{e51},\u{e52}\u{e53}\u{e54}
+  fmt 12345 \u{e51}\u{e52},\u{e53}\u{e54}\u{e55}
+  fmt 123456 \u{e51}\u{e52}\u{e53},\u{e54}\u{e55}\u{e56}
+  fmt 1234567 \u{e51},\u{e52}\u{e53}\u{e54},\u{e55}\u{e56}\u{e57}
+  fmt -1234567.5 -\u{e51},\u{e52}\u{e53}\u{e54},\u{e55}\u{e56}\u{e57}.\u{e55}
+  fmt +12.500 +\u{e51}\u{e52}.\u{e55}\u{e50}\u{e50}
+  fmt 0.0012 \u{e50}.\u{e50}\u{e50}\u{e51}\u{e52}
+  fmt 123456789012 \u{e51}\u{e52}\u{e53},\u{e54}\u{e55}\u{e56},\u{e57}\u{e58}\u{e59},\u{e50}\u{e51}\u{e52}
+  fmt -5 -\u{e55}
+  fmt 1029 \u{e51},\u{e50}\u{e52}\u{e59}
+  fmt 1234.5678 \u{e51},\u{e52}\u{e53}\u{e54}.\u{e55}\u{e56}\u{e57}\u{e58}
+  fmt -0 -\u{e50}
+  fmt 100000 \u{e51}\u{e50}\u{e50},\u{e50}\u{e50}\u{e50}
+  fmt 10000000 \u{e51}\u{e50},\u{e50}\u{e50}\u{e50},\u{e50}\u{e50}\u{e50}
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T zh-u-nu-hanidec
+  id zh-u-nu-hanidec numsys hanidec
+  chain zh|und
+  pchain zh|und
+  max zh-Hans-CN raw zh- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 \u{3007}
+  fmt 5 \u{4e94}
+  fmt 1234 \u{4e00},\u{4e8c}\u{4e09}\u{56db}
+  fmt 12345 \u{4e00}\u{4e8c},\u{4e09}\u{56db}\u{4e94}
+  fmt 123456 \u{4e00}\u{4e8c}\u{4e09},\u{56db}\u{4e94}\u{516d}
+  fmt 1234567 \u{4e00},\u{4e8c}\u{4e09}\u{56db},\u{4e94}\u{516d}\u{4e03}
+  fmt -1234567.5 -\u{4e00},\u{4e8c}\u{4e09}\u{56db},\u{4e94}\u{516d}\u{4e03}.\u{4e94}
+  fmt +12.500 +\u{4e00}\u{4e8c}.\u{4e94}\u{3007}\u{3007}
+  fmt 0.0012 \u{3007}.\u{3007}\u{3007}\u{4e00}\u{4e8c}
+  fmt 123456789012 \u{4e00}\u{4e8c}\u{4e09},\u{56db}\u{4e94}\u{516d},\u{4e03}\u{516b}\u{4e5d},\u{3007}\u{4e00}\u{4e8c}
+  fmt -5 -\u{4e94}
+  fmt 1029 \u{4e00},\u{3007}\u{4e8c}\u{4e5d}
+  fmt 1234.5678 \u{4e00},\u{4e8c}\u{4e09}\u{56db}.\u{4e94}\u{516d}\u{4e03}\u{516b}
+  fmt -0 -\u{3007}
+  fmt 100000 \u{4e00}\u{3007}\u{3007},\u{3007}\u{3007}\u{3007}
+  fmt 10000000 \u{4e00}\u{3007},\u{3007}\u{3007}\u{3007},\u{3007}\u{3007}\u{3007}
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{548c}b or a\u{6216}b
+  list a|b|c and a\u{3001}b\u{548c}c or a\u{3001}b\u{6216}c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{548c}d or a\u{3001}b\u{3001}c\u{6216}d
+  list a|isla and a\u{548c}isla or a\u{6216}isla
+  list a|Isla and a\u{548c}Isla or a\u{6216}Isla
+  list a|hielo and a\u{548c}hielo or a\u{6216}hielo
+  list a|hi and a\u{548c}hi or a\u{6216}hi
+  list a|oso and a\u{548c}oso or a\u{6216}oso
+  list a|hora and a\u{548c}hora or a\u{6216}hora
+  list a|8 and a\u{548c}8 or a\u{6216}8
+  list a|11 and a\u{548c}11 or a\u{6216}11
+  list a|11,5 and a\u{548c}11,5 or a\u{6216}11,5
+  list a|11.000 and a\u{548c}11.000 or a\u{6216}11.000
+  list a|110 and a\u{548c}110 or a\u{6216}110
+  list a|11.5 and a\u{548c}11.5 or a\u{6216}11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{548c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}\u{6216}\u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{548c}hello or \u{5d0}\u{6216}hello
+  list \u{5d0}|123 and \u{5d0}\u{548c}123 or \u{5d0}\u{6216}123
+  list a|b|iglesia and a\u{3001}b\u{548c}iglesia or a\u{3001}b\u{6216}iglesia
+T sr
+  id sr numsys -
+  chain sr|und
+  pchain sr|und
+  max sr-Cyrl-RS raw sr- variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{438} b or a \u{438}\u{43b}\u{438} b
+  list a|b|c and a, b \u{438} c or a, b \u{438}\u{43b}\u{438} c
+  list a|b|c|d and a, b, c \u{438} d or a, b, c \u{438}\u{43b}\u{438} d
+  list a|isla and a \u{438} isla or a \u{438}\u{43b}\u{438} isla
+  list a|Isla and a \u{438} Isla or a \u{438}\u{43b}\u{438} Isla
+  list a|hielo and a \u{438} hielo or a \u{438}\u{43b}\u{438} hielo
+  list a|hi and a \u{438} hi or a \u{438}\u{43b}\u{438} hi
+  list a|oso and a \u{438} oso or a \u{438}\u{43b}\u{438} oso
+  list a|hora and a \u{438} hora or a \u{438}\u{43b}\u{438} hora
+  list a|8 and a \u{438} 8 or a \u{438}\u{43b}\u{438} 8
+  list a|11 and a \u{438} 11 or a \u{438}\u{43b}\u{438} 11
+  list a|11,5 and a \u{438} 11,5 or a \u{438}\u{43b}\u{438} 11,5
+  list a|11.000 and a \u{438} 11.000 or a \u{438}\u{43b}\u{438} 11.000
+  list a|110 and a \u{438} 110 or a \u{438}\u{43b}\u{438} 110
+  list a|11.5 and a \u{438} 11.5 or a \u{438}\u{43b}\u{438} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{438}\u{43b}\u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{438} hello or \u{5d0} \u{438}\u{43b}\u{438} hello
+  list \u{5d0}|123 and \u{5d0} \u{438} 123 or \u{5d0} \u{438}\u{43b}\u{438} 123
+  list a|b|iglesia and a, b \u{438} iglesia or a, b \u{438}\u{43b}\u{438} iglesia
+T sr-ME
+  id sr-ME numsys -
+  chain sr-ME|sr-Latn|und
+  pchain sr-ME|sr-Latn|sr|und
+  max sr-Latn-ME raw sr-ME variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a ili b
+  list a|b|c and a, b i c or a, b ili c
+  list a|b|c|d and a, b, c i d or a, b, c ili d
+  list a|isla and a i isla or a ili isla
+  list a|Isla and a i Isla or a ili Isla
+  list a|hielo and a i hielo or a ili hielo
+  list a|hi and a i hi or a ili hi
+  list a|oso and a i oso or a ili oso
+  list a|hora and a i hora or a ili hora
+  list a|8 and a i 8 or a ili 8
+  list a|11 and a i 11 or a ili 11
+  list a|11,5 and a i 11,5 or a ili 11,5
+  list a|11.000 and a i 11.000 or a ili 11.000
+  list a|110 and a i 110 or a ili 110
+  list a|11.5 and a i 11.5 or a ili 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ili \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} ili hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} ili 123
+  list a|b|iglesia and a, b i iglesia or a, b ili iglesia
+T sr-Latn
+  id sr-Latn numsys -
+  chain sr-Latn|und
+  pchain sr-Latn|sr|und
+  max sr-Latn-RS raw sr- variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a ili b
+  list a|b|c and a, b i c or a, b ili c
+  list a|b|c|d and a, b, c i d or a, b, c ili d
+  list a|isla and a i isla or a ili isla
+  list a|Isla and a i Isla or a ili Isla
+  list a|hielo and a i hielo or a ili hielo
+  list a|hi and a i hi or a ili hi
+  list a|oso and a i oso or a ili oso
+  list a|hora and a i hora or a ili hora
+  list a|8 and a i 8 or a ili 8
+  list a|11 and a i 11 or a ili 11
+  list a|11,5 and a i 11,5 or a ili 11,5
+  list a|11.000 and a i 11.000 or a ili 11.000
+  list a|110 and a i 110 or a ili 110
+  list a|11.5 and a i 11.5 or a ili 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ili \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} ili hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} ili 123
+  list a|b|iglesia and a, b i iglesia or a, b ili iglesia
+T sr-Cyrl-ME
+  id sr-Cyrl-ME numsys -
+  chain sr-Cyrl-ME|sr|und
+  pchain sr-Cyrl-ME|sr|und
+  max sr-Cyrl-ME raw sr-ME variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{438} b or a \u{438}\u{43b}\u{438} b
+  list a|b|c and a, b \u{438} c or a, b \u{438}\u{43b}\u{438} c
+  list a|b|c|d and a, b, c \u{438} d or a, b, c \u{438}\u{43b}\u{438} d
+  list a|isla and a \u{438} isla or a \u{438}\u{43b}\u{438} isla
+  list a|Isla and a \u{438} Isla or a \u{438}\u{43b}\u{438} Isla
+  list a|hielo and a \u{438} hielo or a \u{438}\u{43b}\u{438} hielo
+  list a|hi and a \u{438} hi or a \u{438}\u{43b}\u{438} hi
+  list a|oso and a \u{438} oso or a \u{438}\u{43b}\u{438} oso
+  list a|hora and a \u{438} hora or a \u{438}\u{43b}\u{438} hora
+  list a|8 and a \u{438} 8 or a \u{438}\u{43b}\u{438} 8
+  list a|11 and a \u{438} 11 or a \u{438}\u{43b}\u{438} 11
+  list a|11,5 and a \u{438} 11,5 or a \u{438}\u{43b}\u{438} 11,5
+  list a|11.000 and a \u{438} 11.000 or a \u{438}\u{43b}\u{438} 11.000
+  list a|110 and a \u{438} 110 or a \u{438}\u{43b}\u{438} 110
+  list a|11.5 and a \u{438} 11.5 or a \u{438}\u{43b}\u{438} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{438}\u{43b}\u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{438} hello or \u{5d0} \u{438}\u{43b}\u{438} hello
+  list \u{5d0}|123 and \u{5d0} \u{438} 123 or \u{5d0} \u{438}\u{43b}\u{438} 123
+  list a|b|iglesia and a, b \u{438} iglesia or a, b \u{438}\u{43b}\u{438} iglesia
+T bs-Cyrl
+  id bs-Cyrl numsys -
+  chain bs-Cyrl|und
+  pchain bs-Cyrl|bs|und
+  max bs-Cyrl-BA raw bs- variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{438} b or a or b
+  list a|b|c and a, b \u{438} c or a, b, or c
+  list a|b|c|d and a, b, c \u{438} d or a, b, c, or d
+  list a|isla and a \u{438} isla or a or isla
+  list a|Isla and a \u{438} Isla or a or Isla
+  list a|hielo and a \u{438} hielo or a or hielo
+  list a|hi and a \u{438} hi or a or hi
+  list a|oso and a \u{438} oso or a or oso
+  list a|hora and a \u{438} hora or a or hora
+  list a|8 and a \u{438} 8 or a or 8
+  list a|11 and a \u{438} 11 or a or 11
+  list a|11,5 and a \u{438} 11,5 or a or 11,5
+  list a|11.000 and a \u{438} 11.000 or a or 11.000
+  list a|110 and a \u{438} 110 or a or 110
+  list a|11.5 and a \u{438} 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{438} hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} \u{438} 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b \u{438} iglesia or a, b, or iglesia
+T nb
+  id nb numsys -
+  chain nb|no|und
+  pchain nb|no|und
+  max nb-Latn-NO raw nb- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a og b or a eller b
+  list a|b|c and a, b og c or a, b eller c
+  list a|b|c|d and a, b, c og d or a, b, c eller d
+  list a|isla and a og isla or a eller isla
+  list a|Isla and a og Isla or a eller Isla
+  list a|hielo and a og hielo or a eller hielo
+  list a|hi and a og hi or a eller hi
+  list a|oso and a og oso or a eller oso
+  list a|hora and a og hora or a eller hora
+  list a|8 and a og 8 or a eller 8
+  list a|11 and a og 11 or a eller 11
+  list a|11,5 and a og 11,5 or a eller 11,5
+  list a|11.000 and a og 11.000 or a eller 11.000
+  list a|110 and a og 110 or a eller 110
+  list a|11.5 and a og 11.5 or a eller 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} og \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} eller \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} og hello or \u{5d0} eller hello
+  list \u{5d0}|123 and \u{5d0} og 123 or \u{5d0} eller 123
+  list a|b|iglesia and a, b og iglesia or a, b eller iglesia
+T nn
+  id nn numsys -
+  chain nn|no|und
+  pchain nn|no|und
+  max nn-Latn-NO raw nn- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a og b or a eller b
+  list a|b|c and a, b og c or a, b eller c
+  list a|b|c|d and a, b, c og d or a, b, c eller d
+  list a|isla and a og isla or a eller isla
+  list a|Isla and a og Isla or a eller Isla
+  list a|hielo and a og hielo or a eller hielo
+  list a|hi and a og hi or a eller hi
+  list a|oso and a og oso or a eller oso
+  list a|hora and a og hora or a eller hora
+  list a|8 and a og 8 or a eller 8
+  list a|11 and a og 11 or a eller 11
+  list a|11,5 and a og 11,5 or a eller 11,5
+  list a|11.000 and a og 11.000 or a eller 11.000
+  list a|110 and a og 110 or a eller 110
+  list a|11.5 and a og 11.5 or a eller 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} og \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} eller \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} og hello or \u{5d0} eller hello
+  list \u{5d0}|123 and \u{5d0} og 123 or \u{5d0} eller 123
+  list a|b|iglesia and a, b og iglesia or a, b eller iglesia
+T no
+  id no numsys -
+  chain no|und
+  pchain no|und
+  max no-Latn-NO raw no- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a og b or a eller b
+  list a|b|c and a, b og c or a, b eller c
+  list a|b|c|d and a, b, c og d or a, b, c eller d
+  list a|isla and a og isla or a eller isla
+  list a|Isla and a og Isla or a eller Isla
+  list a|hielo and a og hielo or a eller hielo
+  list a|hi and a og hi or a eller hi
+  list a|oso and a og oso or a eller oso
+  list a|hora and a og hora or a eller hora
+  list a|8 and a og 8 or a eller 8
+  list a|11 and a og 11 or a eller 11
+  list a|11,5 and a og 11,5 or a eller 11,5
+  list a|11.000 and a og 11.000 or a eller 11.000
+  list a|110 and a og 110 or a eller 110
+  list a|11.5 and a og 11.5 or a eller 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} og \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} eller \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} og hello or \u{5d0} eller hello
+  list \u{5d0}|123 and \u{5d0} og 123 or \u{5d0} eller 123
+  list a|b|iglesia and a, b og iglesia or a, b eller iglesia
+T cy
+  id cy numsys -
+  chain cy|und
+  pchain cy|und
+  max cy-Latn-GB raw cy- variants 
+  card 0123554555555555555555555555555555555555555
+  ord 0123344000555555555555555555555555555555555
+  cardd 01150555255555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a a(c) b or a neu b
+  list a|b|c and a, b, a(c) c or a, b neu c
+  list a|b|c|d and a, b, c, a(c) d or a, b, c neu d
+  list a|isla and a a(c) isla or a neu isla
+  list a|Isla and a a(c) Isla or a neu Isla
+  list a|hielo and a a(c) hielo or a neu hielo
+  list a|hi and a a(c) hi or a neu hi
+  list a|oso and a a(c) oso or a neu oso
+  list a|hora and a a(c) hora or a neu hora
+  list a|8 and a a(c) 8 or a neu 8
+  list a|11 and a a(c) 11 or a neu 11
+  list a|11,5 and a a(c) 11,5 or a neu 11,5
+  list a|11.000 and a a(c) 11.000 or a neu 11.000
+  list a|110 and a a(c) 110 or a neu 110
+  list a|11.5 and a a(c) 11.5 or a neu 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} a(c) \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} neu \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} a(c) hello or \u{5d0} neu hello
+  list \u{5d0}|123 and \u{5d0} a(c) 123 or \u{5d0} neu 123
+  list a|b|iglesia and a, b, a(c) iglesia or a, b neu iglesia
+T ga
+  id ga numsys -
+  chain ga|und
+  pchain ga|und
+  max ga-Latn-IE raw ga- variants 
+  card 5123333444455555555555555555555555555555555
+  ord 5155555555555555555555555555555555555555555
+  cardd 51155555255555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a agus b or a n\u{f3} b
+  list a|b|c and a, b agus c or a, b n\u{f3} c
+  list a|b|c|d and a, b, c agus d or a, b, c n\u{f3} d
+  list a|isla and a agus isla or a n\u{f3} isla
+  list a|Isla and a agus Isla or a n\u{f3} Isla
+  list a|hielo and a agus hielo or a n\u{f3} hielo
+  list a|hi and a agus hi or a n\u{f3} hi
+  list a|oso and a agus oso or a n\u{f3} oso
+  list a|hora and a agus hora or a n\u{f3} hora
+  list a|8 and a agus 8 or a n\u{f3} 8
+  list a|11 and a agus 11 or a n\u{f3} 11
+  list a|11,5 and a agus 11,5 or a n\u{f3} 11,5
+  list a|11.000 and a agus 11.000 or a n\u{f3} 11.000
+  list a|110 and a agus 110 or a n\u{f3} 110
+  list a|11.5 and a agus 11.5 or a n\u{f3} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} agus \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} n\u{f3} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} agus hello or \u{5d0} n\u{f3} hello
+  list \u{5d0}|123 and \u{5d0} agus 123 or \u{5d0} n\u{f3} 123
+  list a|b|iglesia and a, b agus iglesia or a, b n\u{f3} iglesia
+T lv
+  id lv numsys -
+  chain lv|und
+  pchain lv|und
+  max lv-Latn-LV raw lv- variants 
+  card 0155555555000000015555000001500150150000005
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150110511100511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a un b or a vai b
+  list a|b|c and a, b un c or a, b vai c
+  list a|b|c|d and a, b, c un d or a, b, c vai d
+  list a|isla and a un isla or a vai isla
+  list a|Isla and a un Isla or a vai Isla
+  list a|hielo and a un hielo or a vai hielo
+  list a|hi and a un hi or a vai hi
+  list a|oso and a un oso or a vai oso
+  list a|hora and a un hora or a vai hora
+  list a|8 and a un 8 or a vai 8
+  list a|11 and a un 11 or a vai 11
+  list a|11,5 and a un 11,5 or a vai 11,5
+  list a|11.000 and a un 11.000 or a vai 11.000
+  list a|110 and a un 110 or a vai 110
+  list a|11.5 and a un 11.5 or a vai 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} un \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} vai \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} un hello or \u{5d0} vai hello
+  list \u{5d0}|123 and \u{5d0} un 123 or \u{5d0} vai 123
+  list a|b|iglesia and a, b un iglesia or a, b vai iglesia
+T mt
+  id mt numsys -
+  chain mt|und
+  pchain mt|und
+  max mt-Latn-MT raw mt- variants 
+  card 3123333333344444555555555555555555554455555
+  ord 5555555555555555555555555555555555555555555
+  cardd 31153555255555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a u b or a or b
+  list a|b|c and a, b, u c or a, b, or c
+  list a|b|c|d and a, b, c, u d or a, b, c, or d
+  list a|isla and a u isla or a or isla
+  list a|Isla and a u Isla or a or Isla
+  list a|hielo and a u hielo or a or hielo
+  list a|hi and a u hi or a or hi
+  list a|oso and a u oso or a or oso
+  list a|hora and a u hora or a or hora
+  list a|8 and a u 8 or a or 8
+  list a|11 and a u 11 or a or 11
+  list a|11,5 and a u 11,5 or a or 11,5
+  list a|11.000 and a u 11.000 or a or 11.000
+  list a|110 and a u 110 or a or 110
+  list a|11.5 and a u 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} u \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} u hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} u 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, u iglesia or a, b, or iglesia
+T ro
+  id ro numsys -
+  chain ro|und
+  pchain ro|und
+  max ro-Latn-RO raw ro- variants 
+  card 3133333333333333555555555555555555333355555
+  ord 5155555555555555555555555555555555555555555
+  cardd 31333333333353535
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{219}i b or a sau b
+  list a|b|c and a, b \u{219}i c or a, b sau c
+  list a|b|c|d and a, b, c \u{219}i d or a, b, c sau d
+  list a|isla and a \u{219}i isla or a sau isla
+  list a|Isla and a \u{219}i Isla or a sau Isla
+  list a|hielo and a \u{219}i hielo or a sau hielo
+  list a|hi and a \u{219}i hi or a sau hi
+  list a|oso and a \u{219}i oso or a sau oso
+  list a|hora and a \u{219}i hora or a sau hora
+  list a|8 and a \u{219}i 8 or a sau 8
+  list a|11 and a \u{219}i 11 or a sau 11
+  list a|11,5 and a \u{219}i 11,5 or a sau 11,5
+  list a|11.000 and a \u{219}i 11.000 or a sau 11.000
+  list a|110 and a \u{219}i 110 or a sau 110
+  list a|11.5 and a \u{219}i 11.5 or a sau 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{219}i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} sau \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{219}i hello or \u{5d0} sau hello
+  list \u{5d0}|123 and \u{5d0} \u{219}i 123 or \u{5d0} sau 123
+  list a|b|iglesia and a, b \u{219}i iglesia or a, b sau iglesia
+T sl
+  id sl numsys -
+  chain sl|und
+  pchain sl|und
+  max sl-Latn-SI raw sl- variants 
+  card 5123355555555555555555555555555555125555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51333333333353535
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 \u{2212}1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 \u{2212}5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a in b or a ali b
+  list a|b|c and a, b in c or a, b ali c
+  list a|b|c|d and a, b, c in d or a, b, c ali d
+  list a|isla and a in isla or a ali isla
+  list a|Isla and a in Isla or a ali Isla
+  list a|hielo and a in hielo or a ali hielo
+  list a|hi and a in hi or a ali hi
+  list a|oso and a in oso or a ali oso
+  list a|hora and a in hora or a ali hora
+  list a|8 and a in 8 or a ali 8
+  list a|11 and a in 11 or a ali 11
+  list a|11,5 and a in 11,5 or a ali 11,5
+  list a|11.000 and a in 11.000 or a ali 11.000
+  list a|110 and a in 110 or a ali 110
+  list a|11.5 and a in 11.5 or a ali 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} in \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ali \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} in hello or \u{5d0} ali hello
+  list \u{5d0}|123 and \u{5d0} in 123 or \u{5d0} ali 123
+  list a|b|iglesia and a, b in iglesia or a, b ali iglesia
+T br
+  id br numsys -
+  chain br|und
+  pchain br|und
+  max br-Latn-FR raw br- variants 
+  card 5123355553555555512335555555555555125555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555215544551
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a ha b or a pe b
+  list a|b|c and a, b ha c or a, b pe c
+  list a|b|c|d and a, b, c ha d or a, b, c pe d
+  list a|isla and a ha isla or a pe isla
+  list a|Isla and a ha Isla or a pe Isla
+  list a|hielo and a ha hielo or a pe hielo
+  list a|hi and a ha hi or a pe hi
+  list a|oso and a ha oso or a pe oso
+  list a|hora and a ha hora or a pe hora
+  list a|8 and a ha 8 or a pe 8
+  list a|11 and a ha 11 or a pe 11
+  list a|11,5 and a ha 11,5 or a pe 11,5
+  list a|11.000 and a ha 11.000 or a pe 11.000
+  list a|110 and a ha 110 or a pe 110
+  list a|11.5 and a ha 11.5 or a pe 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} ha \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} pe \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} ha hello or \u{5d0} pe hello
+  list \u{5d0}|123 and \u{5d0} ha 123 or \u{5d0} pe 123
+  list a|b|iglesia and a, b ha iglesia or a, b pe iglesia
+T cs
+  id cs numsys -
+  chain cs|und
+  pchain cs|und
+  max cs-Latn-CZ raw cs- variants 
+  card 5133355555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51444444444454545
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a a\u{a0}b or a nebo b
+  list a|b|c and a, b a\u{a0}c or a, b nebo c
+  list a|b|c|d and a, b, c a\u{a0}d or a, b, c nebo d
+  list a|isla and a a\u{a0}isla or a nebo isla
+  list a|Isla and a a\u{a0}Isla or a nebo Isla
+  list a|hielo and a a\u{a0}hielo or a nebo hielo
+  list a|hi and a a\u{a0}hi or a nebo hi
+  list a|oso and a a\u{a0}oso or a nebo oso
+  list a|hora and a a\u{a0}hora or a nebo hora
+  list a|8 and a a\u{a0}8 or a nebo 8
+  list a|11 and a a\u{a0}11 or a nebo 11
+  list a|11,5 and a a\u{a0}11,5 or a nebo 11,5
+  list a|11.000 and a a\u{a0}11.000 or a nebo 11.000
+  list a|110 and a a\u{a0}110 or a nebo 110
+  list a|11.5 and a a\u{a0}11.5 or a nebo 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} a\u{a0}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} nebo \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} a\u{a0}hello or \u{5d0} nebo hello
+  list \u{5d0}|123 and \u{5d0} a\u{a0}123 or \u{5d0} nebo 123
+  list a|b|iglesia and a, b a\u{a0}iglesia or a, b nebo iglesia
+T pl
+  id pl numsys -
+  chain pl|und
+  pchain pl|und
+  max pl-Latn-PL raw pl- variants 
+  card 4133344444444444443334444444344444434444444
+  ord 5555555555555555555555555555555555555555555
+  cardd 41555555555545454
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a lub b
+  list a|b|c and a, b i c or a, b lub c
+  list a|b|c|d and a, b, c i d or a, b, c lub d
+  list a|isla and a i isla or a lub isla
+  list a|Isla and a i Isla or a lub Isla
+  list a|hielo and a i hielo or a lub hielo
+  list a|hi and a i hi or a lub hi
+  list a|oso and a i oso or a lub oso
+  list a|hora and a i hora or a lub hora
+  list a|8 and a i 8 or a lub 8
+  list a|11 and a i 11 or a lub 11
+  list a|11,5 and a i 11,5 or a lub 11,5
+  list a|11.000 and a i 11.000 or a lub 11.000
+  list a|110 and a i 110 or a lub 110
+  list a|11.5 and a i 11.5 or a lub 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} lub \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} lub hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} lub 123
+  list a|b|iglesia and a, b i iglesia or a, b lub iglesia
+T be
+  id be numsys -
+  chain be|und
+  pchain be|und
+  max be-Cyrl-BY raw be- variants 
+  card 4133344444444444413334444441344144134444444
+  ord 5533555555555555553355555555355555535555555
+  cardd 41154555315544451
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{456} b or a \u{446}\u{456} b
+  list a|b|c and a, b \u{456} c or a, b \u{446}\u{456} c
+  list a|b|c|d and a, b, c \u{456} d or a, b, c \u{446}\u{456} d
+  list a|isla and a \u{456} isla or a \u{446}\u{456} isla
+  list a|Isla and a \u{456} Isla or a \u{446}\u{456} Isla
+  list a|hielo and a \u{456} hielo or a \u{446}\u{456} hielo
+  list a|hi and a \u{456} hi or a \u{446}\u{456} hi
+  list a|oso and a \u{456} oso or a \u{446}\u{456} oso
+  list a|hora and a \u{456} hora or a \u{446}\u{456} hora
+  list a|8 and a \u{456} 8 or a \u{446}\u{456} 8
+  list a|11 and a \u{456} 11 or a \u{446}\u{456} 11
+  list a|11,5 and a \u{456} 11,5 or a \u{446}\u{456} 11,5
+  list a|11.000 and a \u{456} 11.000 or a \u{446}\u{456} 11.000
+  list a|110 and a \u{456} 110 or a \u{446}\u{456} 110
+  list a|11.5 and a \u{456} 11.5 or a \u{446}\u{456} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{456} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{446}\u{456} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{456} hello or \u{5d0} \u{446}\u{456} hello
+  list \u{5d0}|123 and \u{5d0} \u{456} 123 or \u{5d0} \u{446}\u{456} 123
+  list a|b|iglesia and a, b \u{456} iglesia or a, b \u{446}\u{456} iglesia
+T hr
+  id hr numsys -
+  chain hr|und
+  pchain hr|und
+  max hr-Latn-HR raw hr- variants 
+  card 5133355555555555513335555551355155135555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555115551155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 \u{2212}1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 \u{2212}5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a ili b
+  list a|b|c and a, b i c or a, b ili c
+  list a|b|c|d and a, b, c i d or a, b, c ili d
+  list a|isla and a i isla or a ili isla
+  list a|Isla and a i Isla or a ili Isla
+  list a|hielo and a i hielo or a ili hielo
+  list a|hi and a i hi or a ili hi
+  list a|oso and a i oso or a ili oso
+  list a|hora and a i hora or a ili hora
+  list a|8 and a i 8 or a ili 8
+  list a|11 and a i 11 or a ili 11
+  list a|11,5 and a i 11,5 or a ili 11,5
+  list a|11.000 and a i 11.000 or a ili 11.000
+  list a|110 and a i 110 or a ili 110
+  list a|11.5 and a i 11.5 or a ili 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ili \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} ili hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} ili 123
+  list a|b|iglesia and a, b i iglesia or a, b ili iglesia
+T is
+  id is numsys -
+  chain is|und
+  pchain is|und
+  max is-Latn-IS raw is- variants 
+  card 5155555555555555515555555551555155155555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155115511155511
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a og b or a e\u{f0}a b
+  list a|b|c and a, b og c or a, b e\u{f0}a c
+  list a|b|c|d and a, b, c og d or a, b, c e\u{f0}a d
+  list a|isla and a og isla or a e\u{f0}a isla
+  list a|Isla and a og Isla or a e\u{f0}a Isla
+  list a|hielo and a og hielo or a e\u{f0}a hielo
+  list a|hi and a og hi or a e\u{f0}a hi
+  list a|oso and a og oso or a e\u{f0}a oso
+  list a|hora and a og hora or a e\u{f0}a hora
+  list a|8 and a og 8 or a e\u{f0}a 8
+  list a|11 and a og 11 or a e\u{f0}a 11
+  list a|11,5 and a og 11,5 or a e\u{f0}a 11,5
+  list a|11.000 and a og 11.000 or a e\u{f0}a 11.000
+  list a|110 and a og 110 or a e\u{f0}a 110
+  list a|11.5 and a og 11.5 or a e\u{f0}a 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} og \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} e\u{f0}a \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} og hello or \u{5d0} e\u{f0}a hello
+  list \u{5d0}|123 and \u{5d0} og 123 or \u{5d0} e\u{f0}a 123
+  list a|b|iglesia and a, b og iglesia or a, b e\u{f0}a iglesia
+T it
+  id it numsys -
+  chain it|und
+  pchain it|und
+  max it-Latn-IT raw it- variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555545545555555555555555545555555555555
+  cardd 51555555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a e b or a o b
+  list a|b|c and a, b e c or a, b o c
+  list a|b|c|d and a, b, c e d or a, b, c o d
+  list a|isla and a e isla or a o isla
+  list a|Isla and a e Isla or a o Isla
+  list a|hielo and a e hielo or a o hielo
+  list a|hi and a e hi or a o hi
+  list a|oso and a e oso or a o oso
+  list a|hora and a e hora or a o hora
+  list a|8 and a e 8 or a o 8
+  list a|11 and a e 11 or a o 11
+  list a|11,5 and a e 11,5 or a o 11,5
+  list a|11.000 and a e 11.000 or a o 11.000
+  list a|110 and a e 110 or a o 110
+  list a|11.5 and a e 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} e \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} e hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} e 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b e iglesia or a, b o iglesia
+T ca
+  id ca numsys -
+  chain ca|und
+  pchain ca|und
+  max ca-Latn-ES raw ca- variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5121355555555555555555555555555555555555555
+  cardd 51555555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a o b
+  list a|b|c and a, b i c or a, b o c
+  list a|b|c|d and a, b, c i d or a, b, c o d
+  list a|isla and a i isla or a o isla
+  list a|Isla and a i Isla or a o Isla
+  list a|hielo and a i hielo or a o hielo
+  list a|hi and a i hi or a o hi
+  list a|oso and a i oso or a o oso
+  list a|hora and a i hora or a o hora
+  list a|8 and a i 8 or a o 8
+  list a|11 and a i 11 or a o 11
+  list a|11,5 and a i 11,5 or a o 11,5
+  list a|11.000 and a i 11.000 or a o 11.000
+  list a|110 and a i 110 or a o 110
+  list a|11.5 and a i 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b i iglesia or a, b o iglesia
+T fi
+  id fi numsys -
+  chain fi|und
+  pchain fi|und
+  max fi-Latn-FI raw fi- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a ja b or a tai b
+  list a|b|c and a, b ja c or a, b tai c
+  list a|b|c|d and a, b, c ja d or a, b, c tai d
+  list a|isla and a ja isla or a tai isla
+  list a|Isla and a ja Isla or a tai Isla
+  list a|hielo and a ja hielo or a tai hielo
+  list a|hi and a ja hi or a tai hi
+  list a|oso and a ja oso or a tai oso
+  list a|hora and a ja hora or a tai hora
+  list a|8 and a ja 8 or a tai 8
+  list a|11 and a ja 11 or a tai 11
+  list a|11,5 and a ja 11,5 or a tai 11,5
+  list a|11.000 and a ja 11.000 or a tai 11.000
+  list a|110 and a ja 110 or a tai 110
+  list a|11.5 and a ja 11.5 or a tai 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} ja \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} tai \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} ja hello or \u{5d0} tai hello
+  list \u{5d0}|123 and \u{5d0} ja 123 or \u{5d0} tai 123
+  list a|b|iglesia and a, b ja iglesia or a, b tai iglesia
+T sv
+  id sv numsys -
+  chain sv|und
+  pchain sv|und
+  max sv-Latn-SE raw sv- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5115555555555555511555555551155155115555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a och b or a eller b
+  list a|b|c and a, b och c or a, b eller c
+  list a|b|c|d and a, b, c och d or a, b, c eller d
+  list a|isla and a och isla or a eller isla
+  list a|Isla and a och Isla or a eller Isla
+  list a|hielo and a och hielo or a eller hielo
+  list a|hi and a och hi or a eller hi
+  list a|oso and a och oso or a eller oso
+  list a|hora and a och hora or a eller hora
+  list a|8 and a och 8 or a eller 8
+  list a|11 and a och 11 or a eller 11
+  list a|11,5 and a och 11,5 or a eller 11,5
+  list a|11.000 and a och 11.000 or a eller 11.000
+  list a|110 and a och 110 or a eller 110
+  list a|11.5 and a och 11.5 or a eller 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} och \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} eller \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} och hello or \u{5d0} eller hello
+  list \u{5d0}|123 and \u{5d0} och 123 or \u{5d0} eller 123
+  list a|b|iglesia and a, b och iglesia or a, b eller iglesia
+T tr
+  id tr numsys -
+  chain tr|und
+  pchain tr|und
+  max tr-Latn-TR raw tr- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a ve b or a veya b
+  list a|b|c and a, b ve c or a, b veya c
+  list a|b|c|d and a, b, c ve d or a, b, c veya d
+  list a|isla and a ve isla or a veya isla
+  list a|Isla and a ve Isla or a veya Isla
+  list a|hielo and a ve hielo or a veya hielo
+  list a|hi and a ve hi or a veya hi
+  list a|oso and a ve oso or a veya oso
+  list a|hora and a ve hora or a veya hora
+  list a|8 and a ve 8 or a veya 8
+  list a|11 and a ve 11 or a veya 11
+  list a|11,5 and a ve 11,5 or a veya 11,5
+  list a|11.000 and a ve 11.000 or a veya 11.000
+  list a|110 and a ve 110 or a veya 110
+  list a|11.5 and a ve 11.5 or a veya 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} ve \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} veya \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} ve hello or \u{5d0} veya hello
+  list \u{5d0}|123 and \u{5d0} ve 123 or \u{5d0} veya 123
+  list a|b|iglesia and a, b ve iglesia or a, b veya iglesia
+T az-Arab
+  id az-Arab numsys -
+  chain az-Arab|und
+  pchain az-Arab|az|und
+  max az-Arab-IR raw az- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 4113314115511335111331541411114153111135551
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T uz-Arab
+  id uz-Arab numsys -
+  chain uz-Arab|und
+  pchain uz-Arab|uz|und
+  max uz-Arab-AF raw uz- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T pa-PK
+  id pa-PK numsys -
+  chain pa-PK|pa-Arab|und
+  pchain pa-PK|pa-Arab|pa|und
+  max pa-Arab-PK raw pa-PK variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T pa-IN
+  id pa-IN numsys -
+  chain pa-IN|pa|und
+  pchain pa-IN|pa|und
+  max pa-Guru-IN raw pa-IN variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 1,23,456
+  fmt 1234567 12,34,567
+  fmt -1234567.5 -12,34,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 1,23,45,67,89,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 1,00,000
+  fmt 10000000 1,00,00,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{a05}\u{a24}\u{a47} b or a \u{a1c}\u{a3e}\u{a02} b
+  list a|b|c and a, b \u{a05}\u{a24}\u{a47} c or a, b \u{a1c}\u{a3e}\u{a02} c
+  list a|b|c|d and a, b, c \u{a05}\u{a24}\u{a47} d or a, b, c \u{a1c}\u{a3e}\u{a02} d
+  list a|isla and a \u{a05}\u{a24}\u{a47} isla or a \u{a1c}\u{a3e}\u{a02} isla
+  list a|Isla and a \u{a05}\u{a24}\u{a47} Isla or a \u{a1c}\u{a3e}\u{a02} Isla
+  list a|hielo and a \u{a05}\u{a24}\u{a47} hielo or a \u{a1c}\u{a3e}\u{a02} hielo
+  list a|hi and a \u{a05}\u{a24}\u{a47} hi or a \u{a1c}\u{a3e}\u{a02} hi
+  list a|oso and a \u{a05}\u{a24}\u{a47} oso or a \u{a1c}\u{a3e}\u{a02} oso
+  list a|hora and a \u{a05}\u{a24}\u{a47} hora or a \u{a1c}\u{a3e}\u{a02} hora
+  list a|8 and a \u{a05}\u{a24}\u{a47} 8 or a \u{a1c}\u{a3e}\u{a02} 8
+  list a|11 and a \u{a05}\u{a24}\u{a47} 11 or a \u{a1c}\u{a3e}\u{a02} 11
+  list a|11,5 and a \u{a05}\u{a24}\u{a47} 11,5 or a \u{a1c}\u{a3e}\u{a02} 11,5
+  list a|11.000 and a \u{a05}\u{a24}\u{a47} 11.000 or a \u{a1c}\u{a3e}\u{a02} 11.000
+  list a|110 and a \u{a05}\u{a24}\u{a47} 110 or a \u{a1c}\u{a3e}\u{a02} 110
+  list a|11.5 and a \u{a05}\u{a24}\u{a47} 11.5 or a \u{a1c}\u{a3e}\u{a02} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{a05}\u{a24}\u{a47} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{a1c}\u{a3e}\u{a02} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{a05}\u{a24}\u{a47} hello or \u{5d0} \u{a1c}\u{a3e}\u{a02} hello
+  list \u{5d0}|123 and \u{5d0} \u{a05}\u{a24}\u{a47} 123 or \u{5d0} \u{a1c}\u{a3e}\u{a02} 123
+  list a|b|iglesia and a, b \u{a05}\u{a24}\u{a47} iglesia or a, b \u{a1c}\u{a3e}\u{a02} iglesia
+T mi
+  id mi numsys -
+  chain mi|und
+  pchain mi|und
+  max mi-Latn-NZ raw mi- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a, b r\u{101}nei
+  list a|b|c and a, b, c or a, b, c r\u{101}nei
+  list a|b|c|d and a, b, c, d or a, b, c, d r\u{101}nei
+  list a|isla and a, isla or a, isla r\u{101}nei
+  list a|Isla and a, Isla or a, Isla r\u{101}nei
+  list a|hielo and a, hielo or a, hielo r\u{101}nei
+  list a|hi and a, hi or a, hi r\u{101}nei
+  list a|oso and a, oso or a, oso r\u{101}nei
+  list a|hora and a, hora or a, hora r\u{101}nei
+  list a|8 and a, 8 or a, 8 r\u{101}nei
+  list a|11 and a, 11 or a, 11 r\u{101}nei
+  list a|11,5 and a, 11,5 or a, 11,5 r\u{101}nei
+  list a|11.000 and a, 11.000 or a, 11.000 r\u{101}nei
+  list a|110 and a, 110 or a, 110 r\u{101}nei
+  list a|11.5 and a, 11.5 or a, 11.5 r\u{101}nei
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} r\u{101}nei
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0}, hello r\u{101}nei
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0}, 123 r\u{101}nei
+  list a|b|iglesia and a, b, iglesia or a, b, iglesia r\u{101}nei
+T mn
+  id mn numsys -
+  chain mn|und
+  pchain mn|und
+  max mn-Cyrl-MN raw mn- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} b
+  list a|b|c and a, b, c or a, b, c \u{437}\u{44d}\u{440}\u{433}\u{438}\u{439}\u{43d} \u{430}\u{43b}\u{44c} \u{43d}\u{44d}\u{433}
+  list a|b|c|d and a, b, c, d or a, b, c, d \u{437}\u{44d}\u{440}\u{433}\u{438}\u{439}\u{43d} \u{430}\u{43b}\u{44c} \u{43d}\u{44d}\u{433}
+  list a|isla and a, isla or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} isla
+  list a|Isla and a, Isla or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} Isla
+  list a|hielo and a, hielo or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} hielo
+  list a|hi and a, hi or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} hi
+  list a|oso and a, oso or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} oso
+  list a|hora and a, hora or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} hora
+  list a|8 and a, 8 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 8
+  list a|11 and a, 11 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 11
+  list a|11,5 and a, 11,5 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 11,5
+  list a|11.000 and a, 11.000 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 11.000
+  list a|110 and a, 110 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 110
+  list a|11.5 and a, 11.5 or a \u{44d}\u{441}\u{432}\u{44d}\u{43b} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{44d}\u{441}\u{432}\u{44d}\u{43b} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} \u{44d}\u{441}\u{432}\u{44d}\u{43b} hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} \u{44d}\u{441}\u{432}\u{44d}\u{43b} 123
+  list a|b|iglesia and a, b, iglesia or a, b, iglesia \u{437}\u{44d}\u{440}\u{433}\u{438}\u{439}\u{43d} \u{430}\u{43b}\u{44c} \u{43d}\u{44d}\u{433}
+T ti
+  id ti numsys -
+  chain ti|und
+  pchain ti|und
+  max ti-Ethi-ET raw ti- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 11151555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{1295} b\u{1295} or a \u{12c8}\u{12ed} b
+  list a|b|c and a\u{1363} b\u{1295} c\u{1295} or a\u{1363} b \u{12c8}\u{12ed} c
+  list a|b|c|d and a\u{1363} b\u{1363} c\u{1295} d\u{1295} or a\u{1363} b\u{1363} c \u{12c8}\u{12ed} d
+  list a|isla and a\u{1295} isla\u{1295} or a \u{12c8}\u{12ed} isla
+  list a|Isla and a\u{1295} Isla\u{1295} or a \u{12c8}\u{12ed} Isla
+  list a|hielo and a\u{1295} hielo\u{1295} or a \u{12c8}\u{12ed} hielo
+  list a|hi and a\u{1295} hi\u{1295} or a \u{12c8}\u{12ed} hi
+  list a|oso and a\u{1295} oso\u{1295} or a \u{12c8}\u{12ed} oso
+  list a|hora and a\u{1295} hora\u{1295} or a \u{12c8}\u{12ed} hora
+  list a|8 and a\u{1295} 8\u{1295} or a \u{12c8}\u{12ed} 8
+  list a|11 and a\u{1295} 11\u{1295} or a \u{12c8}\u{12ed} 11
+  list a|11,5 and a\u{1295} 11,5\u{1295} or a \u{12c8}\u{12ed} 11,5
+  list a|11.000 and a\u{1295} 11.000\u{1295} or a \u{12c8}\u{12ed} 11.000
+  list a|110 and a\u{1295} 110\u{1295} or a \u{12c8}\u{12ed} 110
+  list a|11.5 and a\u{1295} 11.5\u{1295} or a \u{12c8}\u{12ed} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{1295} \u{5e9}\u{5dc}\u{5d5}\u{5dd}\u{1295} or \u{5d0} \u{12c8}\u{12ed} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{1295} hello\u{1295} or \u{5d0} \u{12c8}\u{12ed} hello
+  list \u{5d0}|123 and \u{5d0}\u{1295} 123\u{1295} or \u{5d0} \u{12c8}\u{12ed} 123
+  list a|b|iglesia and a\u{1363} b\u{1295} iglesia\u{1295} or a\u{1363} b \u{12c8}\u{12ed} iglesia
+T kok-Latn
+  id kok-Latn numsys -
+  chain kok-Latn|und
+  pchain kok-Latn|kok|und
+  max kok-Latn-IN raw kok- variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5122355555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 1,23,456
+  fmt 1234567 12,34,567
+  fmt -1234567.5 -12,34,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 1,23,45,67,89,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 1,00,000
+  fmt 10000000 1,00,00,000
+  list  and  or 
+  list a and a or a
+  list a|b and a ani b or a vo b
+  list a|b|c and a, b, ani c or a, b, vo c
+  list a|b|c|d and a, b, c, ani d or a, b, c, vo d
+  list a|isla and a ani isla or a vo isla
+  list a|Isla and a ani Isla or a vo Isla
+  list a|hielo and a ani hielo or a vo hielo
+  list a|hi and a ani hi or a vo hi
+  list a|oso and a ani oso or a vo oso
+  list a|hora and a ani hora or a vo hora
+  list a|8 and a ani 8 or a vo 8
+  list a|11 and a ani 11 or a vo 11
+  list a|11,5 and a ani 11,5 or a vo 11,5
+  list a|11.000 and a ani 11.000 or a vo 11.000
+  list a|110 and a ani 110 or a vo 110
+  list a|11.5 and a ani 11.5 or a vo 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} ani \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} vo \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} ani hello or \u{5d0} vo hello
+  list \u{5d0}|123 and \u{5d0} ani 123 or \u{5d0} vo 123
+  list a|b|iglesia and a, b, ani iglesia or a, b, vo iglesia
+T und
+  id und numsys -
+  chain und
+  pchain und
+  max und-- raw und- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T xx
+  id xx numsys -
+  chain xx|und
+  pchain xx|und
+  max xx-- raw xx- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T en-u-nu-arab
+  id en-u-nu-arab numsys arab
+  chain en|und
+  pchain en|und
+  max en-Latn-US raw en- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 \u{660}
+  fmt 5 \u{665}
+  fmt 1234 \u{661}\u{66c}\u{662}\u{663}\u{664}
+  fmt 12345 \u{661}\u{662}\u{66c}\u{663}\u{664}\u{665}
+  fmt 123456 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}
+  fmt 1234567 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}
+  fmt -1234567.5 \u{61c}-\u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}\u{66b}\u{665}
+  fmt +12.500 \u{61c}+\u{661}\u{662}\u{66b}\u{665}\u{660}\u{660}
+  fmt 0.0012 \u{660}\u{66b}\u{660}\u{660}\u{661}\u{662}
+  fmt 123456789012 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}\u{66c}\u{667}\u{668}\u{669}\u{66c}\u{660}\u{661}\u{662}
+  fmt -5 \u{61c}-\u{665}
+  fmt 1029 \u{661}\u{66c}\u{660}\u{662}\u{669}
+  fmt 1234.5678 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66b}\u{665}\u{666}\u{667}\u{668}
+  fmt -0 \u{61c}-\u{660}
+  fmt 100000 \u{661}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  fmt 10000000 \u{661}\u{660}\u{66c}\u{660}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T en-u-nu-arabext
+  id en-u-nu-arabext numsys arabext
+  chain en|und
+  pchain en|und
+  max en-Latn-US raw en- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 \u{6f0}
+  fmt 5 \u{6f5}
+  fmt 1234 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}
+  fmt 12345 \u{6f1}\u{6f2}\u{66c}\u{6f3}\u{6f4}\u{6f5}
+  fmt 123456 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}
+  fmt 1234567 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}
+  fmt -1234567.5 \u{200e}-\u{200e}\u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}\u{66b}\u{6f5}
+  fmt +12.500 \u{200e}+\u{200e}\u{6f1}\u{6f2}\u{66b}\u{6f5}\u{6f0}\u{6f0}
+  fmt 0.0012 \u{6f0}\u{66b}\u{6f0}\u{6f0}\u{6f1}\u{6f2}
+  fmt 123456789012 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}\u{66c}\u{6f7}\u{6f8}\u{6f9}\u{66c}\u{6f0}\u{6f1}\u{6f2}
+  fmt -5 \u{200e}-\u{200e}\u{6f5}
+  fmt 1029 \u{6f1}\u{66c}\u{6f0}\u{6f2}\u{6f9}
+  fmt 1234.5678 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66b}\u{6f5}\u{6f6}\u{6f7}\u{6f8}
+  fmt -0 \u{200e}-\u{200e}\u{6f0}
+  fmt 100000 \u{6f1}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  fmt 10000000 \u{6f1}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T de-u-nu-arab
+  id de-u-nu-arab numsys arab
+  chain de|und
+  pchain de|und
+  max de-Latn-DE raw de- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 \u{660}
+  fmt 5 \u{665}
+  fmt 1234 \u{661}\u{66c}\u{662}\u{663}\u{664}
+  fmt 12345 \u{661}\u{662}\u{66c}\u{663}\u{664}\u{665}
+  fmt 123456 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}
+  fmt 1234567 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}
+  fmt -1234567.5 \u{61c}-\u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}\u{66b}\u{665}
+  fmt +12.500 \u{61c}+\u{661}\u{662}\u{66b}\u{665}\u{660}\u{660}
+  fmt 0.0012 \u{660}\u{66b}\u{660}\u{660}\u{661}\u{662}
+  fmt 123456789012 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}\u{66c}\u{667}\u{668}\u{669}\u{66c}\u{660}\u{661}\u{662}
+  fmt -5 \u{61c}-\u{665}
+  fmt 1029 \u{661}\u{66c}\u{660}\u{662}\u{669}
+  fmt 1234.5678 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66b}\u{665}\u{666}\u{667}\u{668}
+  fmt -0 \u{61c}-\u{660}
+  fmt 100000 \u{661}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  fmt 10000000 \u{661}\u{660}\u{66c}\u{660}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  list  and  or 
+  list a and a or a
+  list a|b and a und b or a oder b
+  list a|b|c and a, b und c or a, b oder c
+  list a|b|c|d and a, b, c und d or a, b, c oder d
+  list a|isla and a und isla or a oder isla
+  list a|Isla and a und Isla or a oder Isla
+  list a|hielo and a und hielo or a oder hielo
+  list a|hi and a und hi or a oder hi
+  list a|oso and a und oso or a oder oso
+  list a|hora and a und hora or a oder hora
+  list a|8 and a und 8 or a oder 8
+  list a|11 and a und 11 or a oder 11
+  list a|11,5 and a und 11,5 or a oder 11,5
+  list a|11.000 and a und 11.000 or a oder 11.000
+  list a|110 and a und 110 or a oder 110
+  list a|11.5 and a und 11.5 or a oder 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} und \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} oder \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} und hello or \u{5d0} oder hello
+  list \u{5d0}|123 and \u{5d0} und 123 or \u{5d0} oder 123
+  list a|b|iglesia and a, b und iglesia or a, b oder iglesia
+T de-u-nu-latn
+  id de-u-nu-latn numsys latn
+  chain de|und
+  pchain de|und
+  max de-Latn-DE raw de- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a und b or a oder b
+  list a|b|c and a, b und c or a, b oder c
+  list a|b|c|d and a, b, c und d or a, b, c oder d
+  list a|isla and a und isla or a oder isla
+  list a|Isla and a und Isla or a oder Isla
+  list a|hielo and a und hielo or a oder hielo
+  list a|hi and a und hi or a oder hi
+  list a|oso and a und oso or a oder oso
+  list a|hora and a und hora or a oder hora
+  list a|8 and a und 8 or a oder 8
+  list a|11 and a und 11 or a oder 11
+  list a|11,5 and a und 11,5 or a oder 11,5
+  list a|11.000 and a und 11.000 or a oder 11.000
+  list a|110 and a und 110 or a oder 110
+  list a|11.5 and a und 11.5 or a oder 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} und \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} oder \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} und hello or \u{5d0} oder hello
+  list \u{5d0}|123 and \u{5d0} und 123 or \u{5d0} oder 123
+  list a|b|iglesia and a, b und iglesia or a, b oder iglesia
+T ne
+  id ne numsys -
+  chain ne|und
+  pchain ne|und
+  max ne-Deva-NP raw ne- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5111155555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 \u{966}
+  fmt 5 \u{96b}
+  fmt 1234 \u{967},\u{968}\u{969}\u{96a}
+  fmt 12345 \u{967}\u{968},\u{969}\u{96a}\u{96b}
+  fmt 123456 \u{967},\u{968}\u{969},\u{96a}\u{96b}\u{96c}
+  fmt 1234567 \u{967}\u{968},\u{969}\u{96a},\u{96b}\u{96c}\u{96d}
+  fmt -1234567.5 -\u{967}\u{968},\u{969}\u{96a},\u{96b}\u{96c}\u{96d}.\u{96b}
+  fmt +12.500 +\u{967}\u{968}.\u{96b}\u{966}\u{966}
+  fmt 0.0012 \u{966}.\u{966}\u{966}\u{967}\u{968}
+  fmt 123456789012 \u{967},\u{968}\u{969},\u{96a}\u{96b},\u{96c}\u{96d},\u{96e}\u{96f},\u{966}\u{967}\u{968}
+  fmt -5 -\u{96b}
+  fmt 1029 \u{967},\u{966}\u{968}\u{96f}
+  fmt 1234.5678 \u{967},\u{968}\u{969}\u{96a}.\u{96b}\u{96c}\u{96d}\u{96e}
+  fmt -0 -\u{966}
+  fmt 100000 \u{967},\u{966}\u{966},\u{966}\u{966}\u{966}
+  fmt 10000000 \u{967},\u{966}\u{966},\u{966}\u{966},\u{966}\u{966}\u{966}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{930} b or a \u{935}\u{93e} b
+  list a|b|c and a, b \u{930} c or a, b, \u{935}\u{93e} c
+  list a|b|c|d and a, b, c \u{930} d or a, b, c, \u{935}\u{93e} d
+  list a|isla and a \u{930} isla or a \u{935}\u{93e} isla
+  list a|Isla and a \u{930} Isla or a \u{935}\u{93e} Isla
+  list a|hielo and a \u{930} hielo or a \u{935}\u{93e} hielo
+  list a|hi and a \u{930} hi or a \u{935}\u{93e} hi
+  list a|oso and a \u{930} oso or a \u{935}\u{93e} oso
+  list a|hora and a \u{930} hora or a \u{935}\u{93e} hora
+  list a|8 and a \u{930} 8 or a \u{935}\u{93e} 8
+  list a|11 and a \u{930} 11 or a \u{935}\u{93e} 11
+  list a|11,5 and a \u{930} 11,5 or a \u{935}\u{93e} 11,5
+  list a|11.000 and a \u{930} 11.000 or a \u{935}\u{93e} 11.000
+  list a|110 and a \u{930} 110 or a \u{935}\u{93e} 110
+  list a|11.5 and a \u{930} 11.5 or a \u{935}\u{93e} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{930} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{935}\u{93e} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{930} hello or \u{5d0} \u{935}\u{93e} hello
+  list \u{5d0}|123 and \u{5d0} \u{930} 123 or \u{5d0} \u{935}\u{93e} 123
+  list a|b|iglesia and a, b \u{930} iglesia or a, b, \u{935}\u{93e} iglesia
+T mr
+  id mr numsys -
+  chain mr|und
+  pchain mr|und
+  max mr-Deva-IN raw mr- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5122355555555555555555555555555555555555555
+  cardd 51155555555555555
+  fmt 0 \u{966}
+  fmt 5 \u{96b}
+  fmt 1234 \u{967},\u{968}\u{969}\u{96a}
+  fmt 12345 \u{967}\u{968},\u{969}\u{96a}\u{96b}
+  fmt 123456 \u{967},\u{968}\u{969},\u{96a}\u{96b}\u{96c}
+  fmt 1234567 \u{967}\u{968},\u{969}\u{96a},\u{96b}\u{96c}\u{96d}
+  fmt -1234567.5 -\u{967}\u{968},\u{969}\u{96a},\u{96b}\u{96c}\u{96d}.\u{96b}
+  fmt +12.500 +\u{967}\u{968}.\u{96b}\u{966}\u{966}
+  fmt 0.0012 \u{966}.\u{966}\u{966}\u{967}\u{968}
+  fmt 123456789012 \u{967},\u{968}\u{969},\u{96a}\u{96b},\u{96c}\u{96d},\u{96e}\u{96f},\u{966}\u{967}\u{968}
+  fmt -5 -\u{96b}
+  fmt 1029 \u{967},\u{966}\u{968}\u{96f}
+  fmt 1234.5678 \u{967},\u{968}\u{969}\u{96a}.\u{96b}\u{96c}\u{96d}\u{96e}
+  fmt -0 -\u{966}
+  fmt 100000 \u{967},\u{966}\u{966},\u{966}\u{966}\u{966}
+  fmt 10000000 \u{967},\u{966}\u{966},\u{966}\u{966},\u{966}\u{966}\u{966}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{906}\u{923}\u{93f} b or a \u{915}\u{93f}\u{902}\u{935}\u{93e} b
+  list a|b|c and a, b \u{906}\u{923}\u{93f} c or a, b, \u{915}\u{93f}\u{902}\u{935}\u{93e} c
+  list a|b|c|d and a, b, c \u{906}\u{923}\u{93f} d or a, b, c, \u{915}\u{93f}\u{902}\u{935}\u{93e} d
+  list a|isla and a \u{906}\u{923}\u{93f} isla or a \u{915}\u{93f}\u{902}\u{935}\u{93e} isla
+  list a|Isla and a \u{906}\u{923}\u{93f} Isla or a \u{915}\u{93f}\u{902}\u{935}\u{93e} Isla
+  list a|hielo and a \u{906}\u{923}\u{93f} hielo or a \u{915}\u{93f}\u{902}\u{935}\u{93e} hielo
+  list a|hi and a \u{906}\u{923}\u{93f} hi or a \u{915}\u{93f}\u{902}\u{935}\u{93e} hi
+  list a|oso and a \u{906}\u{923}\u{93f} oso or a \u{915}\u{93f}\u{902}\u{935}\u{93e} oso
+  list a|hora and a \u{906}\u{923}\u{93f} hora or a \u{915}\u{93f}\u{902}\u{935}\u{93e} hora
+  list a|8 and a \u{906}\u{923}\u{93f} 8 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 8
+  list a|11 and a \u{906}\u{923}\u{93f} 11 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 11
+  list a|11,5 and a \u{906}\u{923}\u{93f} 11,5 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 11,5
+  list a|11.000 and a \u{906}\u{923}\u{93f} 11.000 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 11.000
+  list a|110 and a \u{906}\u{923}\u{93f} 110 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 110
+  list a|11.5 and a \u{906}\u{923}\u{93f} 11.5 or a \u{915}\u{93f}\u{902}\u{935}\u{93e} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{906}\u{923}\u{93f} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{915}\u{93f}\u{902}\u{935}\u{93e} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{906}\u{923}\u{93f} hello or \u{5d0} \u{915}\u{93f}\u{902}\u{935}\u{93e} hello
+  list \u{5d0}|123 and \u{5d0} \u{906}\u{923}\u{93f} 123 or \u{5d0} \u{915}\u{93f}\u{902}\u{935}\u{93e} 123
+  list a|b|iglesia and a, b \u{906}\u{923}\u{93f} iglesia or a, b, \u{915}\u{93f}\u{902}\u{935}\u{93e} iglesia
+T my
+  id my numsys -
+  chain my|und
+  pchain my|und
+  max my-Mymr-MM raw my- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 \u{1040}
+  fmt 5 \u{1045}
+  fmt 1234 \u{1041},\u{1042}\u{1043}\u{1044}
+  fmt 12345 \u{1041}\u{1042},\u{1043}\u{1044}\u{1045}
+  fmt 123456 \u{1041}\u{1042}\u{1043},\u{1044}\u{1045}\u{1046}
+  fmt 1234567 \u{1041},\u{1042}\u{1043}\u{1044},\u{1045}\u{1046}\u{1047}
+  fmt -1234567.5 -\u{1041},\u{1042}\u{1043}\u{1044},\u{1045}\u{1046}\u{1047}.\u{1045}
+  fmt +12.500 +\u{1041}\u{1042}.\u{1045}\u{1040}\u{1040}
+  fmt 0.0012 \u{1040}.\u{1040}\u{1040}\u{1041}\u{1042}
+  fmt 123456789012 \u{1041}\u{1042}\u{1043},\u{1044}\u{1045}\u{1046},\u{1047}\u{1048}\u{1049},\u{1040}\u{1041}\u{1042}
+  fmt -5 -\u{1045}
+  fmt 1029 \u{1041},\u{1040}\u{1042}\u{1049}
+  fmt 1234.5678 \u{1041},\u{1042}\u{1043}\u{1044}.\u{1045}\u{1046}\u{1047}\u{1048}
+  fmt -0 -\u{1040}
+  fmt 100000 \u{1041}\u{1040}\u{1040},\u{1040}\u{1040}\u{1040}
+  fmt 10000000 \u{1041}\u{1040},\u{1040}\u{1040}\u{1040},\u{1040}\u{1040}\u{1040}
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} b or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} b
+  list a|b|c and a - b\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} c or a - b \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} c
+  list a|b|c|d and a - b - c\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} d or a - b - c \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} d
+  list a|isla and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} isla or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} isla
+  list a|Isla and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} Isla or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} Isla
+  list a|hielo and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} hielo or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} hielo
+  list a|hi and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} hi or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} hi
+  list a|oso and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} oso or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} oso
+  list a|hora and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} hora or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} hora
+  list a|8 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 8 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 8
+  list a|11 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 11 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 11
+  list a|11,5 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 11,5 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 11,5
+  list a|11.000 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 11.000 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 11.000
+  list a|110 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 110 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 110
+  list a|11.5 and a\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 11.5 or a \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} hello or \u{5d0} \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} hello
+  list \u{5d0}|123 and \u{5d0}\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} 123 or \u{5d0} \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} 123
+  list a|b|iglesia and a - b\u{1014}\u{103e}\u{1004}\u{1037}\u{103a} iglesia or a - b \u{101e}\u{102d}\u{102f}\u{1037}\u{1019}\u{101f}\u{102f}\u{1010}\u{103a} iglesia
+T ckb
+  id ckb numsys -
+  chain ckb|und
+  pchain ckb|und
+  max ckb-Arab-IQ raw ckb- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T ur-IN
+  id ur-IN numsys -
+  chain ur-IN|ur|und
+  pchain ur-IN|ur|und
+  max ur-Arab-IN raw ur-IN variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51555555555555555
+  fmt 0 \u{6f0}
+  fmt 5 \u{6f5}
+  fmt 1234 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}
+  fmt 12345 \u{6f1}\u{6f2}\u{66c}\u{6f3}\u{6f4}\u{6f5}
+  fmt 123456 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}
+  fmt 1234567 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}
+  fmt -1234567.5 \u{200e}-\u{200e}\u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66c}\u{6f5}\u{6f6}\u{6f7}\u{66b}\u{6f5}
+  fmt +12.500 \u{200e}+\u{200e}\u{6f1}\u{6f2}\u{66b}\u{6f5}\u{6f0}\u{6f0}
+  fmt 0.0012 \u{6f0}\u{66b}\u{6f0}\u{6f0}\u{6f1}\u{6f2}
+  fmt 123456789012 \u{6f1}\u{6f2}\u{6f3}\u{66c}\u{6f4}\u{6f5}\u{6f6}\u{66c}\u{6f7}\u{6f8}\u{6f9}\u{66c}\u{6f0}\u{6f1}\u{6f2}
+  fmt -5 \u{200e}-\u{200e}\u{6f5}
+  fmt 1029 \u{6f1}\u{66c}\u{6f0}\u{6f2}\u{6f9}
+  fmt 1234.5678 \u{6f1}\u{66c}\u{6f2}\u{6f3}\u{6f4}\u{66b}\u{6f5}\u{6f6}\u{6f7}\u{6f8}
+  fmt -0 \u{200e}-\u{200e}\u{6f0}
+  fmt 100000 \u{6f1}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  fmt 10000000 \u{6f1}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}\u{66c}\u{6f0}\u{6f0}\u{6f0}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{627}\u{648}\u{631} b or a \u{6cc}\u{627} b
+  list a|b|c and a\u{60c} b\u{60c} \u{627}\u{648}\u{631} c or a\u{60c} b\u{60c} \u{6cc}\u{627} c
+  list a|b|c|d and a\u{60c} b\u{60c} c\u{60c} \u{627}\u{648}\u{631} d or a\u{60c} b\u{60c} c\u{60c} \u{6cc}\u{627} d
+  list a|isla and a \u{627}\u{648}\u{631} isla or a \u{6cc}\u{627} isla
+  list a|Isla and a \u{627}\u{648}\u{631} Isla or a \u{6cc}\u{627} Isla
+  list a|hielo and a \u{627}\u{648}\u{631} hielo or a \u{6cc}\u{627} hielo
+  list a|hi and a \u{627}\u{648}\u{631} hi or a \u{6cc}\u{627} hi
+  list a|oso and a \u{627}\u{648}\u{631} oso or a \u{6cc}\u{627} oso
+  list a|hora and a \u{627}\u{648}\u{631} hora or a \u{6cc}\u{627} hora
+  list a|8 and a \u{627}\u{648}\u{631} 8 or a \u{6cc}\u{627} 8
+  list a|11 and a \u{627}\u{648}\u{631} 11 or a \u{6cc}\u{627} 11
+  list a|11,5 and a \u{627}\u{648}\u{631} 11,5 or a \u{6cc}\u{627} 11,5
+  list a|11.000 and a \u{627}\u{648}\u{631} 11.000 or a \u{6cc}\u{627} 11.000
+  list a|110 and a \u{627}\u{648}\u{631} 110 or a \u{6cc}\u{627} 110
+  list a|11.5 and a \u{627}\u{648}\u{631} 11.5 or a \u{6cc}\u{627} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{627}\u{648}\u{631} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6cc}\u{627} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{627}\u{648}\u{631} hello or \u{5d0} \u{6cc}\u{627} hello
+  list \u{5d0}|123 and \u{5d0} \u{627}\u{648}\u{631} 123 or \u{5d0} \u{6cc}\u{627} 123
+  list a|b|iglesia and a\u{60c} b\u{60c} \u{627}\u{648}\u{631} iglesia or a\u{60c} b\u{60c} \u{6cc}\u{627} iglesia
+T yue
+  id yue numsys -
+  chain yue|und
+  pchain yue|und
+  max yue-Hant-HK raw yue- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{540c}b or a \u{6216} b
+  list a|b|c and a\u{3001}b\u{540c}c or a\u{3001}b \u{6216} c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{540c}d or a\u{3001}b\u{3001}c \u{6216} d
+  list a|isla and a\u{540c}isla or a \u{6216} isla
+  list a|Isla and a\u{540c}Isla or a \u{6216} Isla
+  list a|hielo and a\u{540c}hielo or a \u{6216} hielo
+  list a|hi and a\u{540c}hi or a \u{6216} hi
+  list a|oso and a\u{540c}oso or a \u{6216} oso
+  list a|hora and a\u{540c}hora or a \u{6216} hora
+  list a|8 and a\u{540c}8 or a \u{6216} 8
+  list a|11 and a\u{540c}11 or a \u{6216} 11
+  list a|11,5 and a\u{540c}11,5 or a \u{6216} 11,5
+  list a|11.000 and a\u{540c}11.000 or a \u{6216} 11.000
+  list a|110 and a\u{540c}110 or a \u{6216} 110
+  list a|11.5 and a\u{540c}11.5 or a \u{6216} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{540c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6216} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{540c}hello or \u{5d0} \u{6216} hello
+  list \u{5d0}|123 and \u{5d0}\u{540c}123 or \u{5d0} \u{6216} 123
+  list a|b|iglesia and a\u{3001}b\u{540c}iglesia or a\u{3001}b \u{6216} iglesia
+T yue-CN
+  id yue-CN numsys -
+  chain yue-CN|yue-Hans|und
+  pchain yue-CN|yue-Hans|yue|und
+  max yue-Hans-CN raw yue-CN variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a\u{540c}b or a \u{6216} b
+  list a|b|c and a\u{3001}b\u{540c}c or a\u{3001}b \u{6216} c
+  list a|b|c|d and a\u{3001}b\u{3001}c\u{540c}d or a\u{3001}b\u{3001}c \u{6216} d
+  list a|isla and a\u{540c}isla or a \u{6216} isla
+  list a|Isla and a\u{540c}Isla or a \u{6216} Isla
+  list a|hielo and a\u{540c}hielo or a \u{6216} hielo
+  list a|hi and a\u{540c}hi or a \u{6216} hi
+  list a|oso and a\u{540c}oso or a \u{6216} oso
+  list a|hora and a\u{540c}hora or a \u{6216} hora
+  list a|8 and a\u{540c}8 or a \u{6216} 8
+  list a|11 and a\u{540c}11 or a \u{6216} 11
+  list a|11,5 and a\u{540c}11,5 or a \u{6216} 11,5
+  list a|11.000 and a\u{540c}11.000 or a \u{6216} 11.000
+  list a|110 and a\u{540c}110 or a \u{6216} 110
+  list a|11.5 and a\u{540c}11.5 or a \u{6216} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}\u{540c}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{6216} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}\u{540c}hello or \u{5d0} \u{6216} hello
+  list \u{5d0}|123 and \u{5d0}\u{540c}123 or \u{5d0} \u{6216} 123
+  list a|b|iglesia and a\u{3001}b\u{540c}iglesia or a\u{3001}b \u{6216} iglesia
+T es-419
+  id es-419 numsys -
+  chain es-419|es|und
+  pchain es-419|es|und
+  max es-Latn-419 raw es-419 variants 
+  card 5155555555555555555555555555555555555555445
+  ord 5555555555555555555555555555555555555555555
+  cardd 51155555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a y b or a o b
+  list a|b|c and a, b y c or a, b o c
+  list a|b|c|d and a, b, c y d or a, b, c o d
+  list a|isla and a e isla or a o isla
+  list a|Isla and a e Isla or a o Isla
+  list a|hielo and a y hielo or a o hielo
+  list a|hi and a e hi or a o hi
+  list a|oso and a y oso or a u oso
+  list a|hora and a y hora or a u hora
+  list a|8 and a y 8 or a u 8
+  list a|11 and a y 11 or a u 11
+  list a|11,5 and a y 11,5 or a u 11,5
+  list a|11.000 and a y 11.000 or a u 11.000
+  list a|110 and a y 110 or a o 110
+  list a|11.5 and a y 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} y \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} y hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} y 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b e iglesia or a, b o iglesia
+T ccp
+  id ccp numsys -
+  chain ccp|und
+  pchain ccp|und
+  max ccp-Cakm-BD raw ccp- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T atj
+  id atj numsys -
+  chain atj|und
+  pchain atj|und
+  max atj-Latn-CA raw atj- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T hak-TW
+  id hak-TW numsys -
+  chain hak-TW|hak-Hant|und
+  pchain hak-TW|hak-Hant|hak|und
+  max hak-Hant-TW raw hak-TW variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T und-TW
+  id und-TW numsys -
+  chain und-TW|und
+  pchain und-TW|und
+  max zh-Hant-TW raw und-TW variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T und-Hant
+  id und-Hant numsys -
+  chain und-Hant|und-Hani|und
+  pchain und-Hant|und-Hani|und
+  max zh-Hant-TW raw und- variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T und-Latn-US
+  id und-Latn-US numsys -
+  chain und-Latn-US|und-Latn|und
+  pchain und-Latn-US|und-Latn|und
+  max en-Latn-US raw und-US variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T en-Zzzz-ZZ
+  id en-Zzzz-ZZ numsys -
+  chain en-Zzzz-ZZ|en-Zzzz|und
+  pchain en-Zzzz-ZZ|en-Zzzz|en|und
+  max en-Latn-US raw en-ZZ variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T ca-ES-valencia
+  id ca-ES numsys -
+  chain ca-ES|ca|und
+  pchain ca-ES|ca|und
+  max ca-Latn-ES raw ca-ES variants valencia
+  card 5155555555555555555555555555555555555555445
+  ord 5121355555555555555555555555555555555555555
+  cardd 51555555555545555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1.234
+  fmt 12345 12.345
+  fmt 123456 123.456
+  fmt 1234567 1.234.567
+  fmt -1234567.5 -1.234.567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123.456.789.012
+  fmt -5 -5
+  fmt 1029 1.029
+  fmt 1234.5678 1.234,5678
+  fmt -0 -0
+  fmt 100000 100.000
+  fmt 10000000 10.000.000
+  list  and  or 
+  list a and a or a
+  list a|b and a i b or a o b
+  list a|b|c and a, b i c or a, b o c
+  list a|b|c|d and a, b, c i d or a, b, c o d
+  list a|isla and a i isla or a o isla
+  list a|Isla and a i Isla or a o Isla
+  list a|hielo and a i hielo or a o hielo
+  list a|hi and a i hi or a o hi
+  list a|oso and a i oso or a o oso
+  list a|hora and a i hora or a o hora
+  list a|8 and a i 8 or a o 8
+  list a|11 and a i 11 or a o 11
+  list a|11,5 and a i 11,5 or a o 11,5
+  list a|11.000 and a i 11.000 or a o 11.000
+  list a|110 and a i 110 or a o 110
+  list a|11.5 and a i 11.5 or a o 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} i \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} o \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} i hello or \u{5d0} o hello
+  list \u{5d0}|123 and \u{5d0} i 123 or \u{5d0} o 123
+  list a|b|iglesia and a, b i iglesia or a, b o iglesia
+T en-x-private
+  id en numsys -
+  chain en|und
+  pchain en|und
+  max en-Latn-US raw en- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5123555555555555512355555551255155125555555
+  cardd 51555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a and b or a or b
+  list a|b|c and a, b, and c or a, b, or c
+  list a|b|c|d and a, b, c, and d or a, b, c, or d
+  list a|isla and a and isla or a or isla
+  list a|Isla and a and Isla or a or Isla
+  list a|hielo and a and hielo or a or hielo
+  list a|hi and a and hi or a or hi
+  list a|oso and a and oso or a or oso
+  list a|hora and a and hora or a or hora
+  list a|8 and a and 8 or a or 8
+  list a|11 and a and 11 or a or 11
+  list a|11,5 and a and 11,5 or a or 11,5
+  list a|11.000 and a and 11.000 or a or 11.000
+  list a|110 and a and 110 or a or 110
+  list a|11.5 and a and 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} and \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} and hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0} and 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, and iglesia or a, b, or iglesia
+T en_US
+  id und numsys -
+  chain und
+  pchain und
+  max none
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T e
+  id und numsys -
+  chain und
+  pchain und
+  max none
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T en-u-12
+  id und numsys -
+  chain und
+  pchain und
+  max none
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a, b or a or b
+  list a|b|c and a, b, c or a, b, or c
+  list a|b|c|d and a, b, c, d or a, b, c, or d
+  list a|isla and a, isla or a or isla
+  list a|Isla and a, Isla or a or Isla
+  list a|hielo and a, hielo or a or hielo
+  list a|hi and a, hi or a or hi
+  list a|oso and a, oso or a or oso
+  list a|hora and a, hora or a or hora
+  list a|8 and a, 8 or a or 8
+  list a|11 and a, 11 or a or 11
+  list a|11,5 and a, 11,5 or a or 11,5
+  list a|11.000 and a, 11.000 or a or 11.000
+  list a|110 and a, 110 or a or 110
+  list a|11.5 and a, 11.5 or a or 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0}, \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} or \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0}, hello or \u{5d0} or hello
+  list \u{5d0}|123 and \u{5d0}, 123 or \u{5d0} or 123
+  list a|b|iglesia and a, b, iglesia or a, b, or iglesia
+T ar-EG-u-nu-latn-foobar
+  id ar-EG numsys -
+  chain ar-EG|ar|und
+  pchain ar-EG|ar|und
+  max ar-Arab-EG raw ar-EG variants 
+  card 0123333333344444444444444444444445554455554
+  ord 5555555555555555555555555555555555555555555
+  cardd 01150555245555454
+  fmt 0 \u{660}
+  fmt 5 \u{665}
+  fmt 1234 \u{661}\u{66c}\u{662}\u{663}\u{664}
+  fmt 12345 \u{661}\u{662}\u{66c}\u{663}\u{664}\u{665}
+  fmt 123456 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}
+  fmt 1234567 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}
+  fmt -1234567.5 \u{61c}-\u{661}\u{66c}\u{662}\u{663}\u{664}\u{66c}\u{665}\u{666}\u{667}\u{66b}\u{665}
+  fmt +12.500 \u{61c}+\u{661}\u{662}\u{66b}\u{665}\u{660}\u{660}
+  fmt 0.0012 \u{660}\u{66b}\u{660}\u{660}\u{661}\u{662}
+  fmt 123456789012 \u{661}\u{662}\u{663}\u{66c}\u{664}\u{665}\u{666}\u{66c}\u{667}\u{668}\u{669}\u{66c}\u{660}\u{661}\u{662}
+  fmt -5 \u{61c}-\u{665}
+  fmt 1029 \u{661}\u{66c}\u{660}\u{662}\u{669}
+  fmt 1234.5678 \u{661}\u{66c}\u{662}\u{663}\u{664}\u{66b}\u{665}\u{666}\u{667}\u{668}
+  fmt -0 \u{61c}-\u{660}
+  fmt 100000 \u{661}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  fmt 10000000 \u{661}\u{660}\u{66c}\u{660}\u{660}\u{660}\u{66c}\u{660}\u{660}\u{660}
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{648}b or a \u{623}\u{648} b
+  list a|b|c and a \u{648}b \u{648}c or a \u{623}\u{648} b \u{623}\u{648} c
+  list a|b|c|d and a \u{648}b \u{648}c \u{648}d or a \u{623}\u{648} b \u{623}\u{648} c \u{623}\u{648} d
+  list a|isla and a \u{648}isla or a \u{623}\u{648} isla
+  list a|Isla and a \u{648}Isla or a \u{623}\u{648} Isla
+  list a|hielo and a \u{648}hielo or a \u{623}\u{648} hielo
+  list a|hi and a \u{648}hi or a \u{623}\u{648} hi
+  list a|oso and a \u{648}oso or a \u{623}\u{648} oso
+  list a|hora and a \u{648}hora or a \u{623}\u{648} hora
+  list a|8 and a \u{648}8 or a \u{623}\u{648} 8
+  list a|11 and a \u{648}11 or a \u{623}\u{648} 11
+  list a|11,5 and a \u{648}11,5 or a \u{623}\u{648} 11,5
+  list a|11.000 and a \u{648}11.000 or a \u{623}\u{648} 11.000
+  list a|110 and a \u{648}110 or a \u{623}\u{648} 110
+  list a|11.5 and a \u{648}11.5 or a \u{623}\u{648} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{648}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{623}\u{648} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{648}hello or \u{5d0} \u{623}\u{648} hello
+  list \u{5d0}|123 and \u{5d0} \u{648}123 or \u{5d0} \u{623}\u{648} 123
+  list a|b|iglesia and a \u{648}b \u{648}iglesia or a \u{623}\u{648} b \u{623}\u{648} iglesia
+T he-IL
+  id he-IL numsys -
+  chain he-IL|he|und
+  pchain he-IL|he|und
+  max he-Hebr-IL raw he-IL variants 
+  card 5125555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 51551111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 \u{200e}-1,234,567.5
+  fmt +12.500 \u{200e}+12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 \u{200e}-5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 \u{200e}-0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{5d5}\u{2011}b or a \u{5d0}\u{5d5} b
+  list a|b|c and a, b \u{5d5}\u{2011}c or a, b \u{5d0}\u{5d5} c
+  list a|b|c|d and a, b, c \u{5d5}\u{2011}d or a, b, c \u{5d0}\u{5d5} d
+  list a|isla and a \u{5d5}\u{2011}isla or a \u{5d0}\u{5d5} isla
+  list a|Isla and a \u{5d5}\u{2011}Isla or a \u{5d0}\u{5d5} Isla
+  list a|hielo and a \u{5d5}\u{2011}hielo or a \u{5d0}\u{5d5} hielo
+  list a|hi and a \u{5d5}\u{2011}hi or a \u{5d0}\u{5d5} hi
+  list a|oso and a \u{5d5}\u{2011}oso or a \u{5d0}\u{5d5} oso
+  list a|hora and a \u{5d5}\u{2011}hora or a \u{5d0}\u{5d5} hora
+  list a|8 and a \u{5d5}\u{2011}8 or a \u{5d0}\u{5d5} 8
+  list a|11 and a \u{5d5}\u{2011}11 or a \u{5d0}\u{5d5} 11
+  list a|11,5 and a \u{5d5}\u{2011}11,5 or a \u{5d0}\u{5d5} 11,5
+  list a|11.000 and a \u{5d5}\u{2011}11.000 or a \u{5d0}\u{5d5} 11.000
+  list a|110 and a \u{5d5}\u{2011}110 or a \u{5d0}\u{5d5} 110
+  list a|11.5 and a \u{5d5}\u{2011}11.5 or a \u{5d0}\u{5d5} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{5d5}\u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{5d0}\u{5d5} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{5d5}\u{2011}hello or \u{5d0} \u{5d0}\u{5d5} hello
+  list \u{5d0}|123 and \u{5d0} \u{5d5}\u{2011}123 or \u{5d0} \u{5d0}\u{5d5} 123
+  list a|b|iglesia and a, b \u{5d5}\u{2011}iglesia or a, b \u{5d0}\u{5d5} iglesia
+T ht
+  id ht numsys -
+  chain ht|fr-HT|fr|und
+  pchain ht|fr-HT|fr|und
+  max ht-Latn-HT raw ht- variants 
+  card 1155555555555555555555555555555555555555445
+  ord 5155555555555555555555555555555555555555555
+  cardd 11111111551545515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a et b or a ou b
+  list a|b|c and a, b et c or a, b ou c
+  list a|b|c|d and a, b, c et d or a, b, c ou d
+  list a|isla and a et isla or a ou isla
+  list a|Isla and a et Isla or a ou Isla
+  list a|hielo and a et hielo or a ou hielo
+  list a|hi and a et hi or a ou hi
+  list a|oso and a et oso or a ou oso
+  list a|hora and a et hora or a ou hora
+  list a|8 and a et 8 or a ou 8
+  list a|11 and a et 11 or a ou 11
+  list a|11,5 and a et 11,5 or a ou 11,5
+  list a|11.000 and a et 11.000 or a ou 11.000
+  list a|110 and a et 110 or a ou 110
+  list a|11.5 and a et 11.5 or a ou 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} et \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ou \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} et hello or \u{5d0} ou hello
+  list \u{5d0}|123 and \u{5d0} et 123 or \u{5d0} ou 123
+  list a|b|iglesia and a, b et iglesia or a, b ou iglesia
+T hi-Latn-IN
+  id hi-Latn-IN numsys -
+  chain hi-Latn-IN|hi-Latn|en-IN|en-001|en|und
+  pchain hi-Latn-IN|hi-Latn|hi|und
+  max hi-Latn-IN raw hi-IN variants 
+  card 1155555555555555555555555555555555555555555
+  ord 5122354555555555555555555555555555555555555
+  cardd 11151111551555515
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 1,23,456
+  fmt 1234567 12,34,567
+  fmt -1234567.5 -12,34,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 1,23,45,67,89,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 1,00,000
+  fmt 10000000 1,00,00,000
+  list  and  or 
+  list a and a or a
+  list a|b and a aur b or a yaa b
+  list a|b|c and a, b, aur c or a, b yaa c
+  list a|b|c|d and a, b, c, aur d or a, b, c yaa d
+  list a|isla and a aur isla or a yaa isla
+  list a|Isla and a aur Isla or a yaa Isla
+  list a|hielo and a aur hielo or a yaa hielo
+  list a|hi and a aur hi or a yaa hi
+  list a|oso and a aur oso or a yaa oso
+  list a|hora and a aur hora or a yaa hora
+  list a|8 and a aur 8 or a yaa 8
+  list a|11 and a aur 11 or a yaa 11
+  list a|11,5 and a aur 11,5 or a yaa 11,5
+  list a|11.000 and a aur 11.000 or a yaa 11.000
+  list a|110 and a aur 110 or a yaa 110
+  list a|11.5 and a aur 11.5 or a yaa 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} aur \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} yaa \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} aur hello or \u{5d0} yaa hello
+  list \u{5d0}|123 and \u{5d0} aur 123 or \u{5d0} yaa 123
+  list a|b|iglesia and a, b, aur iglesia or a, b yaa iglesia
+T lt
+  id lt numsys -
+  chain lt|und
+  pchain lt|und
+  max lt-Latn-LT raw lt- variants 
+  card 5133333333555555513333555551355135135555553
+  ord 5555555555555555555555555555555555555555555
+  cardd 51145444314455341
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 \u{2212}1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 \u{2212}5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 \u{2212}0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a ir b or a ar b
+  list a|b|c and a, b ir c or a, b ar c
+  list a|b|c|d and a, b, c ir d or a, b, c ar d
+  list a|isla and a ir isla or a ar isla
+  list a|Isla and a ir Isla or a ar Isla
+  list a|hielo and a ir hielo or a ar hielo
+  list a|hi and a ir hi or a ar hi
+  list a|oso and a ir oso or a ar oso
+  list a|hora and a ir hora or a ar hora
+  list a|8 and a ir 8 or a ar 8
+  list a|11 and a ir 11 or a ar 11
+  list a|11,5 and a ir 11,5 or a ar 11,5
+  list a|11.000 and a ir 11.000 or a ar 11.000
+  list a|110 and a ir 110 or a ar 110
+  list a|11.5 and a ir 11.5 or a ar 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} ir \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} ar \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} ir hello or \u{5d0} ar hello
+  list \u{5d0}|123 and \u{5d0} ir 123 or \u{5d0} ar 123
+  list a|b|iglesia and a, b ir iglesia or a, b ar iglesia
+T ru-UA
+  id ru-UA numsys -
+  chain ru-UA|ru|und
+  pchain ru-UA|ru|und
+  max ru-Cyrl-UA raw ru-UA variants 
+  card 4133344444444444413334444441344144134444444
+  ord 5555555555555555555555555555555555555555555
+  cardd 41555555555545451
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1029
+  fmt 1234.5678 1234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{438} b or a \u{438}\u{43b}\u{438} b
+  list a|b|c and a, b \u{438} c or a, b \u{438}\u{43b}\u{438} c
+  list a|b|c|d and a, b, c \u{438} d or a, b, c \u{438}\u{43b}\u{438} d
+  list a|isla and a \u{438} isla or a \u{438}\u{43b}\u{438} isla
+  list a|Isla and a \u{438} Isla or a \u{438}\u{43b}\u{438} Isla
+  list a|hielo and a \u{438} hielo or a \u{438}\u{43b}\u{438} hielo
+  list a|hi and a \u{438} hi or a \u{438}\u{43b}\u{438} hi
+  list a|oso and a \u{438} oso or a \u{438}\u{43b}\u{438} oso
+  list a|hora and a \u{438} hora or a \u{438}\u{43b}\u{438} hora
+  list a|8 and a \u{438} 8 or a \u{438}\u{43b}\u{438} 8
+  list a|11 and a \u{438} 11 or a \u{438}\u{43b}\u{438} 11
+  list a|11,5 and a \u{438} 11,5 or a \u{438}\u{43b}\u{438} 11,5
+  list a|11.000 and a \u{438} 11.000 or a \u{438}\u{43b}\u{438} 11.000
+  list a|110 and a \u{438} 110 or a \u{438}\u{43b}\u{438} 110
+  list a|11.5 and a \u{438} 11.5 or a \u{438}\u{43b}\u{438} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{438}\u{43b}\u{438} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{438} hello or \u{5d0} \u{438}\u{43b}\u{438} hello
+  list \u{5d0}|123 and \u{5d0} \u{438} 123 or \u{5d0} \u{438}\u{43b}\u{438} 123
+  list a|b|iglesia and a, b \u{438} iglesia or a, b \u{438}\u{43b}\u{438} iglesia
+T kk-Cyrl
+  id kk-Cyrl numsys -
+  chain kk|und
+  pchain kk|und
+  max kk-Cyrl-KZ raw kk- variants 
+  card 5155555555555555555555555555555555555555555
+  ord 5555554554455554455555444445544544555544445
+  cardd 51155555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1\u{a0}234
+  fmt 12345 12\u{a0}345
+  fmt 123456 123\u{a0}456
+  fmt 1234567 1\u{a0}234\u{a0}567
+  fmt -1234567.5 -1\u{a0}234\u{a0}567,5
+  fmt +12.500 +12,500
+  fmt 0.0012 0,0012
+  fmt 123456789012 123\u{a0}456\u{a0}789\u{a0}012
+  fmt -5 -5
+  fmt 1029 1\u{a0}029
+  fmt 1234.5678 1\u{a0}234,5678
+  fmt -0 -0
+  fmt 100000 100\u{a0}000
+  fmt 10000000 10\u{a0}000\u{a0}000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{436}\u{4d9}\u{43d}\u{435} b or a \u{43d}\u{435} b
+  list a|b|c and a, b, c or a, b, \u{43d}\u{435} \u{431}\u{43e}\u{43b}\u{43c}\u{430}\u{441}\u{430} c
+  list a|b|c|d and a, b, c, d or a, b, c, \u{43d}\u{435} \u{431}\u{43e}\u{43b}\u{43c}\u{430}\u{441}\u{430} d
+  list a|isla and a \u{436}\u{4d9}\u{43d}\u{435} isla or a \u{43d}\u{435} isla
+  list a|Isla and a \u{436}\u{4d9}\u{43d}\u{435} Isla or a \u{43d}\u{435} Isla
+  list a|hielo and a \u{436}\u{4d9}\u{43d}\u{435} hielo or a \u{43d}\u{435} hielo
+  list a|hi and a \u{436}\u{4d9}\u{43d}\u{435} hi or a \u{43d}\u{435} hi
+  list a|oso and a \u{436}\u{4d9}\u{43d}\u{435} oso or a \u{43d}\u{435} oso
+  list a|hora and a \u{436}\u{4d9}\u{43d}\u{435} hora or a \u{43d}\u{435} hora
+  list a|8 and a \u{436}\u{4d9}\u{43d}\u{435} 8 or a \u{43d}\u{435} 8
+  list a|11 and a \u{436}\u{4d9}\u{43d}\u{435} 11 or a \u{43d}\u{435} 11
+  list a|11,5 and a \u{436}\u{4d9}\u{43d}\u{435} 11,5 or a \u{43d}\u{435} 11,5
+  list a|11.000 and a \u{436}\u{4d9}\u{43d}\u{435} 11.000 or a \u{43d}\u{435} 11.000
+  list a|110 and a \u{436}\u{4d9}\u{43d}\u{435} 110 or a \u{43d}\u{435} 110
+  list a|11.5 and a \u{436}\u{4d9}\u{43d}\u{435} 11.5 or a \u{43d}\u{435} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{436}\u{4d9}\u{43d}\u{435} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{43d}\u{435} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{436}\u{4d9}\u{43d}\u{435} hello or \u{5d0} \u{43d}\u{435} hello
+  list \u{5d0}|123 and \u{5d0} \u{436}\u{4d9}\u{43d}\u{435} 123 or \u{5d0} \u{43d}\u{435} 123
+  list a|b|iglesia and a, b, iglesia or a, b, \u{43d}\u{435} \u{431}\u{43e}\u{43b}\u{43c}\u{430}\u{441}\u{430} iglesia
+T ko-KR
+  id ko-KR numsys -
+  chain ko-KR|ko|und
+  pchain ko-KR|ko|und
+  max ko-Kore-KR raw ko-KR variants 
+  card 5555555555555555555555555555555555555555555
+  ord 5555555555555555555555555555555555555555555
+  cardd 55555555555555555
+  fmt 0 0
+  fmt 5 5
+  fmt 1234 1,234
+  fmt 12345 12,345
+  fmt 123456 123,456
+  fmt 1234567 1,234,567
+  fmt -1234567.5 -1,234,567.5
+  fmt +12.500 +12.500
+  fmt 0.0012 0.0012
+  fmt 123456789012 123,456,789,012
+  fmt -5 -5
+  fmt 1029 1,029
+  fmt 1234.5678 1,234.5678
+  fmt -0 -0
+  fmt 100000 100,000
+  fmt 10000000 10,000,000
+  list  and  or 
+  list a and a or a
+  list a|b and a \u{bc0f} b or a \u{b610}\u{b294} b
+  list a|b|c and a, b \u{bc0f} c or a, b \u{b610}\u{b294} c
+  list a|b|c|d and a, b, c \u{bc0f} d or a, b, c \u{b610}\u{b294} d
+  list a|isla and a \u{bc0f} isla or a \u{b610}\u{b294} isla
+  list a|Isla and a \u{bc0f} Isla or a \u{b610}\u{b294} Isla
+  list a|hielo and a \u{bc0f} hielo or a \u{b610}\u{b294} hielo
+  list a|hi and a \u{bc0f} hi or a \u{b610}\u{b294} hi
+  list a|oso and a \u{bc0f} oso or a \u{b610}\u{b294} oso
+  list a|hora and a \u{bc0f} hora or a \u{b610}\u{b294} hora
+  list a|8 and a \u{bc0f} 8 or a \u{b610}\u{b294} 8
+  list a|11 and a \u{bc0f} 11 or a \u{b610}\u{b294} 11
+  list a|11,5 and a \u{bc0f} 11,5 or a \u{b610}\u{b294} 11,5
+  list a|11.000 and a \u{bc0f} 11.000 or a \u{b610}\u{b294} 11.000
+  list a|110 and a \u{bc0f} 110 or a \u{b610}\u{b294} 110
+  list a|11.5 and a \u{bc0f} 11.5 or a \u{b610}\u{b294} 11.5
+  list \u{5d0}|\u{5e9}\u{5dc}\u{5d5}\u{5dd} and \u{5d0} \u{bc0f} \u{5e9}\u{5dc}\u{5d5}\u{5dd} or \u{5d0} \u{b610}\u{b294} \u{5e9}\u{5dc}\u{5d5}\u{5dd}
+  list \u{5d0}|hello and \u{5d0} \u{bc0f} hello or \u{5d0} \u{b610}\u{b294} hello
+  list \u{5d0}|123 and \u{5d0} \u{bc0f} 123 or \u{5d0} \u{b610}\u{b294} 123
+  list a|b|iglesia and a, b \u{bc0f} iglesia or a, b \u{b610}\u{b294} iglesia
