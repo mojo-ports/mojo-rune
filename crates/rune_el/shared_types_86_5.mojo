@@ -9,7 +9,8 @@ Ported here: `Orientations`, `ScreenEdges`, `StatusBarStyle`, `SystemChrome` (wi
 packed u16 form), `WideColorBlend`, `WideColorDepth`, `ResizeEdge` (without `cursor()`), `intersect`,
 the layout-read key helpers (`window_key`, `anchor_key`, `scoped_key`, `encode_user_key`, `size`,
 `moved`), `NodeKey`, `VirtualDocumentEndpoint` / `VirtualDocumentCopyRange`, `TouchSelectionSnapshot`,
-`LayoutRects` (with `FieldSelection` from runtime/selection_rects.mojo), `Shortcut` (parse, display,
+`LayoutRects` (with `FieldSelection` from runtime/field_selection_keys.mojo), `seen_rect`, `seen_placement`,
+`seen_field_selection_bounds(_for)`, `Shortcut` (parse, display,
 physical key, modifiers; key tables in shortcut_keys.mojo), `SelectedText`, `TextSelection`,
 `LazyVirtualSelection` and `SelectionChange`.
 
@@ -17,8 +18,8 @@ Not ported, with the reason:
 - `Same`, `LayoutRead`, `LayoutReads`, `note_read`: ported with the stored function as `RcDynFn2`
   (`Same.new`). Upstream's `note_read_at` `Location` is not kept. The `Cx::layout_with` read itself
   is not in this part.
-- `encode_user_key`'s field-selection branch: `field_selection_bounds_read_key` lives in selection_rects,
-  which is not in this part. The `LITERAL` escape is ported.
+- `seen_rect`'s fallback slot (`with_seen_rect_fallback`, the commit path) belongs to 89.33; with no
+  session active upstream returns `None`, and so does `seen_rect` here.
 - `RawPointerInput.buttons` and `PointerButtonEvent`: the event type is not ported in rune_el yet.
 - `Cursor` (for `ResizeEdge.cursor`): not ported in rune_el yet.
 - `Shortcut`: `ShortcutError` is ported as a kind plus text (`parse_error_on` gives the
@@ -40,7 +41,11 @@ from std.math import isfinite
 from rune_core.key_code import KeyCode
 from rune_core.keys import KeyPlatform, Mods
 from rune_el.el_el import ElAlign
-from rune_el.runtime.selection_rects import FieldSelection
+from rune_el.runtime.field_selection_keys import (
+    FieldSelection,
+    field_path_matches,
+    field_selection_bounds_read_key,
+)
 from rune_el.shared_types_86_1 import Side
 from rune_el.shortcut_keys import (
     ModName,
@@ -285,10 +290,9 @@ def scoped_key(scope: String, key: String) -> String:
 
 
 def encode_user_key(key: String) -> String:
-    """Escapes a user key that starts with `LITERAL_PREFIX` so it never collides with an internal read.
-
-    The field-selection branch of upstream is not ported (see the module docstring)."""
-    if key.startswith(LITERAL_PREFIX):
+    """Escapes a user key that starts with `LITERAL_PREFIX` (or is a field-selection-bounds read key)
+    so it never collides with an internal read."""
+    if key.startswith(LITERAL_PREFIX) or Bool(field_selection_bounds_read_key(key)):
         return LITERAL_PREFIX + key
     return key
 
@@ -440,6 +444,42 @@ struct LayoutRects(Copyable, Movable):
         self.selection = List[F4]()
         self.field_selection = FieldSelection()
         self.touch_selection = Optional[TouchSelectionSnapshot](None)
+
+
+def seen_field_selection_bounds(rects: LayoutRects) -> Optional[Tuple[String, F4]]:
+    """The active focused field's path and unclipped selection union stored in `rects.rects`."""
+    for item in rects.rects.items():
+        var path = field_selection_bounds_read_key(item.key)
+        if path:
+            if item.value:
+                return Optional[Tuple[String, F4]]((path.value(), item.value.value()))
+    return None
+
+
+def seen_field_selection_bounds_for(rects: LayoutRects, key: String) -> Optional[F4]:
+    var seen = seen_field_selection_bounds(rects)
+    if seen:
+        if field_path_matches(seen.value()[0], key):
+            return seen.value()[1]
+    return None
+
+
+def seen_rect(rects: LayoutRects, key: String) -> Optional[F4]:
+    """The rect `rects` holds for `key` (field-bounds branch, then `rects`, then no fallback)."""
+    var field_key = field_selection_bounds_read_key(key)
+    if field_key:
+        return seen_field_selection_bounds_for(rects, field_key.value())
+    var found = rects.rects.get(key)
+    if found:
+        return found.value()
+    return None
+
+
+def seen_placement(rects: LayoutRects, key: String) -> Optional[AnchorPlacement]:
+    var found = rects.placements.get(key)
+    if found:
+        return found.value()
+    return None
 
 
 @fieldwise_init

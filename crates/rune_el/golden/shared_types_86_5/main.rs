@@ -35,9 +35,10 @@ fn scoped_key(scope: &str, key: &str) -> String {
     format!("{SCOPE}{scope}{SCOPE_SEP}{key}")
 }
 
-// Field-selection branch omitted (selection_rects is not in this part), as in the Mojo port.
+const FIELD_SELECTION_BOUNDS: &str = "\u{1}field_selection_bounds:";
+
 fn encode_user_key(key: &str) -> String {
-    if key.starts_with(LITERAL) {
+    if key.starts_with(LITERAL) || key.starts_with(FIELD_SELECTION_BOUNDS) {
         [LITERAL, key].concat()
     } else {
         key.to_owned()
@@ -296,5 +297,39 @@ fn main() {
             hx(range.list_path.as_bytes()),
             hx(anchor.row_key.as_bytes())
         );
+    }
+
+    // encode_user_key with field-selection-bounds keys, seen_rect and seen_placement
+    // (field_path_matches is exercised here with exact paths only).
+    let fsb = [FIELD_SELECTION_BOUNDS, "composer"].concat();
+    println!("fsb {} {}", hx(encode_user_key(&fsb).as_bytes()), hx(encode_user_key("plain").as_bytes()));
+    let mut rects: std::collections::HashMap<String, Option<[f32; 4]>> = std::collections::HashMap::new();
+    rects.insert("save".to_owned(), Some([1.0, 2.0, 3.0, 4.0]));
+    rects.insert("gone".to_owned(), None);
+    rects.insert(fsb.clone(), Some([5.0, 6.0, 7.0, 8.0]));
+    let seen = |key: &str| -> Option<[f32; 4]> {
+        if let Some(field) = key.strip_prefix(FIELD_SELECTION_BOUNDS) {
+            let (path, b) = rects.iter().find_map(|(k, v)| {
+                let p = k.strip_prefix(FIELD_SELECTION_BOUNDS)?;
+                Some((p, (*v)?))
+            })?;
+            return (!field.is_empty() && path == field).then_some(b);
+        }
+        rects.get(key).copied().flatten()
+    };
+    for k in ["save", "gone", "missing", fsb.as_str(), "\u{1}field_selection_bounds:other"] {
+        match seen(k) {
+            Some(b) => println!("seen {} {}", hx(k.as_bytes()), hrect(b)),
+            None => println!("seen {} none", hx(k.as_bytes())),
+        }
+    }
+    let mut placements: std::collections::HashMap<String, Option<(u8, u8)>> = std::collections::HashMap::new();
+    placements.insert("a".to_owned(), Some((1, 2)));
+    placements.insert("b".to_owned(), None);
+    for k in ["a", "b", "c"] {
+        match placements.get(k).copied().flatten() {
+            Some((s, a)) => println!("placement {k} {s} {a}"),
+            None => println!("placement {k} none"),
+        }
     }
 }

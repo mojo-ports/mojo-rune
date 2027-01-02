@@ -3,7 +3,14 @@
 # runtime/node_pack.rs, runtime/text_selection.rs). Floats are printed as hex bits.
 from std.memory import bitcast
 
+from rune_el.el_el import ElAlign
+from rune_el.runtime.field_selection_keys import field_selection_bounds_key
+from rune_el.shared_types_86_1 import Side
 from rune_el.shared_types_86_5 import (
+    AnchorPlacement,
+    LayoutRects,
+    seen_placement,
+    seen_rect,
     F4,
     NodeKey,
     ResizeEdge,
@@ -263,3 +270,42 @@ def main() raises:
             + " " + String(focus.row_index) + " " + String(focus.byte_offset)
             + " " + hx(range_.list_path) + " " + hx(anchor.row_key)
         )
+
+    # encode_user_key with field-selection-bounds keys, seen_rect and seen_placement.
+    var fsb = field_selection_bounds_key("composer")
+    print("fsb " + hx(encode_user_key(fsb)) + " " + hx(encode_user_key("plain")))
+    var lr = LayoutRects()
+    lr.rects["save"] = Optional[F4](F4(1.0, 2.0, 3.0, 4.0))
+    lr.rects["gone"] = Optional[F4](None)
+    lr.rects[fsb] = Optional[F4](F4(5.0, 6.0, 7.0, 8.0))
+    var probes = List[String]()
+    probes.append("save")
+    probes.append("gone")
+    probes.append("missing")
+    probes.append(fsb)
+    probes.append(field_selection_bounds_key("other"))
+    for i in range(len(probes)):
+        var got = seen_rect(lr, probes[i])
+        if got:
+            print("seen " + hx(probes[i]) + " " + hrect(got.value()))
+        else:
+            print("seen " + hx(probes[i]) + " none")
+    lr.placements["a"] = Optional[AnchorPlacement](AnchorPlacement(Side.Bottom, ElAlign.End))
+    lr.placements["b"] = Optional[AnchorPlacement](None)
+    var names = List[String]()
+    names.append("a")
+    names.append("b")
+    names.append("c")
+    for i in range(len(names)):
+        var p = seen_placement(lr, names[i])
+        if p:
+            var sd = p.value().side
+            var s = 0 if sd == Side.Top else (1 if sd == Side.Bottom else (2 if sd == Side.Left else 3))
+            var al = 0
+            if p.value().align == ElAlign.Center:
+                al = 1
+            elif p.value().align == ElAlign.End:
+                al = 2
+            print("placement " + names[i] + " " + String(s) + " " + String(al))
+        else:
+            print("placement " + names[i] + " none")

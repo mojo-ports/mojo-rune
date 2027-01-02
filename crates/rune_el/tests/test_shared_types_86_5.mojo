@@ -17,9 +17,19 @@ from rune_el.runtime.element_path_keys import (
     keyed_suffix_matches,
     segment_matches_key,
 )
-from rune_el.runtime.selection_rects import FieldSelection, field_path_matches
+from rune_el.runtime.field_selection_keys import (
+    FieldSelection,
+    field_path_matches,
+    field_selection_bounds_key,
+)
 from rune_el.shortcut_keys import key_table, us_char
+from rune_el.el_el import ElAlign
+from rune_el.shared_types_86_1 import Side
 from rune_el.shared_types_86_5 import (
+    AnchorPlacement,
+    seen_field_selection_bounds_for,
+    seen_placement,
+    seen_rect,
     LayoutRects,
     LazyVirtualSelection,
     SHORTCUT_ALT,
@@ -359,6 +369,32 @@ def test_layout_rects_defaults_and_maps() raises:
     rects.rects["gone"] = Optional[F4](None)
     assert_true("gone" in rects.rects)
     assert_false(rects.rects["gone"].__bool__())
+
+
+def test_encode_user_key_escapes_field_selection_bounds_keys() raises:
+    var k = field_selection_bounds_key("composer")
+    assert_equal(encode_user_key(k), "\x01literal:" + k)
+    assert_equal(encode_user_key("plain"), "plain")
+
+
+def test_seen_rect_and_placement() raises:
+    var rects = LayoutRects()
+    rects.rects["save"] = Optional[F4](F4(1.0, 2.0, 3.0, 4.0))
+    rects.rects["gone"] = Optional[F4](None)
+    var bk = field_selection_bounds_key("composer/input")
+    rects.rects[bk] = Optional[F4](F4(5.0, 6.0, 7.0, 8.0))
+    assert_equal(seen_rect(rects, "save").value()[2], 3.0)
+    assert_false(seen_rect(rects, "gone").__bool__())
+    assert_false(seen_rect(rects, "missing").__bool__())
+    assert_equal(seen_rect(rects, field_selection_bounds_key("composer/input")).value()[0], 5.0)
+    assert_equal(seen_rect(rects, field_selection_bounds_key("input")).value()[0], 5.0)
+    assert_false(seen_rect(rects, field_selection_bounds_key("other")).__bool__())
+    assert_true(seen_field_selection_bounds_for(rects, "composer").__bool__())
+    rects.placements["a"] = Optional[AnchorPlacement](AnchorPlacement(Side.Bottom, ElAlign.End))
+    rects.placements["b"] = Optional[AnchorPlacement](None)
+    assert_true(seen_placement(rects, "a").value().side == Side.Bottom)
+    assert_false(seen_placement(rects, "b").__bool__())
+    assert_false(seen_placement(rects, "c").__bool__())
 
 
 def _join(r: VirtualDocumentCopyRange) -> Optional[String]:
