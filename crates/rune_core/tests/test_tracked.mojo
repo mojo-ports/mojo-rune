@@ -1,9 +1,10 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-core/src/tracked_tests.rs (portable subset)
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Excluded upstream (thread rule, Selector, panic, Drop-order): tracked_operations_during_tls_teardown...,
-# tracked_slot_reuse_aba..., tracked_ids_are_unique... (Tracked::default/from/clone),
+# tracked_slot_reuse_aba... (Selector and generational-scope parts only), tracked_ids_are_unique...
+# (Tracked::default and from; clone and new are ported),
 # tracked_cross_thread_writes... (Selector and Send/Sync parts only; the write, touch and
-# invalidation checks are ported), tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
+# invalidation checks are ported), derived_get_eq_reuses_rc...
 # (Selector and panic), tracked_partial_eq... (no `==` on Tracked), and the Drop-order and nested
 # parts of tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested).
 # tracked_cross_thread_drop_invalidates_and_bounds_producer_consumer runs on rune_thread threads.
@@ -24,6 +25,9 @@ from rune_core.tracked.mod import (
     all_hold_generational,
 )
 from rune_core.tracked.slab import bucket_of, next_dead_generation, RETIRED_GEN
+from rune_core.selector.inner import SelectorRuntime
+from rune_core.selector.mod import Selector
+from rune_port_rt.dyn_fn import DynFn1Mut1Raises
 
 
 def test_versions_and_reads_track_writes_and_drops() raises:
@@ -242,6 +246,104 @@ def test_id_is_u64_and_crosses_u32_max_without_panicking() raises:
     assert_equal(st.slab.alloc_id(), boundary + 1)
     assert_equal(st.slab.alloc_id(), boundary + 2)
     assert_equal(st.slab.next_id, boundary + 3)
+
+
+def test_slot_reuse_aba_invalidates_stale_reads_and_tokens() raises:
+    # Upstream: tracked_slot_reuse_aba_invalidates_stale_reads_tokens_and_derived, single-thread
+    # part only (slot reuse, id and token distinctness, stale reads and tokens). The Selector and
+    # generational-scope parts are not ported here.
+    var st = TrackedState()
+    var a = Tracked[UInt32](10, st)
+    var slot_a = a.key.slot
+    var id_a = a.get_id()
+    var tok_a = a.token()
+    var reads_v0 = Reads()
+    st.begin()
+    _ = a.get(st)
+    st.end_frame_into(reads_v0)
+
+    _ = a.set(20, st)
+    _ = a.set(30, st)
+    assert_equal(a.version(st), 2)
+    var reads_v2 = Reads()
+    st.begin()
+    _ = a.get(st)
+    st.end_frame_into(reads_v2)
+
+    a^.release(st)
+    assert_equal(tok_a.version(st), 3, "drop advances lingering token version past last write")
+    assert_true(reads_v0.changed(st))
+    assert_true(reads_v2.changed(st))
+
+    # Immediate allocation reuses the freed slot with a fresh, never-reused id.
+    var b = Tracked[UInt32](100, st)
+    assert_equal(b.key.slot, slot_a, "expected immediate local slab slot reuse")
+    assert_equal(tok_a.version(st), UInt64(0xFFFFFFFFFFFFFFFF), "recycled slot reports the u64 max sentinel")
+    assert_true(b.get_id() != id_a, "Tracked id must never be reused on slot recycling")
+    var tok_b = b.token()
+    assert_true(tok_a.get_id() != tok_b.get_id(), "TrackedToken id must never be reused")
+    assert_true(tok_a.key != tok_b.key, "recycled slot must have a distinct token key")
+    assert_equal(b.version(st), 0)
+
+    assert_true(reads_v0.changed(st), "ABA at v0 must invalidate stale reads")
+    assert_true(reads_v2.changed(st), "ABA before writes must invalidate stale reads")
+    var reads_b0 = Reads()
+    st.begin()
+    _ = b.get(st)
+    st.end_frame_into(reads_b0)
+    assert_true(not reads_b0.changed(st))
+    _ = b.set(200, st)
+    _ = b.set(300, st)
+    assert_equal(b.version(st), 2)
+    assert_true(reads_v2.changed(st), "ABA with matching slot and write count must still invalidate")
+    assert_true(reads_b0.changed(st))
+
+    var reads_b2 = Reads()
+    st.begin()
+    tok_b.record(st)
+    st.end_frame_into(reads_b2)
+    assert_true(not reads_b2.changed(st))
+    var stale_tok_reads = Reads()
+    st.begin()
+    tok_a.record(st)
+    st.end_frame_into(stale_tok_reads)
+    assert_true(stale_tok_reads.changed(st), "lingering token must not alias recycled slot")
+    b^.release(st)
+
+
+def test_ids_are_unique_across_constructors_even_when_slots_recycle() raises:
+    # Upstream: tracked_ids_are_unique_across_all_constructors_even_when_slots_recycle. Mojo has no
+    # Default or From constructors for Tracked, so new and clone stand in for them.
+    var st = TrackedState()
+    var a = Tracked[UInt32](1, st)
+    var slot = a.key.slot
+    var id_new = a.get_id()
+    var tok_new = a.token()
+    var c = a.clone(st)
+    var id_clone = c.get_id()
+    c^.release(st)
+    a^.release(st)
+
+    var b = Tracked[UInt32](0, st)
+    assert_equal(b.key.slot, slot, "new() reuses the freed slab slot")
+    var id_reuse = b.get_id()
+    var tok_reuse = b.token()
+    b^.release(st)
+
+    var d = Tracked[UInt32](9, st)
+    assert_equal(d.key.slot, slot, "a second new() reuses the freed slab slot")
+    var id_again = d.get_id()
+    var tok_again = d.token()
+
+    var ids = Dict[UInt64, Bool]()
+    ids[id_new] = True
+    ids[id_clone] = True
+    ids[id_reuse] = True
+    ids[id_again] = True
+    assert_equal(len(ids), 4, "all constructors must issue distinct never-reused ids")
+    assert_true(tok_new.get_id() != tok_reuse.get_id())
+    assert_true(tok_reuse.get_id() != tok_again.get_id())
+    d^.release(st)
 
 
 def test_create_drop_10k_cycles_bounds_slots_and_ids() raises:
@@ -620,6 +722,64 @@ def test_thread_exit_drop_through_threadkey_invalidates_reads() raises:
     kp.unsafe_free()
     sh.unsafe_deinit_pointee()
     sh.unsafe_free()
+
+
+def test_token_works_with_derived_cache() raises:
+    var runtime = SelectorRuntime()
+    var source = Tracked[Int](10, runtime.tracked)
+    var tok = source.token()
+    var src_ptr = Pointer(to=source)
+    var cache = Selector[Int].new(runtime)
+
+    def compute_from_source(
+        unit: NoneType, mut ctx: SelectorRuntime
+    ) raises {var tok, var src_ptr} -> Int:
+        tok.record(ctx.tracked)
+        return src_ptr[].untracked() * 2
+
+    var first = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](compute_from_source)
+    )
+    assert_equal(first.get(), 20)
+    var evals = cache.evaluations()
+
+    # Unchanged token: the cache must hit without recomputing.
+    var second = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](compute_from_source)
+    )
+    assert_equal(second.get(), 20)
+    assert_equal(cache.evaluations(), evals, "unchanged token should hit Selector cache")
+
+    _ = source.set(15, runtime.tracked)
+    var third = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](compute_from_source)
+    )
+    assert_equal(third.get(), 30)
+
+    # Dropped cell: the lingering token records a dead cell, so later gets recompute.
+    source^.release(runtime.tracked)
+
+    def compute_constant_99(
+        unit: NoneType, mut ctx: SelectorRuntime
+    ) raises {var tok} -> Int:
+        tok.record(ctx.tracked)
+        return 99
+
+    var fourth = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](compute_constant_99)
+    )
+    assert_equal(fourth.get(), 99)
+
+    def compute_constant_100(
+        unit: NoneType, mut ctx: SelectorRuntime
+    ) raises {var tok} -> Int:
+        tok.record(ctx.tracked)
+        return 100
+
+    var fifth = cache.get(
+        runtime, DynFn1Mut1Raises[NoneType, SelectorRuntime, Int](compute_constant_100)
+    )
+    assert_equal(fifth.get(), 100, "dropped cell must never stay cached")
 
 
 def main() raises:
