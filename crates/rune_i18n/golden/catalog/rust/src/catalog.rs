@@ -1,0 +1,1 @@
+../../../../../../upstream/src/crates/rune-i18n/src/catalog.rs

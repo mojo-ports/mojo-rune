@@ -1,0 +1,8 @@
+warning: unused import: `PseudoMode`
+  --> src/codegen.rs:29:26
+   |
+29 | pub use pseudo::{Pseudo, PseudoMode};
+   |                          ^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+

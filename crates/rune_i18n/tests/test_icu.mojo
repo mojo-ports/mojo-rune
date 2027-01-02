@@ -1,16 +1,20 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-i18n/src/icu_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Upstream inline tests of icu.rs (10 of 11), ported as-is.
+"""Upstream inline tests of icu.rs (all 11), ported as-is.
 
 Port notes: `Arg::Plural(1)` with a name becomes `Arg.of_plural("n", 1)` (the name is part of the
 argument, so the `&[(&str, Arg)]` slices are `List[Arg]`). `LocaleFormats.format_icu` is the free
 function `format_icu(formats, template, args)`. `validate_icu` raises, so `is_ok` is a try/except
-helper. The test `i18n_format_args_is_reactive` needs `I18n` and `tracked_reads` (parts 82.9 and 57.x)
-and is not ported. `reduce_u128_for_plural(u128)` becomes `reduce_digits_for_plural(digits)` (no `u128`
+helper. In `i18n_format_args_is_reactive` the `tracked_reads` closure is `st.begin()` and
+`st.end_frame_into(reads)`, and the `I18n` reads take the explicit `TrackedState`. `reduce_u128_for_plural(u128)` becomes `reduce_digits_for_plural(digits)` (no `u128`
 in Mojo); `Decimal` is built with `Decimal.try_from_str`. `usize::MAX` is `Int.max`.
 """
 
 from std.testing import assert_equal, assert_false, assert_true, TestSuite
+from rune_core.tracked.mod import Reads, TrackedState
+from rune_i18n.catalog.mod import Catalog, Key, LocaleInfo
+from rune_i18n.catalog.spans import Messages
+from rune_i18n.i18n import I18n
 from rune_i18n.decimal import Decimal
 from rune_i18n.format.locale_formats import LocaleFormats
 from rune_i18n.format.mod import PLURAL_FEW, PLURAL_MANY, PLURAL_ONE, PLURAL_OTHER, PLURAL_TWO
@@ -180,6 +184,42 @@ def test_validate_icu_rejects_missing_other_and_malformed_syntax_while_evaluator
         deep += "}}"
     assert_false(ok(deep))
     _ = f(en, deep, one(Arg.of_select("a", "other")))
+
+
+def _span(start: Int, length: Int) -> List[UInt8]:
+    var out = List[UInt8]()
+    for shift in range(0, 32, 8):
+        out.append(UInt8((start >> shift) & 0xFF))
+    for shift in range(0, 32, 8):
+        out.append(UInt8((length >> shift) & 0xFF))
+    return out^
+
+
+def test_i18n_format_args_is_reactive() raises:
+    var st = TrackedState()
+    var keys = List[String]()
+    keys.append("summary")
+    var locales = List[LocaleInfo]()
+    locales.append(LocaleInfo.new("en", "en", "English", False))
+    locales.append(LocaleInfo.new("pl", "pl", "Polski", False))
+    var en_msg = String("{n, plural, one {# file} other {# files}}")
+    var pl_msg = String("{n, plural, one {# plik} few {# pliki} many {# plik\u00f3w} other {# pliku}}")
+    var messages = List[Messages]()
+    messages.append(Messages.new(en_msg, _span(0, en_msg.byte_length())))
+    messages.append(Messages.new(pl_msg, _span(0, pl_msg.byte_length())))
+    var summary = Key.named(keys, "summary")
+    var i18n = I18n(Catalog.new(keys.copy(), List[String](), List[List[Int]](), locales^, messages^))
+
+    st.begin()
+    var en_out = i18n.format_args(summary, one(Arg.of_plural("n", 3)), st)
+    var reads = Reads()
+    st.end_frame_into(reads)
+    assert_equal(en_out, "3 files")
+    assert_false(reads.changed(st))
+
+    assert_true(i18n.set_locale(1, st))
+    assert_true(reads.changed(st))
+    assert_equal(i18n.format_args(summary, one(Arg.of_plural("n", 3)), st), "3 pliki")
 
 
 def test_decimal_offset_adjusts_non_integral_value_for_category_and_hash() raises:

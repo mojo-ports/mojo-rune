@@ -1,0 +1,13 @@
+[package]
+name = "codegen_pseudo_golden"
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+
+[features]
+default = ["codegen"]
+codegen = []
+runtime = []

@@ -1,0 +1,102 @@
+case 0 src=
+  en_xa=[]
+  ar_xb=
+case 1 src=Hello
+  en_xa=[\u{124}\u{e9}\u{13c}\u{13c}\u{f6} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}Hello\u{202c}
+case 2 src=Hello world, this is a test.
+  en_xa=[\u{124}\u{e9}\u{13c}\u{13c}\u{f6} \u{175}\u{f6}\u{159}\u{13c}\u{f0}, \u{163}\u{125}\u{ee}\u{161} \u{ee}\u{161} \u{e1} \u{163}\u{e9}\u{161}\u{163}. \u{f6}\u{f1}\u{e9} \u{163}\u{175}\u{f6} \u{163}\u{125}\u{159}\u{e9}\u{e9}]
+  ar_xb=\u{202e}Hello world, this is a test.\u{202c}
+case 3 src=Hi {{name}}!
+  en_xa=[\u{124}\u{ee} {{name}}! \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}Hi \u{202c}{{name}}\u{202e}!\u{202c}
+case 4 src=Hi {name}!
+  en_xa=[\u{124}\u{ee} {name}! \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}Hi \u{202c}{name}\u{202e}!\u{202c}
+case 5 src={{ }}
+  en_xa=[{{ }}]
+  ar_xb={{ }}
+case 6 src={{a,b}}
+  en_xa=[{{a,b}}]
+  ar_xb={{a,b}}
+case 7 src={{a{b}}
+  en_xa=[{{a{b}}]
+  ar_xb={{a{b}}
+case 8 src={{unterminated
+  en_xa=[{{\u{fb}\u{f1}\u{163}\u{e9}\u{159}\u{271}\u{ee}\u{f1}\u{e1}\u{163}\u{e9}\u{f0} \u{f6}\u{f1}\u{e9}]
+  ar_xb={{\u{202e}unterminated\u{202c}
+case 9 src=it's fine
+  en_xa=[\u{ee}\u{163}'\u{161} \u{192}\u{ee}\u{f1}\u{e9} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}it's fine\u{202c}
+case 10 src=''
+  en_xa=['']
+  ar_xb=''
+case 11 src='{literal}' and '}' tail
+  en_xa=['{literal}' \u{e1}\u{f1}\u{f0} '}' \u{163}\u{e1}\u{ee}\u{13c} \u{f6}\u{f1}\u{e9}]
+  ar_xb='{literal}'\u{202e} and \u{202c}'}'\u{202e} tail\u{202c}
+case 12 src='{unterminated
+  en_xa=['{unterminated]
+  ar_xb='{unterminated
+case 13 src='#' outside
+  en_xa=['#' \u{f6}\u{fb}\u{163}\u{161}\u{ee}\u{f0}\u{e9} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}'#' outside\u{202c}
+case 14 src={n, plural, one {# item} other {# items}}
+  en_xa=[{n, plural, one {# \u{ee}\u{163}\u{e9}\u{271}} other {# \u{ee}\u{163}\u{e9}\u{271}\u{161}}} \u{f6}\u{f1}\u{e9}]
+  ar_xb={n, plural, one {#\u{202e} item\u{202c}} other {#\u{202e} items\u{202c}}}
+case 15 src=You have {n, plural, offset:1 =0 {no items} one {# item} other {# items}} today
+  en_xa=[\u{dd}\u{f6}\u{fb} \u{125}\u{e1}\u{1e7d}\u{e9} {n, plural, offset:1 =0 {\u{f1}\u{f6} \u{ee}\u{163}\u{e9}\u{271}\u{161}} one {# \u{ee}\u{163}\u{e9}\u{271}} other {# \u{ee}\u{163}\u{e9}\u{271}\u{161}}} \u{163}\u{f6}\u{f0}\u{e1}\u{fd} \u{f6}\u{f1}\u{e9} \u{163}\u{175}\u{f6} \u{163}\u{125}\u{159}\u{e9}\u{e9}]
+  ar_xb=\u{202e}You have \u{202c}{n, plural, offset:1 =0 {\u{202e}no items\u{202c}} one {#\u{202e} item\u{202c}} other {#\u{202e} items\u{202c}}}\u{202e} today\u{202c}
+case 16 src={n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}
+  en_xa=[{n, selectordinal, one {#\u{161}\u{163}} two {#\u{f1}\u{f0}} few {#\u{159}\u{f0}} other {#\u{163}\u{125}}} \u{f6}\u{f1}\u{e9}]
+  ar_xb={n, selectordinal, one {#\u{202e}st\u{202c}} two {#\u{202e}nd\u{202c}} few {#\u{202e}rd\u{202c}} other {#\u{202e}th\u{202c}}}
+case 17 src={g, select, male {He} female {She} other {They}} went
+  en_xa=[{g, select, male {\u{124}\u{e9}} female {\u{160}\u{125}\u{e9}} other {\u{162}\u{125}\u{e9}\u{fd}}} \u{175}\u{e9}\u{f1}\u{163} \u{f6}\u{f1}\u{e9}]
+  ar_xb={g, select, male {\u{202e}He\u{202c}} female {\u{202e}She\u{202c}} other {\u{202e}They\u{202c}}}\u{202e} went\u{202c}
+case 18 src={n, plural, one {{g, select, male {He has '#' one} other {# one}}} other {# many}}
+  en_xa=[{n, plural, one {{g, select, male {\u{124}\u{e9} \u{125}\u{e1}\u{161} '#' \u{f6}\u{f1}\u{e9}} other {# \u{f6}\u{f1}\u{e9}}}} other {# \u{271}\u{e1}\u{f1}\u{fd}}} \u{f6}\u{f1}\u{e9} \u{163}\u{175}\u{f6}]
+  ar_xb={n, plural, one {{g, select, male {\u{202e}He has \u{202c}'#'\u{202e} one\u{202c}} other {#\u{202e} one\u{202c}}}} other {#\u{202e} many\u{202c}}}
+case 19 src={n, number} apples
+  en_xa=[{n, number} \u{e1}\u{fe}\u{fe}\u{13c}\u{e9}\u{161} \u{f6}\u{f1}\u{e9}]
+  ar_xb={n, number}\u{202e} apples\u{202c}
+case 20 src={d, date, short}
+  en_xa=[{d, date, short}]
+  ar_xb={d, date, short}
+case 21 src={n, plural, one {x} other
+  en_xa=[{\u{f1}, \u{fe}\u{13c}\u{fb}\u{159}\u{e1}\u{13c}, \u{f6}\u{f1}\u{e9} {x} \u{f6}\u{163}\u{125}\u{e9}\u{159} \u{f6}\u{f1}\u{e9} \u{163}\u{175}\u{f6}]
+  ar_xb={\u{202e}n, plural, one \u{202c}{x}\u{202e} other\u{202c}
+case 22 src={n, plural, one}
+  en_xa=[{n, plural, one}]
+  ar_xb={n, plural, one}
+case 23 src={unclosed
+  en_xa=[{\u{fb}\u{f1}\u{e7}\u{13c}\u{f6}\u{161}\u{e9}\u{f0} \u{f6}\u{f1}\u{e9}]
+  ar_xb={\u{202e}unclosed\u{202c}
+case 24 src=stray } brace
+  en_xa=[\u{161}\u{163}\u{159}\u{e1}\u{fd} } \u{180}\u{159}\u{e1}\u{e7}\u{e9} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}stray } brace\u{202c}
+case 25 src=Za\u{17c}\u{f3}\u{142}\u{107} g\u{119}\u{15b}l\u{105} ja\u{17a}\u{144} {{na\u{ef}ve}} caf\u{e9}
+  en_xa=[\u{17d}\u{e1}\u{17c}\u{f3}\u{142}\u{107} \u{11d}\u{119}\u{15b}\u{13c}\u{105} \u{135}\u{e1}\u{17a}\u{144} {{na\u{ef}ve}} \u{e7}\u{e1}\u{192}\u{e9} \u{f6}\u{f1}\u{e9} \u{163}\u{175}\u{f6}]
+  ar_xb=\u{202e}Za\u{17c}\u{f3}\u{142}\u{107} g\u{119}\u{15b}l\u{105} ja\u{17a}\u{144} \u{202c}{{na\u{ef}ve}}\u{202e} caf\u{e9}\u{202c}
+case 26 src=\u{65e5}\u{672c}\u{8a9e} text \u{6df7}\u{5408}
+  en_xa=[\u{65e5}\u{672c}\u{8a9e} \u{163}\u{e9}\u{1e8b}\u{163} \u{6df7}\u{5408} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}\u{65e5}\u{672c}\u{8a9e} text \u{6df7}\u{5408}\u{202c}
+case 27 src={n, plural, one {'{' # '}'} other {# ''quoted''}}
+  en_xa=[{n, plural, one {'{' # '}'} other {# ''\u{1eb}\u{fb}\u{f6}\u{163}\u{e9}\u{f0}''}} \u{f6}\u{f1}\u{e9}]
+  ar_xb={n, plural, one {'{'\u{202e} \u{202c}#\u{202e} \u{202c}'}'} other {#\u{202e} \u{202c}''\u{202e}quoted\u{202c}''}}
+case 28 src=a, b, c
+  en_xa=[\u{e1}, \u{180}, \u{e7} \u{f6}\u{f1}\u{e9}]
+  ar_xb=\u{202e}a, b, c\u{202c}
+case 29 src={a,b}
+  en_xa=[{a,b}]
+  ar_xb={a,b}
+case 30 src={a, foo, bar}
+  en_xa=[{a, foo, bar}]
+  ar_xb={a, foo, bar}
+debug_build true false true false
+en files.one [# \u{192}\u{ee}\u{13c}\u{e9} \u{f6}\u{f1}\u{e9}]
+en files.other [# \u{192}\u{ee}\u{13c}\u{e9}\u{161} \u{f6}\u{f1}\u{e9}]
+en greet [\u{124}\u{e9}\u{13c}\u{13c}\u{f6} {{name}} \u{f6}\u{f1}\u{e9}]
+en items.other [{n} \u{ee}\u{163}\u{e9}\u{271}\u{161} \u{f6}\u{f1}\u{e9}]
+ar files.one \u{202e}# file\u{202c}
+ar files.other \u{202e}# files\u{202c}
+ar greet \u{202e}Hello \u{202c}{{name}}
+ar items.other {n}\u{202e} items\u{202c}

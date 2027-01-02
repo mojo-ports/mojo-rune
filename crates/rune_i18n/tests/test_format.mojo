@@ -1,18 +1,23 @@
 # Ported from Rune (https://github.com/anomalyco/rune), crates/rune-i18n/src/format_tests.rs
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
-"""Upstream inline tests of format.rs (9 of 11), ported as-is.
+"""Upstream inline tests of format.rs (10 of 11), ported as-is.
 
 Port notes: `PluralCategory` is the integer `PLURAL_*` constants. `LocaleFormats::list(&["a"])` takes a
 `List[String]`. `decimal(NaN)` raises here (upstream returns `"NaN"`), so that assertion checks the
 raise. `DecimalSymbols::new('.', Some(','))` is `DecimalSymbols.new(46, 44)` (code points). Not ported:
-`locale_formats_is_send_sync_and_debug` (no `Send`/`Sync`/`Debug` in Mojo) and
-`i18n_locale_accessors_track_active_locale_changes` (needs `I18n` and `tracked_reads`, parts 82.9/57.x).
+`locale_formats_is_send_sync_and_debug` (no `Send`/`Sync`/`Debug` in Mojo). In
+`i18n_locale_accessors_track_active_locale_changes` the `tracked_reads` closure is `st.begin()` and
+`st.end_frame_into(reads)`, and every `I18n` read takes the explicit `TrackedState`.
 """
 
 from std.testing import assert_equal, assert_true, TestSuite
 from rune_core.hour_cycle import HourCycle
 from rune_core.locale import DateFieldFormat, DateOrder, DecimalSymbols, Weekday
+from rune_core.tracked.mod import Reads, TrackedState
+from rune_i18n.catalog.mod import Catalog, LocaleInfo
+from rune_i18n.catalog.spans import Messages
 from rune_i18n.decimal import Decimal
+from rune_i18n.i18n import I18n
 from rune_i18n.format.locale_formats import LocaleFormats
 from rune_i18n.format.mod import (
     PLURAL_FEW,
@@ -306,6 +311,34 @@ def test_locale_formats_exposes_decimal_date_hour_cycle_and_first_day() raises:
     var overridden = LocaleFormats("en-US-u-hc-h23-fw-mon")
     assert_true(overridden.hour_cycle() == HourCycle.H24)
     assert_true(overridden.first_day_of_week() == Weekday.Monday)
+
+
+def test_i18n_locale_accessors_track_active_locale_changes() raises:
+    var st = TrackedState()
+    var locales = List[LocaleInfo]()
+    locales.append(LocaleInfo.new("en-US", "en-US", "English (US)", False))
+    locales.append(LocaleInfo.new("de-DE", "de-DE", "Deutsch", False))
+    var messages = List[Messages]()
+    messages.append(Messages.new("", List[UInt8]()))
+    messages.append(Messages.new("", List[UInt8]()))
+    var i18n = I18n(Catalog.new(List[String](), List[String](), List[List[Int]](), locales^, messages^))
+
+    st.begin()
+    var sym_us = i18n.decimal_symbols(st)
+    var reads_us = Reads()
+    st.end_frame_into(reads_us)
+    assert_true(sym_us == DecimalSymbols.new(46, 44))
+    assert_true(not reads_us.changed(st))
+    assert_equal(i18n.date_field_format(st).format_ymd(2026, 3, 9), "3/9/2026")
+    assert_true(i18n.hour_cycle(st) == HourCycle.H12)
+    assert_true(i18n.first_day_of_week(st) == Weekday.Sunday)
+
+    assert_true(i18n.set_locale(1, st))
+    assert_true(reads_us.changed(st))
+    assert_true(i18n.decimal_symbols(st) == DecimalSymbols.new(44, 46))
+    assert_equal(i18n.date_field_format(st).format_ymd(2026, 3, 9), "09.03.2026")
+    assert_true(i18n.hour_cycle(st) == HourCycle.H24)
+    assert_true(i18n.first_day_of_week(st) == Weekday.Monday)
 
 
 def test_underscore_and_whitespace_locale_tags_match_hyphenated_formats() raises:

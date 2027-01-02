@@ -121,3 +121,33 @@ union MessageStore(Copyable):
                 if not s:
                     return None
                 return s.value().get_isolated(key)
+
+
+def published(
+    store: MessageStore, locale: Int, var text: String, var spans: List[UInt8]
+) -> Tuple[Bool, MessageStore]:
+    """Publishes a run-time `(text, spans)` into `locale`'s slot at most once. Returns whether it was
+    published and the updated store (Mojo has no shared `OnceLock` slots, so the store is rebuilt)."""
+    match store:
+        case MessageStore.Slice(messages):
+            if locale < 0 or locale >= len(messages):
+                return (False, store.copy())
+            var items = messages.copy()
+            var ok = items[locale].publish_owned(text^, spans^)
+            return (ok, MessageStore.Slice(items^))
+        case MessageStore.PackedEmbedded(t, to, s, so, slots):
+            if locale < 0 or locale >= len(slots):
+                return (False, store.copy())
+            var items = slots.copy()
+            var ok = items[locale].publish_owned(text^, spans^)
+            return (ok, MessageStore.PackedEmbedded(t.copy(), to.copy(), s.copy(), so.copy(), items^))
+        case MessageStore.Split(source, rest, web):
+            if locale == 0:
+                var src = source.copy()
+                var ok = src.publish_owned(text^, spans^)
+                return (ok, MessageStore.Split(src^, rest.copy(), web.copy()))
+            if locale < 0 or locale - 1 >= len(rest):
+                return (False, store.copy())
+            var items = rest.copy()
+            var ok = items[locale - 1].publish_owned(text^, spans^)
+            return (ok, MessageStore.Split(source.copy(), items^, web.copy()))

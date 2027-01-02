@@ -1,0 +1,10 @@
+[package]
+name = "tz_tzif_golden"
+version = "0.0.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+rune-core = { path = "../../../../../upstream/src/crates/rune-core", default-features = false }
+rune-time = { path = "../../../../../upstream/src/crates/rune-time" }
