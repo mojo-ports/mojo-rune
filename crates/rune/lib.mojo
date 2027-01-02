@@ -44,7 +44,7 @@ from rune_motion.gesture import (
     rubber_band_clamp,
     rubber_band_with,
 )
-from rune_el.el_el import El, el, row, col, text, spacer
+from rune_el.el_el import El, el, row, col, text, spacer, icon
 from rune_el.el.tx import Tx
 from rune_el.el.handlers.handles import (
     BoolHandler,

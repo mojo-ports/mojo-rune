@@ -123,6 +123,10 @@ struct ElNode[S: AnyType](Copyable):
     var explicit_group: Bool
     var has_text: Bool
     var t_content: String
+    # Icon (stored, not painted): the catalog icon name and its tint (`.color()`), set by `icon`.
+    var has_icon: Bool
+    var icon_name: String
+    var icon_tint: Color
     var t_style: TextStyle
     var t_color: Color
     var t_inked: Bool
@@ -175,6 +179,9 @@ struct ElNode[S: AnyType](Copyable):
         self.explicit_group = False
         self.has_text = False
         self.t_content = String("")
+        self.has_icon = False
+        self.icon_name = String("")
+        self.icon_tint = Color.WHITE()
         self.t_style = TextStyle(13.0, 400.0)
         self.t_color = Color.WHITE()
         self.t_inked = False
@@ -984,11 +991,13 @@ struct El[S: AnyType](Copyable):
             self.nodes[0].t_style = s.copy()
 
     def color(var self, c: Color) -> Self:
-        """Text colour of a `text` element; ignored elsewhere."""
+        """Text colour of a `text` element, or the tint of an `icon`; ignored elsewhere."""
         self.set_color(c)
         return self^
 
     def set_color(mut self, c: Color):
+        if self.nodes[0].has_icon:
+            self.nodes[0].icon_tint = c
         if self.nodes[0].has_text and (self.nodes[0].t_color != c or not self.nodes[0].t_inked):
             self.nodes[0].t_color = c
             self.nodes[0].t_inked = True
@@ -1289,6 +1298,18 @@ def hairline[S: AnyType](c: Color) -> El[S]:
 def rule[S: AnyType](width: Float32, c: Color) -> El[S]:
     """A horizontal rule: a `border-top: <width>px` that takes layout room."""
     return base[S](FlexDirection.Row).border_sides(SIMD[DType.float32, 4](width, 0.0, 0.0, 0.0), c).border_layout()
+
+
+def icon[S: AnyType](name: String, size: Float32) -> El[S]:
+    """An icon from a catalog (named by `name`), `size` points square, tinted with `.color()`.
+
+    Upstream takes `impl Into<IconSource>` (a `&'static Icon` or an owned icon); the icon catalog
+    and `swapped_size` live in rune_text (not editable here), so this stores the name only."""
+    var e = base[S](FlexDirection.Row).size(size, size)
+    e.nodes[0].role = String("icon")
+    e.nodes[0].has_icon = True
+    e.nodes[0].icon_name = name
+    return e^
 
 
 def text[S: AnyType](content: String) -> El[S]:
