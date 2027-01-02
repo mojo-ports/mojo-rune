@@ -9,11 +9,16 @@
 #   (8 * PENDING_GENERATIONS_MAX unique posts, then 2048 repeated posts for one id).
 # Upstream `PendingGenerations` is pure data with no threads or closures, so the tests need
 # no platform FFI. The format! ids of the bounded test are built with String concatenation.
-# - a_handler_that_installs_another_completes_and_installs_it (tests.rs, step 124.5): ported
-#   single-threaded, without the timeout thread; it checks the handler-lock release path.
+# - a_handler_that_installs_another_completes_and_installs_it (tests.rs, step 124.5): ported. As
+#   upstream, the first click runs on a rune_thread thread and the test waits at most 10 s for it,
+#   so a deadlock on the handler lock fails instead of hanging. On a timeout the thread is left
+#   unjoined (upstream drops its JoinHandle the same way).
 from std.testing import assert_true, assert_equal, assert_not_equal, TestSuite
 from std.memory import ArcPointer
 from rune_port_rt.dyn_fn import RcDynFn1Raises, DynFn1Raises
+from std.memory.alloc import unsafe_alloc
+from rune_thread.job import spawn_job
+from rune_thread.sync import Condvar, Mutex
 from rune_notify.dispatch import (
     PendingGenerations,
     PENDING_GENERATIONS_MAX,
@@ -149,8 +154,29 @@ def test_deliver_or_buffer_dedup_key_drops_repeat() raises:
     _reset()
 
 
-def test_handler_that_installs_another_completes_and_installs_it() raises:
-    # Single-threaded form of upstream a_handler_that_installs_another_completes_and_installs_it:
+struct _Signal(Movable):
+    """One-shot flag the click thread sets when `deliver` returns (upstream `mpsc::channel`)."""
+
+    var m: Mutex
+    var cv: Condvar
+    var sent: Bool  # guarded by m
+
+    def __init__(out self):
+        self.m = Mutex()
+        self.cv = Condvar()
+        self.sent = False
+
+    def __init__(out self, *, deinit move: Self):
+        self.m = move.m^
+        self.cv = move.cv^
+        self.sent = move.sent
+
+
+def _signal_at(addr: Int) -> Pointer[_Signal, MutUntrackedOrigin]:
+    return Pointer[_Signal, MutUntrackedOrigin](unsafe_from_address=addr)
+
+
+def test_a_handler_that_installs_another_completes_and_installs_it() raises:
     # deliver copies the handler out and drops the lock before calling it, so a handler that
     # installs a replacement does not deadlock, and the replacement takes the next click.
     _reset()
@@ -163,7 +189,34 @@ def test_handler_that_installs_another_completes_and_installs_it() raises:
         set_handler(RcDynFn1Raises[Click, NoneType](DynFn1Raises[Click, NoneType](record^)))
 
     set_handler(RcDynFn1Raises[Click, NoneType](DynFn1Raises[Click, NoneType](install_recorder^)))
-    deliver(Click("n-1", List[Tuple[String, String]]()))
+
+    # A hang is the failure mode, so the click runs on a thread the test can time out on.
+    var sig = unsafe_alloc[_Signal](1)
+    sig.unsafe_write(_Signal())
+    var addr = Int(sig)
+
+    def click_thread() raises {var addr} -> Int:
+        deliver(Click("n-1", List[Tuple[String, String]]()))
+        var s = _signal_at(addr)
+        s[].m.lock()
+        s[].sent = True
+        s[].cv.notify_all()
+        s[].m.unlock()
+        return 0
+
+    var h = spawn_job(click_thread)
+    var timed_out = False
+    sig[].m.lock()
+    while not sig[].sent:
+        if sig[].cv.wait_timeout(sig[].m, 10_000_000_000):
+            timed_out = not sig[].sent
+            break
+    sig[].m.unlock()
+    assert_true(not timed_out, "deliver deadlocked on the handler lock")
+    assert_true(h^.join().ok)
+    sig.unsafe_deinit_pointee()
+    sig.unsafe_free()
+
     deliver(Click("n-2", List[Tuple[String, String]]()))
     assert_equal(len(seen[]), 1)
     assert_equal(seen[][0], "n-2")

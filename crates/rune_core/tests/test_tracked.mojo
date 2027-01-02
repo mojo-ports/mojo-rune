@@ -2,12 +2,20 @@
 # Copyright (c) 2026 Anomaly, MIT License. See /LICENSE.
 # Excluded upstream (thread rule, Selector, panic, Drop-order): tracked_drop_at_thread_exit...,
 # tracked_operations_during_tls_teardown...,
-# tracked_slot_reuse_aba..., tracked_ids_are_unique... (Tracked::default/from/clone), tracked_cross_thread_drop...,
+# tracked_slot_reuse_aba..., tracked_ids_are_unique... (Tracked::default/from/clone),
 # tracked_cross_thread_writes..., tracked_token_works_with_derived_cache, derived_get_eq_reuses_rc...
 # (Selector and panic), tracked_partial_eq... (no `==` on Tracked), and the Drop-order and nested
 # parts of tracked_set_equality_cutoff... (Rust Drop of the replaced value and CheckOnDrop/Nested).
+# tracked_cross_thread_drop_invalidates_and_bounds_producer_consumer runs on rune_thread threads.
+# Upstream shares global atomic slot versions and keeps reads and LOCAL_FREE per thread; this port
+# has one caller-owned TrackedState, so the threads share it behind a Mutex (thread rule) and the
+# test checks the same observable results: a drop on another thread invalidates reads and tokens,
+# and a two-thread producer-consumer handoff recycles slots with unique ids.
+from std.memory.alloc import unsafe_alloc
 from std.testing import assert_true, assert_equal, TestSuite
 from std.collections import Dict
+from rune_thread.job import spawn_job
+from rune_thread.sync import Condvar, Mutex
 from rune_core.tracked.mod import (
     TrackedState,
     Tracked,
@@ -310,6 +318,132 @@ def test_untouched_drop_and_high_slot_stay_bounded() raises:
     while len(held) > 0:
         var c = held.pop()
         c^.release(st)
+
+
+struct _Handoff(Movable):
+    """Shared by the test thread and one worker. Every field after `cv` is guarded by `m`."""
+
+    var m: Mutex
+    var cv: Condvar
+    var st: TrackedState
+    var queue: List[Tracked[UInt32]]  # bounded to one item (upstream sync_channel(1))
+    var closed: Bool
+    var dropped: Bool
+    var release_exit: Bool
+
+    def __init__(out self):
+        self.m = Mutex()
+        self.cv = Condvar()
+        self.st = TrackedState()
+        self.queue = List[Tracked[UInt32]]()
+        self.closed = False
+        self.dropped = False
+        self.release_exit = False
+
+    def __init__(out self, *, deinit move: Self):
+        self.m = move.m^
+        self.cv = move.cv^
+        self.st = move.st^
+        self.queue = move.queue^
+        self.closed = move.closed
+        self.dropped = move.dropped
+        self.release_exit = move.release_exit
+
+
+def _handoff_at(addr: Int) -> Pointer[_Handoff, MutUntrackedOrigin]:
+    return Pointer[_Handoff, MutUntrackedOrigin](unsafe_from_address=addr)
+
+
+def test_cross_thread_drop_invalidates_and_bounds_producer_consumer() raises:
+    var sh = unsafe_alloc[_Handoff](1)
+    sh.unsafe_write(_Handoff())
+    var addr = Int(sh)
+
+    sh[].m.lock()
+    var cell = Tracked[UInt32](10, sh[].st)
+    _ = cell.set(11, sh[].st)
+    _ = cell.set(12, sh[].st)
+    var tok = cell.token()
+    var reads = Reads()
+    sh[].st.begin()
+    _ = cell.get(sh[].st)
+    sh[].st.end_frame_into(reads)
+    assert_true(not reads.changed(sh[].st))
+    sh[].queue.append(cell^)
+    sh[].m.unlock()
+
+    # Drop on a different thread, which stays alive until the post-drop version is inspected.
+    def dropper() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        var c = h[].queue.pop()
+        c^.release(h[].st)
+        h[].dropped = True
+        h[].cv.notify_all()
+        while not h[].release_exit:
+            h[].cv.wait(h[].m)
+        h[].m.unlock()
+        return 0
+
+    var drop_thread = spawn_job(dropper)
+    sh[].m.lock()
+    while not sh[].dropped:
+        sh[].cv.wait(sh[].m)
+    assert_true(reads.changed(sh[].st), "cross-thread drop must invalidate recorded reads")
+    assert_equal(tok.version(sh[].st), 3, "cross-thread drop advances the version past local writes")
+    var after_drop = Reads()
+    sh[].st.begin()
+    tok.record(sh[].st)
+    sh[].st.end_frame_into(after_drop)
+    assert_true(after_drop.changed(sh[].st), "lingering token after cross-thread drop must not hold")
+    sh[].release_exit = True
+    sh[].cv.notify_all()
+    sh[].m.unlock()
+    var r = drop_thread^.join()
+    assert_true(r.ok, r.error)
+
+    # Producer-consumer handoff across two threads stays bounded: slots recycle.
+    def consumer() raises {var addr} -> Int:
+        var h = _handoff_at(addr)
+        h[].m.lock()
+        while True:
+            while len(h[].queue) == 0 and not h[].closed:
+                h[].cv.wait(h[].m)
+            if len(h[].queue) == 0:
+                break
+            var item = h[].queue.pop()
+            item^.release(h[].st)
+            h[].cv.notify_all()
+        h[].m.unlock()
+        return 0
+
+    var consume_thread = spawn_job(consumer)
+    comptime HANDOFFS = 2000
+    var seen_slots = Dict[UInt32, Bool]()
+    var seen_ids = Dict[UInt64, Bool]()
+    for i in range(HANDOFFS):
+        sh[].m.lock()
+        while len(sh[].queue) >= 1:
+            sh[].cv.wait(sh[].m)
+        var item = Tracked[UInt32](UInt32(i), sh[].st)
+        seen_slots[item.key.slot] = True
+        seen_ids[item.get_id()] = True
+        sh[].queue.append(item^)
+        sh[].cv.notify_all()
+        sh[].m.unlock()
+    sh[].m.lock()
+    sh[].closed = True
+    sh[].cv.notify_all()
+    sh[].m.unlock()
+    var rc = consume_thread^.join()
+    assert_true(rc.ok, rc.error)
+    assert_equal(len(seen_ids), HANDOFFS, "every Tracked id must be unique")
+    assert_true(
+        len(seen_slots) < HANDOFFS // 2,
+        "producer-consumer handoff must recycle slots across threads",
+    )
+    sh.unsafe_deinit_pointee()
+    sh.unsafe_free()
 
 
 def main() raises:

@@ -20,8 +20,10 @@ Behaviour mirrors upstream `pool.rs`:
   jobs through the pool, and exits `LINGER` after its last dispatch.
 
 Limits relative to upstream: no catch_unwind (a panicking work function aborts the process), no
-replacement worker on startup panic, no thread names, and no process-global pool. Shutdown is
-explicit: `close` drops pending delayed jobs, drains the queue, and joins every thread.
+replacement worker on startup panic (upstream `TimerGuard::drop_with` is ported as
+`timer_guard_drop_with`, but only a direct call runs it, since nothing unwinds), no thread
+names, and no process-global pool. Shutdown is explicit: `close` drops pending delayed jobs,
+drains the queue, and joins every thread.
 """
 
 from std.memory.alloc import unsafe_alloc
@@ -44,6 +46,7 @@ from rune_core.task.pool_timer import (
     TIMER_DISPATCH,
     TIMER_RUNNING,
     TIMER_SPAWNING,
+    TIMER_SPAWN_EXITED,
     TIMER_STOP,
     TIMER_STOPPED,
     TimerState,
@@ -68,6 +71,10 @@ comptime TimerSpawnFn = def(Int, UInt64) thin -> Bool
 # to observe that the thread is parked while its reservation is still `Spawning`.
 comptime TimerStartFn = def() thin -> None
 comptime _TimerStartThunk = def() thin -> None
+# Starts a replacement timer thread for the pool at `addr` under reservation `id`, with the
+# replacement's `allow_replace` flag (upstream `spawn_timer_thread_with`). Used by
+# `timer_guard_drop_with`; tests pass their own version to observe or fail the respawn.
+comptime TimerRespawnFn = def(Int, UInt64, Bool) thin -> Bool
 
 
 def _noop_tidy():
@@ -443,6 +450,72 @@ def _run_after_at(
         sh[].timer_cv.wait(sh[].timer_m)
 
 
+def _release_timer_reservation(sh: Pointer[_Shared, MutUntrackedOrigin], id: UInt64):
+    """Upstream `release_spawn_reservation`: `Spawning(id)` or `SpawnExited(id)` returns to Stopped
+    and wakes waiters. Any newer reservation is left alone."""
+    sh[].timer_m.lock()
+    var t = sh[].timer.thread
+    var release = (t.kind == TIMER_SPAWNING or t.kind == TIMER_SPAWN_EXITED) and t.id == id
+    if release:
+        sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+    sh[].timer_m.unlock()
+    if release:
+        sh[].timer_cv.notify_all()
+
+
+def spawn_timer_replacement(addr: Int, id: UInt64, allow_replace: Bool) -> Bool:
+    """The production `TimerRespawnFn` (upstream `spawn_timer_thread_with`). `allow_replace` is
+    accepted for the signature: this port's timer loop has no unwind guard to arm with it."""
+    _ = allow_replace
+    return spawn_timer_thread(addr, id)
+
+
+def timer_guard_drop_with(addr: Int, id: UInt64, armed: Bool, allow_replace: Bool, spawn: TimerRespawnFn):
+    """Upstream `TimerGuard::drop_with` for the timer thread registered as `id`.
+
+    Upstream runs it from the guard's Drop when `rune-timer` unwinds. This port does not unwind (a
+    panic aborts), so the timer loop never arms a guard; the reconciliation itself is ported and is
+    called directly. A disarmed guard does nothing. `Spawning(id)` becomes `SpawnExited(id)`.
+    `Running(id)` becomes Stopped, unless `allow_replace` is set and delayed jobs remain: then it
+    reserves `Spawning(next_id)`, calls `spawn` with `timer_m` released and `allow_replace` False,
+    and commits `Running(next_id)` on success or releases the reservation on failure. A stale `id`
+    never touches a newer state."""
+    if not armed:
+        return
+    var sh = _ptr(addr)
+    sh[].timer_m.lock()
+    var t = sh[].timer.thread
+    var replacement: Optional[UInt64] = None
+    if t.kind == TIMER_SPAWNING and t.id == id:
+        sh[].timer.thread = TimerThread(TIMER_SPAWN_EXITED, id)
+    elif t.kind == TIMER_RUNNING and t.id == id:
+        if allow_replace and len(sh[].timer.pending) > 0:
+            var next_id = alloc_gen(sh[].timer)
+            sh[].timer.thread = TimerThread(TIMER_SPAWNING, next_id)
+            replacement = next_id
+        else:
+            sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+    sh[].timer_m.unlock()
+    if not replacement:
+        return
+    var next_id = replacement.value()
+    if not spawn(addr, next_id, False):
+        _release_timer_reservation(sh, next_id)
+        return
+    sh[].timer_m.lock()
+    var cur = sh[].timer.thread
+    var notify = False
+    if cur.kind == TIMER_SPAWNING and cur.id == next_id:
+        sh[].timer.thread = TimerThread(TIMER_RUNNING, next_id)
+        notify = True
+    elif cur.kind == TIMER_SPAWN_EXITED and cur.id == next_id:
+        sh[].timer.thread = TimerThread(TIMER_STOPPED, 0)
+        notify = True
+    sh[].timer_m.unlock()
+    if notify:
+        sh[].timer_cv.notify_all()
+
+
 def _timer_loop(arg: Int) abi("C") -> Int:
     """The single lazy timer thread. Holds `timer_m` while dispatching, so `close` (which takes
     `timer_m` before joining) cannot race a dispatch that starts a worker. It first parks while the
@@ -451,6 +524,10 @@ def _timer_loop(arg: Int) abi("C") -> Int:
     sh[].timer_m.lock()
     while sh[].timer.thread.kind == TIMER_SPAWNING:
         sh[].timer_cv.wait(sh[].timer_m)
+    if sh[].timer.thread.kind != TIMER_RUNNING:
+        # The reservation was released or exited (upstream: an orphaned startup returns at once).
+        sh[].timer_m.unlock()
+        return 0
     while True:
         if sh[].timer_shutdown:
             break
@@ -656,6 +733,40 @@ struct ThreadPool(Movable):
         var n = len(self._shared[].timer.pending)
         self._shared[].timer_m.unlock()
         return n
+
+    def timer_kind(self) -> Int:
+        """The timer thread kind, waiting for `timer_m` (upstream `lock_timer().thread`)."""
+        self._shared[].timer_m.lock()
+        var kind = self._shared[].timer.thread.kind
+        self._shared[].timer_m.unlock()
+        return kind
+
+    def set_timer_thread(self, kind: Int, id: UInt64):
+        """Overwrites the timer thread state (upstream tests assign `lock_timer().thread`)."""
+        self._shared[].timer_m.lock()
+        self._shared[].timer.thread = TimerThread(kind, id)
+        self._shared[].timer_m.unlock()
+
+    def set_timer_next_gen(self, next_gen: UInt64):
+        self._shared[].timer_m.lock()
+        self._shared[].timer.next_gen = next_gen
+        self._shared[].timer_m.unlock()
+
+    def push_timer(self, delay_ns: UInt64, payload: Int32):
+        """Queues a delayed job without starting a timer thread (upstream tests call `push_delayed`)."""
+        var due = _now() + delay_ns
+        self._shared[].timer_m.lock()
+        push_delayed(self._shared[].timer, due, payload)
+        self._shared[].timer_m.unlock()
+
+    def clear_timers(self):
+        self._shared[].timer_m.lock()
+        self._shared[].timer.pending.clear()
+        self._shared[].timer_m.unlock()
+
+    def timer_guard_drop_with(self, id: UInt64, armed: Bool, allow_replace: Bool, spawn: TimerRespawnFn):
+        """`timer_guard_drop_with` for this pool (upstream `TimerGuard { id, state }.drop_with`)."""
+        timer_guard_drop_with(Int(self._shared), id, armed, allow_replace, spawn)
 
     def close(deinit self):
         """Drops pending delayed jobs, drains the queue, stops the workers and joins every thread,
